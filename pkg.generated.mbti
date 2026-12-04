@@ -12,6 +12,21 @@ pub fn version() -> String
 
 // Types and methods
 #derive(Eq, @debug.Debug)
+pub struct Ipv4Addr {
+  value : UInt32
+}
+pub fn Ipv4Addr::parse(String) -> Self?
+pub fn Ipv4Addr::to_string(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub struct Ipv4Cidr {
+  addr : Ipv4Addr
+  prefix_len : Int32
+}
+pub fn Ipv4Cidr::parse(String) -> Self?
+pub fn Ipv4Cidr::to_range(Self) -> Ipv4Range
+
+#derive(Eq, @debug.Debug)
 pub struct Ipv4Range {
   start : UInt32
   end : UInt32
