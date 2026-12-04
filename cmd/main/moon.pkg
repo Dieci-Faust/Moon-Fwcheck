@@ -1,0 +1,5 @@
+import {
+  "Dieci-Faust/moon_fwcheck" @lib,
+}
+
+pkgtype(kind: "executable")

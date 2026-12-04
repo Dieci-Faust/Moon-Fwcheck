@@ -1,0 +1,25 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "Dieci-Faust/moon_fwcheck"
+
+import {
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub fn version() -> String
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub struct Ipv4Range {
+  start : UInt32
+  end : UInt32
+}
+pub fn Ipv4Range::contains(Self, Self) -> Bool
+pub fn Ipv4Range::new(UInt32, UInt32) -> Self?
+pub fn Ipv4Range::overlaps(Self, Self) -> Bool
+
+// Type aliases
+
+// Traits
