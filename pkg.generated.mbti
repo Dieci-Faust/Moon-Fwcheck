@@ -35,6 +35,32 @@ pub fn Ipv4Range::contains(Self, Self) -> Bool
 pub fn Ipv4Range::new(UInt32, UInt32) -> Self?
 pub fn Ipv4Range::overlaps(Self, Self) -> Bool
 
+#derive(Compare, Eq, @debug.Debug)
+pub struct Ipv6Addr {
+  hi : UInt64
+  lo : UInt64
+}
+pub fn Ipv6Addr::new(UInt64, UInt64) -> Self
+pub fn Ipv6Addr::parse(String) -> Self?
+pub fn Ipv6Addr::to_string(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub struct Ipv6Cidr {
+  addr : Ipv6Addr
+  prefix_len : Int32
+}
+pub fn Ipv6Cidr::parse(String) -> Self?
+pub fn Ipv6Cidr::to_range(Self) -> Ipv6Range
+
+#derive(Eq, @debug.Debug)
+pub struct Ipv6Range {
+  start : Ipv6Addr
+  end : Ipv6Addr
+}
+pub fn Ipv6Range::contains(Self, Self) -> Bool
+pub fn Ipv6Range::new(Ipv6Addr, Ipv6Addr) -> Self?
+pub fn Ipv6Range::overlaps(Self, Self) -> Bool
+
 // Type aliases
 
 // Traits
