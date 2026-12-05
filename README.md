@@ -46,6 +46,10 @@ IPv4 地址本质上是一个 32 位无符号整数（`UInt`），像 `10.1.0.0/
 - [ ] **M4**：数据包路径模拟追踪（Packet Trace）与 Text / JSON / SARIF 报告输出（[#4](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/4)）
 - [ ] **M5**：Python 交叉验证测试集、可复现 CLI/Wasm 示例与文档完善（[#5](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/5)）
 
+## 开发笔记与安全设计
+
+- [开发者安全与工程学习笔记（M1 篇：解析歧义、移位回绕、双栈隔离、规范化与 Radix Trie）](docs/security-learning-notes.md)
+
 ## License
 
 Apache-2.0
