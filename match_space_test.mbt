@@ -1,0 +1,135 @@
+///|
+test "port range parse, bounds, and interval algebra" {
+  let ssh = @moon_fwcheck.PortRange::parse("22").unwrap()
+  assert_eq(ssh.start, 22)
+  assert_eq(ssh.end, 22)
+  assert_eq(ssh.to_string(), "22")
+  assert_true(ssh.contains_port(22))
+  assert_false(ssh.contains_port(23))
+  // iptables colon syntax and ACL dash syntax
+  let web_colon = @moon_fwcheck.PortRange::parse("80:443").unwrap()
+  let web_dash = @moon_fwcheck.PortRange::parse("80-443").unwrap()
+  assert_eq(web_colon, web_dash)
+  assert_eq(web_colon.to_string(), "80:443")
+  // Open-ended iptables port bounds
+  let low = @moon_fwcheck.PortRange::parse(":1024").unwrap()
+  assert_eq(low.start, 0)
+  assert_eq(low.end, 1024)
+  let high = @moon_fwcheck.PortRange::parse("1024:").unwrap()
+  assert_eq(high.start, 1024)
+  assert_eq(high.end, 65535)
+  assert_true(low.overlaps(high))
+  assert_true(high.overlaps(low))
+  assert_true(low.contains(web_colon))
+  assert_false(web_colon.contains(low))
+  // Partial asymmetric overlap
+  let p1 = @moon_fwcheck.PortRange::parse("100:200").unwrap()
+  let p2 = @moon_fwcheck.PortRange::parse("150:300").unwrap()
+  assert_true(p1.overlaps(p2))
+  assert_true(p2.overlaps(p1))
+  // Invalid inputs rejected (fail-closed)
+  assert_true(@moon_fwcheck.PortRange::parse("") is None)
+  assert_true(@moon_fwcheck.PortRange::parse(":") is None)
+  assert_true(@moon_fwcheck.PortRange::parse("-") is None)
+  assert_true(@moon_fwcheck.PortRange::parse("080") is None)
+  assert_true(@moon_fwcheck.PortRange::parse("65536") is None)
+  assert_true(@moon_fwcheck.PortRange::parse("443:80") is None)
+  assert_true(@moon_fwcheck.PortRange::parse("-1") is None)
+  assert_true(@moon_fwcheck.PortRange::parse("80:90:100") is None)
+}
+
+///|
+test "protocol canonicalization and containment" {
+  // Numeric protocol IDs canonicalize to named variants (防数字协议号绕过)
+  assert_eq(@moon_fwcheck.Protocol::parse("TCP"), Some(Tcp))
+  assert_eq(@moon_fwcheck.Protocol::parse("6"), Some(Tcp))
+  assert_eq(@moon_fwcheck.Protocol::parse("udp"), Some(Udp))
+  assert_eq(@moon_fwcheck.Protocol::parse("17"), Some(Udp))
+  assert_eq(@moon_fwcheck.Protocol::parse("icmp"), Some(Icmp))
+  assert_eq(@moon_fwcheck.Protocol::parse("1"), Some(Icmp))
+  assert_eq(@moon_fwcheck.Protocol::parse("ipv6-icmp"), Some(Icmpv6))
+  assert_eq(@moon_fwcheck.Protocol::parse("58"), Some(Icmpv6))
+  assert_eq(@moon_fwcheck.Protocol::parse("all"), Some(Any))
+  assert_eq(@moon_fwcheck.Protocol::parse("0"), Some(Any))
+  assert_eq(@moon_fwcheck.Protocol::parse("47"), Some(Other(47)))
+  assert_true(@moon_fwcheck.Protocol::parse("256") is None)
+  assert_true(@moon_fwcheck.Protocol::parse("06") is None)
+  assert_true(@moon_fwcheck.Protocol::parse("bogus") is None)
+  // Containment & overlap algebra
+  let any = @moon_fwcheck.Protocol::Any
+  let tcp = @moon_fwcheck.Protocol::Tcp
+  let udp = @moon_fwcheck.Protocol::Udp
+  assert_true(any.contains(tcp))
+  assert_false(tcp.contains(any))
+  assert_true(tcp.contains(tcp))
+  assert_true(any.overlaps(udp))
+  assert_true(udp.overlaps(any))
+  assert_false(tcp.overlaps(udp))
+  assert_true(tcp.supports_ports())
+  assert_false(@moon_fwcheck.Protocol::Icmp.supports_ports())
+}
+
+///|
+test "match space 5-tuple shadowing, overlap, cross-family, and packet match" {
+  // Rule 1: broad allow from 10.0.0.0/8 on any protocol/port
+  let broad = @moon_fwcheck.MatchSpace::new(
+    @moon_fwcheck.IpRange::parse_cidr("10.0.0.0/8").unwrap(),
+    @moon_fwcheck.IpRange::any_v4(),
+    Any,
+    @moon_fwcheck.PortRange::any(),
+    @moon_fwcheck.PortRange::any(),
+  ).unwrap()
+  // Rule 2: narrow rule from 10.1.2.0/24 to TCP/22 (completely shadowed by broad!)
+  let narrow = @moon_fwcheck.MatchSpace::new(
+    @moon_fwcheck.IpRange::parse_cidr("10.1.2.0/24").unwrap(),
+    @moon_fwcheck.IpRange::any_v4(),
+    Tcp,
+    @moon_fwcheck.PortRange::any(),
+    @moon_fwcheck.PortRange::parse("22").unwrap(),
+  ).unwrap()
+  // Rule 3: partial overlap (10.1.2.0/24 -> TCP/20:80 vs narrow TCP/22, different dst subnet)
+  let partial = @moon_fwcheck.MatchSpace::new(
+    @moon_fwcheck.IpRange::parse_cidr("10.1.0.0/16").unwrap(),
+    @moon_fwcheck.IpRange::parse_cidr("192.168.1.0/24").unwrap(),
+    Tcp,
+    @moon_fwcheck.PortRange::any(),
+    @moon_fwcheck.PortRange::parse("20:80").unwrap(),
+  ).unwrap()
+  assert_true(broad.contains(narrow))
+  assert_false(narrow.contains(broad))
+  assert_true(narrow.overlaps(partial))
+  assert_true(partial.overlaps(narrow))
+  assert_false(partial.contains(narrow))
+  assert_false(narrow.contains(partial))
+  // Concrete IPv4 packet matching
+  let src = @moon_fwcheck.Ipv4Addr::parse("10.1.2.99").unwrap()
+  let dst = @moon_fwcheck.Ipv4Addr::parse("192.168.1.10").unwrap()
+  assert_true(narrow.matches_v4(src, dst, Tcp, 54321, 22))
+  assert_false(narrow.matches_v4(src, dst, Udp, 54321, 22))
+  assert_false(narrow.matches_v4(src, dst, Tcp, 54321, 80))
+  // Dual-stack isolation: IPv4 rule NEVER contains or overlaps IPv6 rule
+  let v6_any = @moon_fwcheck.MatchSpace::any_v6()
+  assert_false(broad.overlaps(v6_any))
+  assert_false(v6_any.contains(broad))
+  // Fail-closed invariants: reject mixed IPv4/IPv6 or ICMP with L4 ports
+  assert_true(
+    @moon_fwcheck.MatchSpace::new(
+      @moon_fwcheck.IpRange::any_v4(),
+      @moon_fwcheck.IpRange::any_v6(),
+      Tcp,
+      @moon_fwcheck.PortRange::any(),
+      @moon_fwcheck.PortRange::any(),
+    )
+    is None,
+  )
+  assert_true(
+    @moon_fwcheck.MatchSpace::new(
+      @moon_fwcheck.IpRange::any_v4(),
+      @moon_fwcheck.IpRange::any_v4(),
+      Icmp,
+      @moon_fwcheck.PortRange::any(),
+      @moon_fwcheck.PortRange::parse("22").unwrap(),
+    )
+    is None,
+  )
+}

@@ -12,6 +12,20 @@ pub fn version() -> String
 
 // Types and methods
 #derive(Eq, @debug.Debug)
+pub(all) enum IpRange {
+  V4(Ipv4Range)
+  V6(Ipv6Range)
+}
+pub fn IpRange::any_v4() -> Self
+pub fn IpRange::any_v6() -> Self
+pub fn IpRange::contains(Self, Self) -> Bool
+pub fn IpRange::is_any(Self) -> Bool
+pub fn IpRange::is_v6(Self) -> Bool
+pub fn IpRange::overlaps(Self, Self) -> Bool
+pub fn IpRange::parse_cidr(String) -> Self?
+pub fn IpRange::same_family(Self, Self) -> Bool
+
+#derive(Eq, @debug.Debug)
 pub struct Ipv4Addr {
   value : UInt32
 }
@@ -60,6 +74,52 @@ pub struct Ipv6Range {
 pub fn Ipv6Range::contains(Self, Self) -> Bool
 pub fn Ipv6Range::new(Ipv6Addr, Ipv6Addr) -> Self?
 pub fn Ipv6Range::overlaps(Self, Self) -> Bool
+
+#derive(Eq, @debug.Debug)
+pub struct MatchSpace {
+  src_ip : IpRange
+  dst_ip : IpRange
+  proto : Protocol
+  src_port : PortRange
+  dst_port : PortRange
+}
+pub fn MatchSpace::any_v4() -> Self
+pub fn MatchSpace::any_v6() -> Self
+pub fn MatchSpace::contains(Self, Self) -> Bool
+pub fn MatchSpace::matches_v4(Self, Ipv4Addr, Ipv4Addr, Protocol, Int32, Int32) -> Bool
+pub fn MatchSpace::matches_v6(Self, Ipv6Addr, Ipv6Addr, Protocol, Int32, Int32) -> Bool
+pub fn MatchSpace::new(IpRange, IpRange, Protocol, PortRange, PortRange) -> Self?
+pub fn MatchSpace::overlaps(Self, Self) -> Bool
+
+#derive(Eq, @debug.Debug)
+pub struct PortRange {
+  start : Int32
+  end : Int32
+}
+pub fn PortRange::any() -> Self
+pub fn PortRange::contains(Self, Self) -> Bool
+pub fn PortRange::contains_port(Self, Int32) -> Bool
+pub fn PortRange::is_any(Self) -> Bool
+pub fn PortRange::new(Int32, Int32) -> Self?
+pub fn PortRange::overlaps(Self, Self) -> Bool
+pub fn PortRange::parse(String) -> Self?
+pub fn PortRange::single(Int32) -> Self?
+pub fn PortRange::to_string(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Protocol {
+  Any
+  Tcp
+  Udp
+  Icmp
+  Icmpv6
+  Other(Int32)
+}
+pub fn Protocol::contains(Self, Self) -> Bool
+pub fn Protocol::overlaps(Self, Self) -> Bool
+pub fn Protocol::parse(String) -> Self?
+pub fn Protocol::supports_ports(Self) -> Bool
+pub fn Protocol::to_string(Self) -> String
 
 // Type aliases
 
