@@ -8,11 +8,31 @@ import {
 // Values
 pub fn lex_iptables(String) -> LexResult
 
+pub fn parse_iptables_v4(String) -> ParseResult
+
+pub fn parse_iptables_v6(String) -> ParseResult
+
 pub fn version() -> String
 
 // Errors
 
 // Types and methods
+#derive(Eq, @debug.Debug)
+pub struct Chain {
+  name : String
+  default_policy : ChainPolicy
+  span : SourceSpan
+  rules : Array[Rule]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ChainPolicy {
+  Accept
+  Drop
+  None
+}
+pub fn ChainPolicy::to_string(Self) -> String
+
 #derive(Eq, @debug.Debug)
 pub(all) enum IpRange {
   V4(Ipv4Range)
@@ -128,6 +148,37 @@ pub fn MatchSpace::new(IpRange, IpRange, Protocol, PortRange, PortRange) -> Self
 pub fn MatchSpace::overlaps(Self, Self) -> Bool
 
 #derive(Eq, @debug.Debug)
+pub struct ParseDiagnostic {
+  code : String
+  message : String
+  span : SourceSpan
+}
+
+#derive(Eq, @debug.Debug)
+pub struct ParseResult {
+  policy : PolicyFile
+  diagnostics : Array[ParseDiagnostic]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum PolicyAction {
+  Accept
+  Drop
+  Reject
+  Return
+  Log
+  Jump(String)
+}
+pub fn PolicyAction::to_string(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub struct PolicyFile {
+  is_ipv6 : Bool
+  tables : Array[Table]
+}
+pub fn PolicyFile::find_table(Self, String) -> Table?
+
+#derive(Eq, @debug.Debug)
 pub struct PortRange {
   start : Int32
   end : Int32
@@ -158,6 +209,27 @@ pub fn Protocol::supports_ports(Self) -> Bool
 pub fn Protocol::to_string(Self) -> String
 
 #derive(Eq, @debug.Debug)
+pub struct Rule {
+  line : Int32
+  span : SourceSpan
+  chain : String
+  match_space : MatchSpace
+  negate_src_ip : Bool
+  negate_dst_ip : Bool
+  negate_proto : Bool
+  negate_src_port : Bool
+  negate_dst_port : Bool
+  in_iface : String?
+  out_iface : String?
+  negate_in_iface : Bool
+  negate_out_iface : Bool
+  comment : String?
+  action : PolicyAction
+  has_unmodeled_match : Bool
+}
+pub fn Rule::is_exact_match_space(Self) -> Bool
+
+#derive(Eq, @debug.Debug)
 pub struct SourceSpan {
   line : Int32
   col : Int32
@@ -165,6 +237,15 @@ pub struct SourceSpan {
 }
 pub fn SourceSpan::new(Int32, Int32, Int32) -> Self
 pub fn SourceSpan::to_string(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub struct Table {
+  name : String
+  span : SourceSpan
+  chains : Array[Chain]
+  committed : Bool
+}
+pub fn Table::find_chain(Self, String) -> Chain?
 
 #derive(Eq, @debug.Debug)
 pub struct Token {

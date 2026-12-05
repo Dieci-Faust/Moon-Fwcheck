@@ -41,7 +41,7 @@ IPv4 地址本质上是一个 32 位无符号整数（`UInt`），像 `10.1.0.0/
 ## 开发里程碑（Roadmap）
 
 - [x] **M1**：IPv4/IPv6 CIDR 闭区间模型、端口集合与 Radix Trie 前缀树（[#1](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/1)）
-- [ ] **M2**：带行号定位的 `iptables-save` / ACL 词法与语法解析器（[#2](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/2)）
+- [x] **M2**：带行号定位的 `iptables-save` / ACL 词法与语法解析器（[#2](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/2)）
 - [ ] **M3**：五元组区间静态冲突检测与链跳转 DFS 判环引擎（[#3](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/3)）
 - [ ] **M4**：数据包路径模拟追踪（Packet Trace）与 Text / JSON / SARIF 报告输出（[#4](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/4)）
 - [ ] **M5**：Python 交叉验证测试集、可复现 CLI/Wasm 示例与文档完善（[#5](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/5)）
