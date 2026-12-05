@@ -6,6 +6,8 @@ import {
 }
 
 // Values
+pub fn lex_iptables(String) -> LexResult
+
 pub fn version() -> String
 
 // Errors
@@ -98,6 +100,18 @@ pub fn[T] Ipv6Trie::new() -> Self[T]
 pub fn[T] Ipv6Trie::node_count(Self[T]) -> Int32
 
 #derive(Eq, @debug.Debug)
+pub struct LexError {
+  message : String
+  span : SourceSpan
+}
+
+#derive(Eq, @debug.Debug)
+pub struct LexResult {
+  tokens : Array[Token]
+  errors : Array[LexError]
+}
+
+#derive(Eq, @debug.Debug)
 pub struct MatchSpace {
   src_ip : IpRange
   dst_ip : IpRange
@@ -142,6 +156,33 @@ pub fn Protocol::overlaps(Self, Self) -> Bool
 pub fn Protocol::parse(String) -> Self?
 pub fn Protocol::supports_ports(Self) -> Bool
 pub fn Protocol::to_string(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub struct SourceSpan {
+  line : Int32
+  col : Int32
+  len : Int32
+}
+pub fn SourceSpan::new(Int32, Int32, Int32) -> Self
+pub fn SourceSpan::to_string(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub struct Token {
+  kind : TokenKind
+  span : SourceSpan
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum TokenKind {
+  TableHeader(String)
+  ChainDecl(String)
+  Flag(String)
+  Bang
+  Counter(String)
+  Quoted(String)
+  Word(String)
+  Newline
+}
 
 // Type aliases
 
