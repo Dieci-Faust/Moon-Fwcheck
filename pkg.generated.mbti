@@ -49,6 +49,17 @@ pub fn Ipv4Range::contains(Self, Self) -> Bool
 pub fn Ipv4Range::new(UInt32, UInt32) -> Self?
 pub fn Ipv4Range::overlaps(Self, Self) -> Bool
 
+pub struct Ipv4Trie[T] {
+  // private fields
+}
+pub fn[T] Ipv4Trie::covered_prefixes(Self[T], Ipv4Cidr) -> Array[T]
+pub fn[T] Ipv4Trie::covering_prefixes(Self[T], Ipv4Cidr) -> Array[T]
+pub fn[T] Ipv4Trie::insert(Self[T], Ipv4Cidr, T) -> Unit
+pub fn[T] Ipv4Trie::len(Self[T]) -> Int32
+pub fn[T] Ipv4Trie::longest_prefix_match(Self[T], Ipv4Addr) -> (Ipv4Cidr, Array[T])?
+pub fn[T] Ipv4Trie::new() -> Self[T]
+pub fn[T] Ipv4Trie::node_count(Self[T]) -> Int32
+
 #derive(Compare, Eq, @debug.Debug)
 pub struct Ipv6Addr {
   hi : UInt64
@@ -74,6 +85,17 @@ pub struct Ipv6Range {
 pub fn Ipv6Range::contains(Self, Self) -> Bool
 pub fn Ipv6Range::new(Ipv6Addr, Ipv6Addr) -> Self?
 pub fn Ipv6Range::overlaps(Self, Self) -> Bool
+
+pub struct Ipv6Trie[T] {
+  // private fields
+}
+pub fn[T] Ipv6Trie::covered_prefixes(Self[T], Ipv6Cidr) -> Array[T]
+pub fn[T] Ipv6Trie::covering_prefixes(Self[T], Ipv6Cidr) -> Array[T]
+pub fn[T] Ipv6Trie::insert(Self[T], Ipv6Cidr, T) -> Unit
+pub fn[T] Ipv6Trie::len(Self[T]) -> Int32
+pub fn[T] Ipv6Trie::longest_prefix_match(Self[T], Ipv6Addr) -> (Ipv6Cidr, Array[T])?
+pub fn[T] Ipv6Trie::new() -> Self[T]
+pub fn[T] Ipv6Trie::node_count(Self[T]) -> Int32
 
 #derive(Eq, @debug.Debug)
 pub struct MatchSpace {
