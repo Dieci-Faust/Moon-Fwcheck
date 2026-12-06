@@ -255,6 +255,8 @@ pub struct Rule {
   comment : String?
   action : PolicyAction
   has_unmodeled_match : Bool
+  unmodeled_modules : Array[String]
+  is_established_return : Bool
 }
 pub fn Rule::is_exact_match_space(Self) -> Bool
 

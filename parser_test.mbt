@@ -121,3 +121,53 @@ test "parse bare ACL snippet without explicit table or COMMIT" {
     .unwrap()
   assert_eq(input_chain.rules.length(), 2)
 }
+
+///|
+test "parse iptables-save -c leading rule counters and reject malformed counters" {
+  let src =
+    #|*filter
+    #|:INPUT DROP [10:640]
+    #|[42:3500] -A INPUT -s 10.0.0.0/8 -p tcp --dport 22 -j ACCEPT
+    #|[0:0] -I INPUT 1 -i lo -j ACCEPT
+    #|[bad:cnt] -A INPUT -j DROP
+    #|COMMIT
+  let res = @moon_fwcheck.parse_iptables_v4(src)
+  // Line 5 malformed counter `[bad:cnt]` must fail closed with PARSE002
+  assert_eq(res.diagnostics.length(), 1)
+  assert_eq(res.diagnostics[0].code, "PARSE002")
+  assert_eq(res.diagnostics[0].span.line, 5)
+  let input_chain = res.policy
+    .find_table("filter")
+    .unwrap()
+    .find_chain("INPUT")
+    .unwrap()
+  assert_eq(input_chain.rules.length(), 2)
+  // `-I INPUT 1` on line 4 was inserted before `-A` on line 3
+  assert_eq(input_chain.rules[0].line, 4)
+  assert_eq(input_chain.rules[0].in_iface, Some("lo"))
+  assert_eq(input_chain.rules[1].line, 3)
+}
+
+///|
+test "parse classifies pure ESTABLISHED/RELATED vs NEW or custom unmodeled modules" {
+  let src =
+    #|*filter
+    #|:INPUT DROP [0:0]
+    #|-A INPUT -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
+    #|-A INPUT -m conntrack --ctstate NEW -p tcp --dport 22 -j ACCEPT
+    #|-A INPUT -p tcp --dport 22 -m limit --limit 1000/sec -j ACCEPT
+    #|COMMIT
+  let res = @moon_fwcheck.parse_iptables_v4(src)
+  assert_eq(res.diagnostics.length(), 0)
+  let rules = res.policy
+    .find_table("filter")
+    .unwrap()
+    .find_chain("INPUT")
+    .unwrap().rules
+  assert_true(rules[0].is_established_return)
+  assert_eq(rules[0].unmodeled_modules, ["conntrack"])
+  assert_false(rules[1].is_established_return)
+  assert_eq(rules[1].unmodeled_modules, ["conntrack"])
+  assert_false(rules[2].is_established_return)
+  assert_eq(rules[2].unmodeled_modules, ["limit"])
+}

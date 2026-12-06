@@ -269,3 +269,44 @@ test "analyzer catches reverse-direction FW003 and wildcard/negated-loopback FW0
   assert_true(diags[1].message.contains("6379/Redis"))
   assert_true(diags[1].message.contains("27017/MongoDB"))
 }
+
+///|
+test "analyzer emits FW008 Info audit notice for unmodeled sensitive-port ACCEPT bypasses while keeping ESTABLISHED noise-free" {
+  let src =
+    #|*filter
+    #|:INPUT DROP [0:0]
+    #|-A INPUT -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
+    #|-A INPUT -p tcp --dport 80 -m limit --limit 50/sec -j ACCEPT
+    #|-A INPUT -s 10.0.0.0/8 -p tcp --dport 22 -m limit --limit 5/min -j ACCEPT
+    #|-A INPUT -p tcp --dport 22 -m limit --limit 1000/sec -j ACCEPT
+    #|-A INPUT -p tcp --dport 22 -m conntrack --ctstate NEW -j ACCEPT
+    #|-A INPUT -p tcp --dport 3306 -m set --match-set allow_db src -j ACCEPT
+    #|COMMIT
+  let parsed = @moon_fwcheck.parse_iptables_v4(src)
+  assert_eq(parsed.diagnostics.length(), 0)
+  let diags = @moon_fwcheck.analyze_rules(parsed.policy)
+  // Exempt:
+  // - line 3: pure ESTABLISHED,RELATED return traffic
+  // - line 4: non-sensitive port 80
+  // - line 5: private source subnet 10.0.0.0/8
+  // Flagged with FW008 (Info):
+  // - line 6: 22/SSH gated by unmodeled `limit`
+  // - line 7: 22/SSH gated by `conntrack` with NEW state
+  // - line 8: 3306/MySQL gated by unmodeled runtime ipset `set`
+  assert_eq(diags.length(), 3)
+  assert_eq(diags[0].code, "FW008")
+  assert_eq(diags[0].severity, Info)
+  assert_eq(diags[0].line, 6)
+  assert_true(diags[0].message.contains("22/SSH"))
+  assert_true(diags[0].message.contains("[limit]"))
+  assert_eq(diags[1].code, "FW008")
+  assert_eq(diags[1].severity, Info)
+  assert_eq(diags[1].line, 7)
+  assert_true(diags[1].message.contains("22/SSH"))
+  assert_true(diags[1].message.contains("[conntrack]"))
+  assert_eq(diags[2].code, "FW008")
+  assert_eq(diags[2].severity, Info)
+  assert_eq(diags[2].line, 8)
+  assert_true(diags[2].message.contains("3306/MySQL"))
+  assert_true(diags[2].message.contains("[set]"))
+}

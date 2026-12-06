@@ -7,9 +7,9 @@ priv struct SensitivePort {
 }
 
 ///|
-/// Runs the full M3 static analysis pipeline (`FW001`–`FW007`) on a parsed `PolicyFile`:
+/// Runs the full M3 static analysis pipeline (`FW001`–`FW008`) on a parsed `PolicyFile`:
 /// 1. Chain jump topology analysis (`FW004`–`FW006`)
-/// 2. Sequential 5-tuple rule conflict & worldwide sensitive port exposure analysis (`FW001`–`FW003`, `FW007`)
+/// 2. Sequential 5-tuple rule conflict, exposure, and unmodeled-extension audit (`FW001`–`FW003`, `FW007`–`FW008`)
 pub fn analyze_policy(policy : PolicyFile) -> Array[Diagnostic] {
   let diagnostics = analyze_topology(policy)
   let rule_diags = analyze_rules(policy)
@@ -20,7 +20,7 @@ pub fn analyze_policy(policy : PolicyFile) -> Array[Diagnostic] {
 }
 
 ///|
-/// Runs sequential 5-tuple rule analysis (`FW001`, `FW002`, `FW003`, `FW007`) across all tables and chains.
+/// Runs sequential 5-tuple rule analysis (`FW001`–`FW003`, `FW007`–`FW008`) across all tables and chains.
 pub fn analyze_rules(policy : PolicyFile) -> Array[Diagnostic] {
   let diagnostics : Array[Diagnostic] = []
   for table in policy.tables {
@@ -43,6 +43,7 @@ pub fn analyze_rules(policy : PolicyFile) -> Array[Diagnostic] {
 /// - `FW002` (Warning): Redundant rule completely covered by an earlier exact rule with the same terminal action.
 /// - `FW003` (Warning): Conflicting partial overlap between two exact rules with opposite allow/deny verdicts.
 /// - `FW007` (Warning): Worldwide (`0.0.0.0/0` or `::/0`) `ACCEPT` exposure of high-risk sensitive ports.
+/// - `FW008` (Info): Worldwide `ACCEPT` touching high-risk ports gated by unmodeled extensions (manual review for bypass).
 pub fn analyze_chain_rules(
   table_name : String,
   chain : Chain,
@@ -225,8 +226,11 @@ fn is_loopback_input(rule : Rule) -> Bool {
 
 ///|
 /// Checks a single live `ACCEPT` rule for worldwide (`0.0.0.0/0` or `::/0`) exposure
-/// of high-risk management/database ports (`FW007`), safely excluding stateful `conntrack`,
-/// loopback `-i lo`, negated predicates, and outbound chains.
+/// of high-risk management/database ports (`FW007` Warning), and emits an audit notice
+/// (`FW008` Info) when an unmodeled extension (such as `-m limit`, `-m set`, or `--ctstate NEW`)
+/// gates a worldwide sensitive-port `ACCEPT` so potential static-analysis bypasses still get reviewed.
+/// Pure stateful return traffic (`ESTABLISHED,RELATED`), loopback `-i lo`, negated predicates,
+/// and outbound chains (`OUTPUT`/`POSTROUTING`) remain noise-free.
 fn check_sensitive_port_exposure(
   table_name : String,
   chain_name : String,
@@ -243,7 +247,7 @@ fn check_sensitive_port_exposure(
     rule.negate_src_ip ||
     rule.negate_proto ||
     rule.negate_dst_port ||
-    rule.has_unmodeled_match ||
+    rule.is_established_return ||
     is_loopback_input(rule) ||
     !rule.match_space.proto.supports_ports() {
     return
@@ -268,29 +272,51 @@ fn check_sensitive_port_exposure(
   if exposed.is_empty() {
     return
   }
-  let sb = StringBuilder::StringBuilder()
-  for i in 0..<exposed.length() {
-    if i > 0 {
-      sb.write_string(", ")
-    }
-    sb.write_string(exposed[i])
-  }
+  let ports_str = join_comma(exposed)
   let any_cidr = if rule.match_space.src_ip.is_v6() {
     "::/0"
   } else {
     "0.0.0.0/0"
   }
-  diagnostics.push({
-    code: "FW007",
-    severity: Warning,
-    table: table_name,
-    chain: chain_name,
-    line: rule.line,
-    span: rule.span,
-    related_line: None,
-    related_span: None,
-    message: "worldwide exposure (\{any_cidr}) of sensitive port(s) [\{sb.to_string()}]",
-  })
+  if rule.has_unmodeled_match {
+    let mods_str = join_comma(rule.unmodeled_modules)
+    diagnostics.push({
+      code: "FW008",
+      severity: Info,
+      table: table_name,
+      chain: chain_name,
+      line: rule.line,
+      span: rule.span,
+      related_line: None,
+      related_span: None,
+      message: "worldwide ACCEPT (\{any_cidr}) touching sensitive port(s) [\{ports_str}] is gated by unmodeled extension(s) [\{mods_str}]; manual review required to rule out bypass",
+    })
+  } else {
+    diagnostics.push({
+      code: "FW007",
+      severity: Warning,
+      table: table_name,
+      chain: chain_name,
+      line: rule.line,
+      span: rule.span,
+      related_line: None,
+      related_span: None,
+      message: "worldwide exposure (\{any_cidr}) of sensitive port(s) [\{ports_str}]",
+    })
+  }
+}
+
+///|
+/// Joins an array of strings with `", "` for human-readable diagnostic lists.
+fn join_comma(items : Array[String]) -> String {
+  let sb = StringBuilder::StringBuilder()
+  for i in 0..<items.length() {
+    if i > 0 {
+      sb.write_string(", ")
+    }
+    sb.write_string(items[i])
+  }
+  sb.to_string()
 }
 
 ///|

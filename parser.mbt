@@ -39,6 +39,8 @@ pub struct Rule {
   comment : String?
   action : PolicyAction
   has_unmodeled_match : Bool
+  unmodeled_modules : Array[String]
+  is_established_return : Bool
 }
 
 ///|
@@ -183,7 +185,9 @@ fn parse_iptables_internal(input : String, is_ipv6 : Bool) -> ParseResult {
     if line_tokens.is_empty() {
       continue
     }
-    let first = line_tokens[0]
+    // Support `iptables-save -c` per-rule leading `[pkts:bytes]` counters before `-A`/`-I`.
+    let effective_tokens = strip_leading_rule_counter(line_tokens)
+    let first = effective_tokens[0]
     match first.kind {
       TableHeader(tname) => {
         if current is Some(prev) {
@@ -219,7 +223,7 @@ fn parse_iptables_internal(input : String, is_ipv6 : Bool) -> ParseResult {
             implicit
           }
         }
-        parse_chain_decl(tb, cname, line_tokens, diagnostics)
+        parse_chain_decl(tb, cname, effective_tokens, diagnostics)
       }
       Word("COMMIT") =>
         match current {
@@ -254,7 +258,7 @@ fn parse_iptables_internal(input : String, is_ipv6 : Bool) -> ParseResult {
           Flag("-I") | Flag("--insert") => true
           _ => false
         }
-        parse_rule_line(tb, line_tokens, is_ipv6, is_insert, diagnostics)
+        parse_rule_line(tb, effective_tokens, is_ipv6, is_insert, diagnostics)
       }
       _ =>
         diagnostics.push({
@@ -444,6 +448,9 @@ fn parse_rule_line(
   let mut comment : String? = None
   let mut action : PolicyAction? = None
   let mut has_unmodeled_match = false
+  let unmodeled_modules : Array[String] = []
+  let ctstate_clauses : Array[(String, Bool)] = []
+  let mut has_unknown_flag = false
   let mut has_error = false
   let mut pending_neg = false
   while idx < tokens.length() {
@@ -608,10 +615,25 @@ fn parse_rule_line(
             match consume_text_arg(tokens, idx, flag, tok.span, diagnostics) {
               Some((mod_name, _, next_idx)) => {
                 idx = next_idx
-                match mod_name.to_lower() {
+                let lower = mod_name.to_lower()
+                match lower {
                   "tcp" | "udp" | "comment" => ()
-                  _ => has_unmodeled_match = true
+                  _ => {
+                    has_unmodeled_match = true
+                    push_unique_string(unmodeled_modules, lower)
+                  }
                 }
+              }
+              None => has_error = true
+            }
+          "--ctstate" | "--state" =>
+            // Capture connection-tracking state clauses explicitly so M3 can distinguish safe
+            // `ESTABLISHED,RELATED` return-traffic rules from risky `--ctstate NEW` / `! --ctstate`.
+            match consume_text_arg(tokens, idx, flag, tok.span, diagnostics) {
+              Some((val, _, next_idx)) => {
+                idx = next_idx
+                has_unmodeled_match = true
+                ctstate_clauses.push((val, neg))
               }
               None => has_error = true
             }
@@ -637,8 +659,13 @@ fn parse_rule_line(
               None => has_error = true
             }
           _ => {
-            // Gracefully preserve unknown module flags (e.g. --ctstate, --state, --dports, --limit)
+            // Gracefully preserve unknown module flags (e.g. --dports, --limit, --match-set)
+            // while recording them so M3 can flag potential static-audit bypasses (FW008).
             has_unmodeled_match = true
+            has_unknown_flag = true
+            if unmodeled_modules.is_empty() {
+              push_unique_string(unmodeled_modules, flag)
+            }
             while idx < tokens.length() && !is_flag_or_bang(tokens[idx].kind) {
               idx += 1
             }
@@ -698,6 +725,12 @@ fn parse_rule_line(
       return
     }
   }
+  let is_established_return = is_pure_established_return(
+    unmodeled_modules, ctstate_clauses, has_unknown_flag,
+  )
+  if has_unmodeled_match && unmodeled_modules.is_empty() {
+    unmodeled_modules.push("conntrack")
+  }
   let rule : Rule = {
     line: line_span.line,
     span: line_span,
@@ -715,6 +748,8 @@ fn parse_rule_line(
     comment,
     action: resolved_action,
     has_unmodeled_match,
+    unmodeled_modules,
+    is_established_return,
   }
   let chain_idx = ensure_chain_index(tb, chain_name, line_span)
   let rules = tb.chains[chain_idx].rules
@@ -833,4 +868,100 @@ fn parse_positive_int(s : String) -> Int32? {
   } else {
     None
   }
+}
+
+///|
+/// Strips an optional `iptables-save -c` leading `[pkts:bytes]` counter token before `-A`/`-I`.
+/// Fails closed (returns original tokens unchanged) if the counter format is malformed or not
+/// followed by a rule directive.
+fn strip_leading_rule_counter(line_tokens : Array[Token]) -> Array[Token] {
+  if line_tokens.length() < 2 {
+    return line_tokens
+  }
+  match (line_tokens[0].kind, line_tokens[1].kind) {
+    (Counter(raw), Flag("-A") | Flag("--append") | Flag("-I") | Flag("--insert")
+    ) =>
+      if is_valid_counter_text(raw) {
+        let out : Array[Token] = []
+        for k in 1..<line_tokens.length() {
+          out.push(line_tokens[k])
+        }
+        out
+      } else {
+        line_tokens
+      }
+    _ => line_tokens
+  }
+}
+
+///|
+/// Returns `true` if `raw` matches strict `<digits>:<digits>` packet/byte counter syntax.
+fn is_valid_counter_text(raw : String) -> Bool {
+  let parts = raw.split(":").collect()
+  if parts.length() != 2 {
+    return false
+  }
+  is_nonempty_digits(parts[0]) && is_nonempty_digits(parts[1])
+}
+
+///|
+/// Returns `true` if `part` is a non-empty ASCII decimal digit sequence.
+fn is_nonempty_digits(part : StringView) -> Bool {
+  if part.length() == 0 {
+    return false
+  }
+  for c in part {
+    if c < '0' || c > '9' {
+      return false
+    }
+  }
+  true
+}
+
+///|
+/// Appends `value` to `arr` only if not already present (preserves deterministic order).
+fn push_unique_string(arr : Array[String], value : String) -> Unit {
+  for existing in arr {
+    if existing == value {
+      return
+    }
+  }
+  arr.push(value)
+}
+
+///|
+/// Returns `true` iff a rule's unmodeled filters consist strictly of non-negated
+/// `conntrack`/`state` clauses matching only `ESTABLISHED` and/or `RELATED` packets.
+/// Any `NEW`, `INVALID`, `UNTRACKED`, negation `! --ctstate`, or extra unmodeled module
+/// returns `false` (Fail-Closed so M3 emits `FW008` for manual security review).
+fn is_pure_established_return(
+  unmodeled_modules : Array[String],
+  ctstate_clauses : Array[(String, Bool)],
+  has_unknown_flag : Bool,
+) -> Bool {
+  if has_unknown_flag || ctstate_clauses.is_empty() {
+    return false
+  }
+  for m in unmodeled_modules {
+    if m != "conntrack" && m != "state" {
+      return false
+    }
+  }
+  for clause in ctstate_clauses {
+    let (raw_states, negated) = clause
+    if negated {
+      return false
+    }
+    let parts = raw_states.split(",").collect()
+    if parts.is_empty() {
+      return false
+    }
+    for part in parts {
+      let state = part.to_owned().to_upper()
+      if state != "ESTABLISHED" && state != "RELATED" {
+        return false
+      }
+    }
+  }
+  true
 }
