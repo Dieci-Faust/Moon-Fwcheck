@@ -50,7 +50,7 @@ IPv4 地址本质上是一个 32 位无符号整数（`UInt`），像 `10.1.0.0/
 
 ## 开发笔记与安全设计
 
-- [开发者安全与工程学习笔记（M1 篇：解析歧义、移位回绕、双栈隔离、规范化与 Radix Trie）](docs/security-learning-notes.md)
+- [开发者安全与工程学习笔记（M1–M2 篇：解析歧义、移位回绕、双栈隔离、规范化、Radix Trie 与内核语义还原）](docs/security-learning-notes.md)
 
 ## License
 
