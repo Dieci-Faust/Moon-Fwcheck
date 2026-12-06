@@ -6,6 +6,14 @@ import {
 }
 
 // Values
+pub fn analyze_table_topology(Table) -> Array[Diagnostic]
+
+pub fn analyze_topology(PolicyFile) -> Array[Diagnostic]
+
+pub fn is_builtin_chain(String) -> Bool
+
+pub fn is_builtin_target_extension(String) -> Bool
+
 pub fn lex_iptables(String) -> LexResult
 
 pub fn parse_iptables_v4(String) -> ParseResult
@@ -32,6 +40,21 @@ pub(all) enum ChainPolicy {
   None
 }
 pub fn ChainPolicy::to_string(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub struct Diagnostic {
+  code : String
+  severity : Severity
+  table : String
+  chain : String
+  line : Int32
+  span : SourceSpan
+  related_line : Int32?
+  related_span : SourceSpan?
+  message : String
+}
+pub fn Diagnostic::new(String, Severity, String, String, Int32, SourceSpan, Int32?, SourceSpan?, String) -> Self
+pub fn Diagnostic::to_string(Self) -> String
 
 #derive(Eq, @debug.Debug)
 pub(all) enum IpRange {
@@ -228,6 +251,14 @@ pub struct Rule {
   has_unmodeled_match : Bool
 }
 pub fn Rule::is_exact_match_space(Self) -> Bool
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Severity {
+  Error
+  Warning
+  Info
+}
+pub fn Severity::to_string(Self) -> String
 
 #derive(Eq, @debug.Debug)
 pub struct SourceSpan {
