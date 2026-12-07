@@ -33,6 +33,30 @@ priv struct InboundContext {
 }
 
 ///|
+/// Result of checking whether a built-in chain's rules prevent a sensitive-port subspace
+/// from falling through to the chain's default `ACCEPT` policy.
+/// Strictly separates "occludes later rules in this chain" (`RETURN`/`GOTO`) from
+/// "provably prevents default `ACCEPT`" (`DROP`/`REJECT`/`ACCEPT` or a provably denying `GOTO`).
+priv enum DefaultPolicyOutcome {
+  Prevented
+  ReachesDefault
+  UncertainViaGoto(Array[String])
+}
+
+///|
+/// Per-port gated exposure entry pairing a sensitive port label with the unmodeled
+/// conditions that gate it, used so confirmed `FW007` ports never swallow distinct `FW008` ports.
+priv struct GatedPortFinding {
+  label : String
+  mut conditions : Array[String]
+}
+
+///|
+/// Maximum deduplicated/non-subsumed inbound call contexts tracked per chain before emitting
+/// an explicit `FW008` truncation notice (never silently drops unanalyzed paths).
+let max_inbound_contexts_per_chain : Int32 = 32
+
+///|
 /// Canonical list of high-risk management/database ports checked by `FW007`/`FW008`.
 fn sensitive_ports_catalog() -> Array[SensitivePort] {
   [
@@ -78,17 +102,30 @@ pub fn analyze_rules(policy : PolicyFile) -> Array[Diagnostic] {
 /// caller jump/goto constraints from `INPUT`/`FORWARD` entry hooks into downstream custom chains.
 pub fn analyze_table_rules(table : Table) -> Array[Diagnostic] {
   let diagnostics : Array[Diagnostic] = []
-  let contexts_per_chain = compute_inbound_contexts(table)
+  let (contexts_per_chain, truncated_chains) = compute_inbound_contexts(table)
   for i in 0..<table.chains.length() {
     let chain = table.chains[i]
     let chain_diags = analyze_chain_rules_internal(
       table.name,
-      table.is_ipv6,
+      Some(table),
       chain,
       contexts_per_chain[i],
     )
     for d in chain_diags {
       diagnostics.push(d)
+    }
+    if truncated_chains[i] {
+      diagnostics.push({
+        code: "FW008",
+        severity: Info,
+        table: table.name,
+        chain: chain.name,
+        line: chain.span.line,
+        span: chain.span,
+        related_line: None,
+        related_span: None,
+        message: "inbound call-path context budget (\{max_inbound_contexts_per_chain}) exceeded for chain '\{chain.name}'; remaining inbound paths were truncated and require manual review",
+      })
     }
   }
   diagnostics
@@ -98,27 +135,22 @@ pub fn analyze_table_rules(table : Table) -> Array[Diagnostic] {
 /// Analyzes a single chain's ordered rules top-to-bottom using path-compressed Radix Tries
 /// (`Ipv4Trie` / `Ipv6Trie`) to accelerate source-CIDR covering/overlapping candidate lookup.
 ///
-/// Consistency guarantee: when called standalone without a parent `Table`, only active
-/// built-in inbound entry hooks (`INPUT`/`FORWARD` in `filter`/`security`) receive a root
-/// worldwide inbound context (giving identical results to `analyze_table_rules`/`analyze_rules`);
-/// custom chains require table-level caller context via `analyze_table_rules`/`analyze_rules`.
+/// Consistency guarantee: uses `chain.is_ipv6` directly (never guesses IPv4 on empty IPv6 chains),
+/// and gives identical results to `analyze_table_rules`/`analyze_rules` for active built-in
+/// inbound entry hooks without table-level `Goto` targets; custom chains require table-level
+/// caller context via `analyze_table_rules`/`analyze_rules`.
 pub fn analyze_chain_rules(
   table_name : String,
   chain : Chain,
 ) -> Array[Diagnostic] {
-  let is_ipv6 = if chain.rules.is_empty() {
-    false
-  } else {
-    chain.rules[0].match_space.src_ip.is_v6()
-  }
   let inbound_contexts : Array[InboundContext] = if is_inbound_entry_hook(
       table_name, chain,
     ) {
-    [root_inbound_context(is_ipv6)]
+    [root_inbound_context(chain.is_ipv6)]
   } else {
     []
   }
-  analyze_chain_rules_internal(table_name, is_ipv6, chain, inbound_contexts)
+  analyze_chain_rules_internal(table_name, None, chain, inbound_contexts)
 }
 
 ///|
@@ -150,14 +182,20 @@ fn root_inbound_context(is_ipv6 : Bool) -> InboundContext {
 ///|
 /// Propagates satisfiable worldwide inbound call contexts from `INPUT`/`FORWARD` hooks
 /// along live (non-shadowed) `Jump`/`Goto` edges within `table`.
-fn compute_inbound_contexts(table : Table) -> Array[Array[InboundContext]] {
+/// Performs exact deduplication and context subsumption before counting against the budget,
+/// and records `truncated[idx] = true` whenever a non-subsumed path exceeds the budget.
+fn compute_inbound_contexts(
+  table : Table,
+) -> (Array[Array[InboundContext]], Array[Bool]) {
   let n = table.chains.length()
   let per_chain : Array[Array[InboundContext]] = []
+  let truncated : Array[Bool] = []
   for _ in 0..<n {
     per_chain.push([])
+    truncated.push(false)
   }
   if table.name != "filter" && table.name != "security" {
-    return per_chain
+    return (per_chain, truncated)
   }
   let chain_index : Map[String, Int32] = Map([])
   for i in 0..<n {
@@ -171,7 +209,6 @@ fn compute_inbound_contexts(table : Table) -> Array[Array[InboundContext]] {
       queue.push((i, root))
     }
   }
-  let max_contexts_per_chain = 32
   let mut head = 0
   while head < queue.length() {
     let (u_idx, ctx) = queue[head]
@@ -194,10 +231,14 @@ fn compute_inbound_contexts(table : Table) -> Array[Array[InboundContext]] {
                   ctx, rule, cur_blocked_tcp, cur_blocked_udp,
                 ) {
                 Some(next_ctx) =>
-                  if per_chain[v_idx].length() < max_contexts_per_chain &&
-                    !contains_context(per_chain[v_idx], next_ctx) {
-                    per_chain[v_idx].push(next_ctx)
-                    queue.push((v_idx, next_ctx))
+                  if !is_subsumed_by_any(per_chain[v_idx], next_ctx) {
+                    if per_chain[v_idx].length() <
+                      max_inbound_contexts_per_chain {
+                      per_chain[v_idx].push(next_ctx)
+                      queue.push((v_idx, next_ctx))
+                    } else {
+                      truncated[v_idx] = true
+                    }
                   }
                 None => ()
               }
@@ -213,7 +254,86 @@ fn compute_inbound_contexts(table : Table) -> Array[Array[InboundContext]] {
       }
     }
   }
-  per_chain
+  // Propagate truncation status downstream so chains only reachable past a truncated hub
+  // also report incomplete analysis rather than silent safety.
+  let trunc_queue : Array[Int32] = []
+  for i in 0..<n {
+    if truncated[i] {
+      trunc_queue.push(i)
+    }
+  }
+  let mut t_head = 0
+  while t_head < trunc_queue.length() {
+    let cur_idx = trunc_queue[t_head]
+    t_head += 1
+    for rule in table.chains[cur_idx].rules {
+      match rule.action.target_chain() {
+        Some(target) =>
+          match chain_index.get(target) {
+            Some(next_idx) =>
+              if !truncated[next_idx] {
+                truncated[next_idx] = true
+                trunc_queue.push(next_idx)
+              }
+            None => ()
+          }
+        None => ()
+      }
+    }
+  }
+  (per_chain, truncated)
+}
+
+///|
+/// Returns `true` if `candidate` is equal to or strictly dominated by any context in `existing`,
+/// meaning `candidate` cannot expose any additional sensitive port or stronger severity.
+fn is_subsumed_by_any(
+  existing : Array[InboundContext],
+  candidate : InboundContext,
+) -> Bool {
+  for broader in existing {
+    if context_subsumes(broader, candidate) {
+      return true
+    }
+  }
+  false
+}
+
+///|
+/// Returns `true` if `broader` covers at least every exposure reachable under `narrower`
+/// with equal or stronger diagnostic certainty (direct `FW007` dominates gated `FW008`).
+fn context_subsumes(
+  broader : InboundContext,
+  narrower : InboundContext,
+) -> Bool {
+  if broader == narrower {
+    return true
+  }
+  let gate_ok = !broader.has_unmodeled_gate ||
+    (
+      narrower.has_unmodeled_gate &&
+      broader.caller_conditions == narrower.caller_conditions
+    )
+  let unknown_ok = !narrower.dst_port_unknown || broader.dst_port_unknown
+  broader.dst_ip.contains(narrower.dst_ip) &&
+  broader.proto.contains(narrower.proto) &&
+  broader.src_port.contains(narrower.src_port) &&
+  broader.dst_port.contains(narrower.dst_port) &&
+  gate_ok &&
+  unknown_ok &&
+  is_int_subset(broader.blocked_tcp_ports, narrower.blocked_tcp_ports) &&
+  is_int_subset(broader.blocked_udp_ports, narrower.blocked_udp_ports)
+}
+
+///|
+/// Returns `true` if every integer in `sub` also appears in `sup`.
+fn is_int_subset(sub : Array[Int32], sup : Array[Int32]) -> Bool {
+  for x in sub {
+    if !contains_int(sup, x) {
+      return false
+    }
+  }
+  true
 }
 
 ///|
@@ -257,6 +377,56 @@ fn record_blocked_sensitive_ports(
 }
 
 ///|
+/// Computes the effective port-bearing protocol after intersecting `ctx_proto` with a rule's
+/// protocol predicate (supporting both positive `-p` and negated `! -p`).
+fn intersect_effective_protocol(
+  ctx_proto : Protocol,
+  rule_proto : Protocol,
+  negated : Bool,
+) -> Protocol? {
+  let eff = if negated {
+    match rule_proto {
+      Any => return None
+      Tcp =>
+        match ctx_proto {
+          Tcp => return None
+          Udp => Udp
+          Any => Udp
+          _ => return None
+        }
+      Udp =>
+        match ctx_proto {
+          Udp => return None
+          Tcp => Tcp
+          Any => Tcp
+          _ => return None
+        }
+      _ => if ctx_proto == rule_proto { return None } else { ctx_proto }
+    }
+  } else {
+    match ctx_proto.intersect(rule_proto) {
+      Some(p) => p
+      None => return None
+    }
+  }
+  if eff.supports_ports() {
+    Some(eff)
+  } else {
+    None
+  }
+}
+
+///|
+/// Computes the effective `PortSet` after applying a positive or negated port predicate onto `base`.
+fn narrow_port_set(base : PortSet, pred : PortSet, negated : Bool) -> PortSet? {
+  if negated {
+    subtract_port_set(base, pred)
+  } else {
+    base.intersect(pred)
+  }
+}
+
+///|
 /// Intersects `ctx` with a caller `Jump`/`Goto` `rule`, returning `None` if the edge
 /// cannot carry worldwide (`0.0.0.0/0` / `::/0`) non-loopback port-bearing traffic.
 fn narrow_context_by_rule(
@@ -268,8 +438,6 @@ fn narrow_context_by_rule(
   if is_loopback_input(rule) || is_established_return_heuristic(rule) {
     return None
   }
-  // Source IP must remain worldwide: restricted `-s 10.0.0.0/8` or empty `! -s 0.0.0.0/0`
-  // cannot deliver arbitrary public internet traffic into the target chain.
   if rule.negate_src_ip {
     if rule.match_space.src_ip.is_any() {
       return None
@@ -288,45 +456,35 @@ fn narrow_context_by_rule(
       None => return None
     }
   }
-  let next_proto = if rule.negate_proto {
-    if rule.match_space.proto == Any {
-      return None
-    }
-    if ctx.proto == rule.match_space.proto {
-      return None
-    }
-    ctx.proto
-  } else {
-    match ctx.proto.intersect(rule.match_space.proto) {
-      Some(p) => p
-      None => return None
-    }
+  let next_proto = match
+    intersect_effective_protocol(
+      ctx.proto,
+      rule.match_space.proto,
+      rule.negate_proto,
+    ) {
+    Some(p) => p
+    None => return None
   }
-  if !next_proto.supports_ports() {
-    return None
-  }
-  let next_src_port = if rule.negate_src_port {
-    match subtract_port_set(ctx.src_port, rule.match_space.src_port) {
-      Some(ps) => ps
-      None => return None
-    }
-  } else {
-    match ctx.src_port.intersect(rule.match_space.src_port) {
-      Some(ps) => ps
-      None => return None
-    }
+  let next_src_port = match
+    narrow_port_set(
+      ctx.src_port,
+      rule.match_space.src_port,
+      rule.negate_src_port,
+    ) {
+    Some(ps) => ps
+    None => return None
   }
   let mut next_dst_port = ctx.dst_port
   let mut next_dst_port_unknown = ctx.dst_port_unknown
   if rule.has_unmodeled_match && !rule.has_explicit_dst_port {
     next_dst_port_unknown = true
-  } else if rule.negate_dst_port {
-    match subtract_port_set(ctx.dst_port, rule.match_space.dst_port) {
-      Some(ps) => next_dst_port = ps
-      None => return None
-    }
   } else {
-    match ctx.dst_port.intersect(rule.match_space.dst_port) {
+    match
+      narrow_port_set(
+        ctx.dst_port,
+        rule.match_space.dst_port,
+        rule.negate_dst_port,
+      ) {
       Some(ps) => next_dst_port = ps
       None => return None
     }
@@ -377,10 +535,10 @@ fn subtract_port_set(a : PortSet, b : PortSet) -> PortSet? {
 }
 
 ///|
-/// Internal chain analyzer parameterized by address family and satisfiable inbound call contexts.
+/// Internal chain analyzer parameterized by optional parent `Table` and satisfiable inbound contexts.
 fn analyze_chain_rules_internal(
   table_name : String,
-  is_ipv6 : Bool,
+  table_opt : Table?,
   chain : Chain,
   inbound_contexts : Array[InboundContext],
 ) -> Array[Diagnostic] {
@@ -398,10 +556,16 @@ fn analyze_chain_rules_internal(
     // 1. Check full containment by an earlier live exact chain-terminating rule (FW001 / FW002).
     let mut is_dead = false
     let mut cover_candidates : Array[Int32] = []
-    if !has_tuple_negation(cur) {
+    let can_query_cover = !cur.negate_src_ip &&
+      !cur.negate_dst_ip &&
+      !cur.negate_proto &&
+      !cur.negate_src_port
+    if can_query_cover {
       cover_candidates = collect_cover_candidates(
         src_cidr, v4_trie, v6_trie, v4_non_cidr, v6_non_cidr, v4_all_live, v6_all_live,
       )
+    }
+    if !has_tuple_negation(cur) {
       let mut earliest_cover : Int32? = None
       for i in cover_candidates {
         if rules[i].covers_match(cur) {
@@ -510,11 +674,18 @@ fn analyze_chain_rules_internal(
       }
     }
   }
-  // 5. Audit default `ACCEPT` policy on inbound/forwarded entry hooks (P2 #5).
+  // 5. Audit default `ACCEPT` policy on inbound/forwarded entry hooks (P0-1, P2 #5).
+  // Strictly separates "exits this chain" (`RETURN`/`GOTO`) from "prevents default ACCEPT":
+  // in a built-in chain, `-j RETURN` directly invokes default `ACCEPT`, and `-g SUB` only
+  // prevents default `ACCEPT` if `SUB` provably terminates the port without falling back.
   if is_inbound_entry_hook(table_name, chain) &&
     chain.default_policy == ChainPolicy::Accept {
-    let any_src = if is_ipv6 { IpRange::any_v6() } else { IpRange::any_v4() }
-    let any_cidr = if is_ipv6 { "::/0" } else { "0.0.0.0/0" }
+    let any_src = if chain.is_ipv6 {
+      IpRange::any_v6()
+    } else {
+      IpRange::any_v4()
+    }
+    let any_cidr = if chain.is_ipv6 { "::/0" } else { "0.0.0.0/0" }
     let default_cover = collect_cover_candidates(
       cache_src_cidr(any_src),
       v4_trie,
@@ -524,37 +695,43 @@ fn analyze_chain_rules_internal(
       v4_all_live,
       v6_all_live,
     )
-    let default_exposed : Array[String] = []
+    default_cover.sort()
+    let default_fw007_ports : Array[String] = []
+    let default_fw008_ports : Array[String] = []
+    let mut uncertain_chains : Array[String] = []
     for sp in sensitive_ports_catalog() {
-      let tcp_covered = is_subspace_covered_by_rules(
-        any_src,
-        any_src,
-        Tcp,
-        PortSet::any(),
-        sp.port,
+      let tcp_out = evaluate_default_policy_outcome_for_port(
+        table_opt,
         rules,
         default_cover,
+        any_src,
+        Tcp,
+        sp.port,
       )
-      let fully_covered = if sp.tcp_only {
-        tcp_covered
+      let combined = if sp.tcp_only {
+        tcp_out
       } else {
-        tcp_covered &&
-        is_subspace_covered_by_rules(
-          any_src,
-          any_src,
-          Udp,
-          PortSet::any(),
-          sp.port,
+        let udp_out = evaluate_default_policy_outcome_for_port(
+          table_opt,
           rules,
           default_cover,
+          any_src,
+          Udp,
+          sp.port,
         )
+        combine_default_outcomes(tcp_out, udp_out)
       }
-      if !fully_covered {
-        default_exposed.push("\{sp.port}/\{sp.service}")
+      match combined {
+        Prevented => ()
+        ReachesDefault => default_fw007_ports.push("\{sp.port}/\{sp.service}")
+        UncertainViaGoto(chains) => {
+          default_fw008_ports.push("\{sp.port}/\{sp.service}")
+          uncertain_chains = merge_sorted_strings(uncertain_chains, chains)
+        }
       }
     }
-    if !default_exposed.is_empty() {
-      let ports_str = join_comma(default_exposed)
+    if !default_fw007_ports.is_empty() {
+      let ports_str = join_comma(default_fw007_ports)
       diagnostics.push({
         code: "FW007",
         severity: Warning,
@@ -567,8 +744,168 @@ fn analyze_chain_rules_internal(
         message: "default chain policy ACCEPT exposes sensitive port(s) [\{ports_str}] to worldwide traffic (\{any_cidr})",
       })
     }
+    if !default_fw008_ports.is_empty() {
+      let ports_str = join_comma(default_fw008_ports)
+      let chains_str = join_comma(uncertain_chains)
+      diagnostics.push({
+        code: "FW008",
+        severity: Info,
+        table: table_name,
+        chain: chain.name,
+        line: chain.span.line,
+        span: chain.span,
+        related_line: None,
+        related_span: None,
+        message: "default chain policy ACCEPT (\{any_cidr}) may be reached on sensitive port(s) [\{ports_str}] via goto chain(s) [\{chains_str}]; manual review required",
+      })
+    }
   }
   diagnostics
+}
+
+///|
+/// Combines TCP and UDP default-policy outcomes for dual-transport ports (e.g. 3389/RDP):
+/// if either transport reaches default `ACCEPT`, the port is confirmed exposed; else if either
+/// is uncertain via `GOTO`, flag for manual review; only if both are `Prevented` is it safe.
+fn combine_default_outcomes(
+  a : DefaultPolicyOutcome,
+  b : DefaultPolicyOutcome,
+) -> DefaultPolicyOutcome {
+  match (a, b) {
+    (ReachesDefault, _) | (_, ReachesDefault) => ReachesDefault
+    (UncertainViaGoto(ca), UncertainViaGoto(cb)) =>
+      UncertainViaGoto(merge_sorted_strings(ca, cb))
+    (UncertainViaGoto(c), _) | (_, UncertainViaGoto(c)) => UncertainViaGoto(c)
+    (Prevented, Prevented) => Prevented
+  }
+}
+
+///|
+/// Determines whether the earliest matching live exact rule in `sorted_cover` prevents
+/// `(any_src, any_src, target_proto, any_port, port)` from reaching default policy `ACCEPT`.
+fn evaluate_default_policy_outcome_for_port(
+  table_opt : Table?,
+  rules : Array[Rule],
+  sorted_cover : Array[Int32],
+  any_src : IpRange,
+  target_proto : Protocol,
+  port : Int32,
+) -> DefaultPolicyOutcome {
+  for i in sorted_cover {
+    let prev = rules[i]
+    if prev.match_space.src_ip.contains(any_src) &&
+      prev.match_space.dst_ip.contains(any_src) &&
+      prev.match_space.proto.contains(target_proto) &&
+      prev.match_space.src_port.contains(PortSet::any()) &&
+      prev.match_space.dst_port.contains_port(port) {
+      match prev.action {
+        Drop | Reject | Accept => return Prevented
+        Return => return ReachesDefault
+        Goto(target) => {
+          let visited : Array[String] = []
+          return trace_goto_default_outcome(
+            table_opt, target, any_src, target_proto, port, visited,
+          )
+        }
+        Log | Count | Jump(_) => ()
+      }
+    }
+  }
+  ReachesDefault
+}
+
+///|
+/// Traces a `-g/--goto` target chain for `(any_src, any_src, target_proto, any_port, port)`
+/// to determine whether the target chain provably prevents fallback to the built-in chain's
+/// default `ACCEPT`, falls back cleanly (`RETURN` / end-of-chain), or requires manual review.
+fn trace_goto_default_outcome(
+  table_opt : Table?,
+  target : String,
+  any_src : IpRange,
+  target_proto : Protocol,
+  port : Int32,
+  visited : Array[String],
+) -> DefaultPolicyOutcome {
+  for seen in visited {
+    if seen == target {
+      return UncertainViaGoto([target])
+    }
+  }
+  let table = match table_opt {
+    Some(t) => t
+    None => return UncertainViaGoto([target])
+  }
+  let chain = match table.find_chain(target) {
+    Some(c) => c
+    None => return UncertainViaGoto([target])
+  }
+  let next_visited : Array[String] = []
+  for seen in visited {
+    next_visited.push(seen)
+  }
+  next_visited.push(target)
+  let mut saw_nonexact_blocker = false
+  let mut saw_nonexact_return = false
+  for rule in chain.rules {
+    let covers_exact = rule.is_exact_match_space() &&
+      rule.match_space.src_ip.contains(any_src) &&
+      rule.match_space.dst_ip.contains(any_src) &&
+      rule.match_space.proto.contains(target_proto) &&
+      rule.match_space.src_port.contains(PortSet::any()) &&
+      rule.match_space.dst_port.contains_port(port)
+    if covers_exact {
+      match rule.action {
+        Drop | Reject | Accept =>
+          return if saw_nonexact_return {
+            UncertainViaGoto([target])
+          } else {
+            Prevented
+          }
+        Return =>
+          return if saw_nonexact_blocker {
+            UncertainViaGoto([target])
+          } else {
+            ReachesDefault
+          }
+        Goto(next_target) => {
+          let sub = trace_goto_default_outcome(
+            table_opt, next_target, any_src, target_proto, port, next_visited,
+          )
+          return match sub {
+            Prevented =>
+              if saw_nonexact_return {
+                UncertainViaGoto([target])
+              } else {
+                Prevented
+              }
+            ReachesDefault =>
+              if saw_nonexact_blocker {
+                UncertainViaGoto([target])
+              } else {
+                ReachesDefault
+              }
+            UncertainViaGoto(cs) => UncertainViaGoto(cs)
+          }
+        }
+        Log | Count | Jump(_) => ()
+      }
+    } else if rule.action.terminates_current_chain() &&
+      (rule.match_space.src_ip.is_any() || rule.negate_src_ip) &&
+      (rule.negate_proto || rule.match_space.proto.overlaps(target_proto)) &&
+      (rule.negate_dst_port || rule.match_space.dst_port.contains_port(port)) {
+      match rule.action {
+        Drop | Reject | Accept => saw_nonexact_blocker = true
+        Return | Goto(_) => saw_nonexact_return = true
+        _ => ()
+      }
+    }
+  }
+  // Falling off the end of a `-g/--goto` chain returns to the built-in chain's default policy.
+  if saw_nonexact_blocker {
+    UncertainViaGoto([target])
+  } else {
+    ReachesDefault
+  }
 }
 
 ///|
@@ -615,8 +952,9 @@ fn is_loopback_input(rule : Rule) -> Bool {
 
 ///|
 /// Evaluates a live `ACCEPT` rule under all satisfiable `inbound_contexts` reaching its chain.
-/// Emits at most one diagnostic (`FW007` Warning or `FW008` Info) guaranteed to correspond
-/// to an actual inbound call path whose caller conditions and unblocked port set permit exposure.
+/// Supports positive and negated port sets uniformly (`! --dport`, `! --dports`), and emits
+/// confirmed `FW007` findings alongside any distinct gated/unknown-scope `FW008` findings
+/// (deduplicating only ports already confirmed directly by `FW007`).
 fn check_sensitive_port_exposure(
   table_name : String,
   chain_name : String,
@@ -631,11 +969,8 @@ fn check_sensitive_port_exposure(
   }
   if !rule.match_space.src_ip.is_any() ||
     rule.negate_src_ip ||
-    rule.negate_proto ||
-    rule.negate_dst_port ||
     is_established_return_heuristic(rule) ||
-    is_loopback_input(rule) ||
-    !rule.match_space.proto.supports_ports() {
+    is_loopback_input(rule) {
     return
   }
   let any_cidr = if rule.match_space.src_ip.is_v6() {
@@ -644,11 +979,13 @@ fn check_sensitive_port_exposure(
     "0.0.0.0/0"
   }
   let rule_conds = collect_unmodeled_condition_list(rule)
-  let can_check_prior = !has_tuple_negation(rule)
+  let can_check_prior = !rule.negate_src_ip &&
+    !rule.negate_dst_ip &&
+    !rule.negate_proto &&
+    !rule.negate_src_port
   let rule_unknown_dst = rule.has_unmodeled_match && !rule.has_explicit_dst_port
   let direct_ports : Array[String] = []
-  let gated_ports : Array[String] = []
-  let mut gated_conds : Array[String] = []
+  let gated_findings : Array[GatedPortFinding] = []
   let mut unknown_scope = false
   let mut unknown_conds : Array[String] = []
   for ctx in inbound_contexts {
@@ -663,28 +1000,28 @@ fn check_sensitive_port_exposure(
         None => continue
       }
     }
-    let eff_proto = match ctx.proto.intersect(rule.match_space.proto) {
+    let eff_proto = match
+      intersect_effective_protocol(
+        ctx.proto,
+        rule.match_space.proto,
+        rule.negate_proto,
+      ) {
       Some(p) => p
       None => continue
     }
-    if !eff_proto.supports_ports() {
-      continue
-    }
-    let eff_src_port = if rule.negate_src_port {
-      match subtract_port_set(ctx.src_port, rule.match_space.src_port) {
-        Some(ps) => ps
-        None => continue
-      }
-    } else {
-      match ctx.src_port.intersect(rule.match_space.src_port) {
-        Some(ps) => ps
-        None => continue
-      }
+    let eff_src_port = match
+      narrow_port_set(
+        ctx.src_port,
+        rule.match_space.src_port,
+        rule.negate_src_port,
+      ) {
+      Some(ps) => ps
+      None => continue
     }
     let combined_conds = merge_sorted_strings(ctx.caller_conditions, rule_conds)
-    if rule_unknown_dst {
-      // Only flag unknown destination-port scope if the caller path itself still permits
-      // at least one unblocked sensitive port (or also has unknown port scope).
+    let eff_unknown_dst = rule_unknown_dst ||
+      (ctx.dst_port_unknown && !rule.has_explicit_dst_port)
+    if eff_unknown_dst {
       let caller_allows_sensitive = ctx.dst_port_unknown ||
         has_unblocked_sensitive_in_portset(
           rule.match_space.src_ip,
@@ -703,7 +1040,12 @@ fn check_sensitive_port_exposure(
       }
       continue
     }
-    let eff_dst_port = match ctx.dst_port.intersect(rule.match_space.dst_port) {
+    let eff_dst_port = match
+      narrow_port_set(
+        ctx.dst_port,
+        rule.match_space.dst_port,
+        rule.negate_dst_port,
+      ) {
       Some(ps) => ps
       None => continue
     }
@@ -727,14 +1069,15 @@ fn check_sensitive_port_exposure(
       if !occluded {
         let label = "\{sp.port}/\{sp.service}"
         if path_gated {
-          push_unique_string(gated_ports, label)
-          gated_conds = merge_sorted_strings(gated_conds, combined_conds)
+          record_gated_port_finding(gated_findings, label, combined_conds)
         } else {
           push_unique_string(direct_ports, label)
         }
       }
     }
   }
+  // Emit confirmed FW007 findings, plus any distinct gated or unknown-scope FW008 findings
+  // without swallowing separate services discovered on other inbound paths (P1 #2).
   if !direct_ports.is_empty() {
     let ports_str = join_comma(direct_ports)
     diagnostics.push({
@@ -748,9 +1091,21 @@ fn check_sensitive_port_exposure(
       related_span: None,
       message: "worldwide exposure (\{any_cidr}) of sensitive port(s) [\{ports_str}]",
     })
-  } else if !gated_ports.is_empty() {
-    let ports_str = join_comma(gated_ports)
-    let conds_str = join_comma(gated_conds)
+  }
+  let remaining_gated_ports : Array[String] = []
+  let mut remaining_gated_conds : Array[String] = []
+  for gf in gated_findings {
+    if !contains_string(direct_ports, gf.label) {
+      remaining_gated_ports.push(gf.label)
+      remaining_gated_conds = merge_sorted_strings(
+        remaining_gated_conds,
+        gf.conditions,
+      )
+    }
+  }
+  if !remaining_gated_ports.is_empty() {
+    let ports_str = join_comma(remaining_gated_ports)
+    let conds_str = join_comma(remaining_gated_conds)
     diagnostics.push({
       code: "FW008",
       severity: Info,
@@ -762,7 +1117,8 @@ fn check_sensitive_port_exposure(
       related_span: None,
       message: "worldwide ACCEPT (\{any_cidr}) touching sensitive port(s) [\{ports_str}] is gated by unmodeled condition(s) [\{conds_str}]; manual review required to rule out bypass",
     })
-  } else if unknown_scope {
+  }
+  if unknown_scope && direct_ports.length() < sensitive_ports_catalog().length() {
     let conds_str = join_comma(unknown_conds)
     diagnostics.push({
       code: "FW008",
@@ -776,6 +1132,22 @@ fn check_sensitive_port_exposure(
       message: "worldwide ACCEPT (\{any_cidr}) with unmodeled condition(s) [\{conds_str}] has unknown effective destination port scope; manual review required to rule out sensitive-port exposure",
     })
   }
+}
+
+///|
+/// Records or merges a gated sensitive port finding without duplicating port labels.
+fn record_gated_port_finding(
+  findings : Array[GatedPortFinding],
+  label : String,
+  conditions : Array[String],
+) -> Unit {
+  for gf in findings {
+    if gf.label == label {
+      gf.conditions = merge_sorted_strings(gf.conditions, conditions)
+      return
+    }
+  }
+  findings.push({ label, conditions, })
 }
 
 ///|
@@ -971,13 +1343,10 @@ fn join_comma(items : Array[String]) -> String {
 }
 
 ///|
-/// Returns `true` if `xs` already contains `target`.
-fn contains_context(
-  xs : Array[InboundContext],
-  target : InboundContext,
-) -> Bool {
+/// Returns `true` if `xs` contains `s`.
+fn contains_string(xs : Array[String], s : String) -> Bool {
   for x in xs {
-    if x == target {
+    if x == s {
       return true
     }
   }

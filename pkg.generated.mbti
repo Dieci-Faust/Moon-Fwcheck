@@ -38,6 +38,7 @@ pub fn version() -> String
 #derive(Eq, @debug.Debug)
 pub struct Chain {
   name : String
+  is_ipv6 : Bool
   default_policy : ChainPolicy
   span : SourceSpan
   rules : Array[Rule]

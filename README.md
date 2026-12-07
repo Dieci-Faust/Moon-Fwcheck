@@ -18,6 +18,10 @@
   - **链拓扑与规则静态分析（M3）**：`analyze_topology` / `analyze_table_topology`（`FW004`–`FW006`）、`analyze_rules` / `analyze_chain_rules`（`FW001`–`FW003`、`FW007`–`FW008`）、统一入口 `analyze_policy`。
 - **尚未交付的功能（见下方路线图）**：
   - `cmd/main` CLI 当前仅作为版本占位入口输出 `moon-fwcheck 0.1.0`，完整 CLI 参数、Packet Trace 模拟追踪、Text/JSON/SARIF 报告导出与 Python 交叉验证将在 **M4–M5** 交付。
+- **v0.1 公开接口迁移说明（供早期库调用方参考）**：
+  - **端口集合读取与构造**：`MatchSpace.src_port` / `dst_port` 已由单区间 `PortRange` 升级为私有封装的 `PortSet`；读取区间请改用 `.ranges()`（浅拷贝）或 `.contains_port(p)`，单区间构造仍可使用 `MatchSpace::new(..., PortRange, PortRange)`，多端口集合请使用 `MatchSpace::from_port_sets`。
+  - **动作枚举模式匹配**：`PolicyAction` 新增了 `Count`（省略 `-j`/`-g` 的仅计数规则）与 `Goto(String)`（`-g/--goto`），对 `PolicyAction` 做穷举 `match` 的调用方需补齐这两个分支（或改用辅助方法 `target_chain()`、`terminates_current_chain()`、`is_terminal_verdict()`）。
+  - **表感知内置入口链与纯事实 `Rule`**：原有的单参数 `is_builtin_chain(name)` 已替换为按表判定的 `is_builtin_chain_in_table(table_name, chain_name)` 及 `Chain::is_builtin_entry(table_name)`；`Rule` 不再暴露分析器策略字段 `is_established_return`，改为保留纯语法事实 `state_clauses : Array[StateMatchClause]`，`Table` 与 `Chain` 均携带 `is_ipv6 : Bool`；分析单张表可调用新增的 `analyze_table_rules(table)`。
 
 ## 实现流程
 

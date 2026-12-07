@@ -65,7 +65,7 @@ test "analyzer respects is_exact_match_space and avoids false positives on connt
     #|-A INPUT -s 10.0.0.0/8 -p tcp --dport 443 -j ACCEPT
     #|-A INPUT -s 10.0.0.0/8 -p tcp --dport 8080 -j DROP
     #|-A INPUT ! -s 10.0.0.0/8 -p tcp --dport 8080 -j ACCEPT
-    #|-A INPUT -p tcp ! --dport 22 -j ACCEPT
+    #|-A INPUT -s 10.0.0.0/8 -p tcp ! --dport 22 -j ACCEPT
     #|COMMIT
   let parsed = @moon_fwcheck.parse_iptables_v4(src)
   assert_eq(parsed.diagnostics.length(), 0)
@@ -76,7 +76,7 @@ test "analyzer respects is_exact_match_space and avoids false positives on connt
   // - `-i eth0` vs `-i eth1` not flagged as shadowing or overlap
   // - `LOG` is non-terminating so it does not shadow `ACCEPT`
   // - `! -s 10.0.0.0/8` is disjoint from `-s 10.0.0.0/8`
-  // - `! --dport 22` does NOT expose port 22
+  // - private `-s 10.0.0.0/8 ! --dport 22` is not worldwide exposure
   assert_eq(diags.length(), 0)
 }
 
@@ -684,4 +684,202 @@ test "analyzer audits default ACCEPT inbound chains and stays silent when catch-
     @moon_fwcheck.parse_iptables_v4(guarded_v4).policy,
   )
   assert_eq(d_guarded.length(), 0)
+  // 5. Empty IPv4 & IPv6 chains produce identical diagnostics via standalone analyze_chain_rules (P1 #4)
+  let t_v4 = @moon_fwcheck.parse_iptables_v4(empty_v4).policy
+    .find_table("filter")
+    .unwrap()
+  assert_eq(
+    @moon_fwcheck.analyze_chain_rules(
+      "filter",
+      t_v4.find_chain("INPUT").unwrap(),
+    ),
+    d_v4,
+  )
+  let t_v6 = @moon_fwcheck.parse_iptables_v6(empty_v6).policy
+    .find_table("filter")
+    .unwrap()
+  assert_eq(
+    @moon_fwcheck.analyze_chain_rules(
+      "filter",
+      t_v6.find_chain("INPUT").unwrap(),
+    ),
+    d_v6,
+  )
+}
+
+///|
+test "analyzer default ACCEPT audit handles RETURN and GOTO chains accurately (P0-1)" {
+  // 1. Built-in INPUT ACCEPT + `-p tcp --dport 22 -j RETURN` before `-j DROP`:
+  //    RETURN immediately invokes default ACCEPT => 22/SSH IS exposed (FW007), other 6 ports dropped!
+  let ret_accept =
+    #|*filter
+    #|:INPUT ACCEPT [0:0]
+    #|-A INPUT -p tcp --dport 22 -j RETURN
+    #|-A INPUT -j DROP
+    #|COMMIT
+  let d_ret_acc = @moon_fwcheck.analyze_rules(
+    @moon_fwcheck.parse_iptables_v4(ret_accept).policy,
+  )
+  assert_eq(d_ret_acc.length(), 1)
+  assert_eq(d_ret_acc[0].code, "FW007")
+  assert_eq(d_ret_acc[0].line, 2)
+  assert_true(d_ret_acc[0].message.contains("22/SSH"))
+  assert_false(d_ret_acc[0].message.contains("3306/MySQL"))
+  // 2. Built-in INPUT DROP + `-p tcp --dport 22 -j RETURN`: default policy is DROP => 0 diagnostics!
+  let ret_drop =
+    #|*filter
+    #|:INPUT DROP [0:0]
+    #|-A INPUT -p tcp --dport 22 -j RETURN
+    #|COMMIT
+  assert_eq(
+    @moon_fwcheck.analyze_rules(
+      @moon_fwcheck.parse_iptables_v4(ret_drop).policy,
+    ).length(),
+    0,
+  )
+  // 3. Built-in INPUT ACCEPT + GOTO paths:
+  //    - port 22 -> DENY_SUB (`-j DROP`) => provably prevented (NO warning!)
+  //    - port 3306 -> RET_SUB (`-j RETURN`) => reaches default ACCEPT => FW007 (3306/MySQL)!
+  //    - port 6379 -> COND_SUB (`-m limit ... -j DROP`, falls off end) => FW008 Info review (6379/Redis)!
+  let goto_cases =
+    #|*filter
+    #|:INPUT ACCEPT [0:0]
+    #|:DENY_SUB - [0:0]
+    #|:RET_SUB - [0:0]
+    #|:COND_SUB - [0:0]
+    #|-A INPUT -p tcp --dport 22 -g DENY_SUB
+    #|-A INPUT -p tcp --dport 3306 -g RET_SUB
+    #|-A INPUT -p tcp --dport 6379 -g COND_SUB
+    #|-A INPUT -j DROP
+    #|-A DENY_SUB -j DROP
+    #|-A RET_SUB -j RETURN
+    #|-A COND_SUB -m limit --limit 5/s -j DROP
+    #|COMMIT
+  let d_goto = @moon_fwcheck.analyze_rules(
+    @moon_fwcheck.parse_iptables_v4(goto_cases).policy,
+  )
+  assert_eq(d_goto.length(), 2)
+  assert_eq(d_goto[0].code, "FW007")
+  assert_true(d_goto[0].message.contains("3306/MySQL"))
+  assert_false(d_goto[0].message.contains("22/SSH"))
+  assert_false(d_goto[0].message.contains("6379/Redis"))
+  assert_eq(d_goto[1].code, "FW008")
+  assert_eq(d_goto[1].severity, Info)
+  assert_true(d_goto[1].message.contains("6379/Redis"))
+  assert_true(d_goto[1].message.contains("COND_SUB"))
+}
+
+///|
+test "analyzer reports inbound path context truncation without false alarms on equivalent paths (P1 #1)" {
+  // 1. 40 genuinely distinct non-subsumed caller contexts -> hits budget (32) and emits FW008 truncation notice!
+  let sb_fan = StringBuilder::StringBuilder()
+  sb_fan.write_string("*filter\n:INPUT DROP [0:0]\n:FAN_TARGET - [0:0]\n")
+  for p in 8001..<=8040 {
+    sb_fan.write_string("-A INPUT -p tcp --dport \{p} -j FAN_TARGET\n")
+  }
+  sb_fan.write_string("-A FAN_TARGET -j ACCEPT\nCOMMIT\n")
+  let d_fan = @moon_fwcheck.analyze_rules(
+    @moon_fwcheck.parse_iptables_v4(sb_fan.to_string()).policy,
+  )
+  assert_eq(d_fan.length(), 1)
+  assert_eq(d_fan[0].code, "FW008")
+  assert_eq(d_fan[0].severity, Info)
+  assert_eq(d_fan[0].chain, "FAN_TARGET")
+  assert_true(d_fan[0].message.contains("context budget"))
+  assert_true(d_fan[0].message.contains("truncated"))
+  // 2. 40 duplicate/subsumed jumps to the same target -> deduplicated/subsumed, NO truncation notice!
+  let sb_dup = StringBuilder::StringBuilder()
+  sb_dup.write_string("*filter\n:INPUT DROP [0:0]\n:DUP_TARGET - [0:0]\n")
+  for _ in 0..<40 {
+    sb_dup.write_string("-A INPUT -p tcp --dport 8080 -j DUP_TARGET\n")
+  }
+  sb_dup.write_string("-A DUP_TARGET -j ACCEPT\nCOMMIT\n")
+  let d_dup = @moon_fwcheck.analyze_rules(
+    @moon_fwcheck.parse_iptables_v4(sb_dup.to_string()).policy,
+  )
+  assert_eq(d_dup.length(), 0)
+}
+
+///|
+test "analyzer preserves both confirmed FW007 and distinct gated/unknown FW008 on merged paths (P1 #2)" {
+  let src =
+    #|*filter
+    #|:INPUT DROP [0:0]
+    #|:SHARED - [0:0]
+    #|-A INPUT -p tcp --dport 22 -j SHARED
+    #|-A INPUT -p tcp --dport 22 -m limit --limit 50/s -j SHARED
+    #|-A INPUT -p tcp --dport 3306 -m set --match-set db_peers src -j SHARED
+    #|-A INPUT -p tcp -m bpf --bytecode "4,48 0 0 9,21 0 1 6,6 0 0 1,6 0 0 0" -j SHARED
+    #|-A SHARED -j ACCEPT
+    #|COMMIT
+  let diags = @moon_fwcheck.analyze_rules(
+    @moon_fwcheck.parse_iptables_v4(src).policy,
+  )
+  // Expect 3 diagnostics on SHARED line 8:
+  // 1. FW007 for confirmed `22/SSH` (and gated `22/SSH` is deduplicated against it!)
+  // 2. FW008 for distinct gated `3306/MySQL` with `[set, --match-set]` (NOT swallowed by FW007!)
+  // 3. FW008 for unknown destination port scope via `[bpf, --bytecode]` (NOT swallowed by FW007!)
+  assert_eq(diags.length(), 3)
+  assert_eq(diags[0].code, "FW007")
+  assert_eq(diags[0].line, 8)
+  assert_true(diags[0].message.contains("22/SSH"))
+  assert_false(diags[0].message.contains("3306/MySQL"))
+  assert_eq(diags[1].code, "FW008")
+  assert_eq(diags[1].line, 8)
+  assert_true(diags[1].message.contains("3306/MySQL"))
+  assert_true(diags[1].message.contains("set"))
+  assert_false(diags[1].message.contains("22/SSH"))
+  assert_false(diags[1].message.contains("limit"))
+  assert_eq(diags[2].code, "FW008")
+  assert_eq(diags[2].line, 8)
+  assert_true(
+    diags[2].message.contains("unknown effective destination port scope"),
+  )
+  assert_true(diags[2].message.contains("bpf"))
+}
+
+///|
+test "analyzer audits complement ports of negated ! --dport and ! --dports on IPv4 & IPv6 (P1 #3)" {
+  let src_excl =
+    #|*filter
+    #|:INPUT DROP [0:0]
+    #|-A INPUT -p tcp -m multiport ! --dports 22,3306 -j ACCEPT
+    #|COMMIT
+  let d_v4 = @moon_fwcheck.analyze_rules(
+    @moon_fwcheck.parse_iptables_v4(src_excl).policy,
+  )
+  assert_eq(d_v4.length(), 1)
+  assert_eq(d_v4[0].code, "FW007")
+  assert_true(d_v4[0].message.contains("0.0.0.0/0"))
+  assert_false(d_v4[0].message.contains("22/SSH"))
+  assert_false(d_v4[0].message.contains("3306/MySQL"))
+  assert_true(d_v4[0].message.contains("6379/Redis"))
+  assert_true(d_v4[0].message.contains("2375/Docker"))
+  let d_v6 = @moon_fwcheck.analyze_rules(
+    @moon_fwcheck.parse_iptables_v6(src_excl).policy,
+  )
+  assert_eq(d_v6.length(), 1)
+  assert_eq(d_v6[0].code, "FW007")
+  assert_true(d_v6[0].message.contains("::/0"))
+  assert_false(d_v6[0].message.contains("22/SSH"))
+  assert_false(d_v6[0].message.contains("3306/MySQL"))
+  assert_true(d_v6[0].message.contains("6379/Redis"))
+  // Excluding ALL 7 sensitive ports yields 0 FW007 warnings on both IPv4 & IPv6
+  let src_all_excl =
+    #|*filter
+    #|:INPUT DROP [0:0]
+    #|-A INPUT -p tcp -m multiport ! --dports 22,2375,3306,3389,5432,6379,27017 -j ACCEPT
+    #|COMMIT
+  assert_eq(
+    @moon_fwcheck.analyze_rules(
+      @moon_fwcheck.parse_iptables_v4(src_all_excl).policy,
+    ).length(),
+    0,
+  )
+  assert_eq(
+    @moon_fwcheck.analyze_rules(
+      @moon_fwcheck.parse_iptables_v6(src_all_excl).policy,
+    ).length(),
+    0,
+  )
 }

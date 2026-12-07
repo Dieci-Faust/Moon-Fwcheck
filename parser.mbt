@@ -63,6 +63,7 @@ pub struct Rule {
 #derive(Eq, Debug)
 pub struct Chain {
   name : String
+  is_ipv6 : Bool
   default_policy : ChainPolicy
   span : SourceSpan
   rules : Array[Rule]
@@ -579,6 +580,7 @@ fn upsert_chain(
     if tb.chains[i].name == name {
       tb.chains[i] = {
         name,
+        is_ipv6: tb.is_ipv6,
         default_policy: policy,
         span,
         rules: tb.chains[i].rules,
@@ -586,7 +588,13 @@ fn upsert_chain(
       return
     }
   }
-  tb.chains.push({ name, default_policy: policy, span, rules: [], })
+  tb.chains.push({
+    name,
+    is_ipv6: tb.is_ipv6,
+    default_policy: policy,
+    span,
+    rules: [],
+  })
 }
 
 ///|
@@ -621,7 +629,7 @@ fn resolve_rule_chain_index(
     ChainPolicy::None
   }
   let idx = tb.chains.length()
-  tb.chains.push({ name, default_policy, span, rules: [], })
+  tb.chains.push({ name, is_ipv6: tb.is_ipv6, default_policy, span, rules: [], })
   Some(idx)
 }
 
