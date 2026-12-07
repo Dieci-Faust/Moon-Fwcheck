@@ -77,7 +77,7 @@ pub fn analyze_chain_rules(
       )
       let mut earliest_cover : Int32? = None
       for i in cover_candidates {
-        if rules[i].match_space.contains(cur.match_space) {
+        if rules[i].covers_match(cur) {
           match earliest_cover {
             None => earliest_cover = Some(i)
             Some(best) => if i < best { earliest_cover = Some(i) }
@@ -138,9 +138,9 @@ pub fn analyze_chain_rules(
         last_seen = i
         let prev = rules[i]
         if is_allow_action(prev.action) != is_allow_action(cur.action) &&
-          prev.match_space.overlaps(cur.match_space) &&
-          !prev.match_space.contains(cur.match_space) &&
-          !cur.match_space.contains(prev.match_space) {
+          prev.overlaps_match(cur) &&
+          !prev.covers_match(cur) &&
+          !cur.covers_match(prev) {
           diagnostics.push({
             code: "FW003",
             severity: Warning,
@@ -184,10 +184,7 @@ pub fn analyze_chain_rules(
 /// Returns `true` for packet-terminating firewall verdicts (`ACCEPT`, `DROP`, `REJECT`).
 /// Non-terminating / control-flow actions (`LOG`, `JUMP`, `RETURN`) are excluded from shadowing.
 fn is_terminal_verdict(action : PolicyAction) -> Bool {
-  match action {
-    Accept | Drop | Reject => true
-    Return | Log | Jump(_) => false
-  }
+  action.is_terminal_verdict()
 }
 
 ///|
@@ -255,7 +252,7 @@ fn check_sensitive_port_exposure(
     rule.negate_src_ip ||
     rule.negate_proto ||
     rule.negate_dst_port ||
-    rule.is_established_return ||
+    is_established_return_heuristic(rule) ||
     is_loopback_input(rule) ||
     !rule.match_space.proto.supports_ports() {
     return
@@ -285,7 +282,7 @@ fn check_sensitive_port_exposure(
     return
   }
   let ports_str = join_comma(exposed)
-  if has_unmodeled_exposure_gate(rule) {
+  if rule.has_unmodeled_match {
     let conds_str = format_unmodeled_conditions(rule)
     diagnostics.push({
       code: "FW008",
@@ -314,8 +311,7 @@ fn check_sensitive_port_exposure(
 }
 
 ///|
-/// Intersects high-risk sensitive ports against either the discrete `multiport_dst_ports`
-/// list or the rule's single `match_space.dst_port` interval.
+/// Intersects high-risk sensitive ports against `rule.dst_ports` (`PortSet`).
 fn collect_exposed_sensitive_ports(rule : Rule) -> Array[String] {
   let sensitive_ports : Array[SensitivePort] = [
     { port: 22, service: "SSH", tcp_only: true, },
@@ -328,18 +324,9 @@ fn collect_exposed_sensitive_ports(rule : Rule) -> Array[String] {
   ]
   let exposed : Array[String] = []
   let proto = rule.match_space.proto
-  let use_multiport = !rule.multiport_dst_ports.is_empty()
   for sp in sensitive_ports {
     let proto_matches = !sp.tcp_only || proto == Tcp || proto == Any
-    if !proto_matches {
-      continue
-    }
-    let port_matches = if use_multiport {
-      port_in_ranges(sp.port, rule.multiport_dst_ports)
-    } else {
-      rule.match_space.dst_port.contains_port(sp.port)
-    }
-    if port_matches {
+    if proto_matches && rule.dst_ports.contains_port(sp.port) {
       exposed.push("\{sp.port}/\{sp.service}")
     }
   }
@@ -347,35 +334,29 @@ fn collect_exposed_sensitive_ports(rule : Rule) -> Array[String] {
 }
 
 ///|
-/// Returns `true` if `port` belongs to any discrete `PortRange` in `ranges`.
-fn port_in_ranges(port : Int32, ranges : Array[PortRange]) -> Bool {
-  for pr in ranges {
-    if pr.contains_port(port) {
-      return true
-    }
-  }
-  false
-}
-
-///|
-/// Returns `true` if `rule` carries unmodeled constraints beyond a cleanly modeled
-/// discrete `multiport --dports` destination-port list.
-fn has_unmodeled_exposure_gate(rule : Rule) -> Bool {
-  if !rule.has_unmodeled_match {
+/// Static alert-suppression heuristic owned by the analyzer (not the parser):
+/// returns `true` iff a rule's unmodeled filters consist strictly of non-negated
+/// `conntrack`/`state` clauses matching only `ESTABLISHED` and/or `RELATED` state names.
+fn is_established_return_heuristic(rule : Rule) -> Bool {
+  if !rule.unmodeled_flags.is_empty() || rule.state_clauses.is_empty() {
     return false
   }
-  if rule.multiport_dst_ports.is_empty() {
-    return true
-  }
-  if !rule.unmodeled_flags.is_empty() || !rule.state_match_flags.is_empty() {
-    return true
-  }
   for m in rule.unmodeled_modules {
-    if m != "multiport" {
-      return true
+    if m != "conntrack" && m != "state" {
+      return false
     }
   }
-  false
+  for clause in rule.state_clauses {
+    if clause.negated || clause.states.is_empty() {
+      return false
+    }
+    for st in clause.states {
+      if st != "ESTABLISHED" && st != "RELATED" {
+        return false
+      }
+    }
+  }
+  true
 }
 
 ///|
@@ -386,7 +367,12 @@ fn format_unmodeled_conditions(rule : Rule) -> String {
   for m in rule.unmodeled_modules {
     combined.push(m)
   }
-  for sf in rule.state_match_flags {
+  let state_flags : Array[String] = []
+  for clause in rule.state_clauses {
+    push_unique_string(state_flags, clause.flag)
+  }
+  state_flags.sort()
+  for sf in state_flags {
     combined.push(sf)
   }
   for f in rule.unmodeled_flags {

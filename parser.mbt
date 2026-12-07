@@ -1,5 +1,5 @@
 ///|
-/// Terminal or jump target action of an `iptables` rule (`-j`).
+/// Terminal, control-flow, or counter-only action of an `iptables` rule (`-j` / `-g` / omitted).
 #derive(Eq, Debug)
 pub(all) enum PolicyAction {
   Accept
@@ -7,7 +7,9 @@ pub(all) enum PolicyAction {
   Reject
   Return
   Log
+  Count
   Jump(String)
+  Goto(String)
 }
 
 ///|
@@ -20,13 +22,26 @@ pub(all) enum ChainPolicy {
 }
 
 ///|
-/// Parsed L3/L4 firewall rule AST node with exact source location and match semantics.
+/// Raw connection-tracking state filter clause (`--ctstate` / `--state`) stored as a pure syntax fact.
+/// Alert-suppression heuristics live in the analyzer, not in the parser.
+#derive(Eq, Debug)
+pub struct StateMatchClause {
+  flag : String
+  states : Array[String]
+  negated : Bool
+}
+
+///|
+/// Parsed L3/L4 firewall rule AST node storing objective match facts and source coordinates.
 #derive(Eq, Debug)
 pub struct Rule {
   line : Int32
   span : SourceSpan
   chain : String
   match_space : MatchSpace
+  src_ports : PortSet
+  dst_ports : PortSet
+  has_explicit_dst_port : Bool
   negate_src_ip : Bool
   negate_dst_ip : Bool
   negate_proto : Bool
@@ -39,12 +54,9 @@ pub struct Rule {
   comment : String?
   action : PolicyAction
   has_unmodeled_match : Bool
-  has_explicit_dst_port : Bool
-  multiport_dst_ports : Array[PortRange]
+  state_clauses : Array[StateMatchClause]
   unmodeled_modules : Array[String]
-  state_match_flags : Array[String]
   unmodeled_flags : Array[String]
-  is_established_return : Bool
 }
 
 ///|
@@ -101,7 +113,37 @@ pub fn PolicyAction::to_string(self : PolicyAction) -> String {
     Reject => "REJECT"
     Return => "RETURN"
     Log => "LOG"
+    Count => "COUNT"
     Jump(target) => target
+    Goto(target) => "goto:\{target}"
+  }
+}
+
+///|
+/// Returns the target chain name for `Jump(target)` or `Goto(target)`, or `None`.
+pub fn PolicyAction::target_chain(self : PolicyAction) -> String? {
+  match self {
+    Jump(target) | Goto(target) => Some(target)
+    _ => None
+  }
+}
+
+///|
+/// Returns `true` if matching this action permanently terminates evaluation of the current chain
+/// (`ACCEPT`, `DROP`, `REJECT`, `RETURN`, or `-g/--goto`).
+pub fn PolicyAction::terminates_current_chain(self : PolicyAction) -> Bool {
+  match self {
+    Accept | Drop | Reject | Return | Goto(_) => true
+    Log | Count | Jump(_) => false
+  }
+}
+
+///|
+/// Returns `true` for packet-terminating allow/deny verdicts (`ACCEPT`, `DROP`, `REJECT`).
+pub fn PolicyAction::is_terminal_verdict(self : PolicyAction) -> Bool {
+  match self {
+    Accept | Drop | Reject => true
+    _ => false
   }
 }
 
@@ -116,9 +158,43 @@ pub fn ChainPolicy::to_string(self : ChainPolicy) -> String {
 }
 
 ///|
-/// Returns `true` when this rule's packet set is captured **exactly** by `self.match_space`
-/// (no `!` negations, no interface constraints, and no unmodeled stateful `-m` modules).
-/// Used by M3 static analysis to guarantee zero false positives on shadowing/redundancy.
+/// Returns `true` if `chain_name` is a standard Linux `netfilter` built-in hook chain
+/// for `table_name` per `iptables(8)` / `ip6tables(8)`.
+pub fn is_builtin_chain_in_table(
+  table_name : String,
+  chain_name : String,
+) -> Bool {
+  match table_name {
+    "filter" | "security" =>
+      chain_name == "INPUT" || chain_name == "FORWARD" || chain_name == "OUTPUT"
+    "nat" =>
+      chain_name == "PREROUTING" ||
+      chain_name == "INPUT" ||
+      chain_name == "OUTPUT" ||
+      chain_name == "POSTROUTING"
+    "mangle" =>
+      chain_name == "PREROUTING" ||
+      chain_name == "INPUT" ||
+      chain_name == "FORWARD" ||
+      chain_name == "OUTPUT" ||
+      chain_name == "POSTROUTING"
+    "raw" => chain_name == "PREROUTING" || chain_name == "OUTPUT"
+    _ => false
+  }
+}
+
+///|
+/// Returns `true` if `self` is an active built-in entry hook in `table_name`
+/// (valid built-in hook name for that table and not declared as a `-` user-defined chain).
+pub fn Chain::is_builtin_entry(self : Chain, table_name : String) -> Bool {
+  is_builtin_chain_in_table(table_name, self.name) &&
+  self.default_policy != ChainPolicy::None
+}
+
+///|
+/// Returns `true` when this rule's packet set is captured **exactly** by its modeled
+/// 5-tuple (`src_ip × dst_ip × proto × src_ports × dst_ports`, including discrete `multiport`
+/// `--sports`/`--dports`), with no `!` negations, no interface constraints, and no unmodeled modules.
 pub fn Rule::is_exact_match_space(self : Rule) -> Bool {
   !self.has_unmodeled_match &&
   !self.negate_src_ip &&
@@ -128,6 +204,123 @@ pub fn Rule::is_exact_match_space(self : Rule) -> Bool {
   !self.negate_dst_port &&
   self.in_iface is None &&
   self.out_iface is None
+}
+
+///|
+/// Returns `true` if every 5-tuple packet in `other`'s positive match model is covered by `self`
+/// (uses `PortSet` so contiguous ranges and discrete `multiport` sets share one exact algebra).
+pub fn Rule::covers_match(self : Rule, other : Rule) -> Bool {
+  self.match_space.src_ip.contains(other.match_space.src_ip) &&
+  self.match_space.dst_ip.contains(other.match_space.dst_ip) &&
+  self.match_space.proto.contains(other.match_space.proto) &&
+  self.src_ports.contains(other.src_ports) &&
+  self.dst_ports.contains(other.dst_ports)
+}
+
+///|
+/// Returns `true` if `self` and `other`'s positive 5-tuple match models share at least one packet.
+pub fn Rule::overlaps_match(self : Rule, other : Rule) -> Bool {
+  self.match_space.src_ip.overlaps(other.match_space.src_ip) &&
+  self.match_space.dst_ip.overlaps(other.match_space.dst_ip) &&
+  self.match_space.proto.overlaps(other.match_space.proto) &&
+  self.src_ports.overlaps(other.src_ports) &&
+  self.dst_ports.overlaps(other.dst_ports)
+}
+
+///|
+/// Evaluates `self`'s modeled L3/L4 predicates (including `!` negations and `PortSet`)
+/// against a concrete IPv4 5-tuple packet. Shared by M3 analysis and M4 packet tracing.
+pub fn Rule::matches_v4(
+  self : Rule,
+  src : Ipv4Addr,
+  dst : Ipv4Addr,
+  proto : Protocol,
+  src_port : Int32,
+  dst_port : Int32,
+) -> Bool {
+  if self.match_space.src_ip.is_v6() {
+    return false
+  }
+  let src_raw = self.match_space.src_ip.contains(
+    V4({ start: src.value, end: src.value, }),
+  )
+  let src_ok = if self.negate_src_ip { !src_raw } else { src_raw }
+  let dst_raw = self.match_space.dst_ip.contains(
+    V4({ start: dst.value, end: dst.value, }),
+  )
+  let dst_ok = if self.negate_dst_ip { !dst_raw } else { dst_raw }
+  let proto_raw = self.match_space.proto.contains(proto)
+  let proto_ok = if self.negate_proto { !proto_raw } else { proto_raw }
+  let sport_ok = match_port_set(
+    self.src_ports,
+    self.negate_src_port,
+    proto,
+    src_port,
+  )
+  let dport_ok = match_port_set(
+    self.dst_ports,
+    self.negate_dst_port,
+    proto,
+    dst_port,
+  )
+  src_ok && dst_ok && proto_ok && sport_ok && dport_ok
+}
+
+///|
+/// Evaluates `self`'s modeled L3/L4 predicates (including `!` negations and `PortSet`)
+/// against a concrete IPv6 5-tuple packet. Shared by M3 analysis and M4 packet tracing.
+pub fn Rule::matches_v6(
+  self : Rule,
+  src : Ipv6Addr,
+  dst : Ipv6Addr,
+  proto : Protocol,
+  src_port : Int32,
+  dst_port : Int32,
+) -> Bool {
+  if !self.match_space.src_ip.is_v6() {
+    return false
+  }
+  let src_raw = self.match_space.src_ip.contains(V6({ start: src, end: src, }))
+  let src_ok = if self.negate_src_ip { !src_raw } else { src_raw }
+  let dst_raw = self.match_space.dst_ip.contains(V6({ start: dst, end: dst, }))
+  let dst_ok = if self.negate_dst_ip { !dst_raw } else { dst_raw }
+  let proto_raw = self.match_space.proto.contains(proto)
+  let proto_ok = if self.negate_proto { !proto_raw } else { proto_raw }
+  let sport_ok = match_port_set(
+    self.src_ports,
+    self.negate_src_port,
+    proto,
+    src_port,
+  )
+  let dport_ok = match_port_set(
+    self.dst_ports,
+    self.negate_dst_port,
+    proto,
+    dst_port,
+  )
+  src_ok && dst_ok && proto_ok && sport_ok && dport_ok
+}
+
+///|
+/// Helper matching a `PortSet` (with optional `!` negation) against a packet port and protocol.
+fn match_port_set(
+  ports : PortSet,
+  negated : Bool,
+  proto : Protocol,
+  port : Int32,
+) -> Bool {
+  if ports.is_any() && !negated {
+    return true
+  }
+  if !proto.supports_ports() {
+    return false
+  }
+  let raw = ports.contains_port(port)
+  if negated {
+    !raw
+  } else {
+    raw
+  }
 }
 
 ///|
@@ -179,14 +372,20 @@ priv struct TableBuilder {
 fn parse_iptables_internal(input : String, is_ipv6 : Bool) -> ParseResult {
   let lex = lex_iptables(input)
   let diagnostics : Array[ParseDiagnostic] = []
+  let lex_error_lines : Map[Int32, Bool] = Map([])
   for err in lex.errors {
     diagnostics.push({ code: "PARSE001", message: err.message, span: err.span, })
+    lex_error_lines[err.span.line] = true
   }
   let lines = split_token_lines(lex.tokens)
   let tables : Array[Table] = []
   let mut current : TableBuilder? = None
   for line_tokens in lines {
     if line_tokens.is_empty() {
+      continue
+    }
+    // Fail-closed: never turn lexically corrupted/truncated lines into AST rules or declarations.
+    if lex_error_lines.contains(line_tokens[0].span.line) {
       continue
     }
     // Support `iptables-save -c` per-rule leading `[pkts:bytes]` counters before `-A`/`-I`.
@@ -368,25 +567,39 @@ fn upsert_chain(
 }
 
 ///|
-/// Ensures a chain exists before attaching a rule, returning its index in `tb.chains`.
-fn ensure_chain_index(
+/// Resolves a target chain index for attaching a rule.
+/// - In bare ACL snippets (`!tb.explicit`), auto-creates chains on demand.
+/// - In explicit `*table` files (`tb.explicit`), allows built-in hooks of that table (which always
+///   exist in the kernel) and declared `:CHAIN` entries, but fails closed with `PARSE003` on
+///   undeclared custom chains (matching `iptables-restore`).
+fn resolve_rule_chain_index(
   tb : TableBuilder,
   name : String,
   span : SourceSpan,
-) -> Int32 {
+  diagnostics : Array[ParseDiagnostic],
+) -> Int32? {
   for i in 0..<tb.chains.length() {
     if tb.chains[i].name == name {
-      return i
+      return Some(i)
     }
   }
-  let default_policy = match name {
-    "INPUT" | "FORWARD" | "OUTPUT" | "PREROUTING" | "POSTROUTING" =>
-      ChainPolicy::Accept
-    _ => ChainPolicy::None
+  let is_builtin = is_builtin_chain_in_table(tb.name, name)
+  if tb.explicit && !is_builtin {
+    diagnostics.push({
+      code: "PARSE003",
+      message: "rule references undeclared custom chain '\{name}' in table '*\{tb.name}' (missing ':\{name} - [0:0]' declaration)",
+      span,
+    })
+    return None
+  }
+  let default_policy = if is_builtin {
+    ChainPolicy::Accept
+  } else {
+    ChainPolicy::None
   }
   let idx = tb.chains.length()
   tb.chains.push({ name, default_policy, span, rules: [], })
-  idx
+  Some(idx)
 }
 
 ///|
@@ -438,12 +651,22 @@ fn parse_rule_line(
   let mut proto = Protocol::Any
   let mut src_port = PortRange::any()
   let mut dst_port = PortRange::any()
+  let mut src_ports = PortSet::any()
+  let mut dst_ports = PortSet::any()
+  let mut has_src_ip = false
+  let mut has_dst_ip = false
+  let mut has_proto = false
   let mut has_src_port = false
   let mut has_dst_port = false
+  let mut has_single_sport = false
   let mut has_single_dport = false
+  let mut has_multiport_sports = false
   let mut has_multiport_dports = false
+  let mut has_ambiguous_src_port = false
   let mut has_ambiguous_dst_port = false
-  let multiport_dst_ports : Array[PortRange] = []
+  let mut saw_multiport_module = false
+  let mut used_modeled_multiport = false
+  let mut multiport_had_unmodeled = false
   let mut negate_src_ip = false
   let mut negate_dst_ip = false
   let mut negate_proto = false
@@ -457,9 +680,8 @@ fn parse_rule_line(
   let mut action : PolicyAction? = None
   let mut has_unmodeled_match = false
   let unmodeled_modules : Array[String] = []
-  let state_match_flags : Array[String] = []
   let unmodeled_flags : Array[String] = []
-  let ctstate_clauses : Array[(String, Bool)] = []
+  let state_clauses : Array[StateMatchClause] = []
   let mut has_error = false
   let mut pending_neg = false
   while idx < tokens.length() {
@@ -501,8 +723,13 @@ fn parse_rule_line(
                 idx = next_idx
                 match parse_family_cidr(val, is_ipv6) {
                   Some(r) => {
+                    if has_src_ip {
+                      has_unmodeled_match = true
+                      push_unique_string(unmodeled_flags, flag)
+                    }
                     src_ip = r
-                    negate_src_ip = neg
+                    has_src_ip = true
+                    negate_src_ip = negate_src_ip || neg
                   }
                   None => {
                     diagnostics.push({
@@ -522,8 +749,13 @@ fn parse_rule_line(
                 idx = next_idx
                 match parse_family_cidr(val, is_ipv6) {
                   Some(r) => {
+                    if has_dst_ip {
+                      has_unmodeled_match = true
+                      push_unique_string(unmodeled_flags, flag)
+                    }
                     dst_ip = r
-                    negate_dst_ip = neg
+                    has_dst_ip = true
+                    negate_dst_ip = negate_dst_ip || neg
                   }
                   None => {
                     diagnostics.push({
@@ -543,8 +775,13 @@ fn parse_rule_line(
                 idx = next_idx
                 match Protocol::parse(val) {
                   Some(p) => {
+                    if has_proto {
+                      has_unmodeled_match = true
+                      push_unique_string(unmodeled_flags, flag)
+                    }
                     proto = p
-                    negate_proto = neg
+                    has_proto = true
+                    negate_proto = negate_proto || neg
                   }
                   None => {
                     diagnostics.push({
@@ -564,14 +801,50 @@ fn parse_rule_line(
                 idx = next_idx
                 match PortRange::parse(val) {
                   Some(pr) => {
+                    if has_single_sport || has_multiport_sports {
+                      has_ambiguous_src_port = true
+                      has_unmodeled_match = true
+                      push_unique_string(unmodeled_flags, flag)
+                    }
                     src_port = pr
+                    src_ports = PortSet::from_range(pr)
                     has_src_port = true
-                    negate_src_port = neg
+                    has_single_sport = true
+                    negate_src_port = negate_src_port || neg
                   }
                   None => {
                     diagnostics.push({
                       code: "PARSE006",
                       message: "invalid source port range '\{val}'",
+                      span: val_span,
+                    })
+                    has_error = true
+                  }
+                }
+              }
+              None => has_error = true
+            }
+          "--sports" | "--source-ports" =>
+            match consume_text_arg(tokens, idx, flag, tok.span, diagnostics) {
+              Some((val, val_span, next_idx)) => {
+                idx = next_idx
+                has_src_port = true
+                match PortSet::parse_list(val) {
+                  Some(ps) =>
+                    if neg || has_single_sport || has_multiport_sports {
+                      has_ambiguous_src_port = true
+                      has_unmodeled_match = true
+                      multiport_had_unmodeled = true
+                      push_unique_string(unmodeled_flags, flag)
+                    } else {
+                      src_ports = ps
+                      has_multiport_sports = true
+                      used_modeled_multiport = true
+                    }
+                  None => {
+                    diagnostics.push({
+                      code: "PARSE006",
+                      message: "invalid multiport source port list '\{val}'",
                       span: val_span,
                     })
                     has_error = true
@@ -592,9 +865,10 @@ fn parse_rule_line(
                       push_unique_string(unmodeled_flags, flag)
                     }
                     dst_port = pr
+                    dst_ports = PortSet::from_range(pr)
                     has_dst_port = true
                     has_single_dport = true
-                    negate_dst_port = neg
+                    negate_dst_port = negate_dst_port || neg
                   }
                   None => {
                     diagnostics.push({
@@ -609,25 +883,24 @@ fn parse_rule_line(
               None => has_error = true
             }
           "--dports" | "--destination-ports" =>
-            // Parse `-m multiport --dports` as a discrete set of `PortRange` intervals
-            // (never a `[min, max]` bounding box). Note: `--ports` matches `src OR dst` and
-            // therefore remains an unmodeled flag instead of narrowing `dst_port`.
+            // Parse `-m multiport --dports` directly into `PortSet` so shadowing, exposure,
+            // and M4 packet tracing share one exact discrete port-set representation.
+            // Note: `--ports` matches `src OR dst` and therefore remains an unmodeled flag.
             match consume_text_arg(tokens, idx, flag, tok.span, diagnostics) {
               Some((val, val_span, next_idx)) => {
                 idx = next_idx
-                has_unmodeled_match = true
-                push_unique_string(unmodeled_modules, "multiport")
                 has_dst_port = true
-                match parse_port_range_list(val) {
-                  Some(ranges) =>
+                match PortSet::parse_list(val) {
+                  Some(ps) =>
                     if neg || has_single_dport || has_multiport_dports {
                       has_ambiguous_dst_port = true
+                      has_unmodeled_match = true
+                      multiport_had_unmodeled = true
                       push_unique_string(unmodeled_flags, flag)
                     } else {
+                      dst_ports = ps
                       has_multiport_dports = true
-                      for pr in ranges {
-                        multiport_dst_ports.push(pr)
-                      }
+                      used_modeled_multiport = true
                     }
                   None => {
                     diagnostics.push({
@@ -646,7 +919,7 @@ fn parse_rule_line(
               Some((val, _, next_idx)) => {
                 idx = next_idx
                 in_iface = Some(val)
-                negate_in_iface = neg
+                negate_in_iface = negate_in_iface || neg
               }
               None => has_error = true
             }
@@ -655,7 +928,7 @@ fn parse_rule_line(
               Some((val, _, next_idx)) => {
                 idx = next_idx
                 out_iface = Some(val)
-                negate_out_iface = neg
+                negate_out_iface = negate_out_iface || neg
               }
               None => has_error = true
             }
@@ -666,6 +939,7 @@ fn parse_rule_line(
                 let lower = mod_name.to_lower()
                 match lower {
                   "tcp" | "udp" | "comment" => ()
+                  "multiport" => saw_multiport_module = true
                   _ => {
                     has_unmodeled_match = true
                     push_unique_string(unmodeled_modules, lower)
@@ -675,15 +949,19 @@ fn parse_rule_line(
               None => has_error = true
             }
           "--ctstate" | "--state" =>
-            // Capture connection-tracking state clauses and their exact flag source explicitly
-            // so M3 reports complete, order-independent review details and applies the static
-            // `ESTABLISHED,RELATED` suppression heuristic conservatively.
+            // Record raw connection-tracking state facts without embedding analyzer heuristics.
             match consume_text_arg(tokens, idx, flag, tok.span, diagnostics) {
               Some((val, _, next_idx)) => {
                 idx = next_idx
                 has_unmodeled_match = true
-                push_unique_string(state_match_flags, flag)
-                ctstate_clauses.push((val, neg))
+                let states : Array[String] = []
+                for part in val.split(",") {
+                  let st = part.to_owned().to_upper()
+                  if st.length() > 0 {
+                    states.push(st)
+                  }
+                }
+                state_clauses.push({ flag, states, negated: neg, })
               }
               None => has_error = true
             }
@@ -697,9 +975,42 @@ fn parse_rule_line(
             }
           "-j" | "--jump" =>
             match consume_text_arg(tokens, idx, flag, tok.span, diagnostics) {
-              Some((target, _, next_idx)) => {
+              Some((target, target_span, next_idx)) => {
                 idx = next_idx
-                action = Some(parse_action(target))
+                if action is Some(_) {
+                  diagnostics.push({
+                    code: "PARSE004",
+                    message: "duplicate '-j'/'-g' action in rule",
+                    span: target_span,
+                  })
+                  has_error = true
+                } else {
+                  action = Some(parse_action(target))
+                }
+              }
+              None => has_error = true
+            }
+          "-g" | "--goto" =>
+            match consume_text_arg(tokens, idx, flag, tok.span, diagnostics) {
+              Some((target, target_span, next_idx)) => {
+                idx = next_idx
+                if action is Some(_) {
+                  diagnostics.push({
+                    code: "PARSE004",
+                    message: "duplicate '-j'/'-g' action in rule",
+                    span: target_span,
+                  })
+                  has_error = true
+                } else if is_builtin_verdict_target(target) {
+                  diagnostics.push({
+                    code: "PARSE004",
+                    message: "'-g'/'--goto' requires a user-defined chain target, not built-in target '\{target}'",
+                    span: target_span,
+                  })
+                  has_error = true
+                } else {
+                  action = Some(Goto(target))
+                }
               }
               None => has_error = true
             }
@@ -710,8 +1021,11 @@ fn parse_rule_line(
             }
           _ => {
             // Gracefully preserve all unknown module flags (e.g. --limit, --match-set, --syn,
-            // --tcp-flags, --ports, --sports) without dropping subsequent flags.
+            // --tcp-flags, --ports) without dropping subsequent flags.
             has_unmodeled_match = true
+            if flag == "--ports" {
+              multiport_had_unmodeled = true
+            }
             push_unique_string(unmodeled_flags, flag)
             while idx < tokens.length() && !is_flag_or_bang(tokens[idx].kind) {
               idx += 1
@@ -746,19 +1060,28 @@ fn parse_rule_line(
     })
     has_error = true
   }
+  // Per `iptables(8)`, omitting `-j` and `-g` is a valid counter-only rule.
   let resolved_action = match action {
     Some(a) => a
-    None => {
-      diagnostics.push({
-        code: "PARSE004",
-        message: "rule in chain '\{chain_name}' missing '-j <TARGET>' action",
-        span: line_span,
-      })
-      return
-    }
+    None => Count
   }
   if has_error {
     return
+  }
+  if saw_multiport_module &&
+    (!used_modeled_multiport || multiport_had_unmodeled) {
+    has_unmodeled_match = true
+    push_unique_string(unmodeled_modules, "multiport")
+  }
+  let effective_src_ports = if has_ambiguous_src_port {
+    PortSet::any()
+  } else {
+    src_ports
+  }
+  let effective_dst_ports = if has_ambiguous_dst_port {
+    PortSet::any()
+  } else {
+    dst_ports
   }
   let match_space = match
     MatchSpace::new(src_ip, dst_ip, proto, src_port, dst_port) {
@@ -773,23 +1096,17 @@ fn parse_rule_line(
     }
   }
   unmodeled_modules.sort()
-  state_match_flags.sort()
   unmodeled_flags.sort()
-  let effective_multiport_dst_ports = if has_ambiguous_dst_port {
-    []
-  } else {
-    multiport_dst_ports
-  }
   let has_explicit_dst_port = !has_ambiguous_dst_port &&
     (has_single_dport || has_multiport_dports)
-  let is_established_return = is_pure_established_return(
-    unmodeled_modules, unmodeled_flags, effective_multiport_dst_ports, ctstate_clauses,
-  )
   let rule : Rule = {
     line: line_span.line,
     span: line_span,
     chain: chain_name,
     match_space,
+    src_ports: effective_src_ports,
+    dst_ports: effective_dst_ports,
+    has_explicit_dst_port,
     negate_src_ip,
     negate_dst_ip,
     negate_proto,
@@ -802,14 +1119,15 @@ fn parse_rule_line(
     comment,
     action: resolved_action,
     has_unmodeled_match,
-    has_explicit_dst_port,
-    multiport_dst_ports: effective_multiport_dst_ports,
+    state_clauses,
     unmodeled_modules,
-    state_match_flags,
     unmodeled_flags,
-    is_established_return,
   }
-  let chain_idx = ensure_chain_index(tb, chain_name, line_span)
+  let chain_idx = match
+    resolve_rule_chain_index(tb, chain_name, line_span, diagnostics) {
+    Some(i) => i
+    None => return
+  }
   let rules = tb.chains[chain_idx].rules
   if is_insert {
     let raw_pos = match insert_pos {
@@ -900,6 +1218,15 @@ fn parse_action(target : String) -> PolicyAction {
 }
 
 ///|
+/// Returns `true` if `target` is a built-in verdict/non-chain target forbidden after `-g`/`--goto`.
+fn is_builtin_verdict_target(target : String) -> Bool {
+  match target {
+    "ACCEPT" | "DROP" | "REJECT" | "RETURN" | "LOG" => true
+    _ => false
+  }
+}
+
+///|
 /// Returns `true` if `kind` begins a new flag or negation clause.
 fn is_flag_or_bang(kind : TokenKind) -> Bool {
   match kind {
@@ -985,68 +1312,4 @@ fn push_unique_string(arr : Array[String], value : String) -> Unit {
     }
   }
   arr.push(value)
-}
-
-///|
-/// Parses a comma-separated `multiport` port/range list (e.g. `"80,443,8000:8010"`)
-/// into a discrete `Array[PortRange]` without merging into a `[min, max]` bounding box.
-fn parse_port_range_list(raw : String) -> Array[PortRange]? {
-  let parts = raw.split(",").collect()
-  if parts.is_empty() {
-    return None
-  }
-  let out : Array[PortRange] = []
-  for part in parts {
-    let item = part.to_owned()
-    if item.length() == 0 {
-      return None
-    }
-    match PortRange::parse(item) {
-      Some(pr) => out.push(pr)
-      None => return None
-    }
-  }
-  Some(out)
-}
-
-///|
-/// Static alert-suppression heuristic: returns `true` iff a rule's unmodeled filters consist
-/// strictly of non-negated `conntrack`/`state` clauses matching only `ESTABLISHED` and/or
-/// `RELATED` state names, with no extra unknown flags or multiport clauses.
-/// Note: this is a conservative syntactic heuristic to avoid alert fatigue on standard
-/// return-traffic rules, not a dynamic connection-direction proof.
-fn is_pure_established_return(
-  unmodeled_modules : Array[String],
-  unmodeled_flags : Array[String],
-  multiport_dst_ports : Array[PortRange],
-  ctstate_clauses : Array[(String, Bool)],
-) -> Bool {
-  if !unmodeled_flags.is_empty() || ctstate_clauses.is_empty() {
-    return false
-  }
-  let allow_multiport = !multiport_dst_ports.is_empty()
-  for m in unmodeled_modules {
-    if m != "conntrack" &&
-      m != "state" &&
-      !(allow_multiport && m == "multiport") {
-      return false
-    }
-  }
-  for clause in ctstate_clauses {
-    let (raw_states, negated) = clause
-    if negated {
-      return false
-    }
-    let parts = raw_states.split(",").collect()
-    if parts.is_empty() {
-      return false
-    }
-    for part in parts {
-      let state = part.to_owned().to_upper()
-      if state != "ESTABLISHED" && state != "RELATED" {
-        return false
-      }
-    }
-  }
-  true
 }

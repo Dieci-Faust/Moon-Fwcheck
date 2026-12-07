@@ -18,6 +18,8 @@ pub fn analyze_topology(PolicyFile) -> Array[Diagnostic]
 
 pub fn is_builtin_chain(String) -> Bool
 
+pub fn is_builtin_chain_in_table(String, String) -> Bool
+
 pub fn is_builtin_target_extension(String) -> Bool
 
 pub fn lex_iptables(String) -> LexResult
@@ -38,6 +40,7 @@ pub struct Chain {
   span : SourceSpan
   rules : Array[Rule]
 }
+pub fn Chain::is_builtin_entry(Self, String) -> Bool
 
 #derive(Eq, @debug.Debug)
 pub(all) enum ChainPolicy {
@@ -198,8 +201,13 @@ pub(all) enum PolicyAction {
   Reject
   Return
   Log
+  Count
   Jump(String)
+  Goto(String)
 }
+pub fn PolicyAction::is_terminal_verdict(Self) -> Bool
+pub fn PolicyAction::target_chain(Self) -> String?
+pub fn PolicyAction::terminates_current_chain(Self) -> Bool
 pub fn PolicyAction::to_string(Self) -> String
 
 #derive(Eq, @debug.Debug)
@@ -259,6 +267,9 @@ pub struct Rule {
   span : SourceSpan
   chain : String
   match_space : MatchSpace
+  src_ports : PortSet
+  dst_ports : PortSet
+  has_explicit_dst_port : Bool
   negate_src_ip : Bool
   negate_dst_ip : Bool
   negate_proto : Bool
@@ -271,14 +282,15 @@ pub struct Rule {
   comment : String?
   action : PolicyAction
   has_unmodeled_match : Bool
-  has_explicit_dst_port : Bool
-  multiport_dst_ports : Array[PortRange]
+  state_clauses : Array[StateMatchClause]
   unmodeled_modules : Array[String]
-  state_match_flags : Array[String]
   unmodeled_flags : Array[String]
-  is_established_return : Bool
 }
+pub fn Rule::covers_match(Self, Self) -> Bool
 pub fn Rule::is_exact_match_space(Self) -> Bool
+pub fn Rule::matches_v4(Self, Ipv4Addr, Ipv4Addr, Protocol, Int32, Int32) -> Bool
+pub fn Rule::matches_v6(Self, Ipv6Addr, Ipv6Addr, Protocol, Int32, Int32) -> Bool
+pub fn Rule::overlaps_match(Self, Self) -> Bool
 
 #derive(Eq, @debug.Debug)
 pub(all) enum Severity {
@@ -296,6 +308,13 @@ pub struct SourceSpan {
 }
 pub fn SourceSpan::new(Int32, Int32, Int32) -> Self
 pub fn SourceSpan::to_string(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub struct StateMatchClause {
+  flag : String
+  states : Array[String]
+  negated : Bool
+}
 
 #derive(Eq, @debug.Debug)
 pub struct Table {

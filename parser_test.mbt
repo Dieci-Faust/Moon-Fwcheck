@@ -80,13 +80,13 @@ test "parse reports precise diagnostics and recovers across bad lines" {
     #|-A INPUT -s 2001:db8::/32 -j ACCEPT
     #|-A INPUT --dport 22 -j ACCEPT
     #|-A INPUT -s 10.0.0.0/8 -p tcp --dport 22 -j ACCEPT
-    #|-A INPUT -s 10.0.0.0/8
+    #|-A INPUT -s 10.0.0.0/8 -j
   let res = @moon_fwcheck.parse_iptables_v4(src)
   // Expect 5 diagnostics:
   // line 2: invalid chain policy (PARSE003)
   // line 3: IPv6 CIDR inside IPv4 iptables-save (PARSE005)
   // line 4: --dport without -p tcp/udp (PARSE006)
-  // line 6: missing -j target (PARSE004)
+  // line 6: missing target argument after -j (PARSE004)
   // line 1: *filter missing COMMIT at EOF (PARSE002)
   assert_eq(res.diagnostics.length(), 5)
   assert_eq(res.diagnostics[0].code, "PARSE003")
@@ -149,7 +149,7 @@ test "parse iptables-save -c leading rule counters and reject malformed counters
 }
 
 ///|
-test "parse classifies pure ESTABLISHED/RELATED vs NEW or custom unmodeled modules" {
+test "parse stores raw state clauses without embedding analyzer suppression heuristics" {
   let src =
     #|*filter
     #|:INPUT DROP [0:0]
@@ -164,20 +164,19 @@ test "parse classifies pure ESTABLISHED/RELATED vs NEW or custom unmodeled modul
     .unwrap()
     .find_chain("INPUT")
     .unwrap().rules
-  assert_true(rules[0].is_established_return)
   assert_eq(rules[0].unmodeled_modules, ["conntrack"])
-  assert_eq(rules[0].state_match_flags, ["--ctstate"])
+  assert_eq(rules[0].state_clauses.length(), 1)
+  assert_eq(rules[0].state_clauses[0].flag, "--ctstate")
+  assert_eq(rules[0].state_clauses[0].states, ["ESTABLISHED", "RELATED"])
+  assert_false(rules[0].state_clauses[0].negated)
   assert_eq(rules[0].unmodeled_flags, [])
-  assert_false(rules[1].is_established_return)
-  assert_eq(rules[1].unmodeled_modules, ["conntrack"])
-  assert_eq(rules[1].state_match_flags, ["--ctstate"])
-  assert_false(rules[2].is_established_return)
+  assert_eq(rules[1].state_clauses[0].states, ["NEW"])
   assert_eq(rules[2].unmodeled_modules, ["limit"])
   assert_eq(rules[2].unmodeled_flags, ["--limit"])
 }
 
 ///|
-test "parse collects modules, state flags, and unmodeled flags completely and order-independently" {
+test "parse collects modules, state clauses, and unmodeled flags completely and order-independently" {
   let src =
     #|*filter
     #|:INPUT DROP [0:0]
@@ -207,20 +206,65 @@ test "parse collects modules, state flags, and unmodeled flags completely and or
   assert_eq(rules[1].unmodeled_flags, ["--syn", "--tcp-flags"])
   // Duplicate module/flag deduplicated; --state preserved alongside -m limit regardless of order
   assert_eq(rules[2].unmodeled_modules, ["limit"])
-  assert_eq(rules[2].state_match_flags, ["--state"])
+  assert_eq(rules[2].state_clauses[0].flag, "--state")
   assert_eq(rules[2].unmodeled_flags, ["--limit"])
   assert_eq(rules[3].unmodeled_modules, ["limit"])
-  assert_eq(rules[3].state_match_flags, ["--state"])
+  assert_eq(rules[3].state_clauses[0].flag, "--state")
   assert_eq(rules[3].unmodeled_flags, ["--limit"])
-  // multiport --dports parsed as discrete PortRange list
+  // multiport --dports parsed as first-class exact PortSet (coalesces 8000,8001 -> 8000:8001)
   assert_true(rules[4].has_explicit_dst_port)
-  assert_eq(rules[4].multiport_dst_ports.length(), 3)
-  assert_eq(
-    rules[4].multiport_dst_ports[0],
-    @moon_fwcheck.PortRange::single(8000).unwrap(),
-  )
-  assert_eq(
-    rules[4].multiport_dst_ports[2],
-    @moon_fwcheck.PortRange::new(9000, 9010).unwrap(),
-  )
+  assert_true(rules[4].is_exact_match_space())
+  assert_eq(rules[4].dst_ports.to_string(), "8000:8001,9000:9010")
+}
+
+///|
+test "parse supports -g/--goto and counter-only rules, drops lex-corrupted lines, and rejects undeclared explicit-table chains" {
+  let src =
+    #|*filter
+    #|:INPUT DROP [0:0]
+    #|:CUSTOM_NEXT - [0:0]
+    #|-A INPUT -p tcp --dport 80
+    #|-A INPUT -s 10.0.0.0/8 -g CUSTOM_NEXT
+    #|-A INPUT -s 10.0.0.0/8 -g ACCEPT
+    #|-A INPUT -j ACCEPT "unterminated quote
+    #|-A UNDECLARED_CHAIN -j DROP
+    #|-A INPUT -s 10.1.0.0/16 -j DROP
+    #|COMMIT
+  let res = @moon_fwcheck.parse_iptables_v4(src)
+  // Diagnostics:
+  // line 7: PARSE001 (unterminated quote — truncated rule must NOT enter AST!)
+  // line 6: PARSE004 (-g ACCEPT invalid built-in verdict target)
+  // line 8: PARSE003 (undeclared custom chain in explicit *filter table)
+  assert_eq(res.diagnostics.length(), 3)
+  assert_eq(res.diagnostics[0].code, "PARSE001")
+  assert_eq(res.diagnostics[0].span.line, 7)
+  assert_eq(res.diagnostics[1].code, "PARSE004")
+  assert_eq(res.diagnostics[1].span.line, 6)
+  assert_eq(res.diagnostics[2].code, "PARSE003")
+  assert_eq(res.diagnostics[2].span.line, 8)
+  let filter = res.policy.find_table("filter").unwrap()
+  assert_true(filter.find_chain("UNDECLARED_CHAIN") is None)
+  let rules = filter.find_chain("INPUT").unwrap().rules
+  // Only lines 4 (Count), 5 (Goto), and 9 (Drop) entered AST — lex-corrupted line 7 was dropped!
+  assert_eq(rules.length(), 3)
+  assert_eq(rules[0].line, 4)
+  assert_eq(rules[0].action, Count)
+  assert_eq(rules[1].line, 5)
+  assert_eq(rules[1].action, Goto("CUSTOM_NEXT"))
+  assert_eq(rules[2].line, 9)
+  assert_eq(rules[2].action, Drop)
+  // Unified Rule::matches_v4 handles multiport and negation accurately
+  let src_multi =
+    #|-A INPUT ! -s 192.168.0.0/16 -p tcp -m multiport --dports 80,443 -j ACCEPT
+  let r_multi = @moon_fwcheck.parse_iptables_v4(src_multi).policy
+    .find_table("filter")
+    .unwrap()
+    .find_chain("INPUT")
+    .unwrap().rules[0]
+  let pub_ip = @moon_fwcheck.Ipv4Addr::parse("1.2.3.4").unwrap()
+  let priv_ip = @moon_fwcheck.Ipv4Addr::parse("192.168.1.5").unwrap()
+  let dst_ip = @moon_fwcheck.Ipv4Addr::parse("10.0.0.1").unwrap()
+  assert_true(r_multi.matches_v4(pub_ip, dst_ip, Tcp, 50000, 443))
+  assert_false(r_multi.matches_v4(pub_ip, dst_ip, Tcp, 50000, 22))
+  assert_false(r_multi.matches_v4(priv_ip, dst_ip, Tcp, 50000, 443))
 }

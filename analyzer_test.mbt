@@ -322,7 +322,7 @@ test "analyzer handles discrete multiport sets without bounding-box or unknown-p
     #|-A INPUT -p tcp -m multiport --dports 8000,8001 -j ACCEPT
     #|-A INPUT -p tcp -m multiport --dports 20,25 -j ACCEPT
     #|-A INPUT -p tcp -m multiport --dports 80,22,443 -j ACCEPT
-    #|-A INPUT -p tcp -m multiport --dports 80,22,443 -m limit --limit 100/s -j ACCEPT
+    #|-A INPUT -p tcp -m multiport --dports 80,3306,443 -m limit --limit 100/s -j ACCEPT
     #|-A INPUT -p tcp -m multiport --ports 8000,8001 -j ACCEPT
     #|-A INPUT -p tcp -m bpf --bytecode "4,48 0 0 9,21 0 1 6,6 0 0 1,6 0 0 0" -j ACCEPT
     #|-A INPUT -m conntrack --ctstate NEW -j ACCEPT
@@ -332,7 +332,7 @@ test "analyzer handles discrete multiport sets without bounding-box or unknown-p
   let diags = @moon_fwcheck.analyze_rules(parsed.policy)
   // Line 3 (`8000,8001`) & Line 4 (`20,25`, discrete NOT `[20..25]`): 0 diagnostics!
   // Line 5 (`80,22,443` without extra gate): FW007 listing ONLY `22/SSH`!
-  // Line 6 (`80,22,443` + `-m limit`): FW008 listing ONLY `22/SSH` + `limit`, `multiport`, `--limit`!
+  // Line 6 (`80,3306,443` + `-m limit`): FW008 listing ONLY `3306/MySQL` + `limit`, `--limit`!
   // Line 7 (`--ports` matches src OR dst), Line 8 (`-m bpf`), Line 9 (`--ctstate NEW` without `--dport`):
   //   FW008 with unknown effective destination port scope (must NOT fabricate `22/SSH` or `3306/MySQL`)!
   assert_eq(diags.length(), 5)
@@ -344,10 +344,10 @@ test "analyzer handles discrete multiport sets without bounding-box or unknown-p
   assert_eq(diags[1].code, "FW008")
   assert_eq(diags[1].severity, Info)
   assert_eq(diags[1].line, 6)
-  assert_true(diags[1].message.contains("22/SSH"))
+  assert_true(diags[1].message.contains("3306/MySQL"))
   assert_true(diags[1].message.contains("limit"))
   assert_true(diags[1].message.contains("--limit"))
-  assert_false(diags[1].message.contains("3306/MySQL"))
+  assert_false(diags[1].message.contains("22/SSH"))
   assert_eq(diags[2].code, "FW008")
   assert_eq(diags[2].line, 7)
   assert_true(
@@ -371,6 +371,35 @@ test "analyzer handles discrete multiport sets without bounding-box or unknown-p
   assert_true(diags[4].message.contains("conntrack"))
   assert_true(diags[4].message.contains("--ctstate"))
   assert_false(diags[4].message.contains("22/SSH"))
+}
+
+///|
+test "analyzer detects multiport shadowing, redundancy, and partial overlap (P2 #5)" {
+  let src =
+    #|*filter
+    #|:INPUT DROP [0:0]
+    #|-A INPUT -s 10.0.0.0/8 -p tcp --dport 80:443 -j ACCEPT
+    #|-A INPUT -s 10.0.0.0/8 -p tcp -m multiport --dports 80,443 -j DROP
+    #|-A INPUT -s 192.168.0.0/16 -p tcp -m multiport --dports 8000,8080 -j ACCEPT
+    #|-A INPUT -s 192.168.1.0/24 -p tcp --dport 8080 -j DROP
+    #|-A INPUT -s 192.168.0.0/16 -p tcp -m multiport --dports 8080,9000 -j DROP
+    #|COMMIT
+  let parsed = @moon_fwcheck.parse_iptables_v4(src)
+  assert_eq(parsed.diagnostics.length(), 0)
+  let diags = @moon_fwcheck.analyze_rules(parsed.policy)
+  // Line 4 (`{80, 443}` DROP) shadowed by Line 3 (`80:443` ACCEPT) => FW001
+  // Line 6 (`8080` DROP) shadowed by Line 5 (`{8000, 8080}` ACCEPT) => FW001
+  // Line 7 (`{8080, 9000}` DROP) partially overlaps Line 5 (`{8000, 8080}` ACCEPT) => FW003
+  assert_eq(diags.length(), 3)
+  assert_eq(diags[0].code, "FW001")
+  assert_eq(diags[0].line, 4)
+  assert_eq(diags[0].related_line, Some(3))
+  assert_eq(diags[1].code, "FW001")
+  assert_eq(diags[1].line, 6)
+  assert_eq(diags[1].related_line, Some(5))
+  assert_eq(diags[2].code, "FW003")
+  assert_eq(diags[2].line, 7)
+  assert_eq(diags[2].related_line, Some(5))
 }
 
 ///|
