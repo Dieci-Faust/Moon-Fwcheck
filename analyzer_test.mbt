@@ -429,3 +429,115 @@ test "analyzer FW008 condition listing is order-independent and keeps state sour
   assert_true(diags_a[0].message.contains("[--syn, --tcp-flags]"))
   assert_true(diags_a[1].message.contains("[limit, --state, --limit]"))
 }
+
+///|
+test "analyzer suppresses FW007 for ports already blocked by earlier rules (P1 #1)" {
+  let src =
+    #|*filter
+    #|:INPUT DROP [0:0]
+    #|-A INPUT -p tcp --dport 22 -j DROP
+    #|-A INPUT -p tcp --dport 20:25 -j ACCEPT
+    #|-A INPUT -p tcp -m multiport --dports 22,80 -j ACCEPT
+    #|-A INPUT -p tcp --dport 3389 -j DROP
+    #|-A INPUT -p udp --dport 3389 -j DROP
+    #|-A INPUT -p tcp --dport 3306 -j DROP
+    #|-A INPUT -p tcp --dport 3300:3400 -j ACCEPT
+    #|COMMIT
+  let parsed = @moon_fwcheck.parse_iptables_v4(src)
+  assert_eq(parsed.diagnostics.length(), 0)
+  let diags = @moon_fwcheck.analyze_rules(parsed.policy)
+  // Line 4 (`20:25` ACCEPT) & Line 5 (`22,80` ACCEPT): port 22 was already dropped on Line 3 => NO FW007!
+  // Line 9 (`3300:3400` ACCEPT): both 3306/TCP (line 8) and 3389/TCP (line 6) are already blocked => NO FW007!
+  assert_eq(diags.length(), 0)
+  // Partial source block (`10.0.0.0/8` DROP 22) does NOT protect the rest of `0.0.0.0/0` => FW007 still fires!
+  let src_partial =
+    #|*filter
+    #|:INPUT DROP [0:0]
+    #|-A INPUT -s 10.0.0.0/8 -p tcp --dport 22 -j DROP
+    #|-A INPUT -p tcp --dport 20:25 -j ACCEPT
+    #|COMMIT
+  let diags_partial = @moon_fwcheck.analyze_rules(
+    @moon_fwcheck.parse_iptables_v4(src_partial).policy,
+  )
+  assert_eq(diags_partial.length(), 1)
+  assert_eq(diags_partial[0].code, "FW007")
+  assert_true(diags_partial[0].message.contains("22/SSH"))
+}
+
+///|
+test "analyzer shares inbound reachability so orphan and OUTPUT-only chains do not report FW007 (P1 #2)" {
+  let src =
+    #|*filter
+    #|:INPUT DROP [0:0]
+    #|:OUTPUT ACCEPT [0:0]
+    #|:OUT_HELPER - [0:0]
+    #|:ORPHAN_CHAIN - [0:0]
+    #|:IN_HELPER - [0:0]
+    #|-A OUTPUT -j OUT_HELPER
+    #|-A OUT_HELPER -p tcp --dport 22 -j ACCEPT
+    #|-A ORPHAN_CHAIN -p tcp --dport 3306 -j ACCEPT
+    #|-A INPUT -g IN_HELPER
+    #|-A IN_HELPER -p tcp --dport 6379 -j ACCEPT
+    #|COMMIT
+  let parsed = @moon_fwcheck.parse_iptables_v4(src)
+  assert_eq(parsed.diagnostics.length(), 0)
+  let diags = @moon_fwcheck.analyze_rules(parsed.policy)
+  // OUT_HELPER (only reachable from OUTPUT) and ORPHAN_CHAIN (unreachable) MUST NOT trigger FW007!
+  // IN_HELPER (reachable from INPUT via -g) MUST trigger FW007 for 6379/Redis!
+  assert_eq(diags.length(), 1)
+  assert_eq(diags[0].code, "FW007")
+  assert_eq(diags[0].chain, "IN_HELPER")
+  assert_eq(diags[0].line, 11)
+  assert_true(diags[0].message.contains("6379/Redis"))
+}
+
+///|
+test "analyzer catches shadowing after RETURN and GOTO, while counter-only rules stay non-terminating (P2 #6, P1 #4)" {
+  let src =
+    #|*filter
+    #|:INPUT DROP [0:0]
+    #|:CUSTOM_RET - [0:0]
+    #|:CUSTOM_GOTO - [0:0]
+    #|-A INPUT -p tcp --dport 80
+    #|-A INPUT -p tcp --dport 80 -j ACCEPT
+    #|-A INPUT -j CUSTOM_RET
+    #|-A INPUT -s 10.0.0.0/8 -g CUSTOM_GOTO
+    #|-A INPUT -s 10.1.0.0/16 -j DROP
+    #|-A CUSTOM_RET -j RETURN
+    #|-A CUSTOM_RET -p tcp --dport 22 -j ACCEPT
+    #|-A CUSTOM_GOTO -j ACCEPT
+    #|COMMIT
+  let parsed = @moon_fwcheck.parse_iptables_v4(src)
+  assert_eq(parsed.diagnostics.length(), 0)
+  let diags = @moon_fwcheck.analyze_rules(parsed.policy)
+  // Line 5 is counter-only (Count) => does NOT shadow Line 6!
+  // Line 9 (`10.1.0.0/16` DROP) is shadowed by Line 8 (`10.0.0.0/8` GOTO CUSTOM_GOTO) => FW001!
+  // Line 11 (`22/SSH` ACCEPT in CUSTOM_RET) is shadowed by Line 10 (`RETURN`) => FW001 (and NO FW007)!
+  // Line 12 (`CUSTOM_GOTO` ACCEPT all, reachable via INPUT -g) => FW007!
+  assert_eq(diags.length(), 3)
+  assert_eq(diags[0].code, "FW001")
+  assert_eq(diags[0].line, 9)
+  assert_eq(diags[0].related_line, Some(8))
+  assert_eq(diags[1].code, "FW001")
+  assert_eq(diags[1].line, 11)
+  assert_eq(diags[1].related_line, Some(10))
+  assert_eq(diags[2].code, "FW007")
+  assert_eq(diags[2].chain, "CUSTOM_GOTO")
+  assert_eq(diags[2].line, 12)
+}
+
+///|
+test "analyzer never shadows downstream rules from a lex-corrupted rule line (P1 #3)" {
+  let src =
+    #|*filter
+    #|:INPUT DROP [0:0]
+    #|-A INPUT -j ACCEPT "unclosed quote
+    #|-A INPUT -s 10.0.0.0/8 -p tcp --dport 443 -j DROP
+    #|COMMIT
+  let parsed = @moon_fwcheck.parse_iptables_v4(src)
+  assert_eq(parsed.diagnostics.length(), 1)
+  assert_eq(parsed.diagnostics[0].code, "PARSE001")
+  // Corrupted line 3 was dropped fail-closed, so line 4 must NOT get a false FW001 shadowing error!
+  let diags = @moon_fwcheck.analyze_policy(parsed.policy)
+  assert_eq(diags.length(), 0)
+}

@@ -189,6 +189,45 @@ test "diagnostic formatting and constructor" {
     "[FW004] error (*filter/CHAIN_B line 10): chain jump cycle detected: CHAIN_A -> CHAIN_B -> CHAIN_A (related: line 4)",
   )
   assert_eq(@moon_fwcheck.Severity::Info.to_string(), "info")
-  assert_true(@moon_fwcheck.is_builtin_chain("PREROUTING"))
-  assert_false(@moon_fwcheck.is_builtin_chain("MY_CUSTOM"))
+  assert_true(@moon_fwcheck.is_builtin_chain_in_table("nat", "PREROUTING"))
+  assert_false(@moon_fwcheck.is_builtin_chain_in_table("filter", "PREROUTING"))
+  assert_false(@moon_fwcheck.is_builtin_chain_in_table("filter", "MY_CUSTOM"))
+}
+
+///|
+test "topology uses table-aware builtin entry hooks and follows -g/--goto edges" {
+  let src =
+    #|*filter
+    #|:INPUT DROP [0:0]
+    #|:PREROUTING - [0:0]
+    #|:GOTO_USED - [0:0]
+    #|:GOTO_LOOP_A - [0:0]
+    #|:GOTO_LOOP_B - [0:0]
+    #|-A INPUT -g GOTO_USED
+    #|-A GOTO_USED -g GOTO_LOOP_A
+    #|-A GOTO_LOOP_A -g GOTO_LOOP_B
+    #|-A GOTO_LOOP_B -g GOTO_LOOP_A
+    #|-A GOTO_USED -g MISSING_GOTO
+    #|-A PREROUTING -j DROP
+    #|COMMIT
+  let parsed = @moon_fwcheck.parse_iptables_v4(src)
+  assert_eq(parsed.diagnostics.length(), 0)
+  let diags = @moon_fwcheck.analyze_topology(parsed.policy)
+  // Expect:
+  // - FW005: goto undefined chain MISSING_GOTO (line 11)
+  // - FW004: cycle GOTO_LOOP_A -> GOTO_LOOP_B -> GOTO_LOOP_A (line 10)
+  // - FW006: `:PREROUTING - [0:0]` in `*filter` is NOT a built-in entry hook => unreachable custom chain (line 3)!
+  // - GOTO_USED / GOTO_LOOP_A / GOTO_LOOP_B ARE reachable via `-g` so NOT reported as FW006!
+  assert_eq(diags.length(), 3)
+  assert_eq(diags[0].code, "FW005")
+  assert_eq(diags[0].line, 11)
+  assert_true(diags[0].message.contains("MISSING_GOTO"))
+  assert_eq(diags[1].code, "FW004")
+  assert_eq(diags[1].line, 10)
+  assert_true(
+    diags[1].message.contains("GOTO_LOOP_A -> GOTO_LOOP_B -> GOTO_LOOP_A"),
+  )
+  assert_eq(diags[2].code, "FW006")
+  assert_eq(diags[2].chain, "PREROUTING")
+  assert_eq(diags[2].line, 3)
 }

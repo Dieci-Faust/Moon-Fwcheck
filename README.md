@@ -4,11 +4,20 @@
 
 ## 基本介绍
 
-`moon-fwcheck` 是一款纯 MoonBit 实现的防火墙规则离线静态安全评估与模拟工具，支持解析用户导出的 `iptables-save` 及通用 `CIDR ACL` 规则文本。
+`moon-fwcheck` 是一款纯 MoonBit 实现的防火墙规则离线静态安全评估与模拟工具。项目分阶段迭代交付：目前已完成 **M1–M3 核心解析、网络建模与静态安全分析库**，正在持续推进 **M4–M7（数据包路径模拟追踪、Text/JSON/SARIF 报告、完整 CLI 与离线交互工作台）**。
 
-现在很多开发者会直接用 AI 生成服务器防火墙配置，但规则一多很容易出现隐蔽逻辑错误。本项目主要做两件事：
-1. **离线规则体检（省 AI Token、防配炸）**：自动揪出被前面规则挡死的阴影规则（Shadowing）、冗余规则（Redundancy）、策略冲突以及链跳转错误，把基础排错留在本地完成，避免反复烧 Token 让 AI 盲改。
-2. **数据包路径模拟追踪（Packet Trace）**：离线模拟一个虚拟网络包会如何穿过各条规则链、最终被放行还是拦截，用来给 AI 生成的安全配置做根源性验证，避免上线后误封端口或把自己锁在服务器外面。
+现在很多开发者会直接用 AI 生成服务器防火墙配置，但规则一多很容易出现隐蔽逻辑错误。本项目的核心目标包含两块：
+1. **离线规则体检（已落地 M1–M3，省 AI Token、防配炸）**：自动揪出被前面规则挡死的阴影规则（Shadowing）、冗余规则（Redundancy）、策略冲突、公网高危端口暴露以及链跳转拓扑错误，把基础排错留在本地完成，避免反复烧 Token 让 AI 盲改。
+2. **数据包路径模拟追踪与报告导出（规划于 M4–M5）**：离线模拟虚拟网络包穿过各条规则链的完整路径并导出 Text / JSON / SARIF 报告，为 AI 生成的防火墙配置提供确定性验证。
+
+## 当前版本状态与可用接口（v0.1 · M1–M3）
+
+- **当前已可直接调用的 MoonBit 库接口**（完整签名见 [`pkg.generated.mbti`](pkg.generated.mbti)）：
+  - **网络建模与前缀树（M1）**：`Ipv4Addr` / `Ipv4Cidr` / `Ipv4Range`、`Ipv6Addr` / `Ipv6Cidr` / `Ipv6Range`、`PortRange` / `PortSet`、`Protocol`、`MatchSpace`、`Ipv4Trie[T]`、`Ipv6Trie[T]`；
+  - **词法与语法解析（M2）**：`lex_iptables`、`parse_iptables_v4`、`parse_iptables_v6`（支持带 `*table`/`COMMIT` 的完整 `iptables-save` / `ip6tables-save`、`iptables-save -c` 行首计数器、`-g/--goto`、仅计数规则、`-m multiport --dports/--sports` 以及裸 `-A`/`-I` 规则片段）；
+  - **链拓扑与规则静态分析（M3）**：`analyze_topology` / `analyze_table_topology`（`FW004`–`FW006`）、`analyze_rules` / `analyze_chain_rules`（`FW001`–`FW003`、`FW007`–`FW008`）、统一入口 `analyze_policy`。
+- **尚未交付的功能（见下方路线图）**：
+  - `cmd/main` CLI 当前仅作为版本占位入口输出 `moon-fwcheck 0.1.0`，完整 CLI 参数、Packet Trace 模拟追踪、Text/JSON/SARIF 报告导出与 Python 交叉验证将在 **M4–M5** 交付。
 
 ## 实现流程
 

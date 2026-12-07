@@ -1,5 +1,5 @@
 ///|
-/// High-risk sensitive service port entry used by `FW007` worldwide exposure detection.
+/// High-risk sensitive service port entry used by `FW007`/`FW008` exposure analysis.
 priv struct SensitivePort {
   port : Int32
   service : String
@@ -7,8 +7,17 @@ priv struct SensitivePort {
 }
 
 ///|
+/// Precomputed source CIDR classification computed once per rule during chain analysis.
+priv enum CachedSrcCidr {
+  V4Cidr(Ipv4Cidr)
+  V6Cidr(Ipv6Cidr)
+  V4NonCidr
+  V6NonCidr
+}
+
+///|
 /// Runs the full M3 static analysis pipeline (`FW001`–`FW008`) on a parsed `PolicyFile`:
-/// 1. Chain jump topology analysis (`FW004`–`FW006`)
+/// 1. Chain jump/goto topology analysis (`FW004`–`FW006`)
 /// 2. Sequential 5-tuple rule conflict, exposure, and unmodeled-extension audit (`FW001`–`FW003`, `FW007`–`FW008`)
 pub fn analyze_policy(policy : PolicyFile) -> Array[Diagnostic] {
   let diagnostics = analyze_topology(policy)
@@ -20,12 +29,20 @@ pub fn analyze_policy(policy : PolicyFile) -> Array[Diagnostic] {
 }
 
 ///|
-/// Runs sequential 5-tuple rule analysis (`FW001`–`FW003`, `FW007`–`FW008`) across all tables and chains.
+/// Runs sequential 5-tuple rule analysis (`FW001`–`FW003`, `FW007`–`FW008`) across all tables and chains,
+/// sharing topology-level inbound reachability so orphan chains and `OUTPUT`-only helper chains
+/// never trigger false-positive inbound exposure warnings.
 pub fn analyze_rules(policy : PolicyFile) -> Array[Diagnostic] {
   let diagnostics : Array[Diagnostic] = []
   for table in policy.tables {
+    let inbound_reachable = inbound_reachable_chains(table)
     for chain in table.chains {
-      let chain_diags = analyze_chain_rules(table.name, chain)
+      let check_exposure = inbound_reachable.contains(chain.name)
+      let chain_diags = analyze_chain_rules_internal(
+        table.name,
+        chain,
+        check_exposure,
+      )
       for d in chain_diags {
         diagnostics.push(d)
       }
@@ -39,14 +56,31 @@ pub fn analyze_rules(policy : PolicyFile) -> Array[Diagnostic] {
 /// (`Ipv4Trie` / `Ipv6Trie`) to accelerate source-CIDR covering/overlapping candidate lookup.
 ///
 /// Diagnostics emitted:
-/// - `FW001` (Error): Shadowed rule completely occluded by an earlier exact rule with a different terminal action.
-/// - `FW002` (Warning): Redundant rule completely covered by an earlier exact rule with the same terminal action.
-/// - `FW003` (Warning): Conflicting partial overlap between two exact rules with opposite allow/deny verdicts.
-/// - `FW007` (Warning): Worldwide (`0.0.0.0/0` or `::/0`) `ACCEPT` exposure of high-risk sensitive ports.
-/// - `FW008` (Info): Worldwide `ACCEPT` touching high-risk ports gated by unmodeled extensions (manual review for bypass).
+/// - `FW001` (Error): Shadowed rule completely occluded by an earlier exact chain-terminating rule
+///   (`ACCEPT`, `DROP`, `REJECT`, `RETURN`, or `GOTO`) with a different action.
+/// - `FW002` (Warning): Redundant rule completely covered by an earlier exact chain-terminating rule
+///   with the same action.
+/// - `FW003` (Warning): Conflicting partial overlap between two exact allow/deny verdict rules.
+/// - `FW007` (Warning): Worldwide (`0.0.0.0/0` or `::/0`) `ACCEPT` exposure of unblocked sensitive ports.
+/// - `FW008` (Info): Worldwide `ACCEPT` touching unblocked sensitive ports (or with unknown effective
+///   destination port scope) gated by unmodeled extensions.
 pub fn analyze_chain_rules(
   table_name : String,
   chain : Chain,
+) -> Array[Diagnostic] {
+  let check_exposure = is_standalone_inbound_exposure_chain(
+    table_name,
+    chain.name,
+  )
+  analyze_chain_rules_internal(table_name, chain, check_exposure)
+}
+
+///|
+/// Internal chain analyzer parameterized by whether `chain` is reachable from inbound/forwarded hooks.
+fn analyze_chain_rules_internal(
+  table_name : String,
+  chain : Chain,
+  check_exposure : Bool,
 ) -> Array[Diagnostic] {
   let diagnostics : Array[Diagnostic] = []
   let rules = chain.rules
@@ -58,22 +92,16 @@ pub fn analyze_chain_rules(
   let v6_all_live : Array[Int32] = []
   for j in 0..<rules.length() {
     let cur = rules[j]
-    if !is_terminal_verdict(cur.action) {
-      continue
-    }
-    // 1. Check full containment by an earlier live exact rule (FW001 shadowing / FW002 redundancy).
-    // Soundness: if `prev` is exact (P(prev) == M(prev)) and `cur` has no 5-tuple negations
-    // (P(cur) <= M(cur)), then M(prev) >= M(cur) mathematically proves P(prev) >= P(cur).
+    let src_cidr = cache_src_cidr(cur.match_space.src_ip)
+    // 1. Check full containment by an earlier live exact chain-terminating rule (FW001 / FW002).
+    // Any earlier exact `ACCEPT`/`DROP`/`REJECT`/`RETURN`/`GOTO` permanently exits this chain,
+    // occluding any subsequent rule (including `ACCEPT`/`DROP`/`RETURN`/`GOTO`/`JUMP`/`LOG`/`COUNT`)
+    // whose positive match model is contained and has no 5-tuple negations.
     let mut is_dead = false
+    let mut cover_candidates : Array[Int32] = []
     if !has_tuple_negation(cur) {
-      let cover_candidates = collect_cover_candidates(
-        cur.match_space.src_ip,
-        v4_trie,
-        v6_trie,
-        v4_non_cidr,
-        v6_non_cidr,
-        v4_all_live,
-        v6_all_live,
+      cover_candidates = collect_cover_candidates(
+        src_cidr, v4_trie, v6_trie, v4_non_cidr, v6_non_cidr, v4_all_live, v6_all_live,
       )
       let mut earliest_cover : Int32? = None
       for i in cover_candidates {
@@ -117,17 +145,10 @@ pub fn analyze_chain_rules(
     if is_dead {
       continue
     }
-    // 2. Check partial conflicting overlap (FW003) between two live exact rules with opposite verdicts.
-    // Both rules must be exact so unmodeled predicates (e.g. -i eth0 vs -i eth1) never cause false positives.
-    if cur.is_exact_match_space() {
+    // 2. Check partial conflicting overlap (FW003) between two live exact allow/deny verdict rules.
+    if cur.action.is_terminal_verdict() && cur.is_exact_match_space() {
       let overlap_candidates = collect_overlap_candidates(
-        cur.match_space.src_ip,
-        v4_trie,
-        v6_trie,
-        v4_non_cidr,
-        v6_non_cidr,
-        v4_all_live,
-        v6_all_live,
+        src_cidr, v4_trie, v6_trie, v4_non_cidr, v6_non_cidr, v4_all_live, v6_all_live,
       )
       overlap_candidates.sort()
       let mut last_seen = -1
@@ -137,7 +158,8 @@ pub fn analyze_chain_rules(
         }
         last_seen = i
         let prev = rules[i]
-        if is_allow_action(prev.action) != is_allow_action(cur.action) &&
+        if prev.action.is_terminal_verdict() &&
+          is_allow_action(prev.action) != is_allow_action(cur.action) &&
           prev.overlaps_match(cur) &&
           !prev.covers_match(cur) &&
           !cur.covers_match(prev) {
@@ -155,24 +177,35 @@ pub fn analyze_chain_rules(
         }
       }
     }
-    // 3. Check worldwide exposure of high-risk sensitive ports (FW007).
-    check_sensitive_port_exposure(table_name, chain.name, cur, diagnostics)
-    // 4. Index live exact terminal rules into the family-specific Radix Trie for subsequent rules.
-    if cur.is_exact_match_space() {
-      match cur.match_space.src_ip {
-        V4(r) => {
+    // 3. Check worldwide exposure of unblocked high-risk sensitive ports (FW007 / FW008).
+    if check_exposure {
+      check_sensitive_port_exposure(
+        table_name,
+        chain.name,
+        cur,
+        rules,
+        cover_candidates,
+        diagnostics,
+      )
+    }
+    // 4. Index live exact chain-terminating rules into the family-specific Radix Trie once.
+    if cur.action.terminates_current_chain() && cur.is_exact_match_space() {
+      match src_cidr {
+        V4Cidr(cidr) => {
           v4_all_live.push(j)
-          match r.to_cidr() {
-            Some(cidr) => v4_trie.insert(cidr, j)
-            None => v4_non_cidr.push(j)
-          }
+          v4_trie.insert(cidr, j)
         }
-        V6(r) => {
+        V4NonCidr => {
+          v4_all_live.push(j)
+          v4_non_cidr.push(j)
+        }
+        V6Cidr(cidr) => {
           v6_all_live.push(j)
-          match r.to_cidr() {
-            Some(cidr) => v6_trie.insert(cidr, j)
-            None => v6_non_cidr.push(j)
-          }
+          v6_trie.insert(cidr, j)
+        }
+        V6NonCidr => {
+          v6_all_live.push(j)
+          v6_non_cidr.push(j)
         }
       }
     }
@@ -181,10 +214,20 @@ pub fn analyze_chain_rules(
 }
 
 ///|
-/// Returns `true` for packet-terminating firewall verdicts (`ACCEPT`, `DROP`, `REJECT`).
-/// Non-terminating / control-flow actions (`LOG`, `JUMP`, `RETURN`) are excluded from shadowing.
-fn is_terminal_verdict(action : PolicyAction) -> Bool {
-  action.is_terminal_verdict()
+/// Computes the source CIDR classification once for a rule's `src_ip`.
+fn cache_src_cidr(src_ip : IpRange) -> CachedSrcCidr {
+  match src_ip {
+    V4(r) =>
+      match r.to_cidr() {
+        Some(cidr) => V4Cidr(cidr)
+        None => V4NonCidr
+      }
+    V6(r) =>
+      match r.to_cidr() {
+        Some(cidr) => V6Cidr(cidr)
+        None => V6NonCidr
+      }
+  }
 }
 
 ///|
@@ -207,9 +250,13 @@ fn has_tuple_negation(rule : Rule) -> Bool {
 }
 
 ///|
-/// Returns `true` if rules in `(table_name, chain_name)` guard inbound/forwarded traffic
-/// where `ACCEPT` from `0.0.0.0/0` or `::/0` exposes server ports to the internet.
-fn is_inbound_exposure_chain(table_name : String, chain_name : String) -> Bool {
+/// Fallback inbound-exposure chain predicate when `analyze_chain_rules` is called standalone
+/// without a parent `Table`. Table-aware calls (`analyze_rules`/`analyze_policy`) use
+/// `inbound_reachable_chains(table)` instead.
+fn is_standalone_inbound_exposure_chain(
+  table_name : String,
+  chain_name : String,
+) -> Bool {
   let table_ok = table_name == "filter" || table_name == "security"
   let chain_ok = chain_name != "OUTPUT" && chain_name != "POSTROUTING"
   table_ok && chain_ok
@@ -222,30 +269,19 @@ fn is_loopback_input(rule : Rule) -> Bool {
 }
 
 ///|
-/// Checks a single live `ACCEPT` rule for worldwide (`0.0.0.0/0` or `::/0`) exposure
-/// of high-risk management/database ports (`FW007` Warning), and emits an audit notice
-/// (`FW008` Info) when unmodeled extensions gate a worldwide sensitive-port `ACCEPT` or
-/// leave its effective destination-port scope unknown.
-///
-/// Three-way destination-port precision:
-/// 1. Unmodeled extensions without an explicit destination-port constraint (`--dport` or
-///    non-negated `--dports`) -> `FW008` with "unknown effective destination port scope"
-///    (never fabricates concrete sensitive ports from the default `[0, 65535]` fallback).
-/// 2. Explicit `--dports` list -> intersects sensitive ports against the discrete `PortRange`
-///    list (never a `[min, max]` bounding box); emits `FW007` if no other unmodeled gate exists,
-///    or `FW008` if also gated by other unmodeled conditions.
-/// 3. Explicit `--dport` or provably unrestricted rule -> intersects `match_space.dst_port`
-///    and emits `FW007` (exact) or `FW008` (with complete, order-independent unmodeled conditions).
+/// Checks a single live inbound-reachable `ACCEPT` rule for worldwide (`0.0.0.0/0` or `::/0`)
+/// exposure of high-risk management/database ports (`FW007` Warning), filtering out any port
+/// already completely intercepted by earlier live exact chain-terminating rules, and emits
+/// `FW008` (Info) when unmodeled extensions gate exposure or leave effective port scope unknown.
 fn check_sensitive_port_exposure(
   table_name : String,
   chain_name : String,
   rule : Rule,
+  rules : Array[Rule],
+  cover_candidates : Array[Int32],
   diagnostics : Array[Diagnostic],
 ) -> Unit {
   if rule.action != Accept {
-    return
-  }
-  if !is_inbound_exposure_chain(table_name, chain_name) {
     return
   }
   if !rule.match_space.src_ip.is_any() ||
@@ -277,7 +313,7 @@ fn check_sensitive_port_exposure(
     })
     return
   }
-  let exposed = collect_exposed_sensitive_ports(rule)
+  let exposed = collect_unblocked_sensitive_ports(rule, rules, cover_candidates)
   if exposed.is_empty() {
     return
   }
@@ -311,8 +347,13 @@ fn check_sensitive_port_exposure(
 }
 
 ///|
-/// Intersects high-risk sensitive ports against `rule.dst_ports` (`PortSet`).
-fn collect_exposed_sensitive_ports(rule : Rule) -> Array[String] {
+/// Intersects high-risk sensitive ports against `rule.dst_ports` (`PortSet`) and filters out
+/// ports already completely occluded by earlier live exact chain-terminating rules.
+fn collect_unblocked_sensitive_ports(
+  rule : Rule,
+  rules : Array[Rule],
+  cover_candidates : Array[Int32],
+) -> Array[String] {
   let sensitive_ports : Array[SensitivePort] = [
     { port: 22, service: "SSH", tcp_only: true, },
     { port: 2375, service: "Docker", tcp_only: true, },
@@ -324,13 +365,77 @@ fn collect_exposed_sensitive_ports(rule : Rule) -> Array[String] {
   ]
   let exposed : Array[String] = []
   let proto = rule.match_space.proto
+  let can_check_prior = !has_tuple_negation(rule)
   for sp in sensitive_ports {
     let proto_matches = !sp.tcp_only || proto == Tcp || proto == Any
-    if proto_matches && rule.dst_ports.contains_port(sp.port) {
+    if !proto_matches || !rule.dst_ports.contains_port(sp.port) {
+      continue
+    }
+    let already_occluded = if !can_check_prior {
+      false
+    } else {
+      match proto {
+        Tcp =>
+          is_port_subspace_covered(rule, Tcp, sp.port, rules, cover_candidates)
+        Udp =>
+          is_port_subspace_covered(rule, Udp, sp.port, rules, cover_candidates)
+        Any =>
+          if sp.tcp_only {
+            is_port_subspace_covered(
+              rule,
+              Tcp,
+              sp.port,
+              rules,
+              cover_candidates,
+            )
+          } else {
+            is_port_subspace_covered(
+              rule,
+              Tcp,
+              sp.port,
+              rules,
+              cover_candidates,
+            ) &&
+            is_port_subspace_covered(
+              rule,
+              Udp,
+              sp.port,
+              rules,
+              cover_candidates,
+            )
+          }
+        _ => false
+      }
+    }
+    if !already_occluded {
       exposed.push("\{sp.port}/\{sp.service}")
     }
   }
   exposed
+}
+
+///|
+/// Returns `true` if an earlier live exact chain-terminating rule in `cover_candidates`
+/// completely covers `(rule.src_ip, rule.dst_ip, target_proto, rule.src_ports, port)`,
+/// meaning `rule` can never accept any packet targeting that sensitive port on `target_proto`.
+fn is_port_subspace_covered(
+  rule : Rule,
+  target_proto : Protocol,
+  port : Int32,
+  rules : Array[Rule],
+  cover_candidates : Array[Int32],
+) -> Bool {
+  for i in cover_candidates {
+    let prev = rules[i]
+    if prev.match_space.src_ip.contains(rule.match_space.src_ip) &&
+      prev.match_space.dst_ip.contains(rule.match_space.dst_ip) &&
+      prev.match_space.proto.contains(target_proto) &&
+      prev.src_ports.contains(rule.src_ports) &&
+      prev.dst_ports.contains_port(port) {
+      return true
+    }
+  }
+  false
 }
 
 ///|
@@ -395,9 +500,9 @@ fn join_comma(items : Array[String]) -> String {
 }
 
 ///|
-/// Collects candidate earlier live rule indices whose `src_ip` covers `src_ip`.
+/// Collects candidate earlier live rule indices whose `src_ip` covers `src_cidr`.
 fn collect_cover_candidates(
-  src_ip : IpRange,
+  src_cidr : CachedSrcCidr,
   v4_trie : Ipv4Trie[Int32],
   v6_trie : Ipv6Trie[Int32],
   v4_non_cidr : Array[Int32],
@@ -405,37 +510,31 @@ fn collect_cover_candidates(
   v4_all_live : Array[Int32],
   v6_all_live : Array[Int32],
 ) -> Array[Int32] {
-  match src_ip {
-    V4(r) =>
-      match r.to_cidr() {
-        Some(cidr) => {
-          let out = v4_trie.covering_prefixes(cidr)
-          for idx in v4_non_cidr {
-            out.push(idx)
-          }
-          out
-        }
-        None => v4_all_live
+  match src_cidr {
+    V4Cidr(cidr) => {
+      let out = v4_trie.covering_prefixes(cidr)
+      for idx in v4_non_cidr {
+        out.push(idx)
       }
-    V6(r) =>
-      match r.to_cidr() {
-        Some(cidr) => {
-          let out = v6_trie.covering_prefixes(cidr)
-          for idx in v6_non_cidr {
-            out.push(idx)
-          }
-          out
-        }
-        None => v6_all_live
+      out
+    }
+    V4NonCidr => v4_all_live
+    V6Cidr(cidr) => {
+      let out = v6_trie.covering_prefixes(cidr)
+      for idx in v6_non_cidr {
+        out.push(idx)
       }
+      out
+    }
+    V6NonCidr => v6_all_live
   }
 }
 
 ///|
-/// Collects candidate earlier live rule indices whose `src_ip` overlaps `src_ip`.
+/// Collects candidate earlier live rule indices whose `src_ip` overlaps `src_cidr`.
 /// Because CIDR prefixes form dyadic binary intervals, two CIDRs overlap iff one covers the other.
 fn collect_overlap_candidates(
-  src_ip : IpRange,
+  src_cidr : CachedSrcCidr,
   v4_trie : Ipv4Trie[Int32],
   v6_trie : Ipv6Trie[Int32],
   v4_non_cidr : Array[Int32],
@@ -443,37 +542,31 @@ fn collect_overlap_candidates(
   v4_all_live : Array[Int32],
   v6_all_live : Array[Int32],
 ) -> Array[Int32] {
-  match src_ip {
-    V4(r) =>
-      match r.to_cidr() {
-        Some(cidr) => {
-          let out = v4_trie.covering_prefixes(cidr)
-          let covered = v4_trie.covered_prefixes(cidr)
-          for idx in covered {
-            out.push(idx)
-          }
-          for idx in v4_non_cidr {
-            out.push(idx)
-          }
-          out
-        }
-        None => copy_indices(v4_all_live)
+  match src_cidr {
+    V4Cidr(cidr) => {
+      let out = v4_trie.covering_prefixes(cidr)
+      let covered = v4_trie.covered_prefixes(cidr)
+      for idx in covered {
+        out.push(idx)
       }
-    V6(r) =>
-      match r.to_cidr() {
-        Some(cidr) => {
-          let out = v6_trie.covering_prefixes(cidr)
-          let covered = v6_trie.covered_prefixes(cidr)
-          for idx in covered {
-            out.push(idx)
-          }
-          for idx in v6_non_cidr {
-            out.push(idx)
-          }
-          out
-        }
-        None => copy_indices(v6_all_live)
+      for idx in v4_non_cidr {
+        out.push(idx)
       }
+      out
+    }
+    V4NonCidr => copy_indices(v4_all_live)
+    V6Cidr(cidr) => {
+      let out = v6_trie.covering_prefixes(cidr)
+      let covered = v6_trie.covered_prefixes(cidr)
+      for idx in covered {
+        out.push(idx)
+      }
+      for idx in v6_non_cidr {
+        out.push(idx)
+      }
+      out
+    }
+    V6NonCidr => copy_indices(v6_all_live)
   }
 }
 

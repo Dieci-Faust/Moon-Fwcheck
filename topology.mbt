@@ -1,16 +1,7 @@
 ///|
-/// Returns `true` if `name` is one of the standard Linux `netfilter` built-in hook chains.
-pub fn is_builtin_chain(name : String) -> Bool {
-  match name {
-    "INPUT" | "FORWARD" | "OUTPUT" | "PREROUTING" | "POSTROUTING" => true
-    _ => false
-  }
-}
-
-///|
 /// Returns `true` if `target` is a well-known built-in `iptables`/`ip6tables` target extension
 /// (e.g. `MASQUERADE`, `SNAT`, `DNAT`, `NFLOG`) rather than a user-defined chain name.
-/// Prevents false-positive `FW005` diagnostics on real `iptables-save` files containing `*nat`/`*mangle`.
+/// Prevents false-positive `FW005` diagnostics on `-j` rules in `*nat`/`*mangle`/`*raw`.
 pub fn is_builtin_target_extension(target : String) -> Bool {
   match target {
     "MASQUERADE"
@@ -61,11 +52,11 @@ priv enum VisitColor {
 }
 
 ///|
-/// Analyzes chain jump topology across all tables in a `PolicyFile`.
+/// Analyzes chain jump/goto topology across all tables in a `PolicyFile`.
 /// Detects:
-/// - `FW004` (Error): chain jump cycles (self-loop, mutual loop, or multi-hop cycle)
-/// - `FW005` (Error): jumps to undefined custom chains
-/// - `FW006` (Warning): unreachable/orphan custom chains not reachable from any built-in entry chain
+/// - `FW004` (Error): chain jump/goto cycles (self-loop, mutual loop, or multi-hop cycle)
+/// - `FW005` (Error): jumps or gotos to undefined custom chains
+/// - `FW006` (Warning): unreachable/orphan custom chains not reachable from any built-in table entry hook
 pub fn analyze_topology(policy : PolicyFile) -> Array[Diagnostic] {
   let diagnostics : Array[Diagnostic] = []
   for table in policy.tables {
@@ -78,14 +69,12 @@ pub fn analyze_topology(policy : PolicyFile) -> Array[Diagnostic] {
 }
 
 ///|
-/// Analyzes chain jump topology within a single `Table` (`FW004`, `FW005`, `FW006`).
+/// Analyzes chain jump/goto topology within a single `Table` (`FW004`, `FW005`, `FW006`).
+/// Built-in entry identity is determined strictly by `(table.name, chain.name, chain.default_policy)`.
 pub fn analyze_table_topology(table : Table) -> Array[Diagnostic] {
   let diagnostics : Array[Diagnostic] = []
-  let chain_index : Map[String, Int32] = Map([])
-  for i in 0..<table.chains.length() {
-    chain_index[table.chains[i].name] = i
-  }
-  // 1. Detect jumps to undefined custom chains (FW005) across all chains in declaration order.
+  let chain_index = build_chain_index(table)
+  // 1. Detect jumps/gotos to undefined custom chains (FW005) across all chains in declaration order.
   for chain in table.chains {
     for rule in chain.rules {
       match rule.action {
@@ -104,20 +93,35 @@ pub fn analyze_table_topology(table : Table) -> Array[Diagnostic] {
               message: "jump to undefined chain '\{target}' in table '*\{table.name}'",
             })
           }
+        Goto(target) =>
+          // Per `iptables(8)`, `-g/--goto` only targets user-defined chains (not target extensions).
+          if !chain_index.contains(target) {
+            diagnostics.push({
+              code: "FW005",
+              severity: Error,
+              table: table.name,
+              chain: chain.name,
+              line: rule.line,
+              span: rule.span,
+              related_line: None,
+              related_span: None,
+              message: "goto undefined chain '\{target}' in table '*\{table.name}'",
+            })
+          }
         _ => ()
       }
     }
   }
-  // 2. Detect chain jump cycles (FW004) via deterministic three-color DFS.
+  // 2. Detect chain jump/goto cycles (FW004) via deterministic three-color DFS.
   let n = table.chains.length()
   let colors : Array[VisitColor] = []
   for _ in 0..<n {
     colors.push(White)
   }
   let active_stack : Array[Int32] = []
-  // Visit built-in entry chains first so cycle paths are reported from natural entry points.
+  // Visit active built-in table entry hooks first so cycle paths start from natural entry points.
   for i in 0..<n {
-    if is_builtin_chain(table.chains[i].name) && colors[i] is White {
+    if table.chains[i].is_builtin_entry(table.name) && colors[i] is White {
       dfs_detect_cycles(
         table, chain_index, colors, active_stack, i, diagnostics,
       )
@@ -131,41 +135,17 @@ pub fn analyze_table_topology(table : Table) -> Array[Diagnostic] {
       )
     }
   }
-  // 3. Detect unreachable / orphan custom chains (FW006) via reachability from built-in hooks.
-  let reachable : Array[Bool] = []
-  for _ in 0..<n {
-    reachable.push(false)
-  }
-  let queue : Array[Int32] = []
+  // 3. Detect unreachable / orphan custom chains (FW006) via shared reachability from built-in hooks.
+  let entry_indices : Array[Int32] = []
   for i in 0..<n {
-    if is_builtin_chain(table.chains[i].name) {
-      reachable[i] = true
-      queue.push(i)
+    if table.chains[i].is_builtin_entry(table.name) {
+      entry_indices.push(i)
     }
   }
-  let mut head = 0
-  while head < queue.length() {
-    let cur_idx = queue[head]
-    head += 1
-    let cur_chain = table.chains[cur_idx]
-    for rule in cur_chain.rules {
-      match rule.action {
-        Jump(target) =>
-          match chain_index.get(target) {
-            Some(next_idx) =>
-              if !reachable[next_idx] {
-                reachable[next_idx] = true
-                queue.push(next_idx)
-              }
-            None => ()
-          }
-        _ => ()
-      }
-    }
-  }
+  let reachable = compute_reachable_indices(table, chain_index, entry_indices)
   for i in 0..<n {
     let chain = table.chains[i]
-    if !is_builtin_chain(chain.name) && !reachable[i] {
+    if !chain.is_builtin_entry(table.name) && !reachable[i] {
       diagnostics.push({
         code: "FW006",
         severity: Warning,
@@ -183,6 +163,86 @@ pub fn analyze_table_topology(table : Table) -> Array[Diagnostic] {
 }
 
 ///|
+/// Computes the set of chain names in `table` reachable from inbound/forwarded entry hooks
+/// (`INPUT`, `FORWARD` in `filter` / `security` tables) via `Jump` or `Goto` edges.
+/// Shared by `analyzer.mbt` so orphan chains and `OUTPUT`-only helper chains never trigger
+/// false-positive inbound exposure diagnostics (`FW007`/`FW008`).
+pub fn inbound_reachable_chains(table : Table) -> Map[String, Bool] {
+  let out : Map[String, Bool] = Map([])
+  if table.name != "filter" && table.name != "security" {
+    return out
+  }
+  let chain_index = build_chain_index(table)
+  let inbound_entries : Array[Int32] = []
+  for i in 0..<table.chains.length() {
+    let chain = table.chains[i]
+    if chain.is_builtin_entry(table.name) &&
+      (chain.name == "INPUT" || chain.name == "FORWARD") {
+      inbound_entries.push(i)
+    }
+  }
+  let reachable = compute_reachable_indices(table, chain_index, inbound_entries)
+  for i in 0..<table.chains.length() {
+    if reachable[i] {
+      out[table.chains[i].name] = true
+    }
+  }
+  out
+}
+
+///|
+/// Maps each chain name in `table` to its index in `table.chains`.
+fn build_chain_index(table : Table) -> Map[String, Int32] {
+  let chain_index : Map[String, Int32] = Map([])
+  for i in 0..<table.chains.length() {
+    chain_index[table.chains[i].name] = i
+  }
+  chain_index
+}
+
+///|
+/// Runs BFS from `entry_indices` following all `Jump` and `Goto` edges within `table`.
+fn compute_reachable_indices(
+  table : Table,
+  chain_index : Map[String, Int32],
+  entry_indices : Array[Int32],
+) -> Array[Bool] {
+  let n = table.chains.length()
+  let reachable : Array[Bool] = []
+  for _ in 0..<n {
+    reachable.push(false)
+  }
+  let queue : Array[Int32] = []
+  for idx in entry_indices {
+    if !reachable[idx] {
+      reachable[idx] = true
+      queue.push(idx)
+    }
+  }
+  let mut head = 0
+  while head < queue.length() {
+    let cur_idx = queue[head]
+    head += 1
+    let cur_chain = table.chains[cur_idx]
+    for rule in cur_chain.rules {
+      match rule.action.target_chain() {
+        Some(target) =>
+          match chain_index.get(target) {
+            Some(next_idx) =>
+              if !reachable[next_idx] {
+                reachable[next_idx] = true
+                queue.push(next_idx)
+              }
+            None => ()
+          }
+        None => ()
+      }
+    }
+  }
+  reachable
+}
+
+///|
 /// Recursive three-color DFS helper that reports `FW004` whenever an edge hits a `Gray` ancestor.
 fn dfs_detect_cycles(
   table : Table,
@@ -196,8 +256,8 @@ fn dfs_detect_cycles(
   active_stack.push(u_idx)
   let u_chain = table.chains[u_idx]
   for rule in u_chain.rules {
-    match rule.action {
-      Jump(target) =>
+    match rule.action.target_chain() {
+      Some(target) =>
         match chain_index.get(target) {
           Some(v_idx) =>
             match colors[v_idx] {
@@ -224,7 +284,7 @@ fn dfs_detect_cycles(
             }
           None => ()
         }
-      _ => ()
+      None => ()
     }
   }
   let _ = active_stack.pop()
