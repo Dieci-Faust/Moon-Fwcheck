@@ -227,10 +227,18 @@ fn is_loopback_input(rule : Rule) -> Bool {
 ///|
 /// Checks a single live `ACCEPT` rule for worldwide (`0.0.0.0/0` or `::/0`) exposure
 /// of high-risk management/database ports (`FW007` Warning), and emits an audit notice
-/// (`FW008` Info) when an unmodeled extension (such as `-m limit`, `-m set`, or `--ctstate NEW`)
-/// gates a worldwide sensitive-port `ACCEPT` so potential static-analysis bypasses still get reviewed.
-/// Pure stateful return traffic (`ESTABLISHED,RELATED`), loopback `-i lo`, negated predicates,
-/// and outbound chains (`OUTPUT`/`POSTROUTING`) remain noise-free.
+/// (`FW008` Info) when unmodeled extensions gate a worldwide sensitive-port `ACCEPT` or
+/// leave its effective destination-port scope unknown.
+///
+/// Three-way destination-port precision:
+/// 1. Unmodeled extensions without an explicit destination-port constraint (`--dport` or
+///    non-negated `--dports`) -> `FW008` with "unknown effective destination port scope"
+///    (never fabricates concrete sensitive ports from the default `[0, 65535]` fallback).
+/// 2. Explicit `--dports` list -> intersects sensitive ports against the discrete `PortRange`
+///    list (never a `[min, max]` bounding box); emits `FW007` if no other unmodeled gate exists,
+///    or `FW008` if also gated by other unmodeled conditions.
+/// 3. Explicit `--dport` or provably unrestricted rule -> intersects `match_space.dst_port`
+///    and emits `FW007` (exact) or `FW008` (with complete, order-independent unmodeled conditions).
 fn check_sensitive_port_exposure(
   table_name : String,
   chain_name : String,
@@ -252,34 +260,13 @@ fn check_sensitive_port_exposure(
     !rule.match_space.proto.supports_ports() {
     return
   }
-  let sensitive_ports : Array[SensitivePort] = [
-    { port: 22, service: "SSH", tcp_only: true, },
-    { port: 2375, service: "Docker", tcp_only: true, },
-    { port: 3306, service: "MySQL", tcp_only: true, },
-    { port: 3389, service: "RDP", tcp_only: false, },
-    { port: 5432, service: "PostgreSQL", tcp_only: true, },
-    { port: 6379, service: "Redis", tcp_only: true, },
-    { port: 27017, service: "MongoDB", tcp_only: true, },
-  ]
-  let exposed : Array[String] = []
-  let proto = rule.match_space.proto
-  for sp in sensitive_ports {
-    let proto_matches = !sp.tcp_only || proto == Tcp || proto == Any
-    if proto_matches && rule.match_space.dst_port.contains_port(sp.port) {
-      exposed.push("\{sp.port}/\{sp.service}")
-    }
-  }
-  if exposed.is_empty() {
-    return
-  }
-  let ports_str = join_comma(exposed)
   let any_cidr = if rule.match_space.src_ip.is_v6() {
     "::/0"
   } else {
     "0.0.0.0/0"
   }
-  if rule.has_unmodeled_match {
-    let mods_str = join_comma(rule.unmodeled_modules)
+  if rule.has_unmodeled_match && !rule.has_explicit_dst_port {
+    let conds_str = format_unmodeled_conditions(rule)
     diagnostics.push({
       code: "FW008",
       severity: Info,
@@ -289,7 +276,27 @@ fn check_sensitive_port_exposure(
       span: rule.span,
       related_line: None,
       related_span: None,
-      message: "worldwide ACCEPT (\{any_cidr}) touching sensitive port(s) [\{ports_str}] is gated by unmodeled extension(s) [\{mods_str}]; manual review required to rule out bypass",
+      message: "worldwide ACCEPT (\{any_cidr}) with unmodeled condition(s) [\{conds_str}] has unknown effective destination port scope; manual review required to rule out sensitive-port exposure",
+    })
+    return
+  }
+  let exposed = collect_exposed_sensitive_ports(rule)
+  if exposed.is_empty() {
+    return
+  }
+  let ports_str = join_comma(exposed)
+  if has_unmodeled_exposure_gate(rule) {
+    let conds_str = format_unmodeled_conditions(rule)
+    diagnostics.push({
+      code: "FW008",
+      severity: Info,
+      table: table_name,
+      chain: chain_name,
+      line: rule.line,
+      span: rule.span,
+      related_line: None,
+      related_span: None,
+      message: "worldwide ACCEPT (\{any_cidr}) touching sensitive port(s) [\{ports_str}] is gated by unmodeled condition(s) [\{conds_str}]; manual review required to rule out bypass",
     })
   } else {
     diagnostics.push({
@@ -304,6 +311,88 @@ fn check_sensitive_port_exposure(
       message: "worldwide exposure (\{any_cidr}) of sensitive port(s) [\{ports_str}]",
     })
   }
+}
+
+///|
+/// Intersects high-risk sensitive ports against either the discrete `multiport_dst_ports`
+/// list or the rule's single `match_space.dst_port` interval.
+fn collect_exposed_sensitive_ports(rule : Rule) -> Array[String] {
+  let sensitive_ports : Array[SensitivePort] = [
+    { port: 22, service: "SSH", tcp_only: true, },
+    { port: 2375, service: "Docker", tcp_only: true, },
+    { port: 3306, service: "MySQL", tcp_only: true, },
+    { port: 3389, service: "RDP", tcp_only: false, },
+    { port: 5432, service: "PostgreSQL", tcp_only: true, },
+    { port: 6379, service: "Redis", tcp_only: true, },
+    { port: 27017, service: "MongoDB", tcp_only: true, },
+  ]
+  let exposed : Array[String] = []
+  let proto = rule.match_space.proto
+  let use_multiport = !rule.multiport_dst_ports.is_empty()
+  for sp in sensitive_ports {
+    let proto_matches = !sp.tcp_only || proto == Tcp || proto == Any
+    if !proto_matches {
+      continue
+    }
+    let port_matches = if use_multiport {
+      port_in_ranges(sp.port, rule.multiport_dst_ports)
+    } else {
+      rule.match_space.dst_port.contains_port(sp.port)
+    }
+    if port_matches {
+      exposed.push("\{sp.port}/\{sp.service}")
+    }
+  }
+  exposed
+}
+
+///|
+/// Returns `true` if `port` belongs to any discrete `PortRange` in `ranges`.
+fn port_in_ranges(port : Int32, ranges : Array[PortRange]) -> Bool {
+  for pr in ranges {
+    if pr.contains_port(port) {
+      return true
+    }
+  }
+  false
+}
+
+///|
+/// Returns `true` if `rule` carries unmodeled constraints beyond a cleanly modeled
+/// discrete `multiport --dports` destination-port list.
+fn has_unmodeled_exposure_gate(rule : Rule) -> Bool {
+  if !rule.has_unmodeled_match {
+    return false
+  }
+  if rule.multiport_dst_ports.is_empty() {
+    return true
+  }
+  if !rule.unmodeled_flags.is_empty() || !rule.state_match_flags.is_empty() {
+    return true
+  }
+  for m in rule.unmodeled_modules {
+    if m != "multiport" {
+      return true
+    }
+  }
+  false
+}
+
+///|
+/// Formats the complete, deduplicated, order-independent list of unmodeled modules,
+/// connection-tracking state flags, and unmodeled option flags for `FW008` review.
+fn format_unmodeled_conditions(rule : Rule) -> String {
+  let combined : Array[String] = []
+  for m in rule.unmodeled_modules {
+    combined.push(m)
+  }
+  for sf in rule.state_match_flags {
+    combined.push(sf)
+  }
+  for f in rule.unmodeled_flags {
+    combined.push(f)
+  }
+  join_comma(combined)
 }
 
 ///|

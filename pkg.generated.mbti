@@ -255,7 +255,11 @@ pub struct Rule {
   comment : String?
   action : PolicyAction
   has_unmodeled_match : Bool
+  has_explicit_dst_port : Bool
+  multiport_dst_ports : Array[PortRange]
   unmodeled_modules : Array[String]
+  state_match_flags : Array[String]
+  unmodeled_flags : Array[String]
   is_established_return : Bool
 }
 pub fn Rule::is_exact_match_space(Self) -> Bool

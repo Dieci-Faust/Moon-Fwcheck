@@ -39,7 +39,11 @@ pub struct Rule {
   comment : String?
   action : PolicyAction
   has_unmodeled_match : Bool
+  has_explicit_dst_port : Bool
+  multiport_dst_ports : Array[PortRange]
   unmodeled_modules : Array[String]
+  state_match_flags : Array[String]
+  unmodeled_flags : Array[String]
   is_established_return : Bool
 }
 
@@ -436,6 +440,10 @@ fn parse_rule_line(
   let mut dst_port = PortRange::any()
   let mut has_src_port = false
   let mut has_dst_port = false
+  let mut has_single_dport = false
+  let mut has_multiport_dports = false
+  let mut has_ambiguous_dst_port = false
+  let multiport_dst_ports : Array[PortRange] = []
   let mut negate_src_ip = false
   let mut negate_dst_ip = false
   let mut negate_proto = false
@@ -449,8 +457,9 @@ fn parse_rule_line(
   let mut action : PolicyAction? = None
   let mut has_unmodeled_match = false
   let unmodeled_modules : Array[String] = []
+  let state_match_flags : Array[String] = []
+  let unmodeled_flags : Array[String] = []
   let ctstate_clauses : Array[(String, Bool)] = []
-  let mut has_unknown_flag = false
   let mut has_error = false
   let mut pending_neg = false
   while idx < tokens.length() {
@@ -577,14 +586,53 @@ fn parse_rule_line(
                 idx = next_idx
                 match PortRange::parse(val) {
                   Some(pr) => {
+                    if has_single_dport || has_multiport_dports {
+                      has_ambiguous_dst_port = true
+                      has_unmodeled_match = true
+                      push_unique_string(unmodeled_flags, flag)
+                    }
                     dst_port = pr
                     has_dst_port = true
+                    has_single_dport = true
                     negate_dst_port = neg
                   }
                   None => {
                     diagnostics.push({
                       code: "PARSE006",
                       message: "invalid destination port range '\{val}'",
+                      span: val_span,
+                    })
+                    has_error = true
+                  }
+                }
+              }
+              None => has_error = true
+            }
+          "--dports" | "--destination-ports" =>
+            // Parse `-m multiport --dports` as a discrete set of `PortRange` intervals
+            // (never a `[min, max]` bounding box). Note: `--ports` matches `src OR dst` and
+            // therefore remains an unmodeled flag instead of narrowing `dst_port`.
+            match consume_text_arg(tokens, idx, flag, tok.span, diagnostics) {
+              Some((val, val_span, next_idx)) => {
+                idx = next_idx
+                has_unmodeled_match = true
+                push_unique_string(unmodeled_modules, "multiport")
+                has_dst_port = true
+                match parse_port_range_list(val) {
+                  Some(ranges) =>
+                    if neg || has_single_dport || has_multiport_dports {
+                      has_ambiguous_dst_port = true
+                      push_unique_string(unmodeled_flags, flag)
+                    } else {
+                      has_multiport_dports = true
+                      for pr in ranges {
+                        multiport_dst_ports.push(pr)
+                      }
+                    }
+                  None => {
+                    diagnostics.push({
+                      code: "PARSE006",
+                      message: "invalid multiport destination port list '\{val}'",
                       span: val_span,
                     })
                     has_error = true
@@ -627,12 +675,14 @@ fn parse_rule_line(
               None => has_error = true
             }
           "--ctstate" | "--state" =>
-            // Capture connection-tracking state clauses explicitly so M3 can distinguish safe
-            // `ESTABLISHED,RELATED` return-traffic rules from risky `--ctstate NEW` / `! --ctstate`.
+            // Capture connection-tracking state clauses and their exact flag source explicitly
+            // so M3 reports complete, order-independent review details and applies the static
+            // `ESTABLISHED,RELATED` suppression heuristic conservatively.
             match consume_text_arg(tokens, idx, flag, tok.span, diagnostics) {
               Some((val, _, next_idx)) => {
                 idx = next_idx
                 has_unmodeled_match = true
+                push_unique_string(state_match_flags, flag)
                 ctstate_clauses.push((val, neg))
               }
               None => has_error = true
@@ -659,13 +709,10 @@ fn parse_rule_line(
               None => has_error = true
             }
           _ => {
-            // Gracefully preserve unknown module flags (e.g. --dports, --limit, --match-set)
-            // while recording them so M3 can flag potential static-audit bypasses (FW008).
+            // Gracefully preserve all unknown module flags (e.g. --limit, --match-set, --syn,
+            // --tcp-flags, --ports, --sports) without dropping subsequent flags.
             has_unmodeled_match = true
-            has_unknown_flag = true
-            if unmodeled_modules.is_empty() {
-              push_unique_string(unmodeled_modules, flag)
-            }
+            push_unique_string(unmodeled_flags, flag)
             while idx < tokens.length() && !is_flag_or_bang(tokens[idx].kind) {
               idx += 1
             }
@@ -725,12 +772,19 @@ fn parse_rule_line(
       return
     }
   }
-  let is_established_return = is_pure_established_return(
-    unmodeled_modules, ctstate_clauses, has_unknown_flag,
-  )
-  if has_unmodeled_match && unmodeled_modules.is_empty() {
-    unmodeled_modules.push("conntrack")
+  unmodeled_modules.sort()
+  state_match_flags.sort()
+  unmodeled_flags.sort()
+  let effective_multiport_dst_ports = if has_ambiguous_dst_port {
+    []
+  } else {
+    multiport_dst_ports
   }
+  let has_explicit_dst_port = !has_ambiguous_dst_port &&
+    (has_single_dport || has_multiport_dports)
+  let is_established_return = is_pure_established_return(
+    unmodeled_modules, unmodeled_flags, effective_multiport_dst_ports, ctstate_clauses,
+  )
   let rule : Rule = {
     line: line_span.line,
     span: line_span,
@@ -748,7 +802,11 @@ fn parse_rule_line(
     comment,
     action: resolved_action,
     has_unmodeled_match,
+    has_explicit_dst_port,
+    multiport_dst_ports: effective_multiport_dst_ports,
     unmodeled_modules,
+    state_match_flags,
+    unmodeled_flags,
     is_established_return,
   }
   let chain_idx = ensure_chain_index(tb, chain_name, line_span)
@@ -930,20 +988,47 @@ fn push_unique_string(arr : Array[String], value : String) -> Unit {
 }
 
 ///|
-/// Returns `true` iff a rule's unmodeled filters consist strictly of non-negated
-/// `conntrack`/`state` clauses matching only `ESTABLISHED` and/or `RELATED` packets.
-/// Any `NEW`, `INVALID`, `UNTRACKED`, negation `! --ctstate`, or extra unmodeled module
-/// returns `false` (Fail-Closed so M3 emits `FW008` for manual security review).
+/// Parses a comma-separated `multiport` port/range list (e.g. `"80,443,8000:8010"`)
+/// into a discrete `Array[PortRange]` without merging into a `[min, max]` bounding box.
+fn parse_port_range_list(raw : String) -> Array[PortRange]? {
+  let parts = raw.split(",").collect()
+  if parts.is_empty() {
+    return None
+  }
+  let out : Array[PortRange] = []
+  for part in parts {
+    let item = part.to_owned()
+    if item.length() == 0 {
+      return None
+    }
+    match PortRange::parse(item) {
+      Some(pr) => out.push(pr)
+      None => return None
+    }
+  }
+  Some(out)
+}
+
+///|
+/// Static alert-suppression heuristic: returns `true` iff a rule's unmodeled filters consist
+/// strictly of non-negated `conntrack`/`state` clauses matching only `ESTABLISHED` and/or
+/// `RELATED` state names, with no extra unknown flags or multiport clauses.
+/// Note: this is a conservative syntactic heuristic to avoid alert fatigue on standard
+/// return-traffic rules, not a dynamic connection-direction proof.
 fn is_pure_established_return(
   unmodeled_modules : Array[String],
+  unmodeled_flags : Array[String],
+  multiport_dst_ports : Array[PortRange],
   ctstate_clauses : Array[(String, Bool)],
-  has_unknown_flag : Bool,
 ) -> Bool {
-  if has_unknown_flag || ctstate_clauses.is_empty() {
+  if !unmodeled_flags.is_empty() || ctstate_clauses.is_empty() {
     return false
   }
+  let allow_multiport = !multiport_dst_ports.is_empty()
   for m in unmodeled_modules {
-    if m != "conntrack" && m != "state" {
+    if m != "conntrack" &&
+      m != "state" &&
+      !(allow_multiport && m == "multiport") {
       return false
     }
   }

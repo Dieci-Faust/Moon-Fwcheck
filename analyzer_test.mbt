@@ -298,15 +298,105 @@ test "analyzer emits FW008 Info audit notice for unmodeled sensitive-port ACCEPT
   assert_eq(diags[0].severity, Info)
   assert_eq(diags[0].line, 6)
   assert_true(diags[0].message.contains("22/SSH"))
-  assert_true(diags[0].message.contains("[limit]"))
+  assert_true(diags[0].message.contains("limit"))
+  assert_true(diags[0].message.contains("--limit"))
   assert_eq(diags[1].code, "FW008")
   assert_eq(diags[1].severity, Info)
   assert_eq(diags[1].line, 7)
   assert_true(diags[1].message.contains("22/SSH"))
-  assert_true(diags[1].message.contains("[conntrack]"))
+  assert_true(diags[1].message.contains("conntrack"))
+  assert_true(diags[1].message.contains("--ctstate"))
   assert_eq(diags[2].code, "FW008")
   assert_eq(diags[2].severity, Info)
   assert_eq(diags[2].line, 8)
   assert_true(diags[2].message.contains("3306/MySQL"))
-  assert_true(diags[2].message.contains("[set]"))
+  assert_true(diags[2].message.contains("set"))
+  assert_true(diags[2].message.contains("--match-set"))
+}
+
+///|
+test "analyzer handles discrete multiport sets without bounding-box or unknown-port false positives" {
+  let src =
+    #|*filter
+    #|:INPUT DROP [0:0]
+    #|-A INPUT -p tcp -m multiport --dports 8000,8001 -j ACCEPT
+    #|-A INPUT -p tcp -m multiport --dports 20,25 -j ACCEPT
+    #|-A INPUT -p tcp -m multiport --dports 80,22,443 -j ACCEPT
+    #|-A INPUT -p tcp -m multiport --dports 80,22,443 -m limit --limit 100/s -j ACCEPT
+    #|-A INPUT -p tcp -m multiport --ports 8000,8001 -j ACCEPT
+    #|-A INPUT -p tcp -m bpf --bytecode "4,48 0 0 9,21 0 1 6,6 0 0 1,6 0 0 0" -j ACCEPT
+    #|-A INPUT -m conntrack --ctstate NEW -j ACCEPT
+    #|COMMIT
+  let parsed = @moon_fwcheck.parse_iptables_v4(src)
+  assert_eq(parsed.diagnostics.length(), 0)
+  let diags = @moon_fwcheck.analyze_rules(parsed.policy)
+  // Line 3 (`8000,8001`) & Line 4 (`20,25`, discrete NOT `[20..25]`): 0 diagnostics!
+  // Line 5 (`80,22,443` without extra gate): FW007 listing ONLY `22/SSH`!
+  // Line 6 (`80,22,443` + `-m limit`): FW008 listing ONLY `22/SSH` + `limit`, `multiport`, `--limit`!
+  // Line 7 (`--ports` matches src OR dst), Line 8 (`-m bpf`), Line 9 (`--ctstate NEW` without `--dport`):
+  //   FW008 with unknown effective destination port scope (must NOT fabricate `22/SSH` or `3306/MySQL`)!
+  assert_eq(diags.length(), 5)
+  assert_eq(diags[0].code, "FW007")
+  assert_eq(diags[0].severity, Warning)
+  assert_eq(diags[0].line, 5)
+  assert_true(diags[0].message.contains("22/SSH"))
+  assert_false(diags[0].message.contains("3306/MySQL"))
+  assert_eq(diags[1].code, "FW008")
+  assert_eq(diags[1].severity, Info)
+  assert_eq(diags[1].line, 6)
+  assert_true(diags[1].message.contains("22/SSH"))
+  assert_true(diags[1].message.contains("limit"))
+  assert_true(diags[1].message.contains("--limit"))
+  assert_false(diags[1].message.contains("3306/MySQL"))
+  assert_eq(diags[2].code, "FW008")
+  assert_eq(diags[2].line, 7)
+  assert_true(
+    diags[2].message.contains("unknown effective destination port scope"),
+  )
+  assert_true(diags[2].message.contains("--ports"))
+  assert_false(diags[2].message.contains("22/SSH"))
+  assert_eq(diags[3].code, "FW008")
+  assert_eq(diags[3].line, 8)
+  assert_true(
+    diags[3].message.contains("unknown effective destination port scope"),
+  )
+  assert_true(diags[3].message.contains("bpf"))
+  assert_true(diags[3].message.contains("--bytecode"))
+  assert_false(diags[3].message.contains("22/SSH"))
+  assert_eq(diags[4].code, "FW008")
+  assert_eq(diags[4].line, 9)
+  assert_true(
+    diags[4].message.contains("unknown effective destination port scope"),
+  )
+  assert_true(diags[4].message.contains("conntrack"))
+  assert_true(diags[4].message.contains("--ctstate"))
+  assert_false(diags[4].message.contains("22/SSH"))
+}
+
+///|
+test "analyzer FW008 condition listing is order-independent and keeps state source alongside modules" {
+  let src_a =
+    #|*filter
+    #|:INPUT DROP [0:0]
+    #|-A INPUT -p tcp -m tcp --dport 22 --tcp-flags SYN,ACK SYN --syn -j ACCEPT
+    #|-A INPUT -p tcp --dport 22 -m limit --limit 100/s --state NEW -j ACCEPT
+    #|COMMIT
+  let src_b =
+    #|*filter
+    #|:INPUT DROP [0:0]
+    #|-A INPUT -p tcp -m tcp --dport 22 --syn --tcp-flags SYN,ACK SYN -j ACCEPT
+    #|-A INPUT -p tcp --dport 22 --state NEW -m limit --limit 100/s -j ACCEPT
+    #|COMMIT
+  let diags_a = @moon_fwcheck.analyze_rules(
+    @moon_fwcheck.parse_iptables_v4(src_a).policy,
+  )
+  let diags_b = @moon_fwcheck.analyze_rules(
+    @moon_fwcheck.parse_iptables_v4(src_b).policy,
+  )
+  assert_eq(diags_a.length(), 2)
+  assert_eq(diags_b.length(), 2)
+  assert_eq(diags_a[0].message, diags_b[0].message)
+  assert_eq(diags_a[1].message, diags_b[1].message)
+  assert_true(diags_a[0].message.contains("[--syn, --tcp-flags]"))
+  assert_true(diags_a[1].message.contains("[limit, --state, --limit]"))
 }

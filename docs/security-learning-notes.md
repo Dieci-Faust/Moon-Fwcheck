@@ -132,10 +132,12 @@
 - **逆向思考（警惕“借未建模模块绕过审计”）**：
   - 反过来，如果因为怕误报，见到任何未建模模块（例如 `-m limit --limit 1000/sec` 或 `-m set`、甚至 `--ctstate NEW`）都一刀切地彻底静默放过，就会留下**安全审计绕过（Evasion）风险**——攻击者或写错的配置可能挂个宽松限速就把 SSH（22 端口）敞开给全网，却逃过了静态检测！
 - **`moon-fwcheck` 的分层折中方案**：
-  1. [`parser.mbt`](../parser.mbt) 显式标记 `has_unmodeled_match`、记录具体模块名 `unmodeled_modules`，并严格识别纯非取反的回包规则 `is_established_return`（仅当模块限定在 `conntrack`/`state` 且状态全为 `ESTABLISHED`/`RELATED` 时为 `true`）；
+  1. [`parser.mbt`](../parser.mbt) 显式标记 `has_unmodeled_match`，分三类独立收集并去重排序：`unmodeled_modules`（未建模模块）、`state_match_flags`（`--ctstate`/`--state`）与 `unmodeled_flags`（所有未知选项，消除参数顺序依赖与遗漏）；同时按静态启发式计算 `is_established_return`（仅当未建模模块限定在 `conntrack`/`state`、无额外未知选项、且所有状态名均为非取反的 `ESTABLISHED`/`RELATED` 时为 `true`）；
   2. 对阴影/冗余检测（`FW001`/`FW002`）：坚守 **Soundness（零误报）**，前面规则非精确匹配时绝不乱报假阴影；
-  3. 对高危敏感端口公网放行：新增 **`FW008`（`Info` 级人工复核提示）**（[`analyzer.mbt`](../analyzer.mbt)）——对纯 `ESTABLISHED,RELATED` 回包保持零噪音，而对挂着 `-m limit`、`-m set` 或 `--ctstate NEW` 触及 `22/3306/6379` 等高危端口的全网 `ACCEPT` 规则明确给出复核提醒，**既不刷屏假警，也不让隐患静默溜走**。
-- > **注释（答辩亮点）**：这就是静态分析经典的 **Soundness（防误报）vs Completeness（防绕过）** 权衡——用 `Error`/`Warning` 守住数学可证明的高置信度结论，用 `Info` 级 `FW008` 兜住未建模扩展的绕过盲区。
+  3. 对高危敏感端口公网放行：新增 **`FW008`（`Info` 级人工复核提示）**（[`analyzer.mbt`](../analyzer.mbt)），并严格区分「目的端口明确限制」（含 `--dport` 与离散解析的 `-m multiport --dports`，绝不用 `[min, max]` 外包区间）与「目的端口范围未知」（如 `-m bpf`、`-m multiport --ports` 或无端口约束的 `--ctstate NEW`，明确提示“有效目的端口范围未知”而不伪造具体敏感端口清单）；同时用上述静态启发式对常见 `ESTABLISHED,RELATED` 回包规则抑制噪音。
+- > **注释（精准边界与跨模型审计复盘）**：
+  > 1. **静态启发式 ≠ 动态连接验证**：`is_established_return` 只检查语法层面的状态名与是否取反，用于抑制常见放行回包规则的告警噪音，**并非**对真实数据包连接方向或内核运行时 `conntrack` 状态机的安全证明。
+  > 2. **Soundness vs Completeness 权衡**：用 `Error`/`Warning` 守住数学可证明的高置信度结论，用 `Info` 级 `FW008` 兜住未建模扩展的绕过盲区；且遇到未知端口约束时必须诚实报告“范围未知”，不能拿默认的 `[0, 65535]` 退化值去误报具体服务端口。
 
 ---
 

@@ -166,8 +166,61 @@ test "parse classifies pure ESTABLISHED/RELATED vs NEW or custom unmodeled modul
     .unwrap().rules
   assert_true(rules[0].is_established_return)
   assert_eq(rules[0].unmodeled_modules, ["conntrack"])
+  assert_eq(rules[0].state_match_flags, ["--ctstate"])
+  assert_eq(rules[0].unmodeled_flags, [])
   assert_false(rules[1].is_established_return)
   assert_eq(rules[1].unmodeled_modules, ["conntrack"])
+  assert_eq(rules[1].state_match_flags, ["--ctstate"])
   assert_false(rules[2].is_established_return)
   assert_eq(rules[2].unmodeled_modules, ["limit"])
+  assert_eq(rules[2].unmodeled_flags, ["--limit"])
+}
+
+///|
+test "parse collects modules, state flags, and unmodeled flags completely and order-independently" {
+  let src =
+    #|*filter
+    #|:INPUT DROP [0:0]
+    #|-A INPUT -p tcp -m tcp --dport 22 --tcp-flags SYN,ACK SYN --syn -j ACCEPT
+    #|-A INPUT -p tcp -m tcp --dport 22 --syn --tcp-flags SYN,ACK SYN -j ACCEPT
+    #|-A INPUT -p tcp --dport 22 -m limit -m limit --limit 100/s --limit 100/s --state NEW -j ACCEPT
+    #|-A INPUT -p tcp --dport 22 --state NEW -m limit --limit 100/s -j ACCEPT
+    #|-A INPUT -p tcp -m multiport --dports 8000,8001,9000:9010 -j ACCEPT
+    #|-A INPUT -m multiport --dports 80,443 -j ACCEPT
+    #|-A INPUT -p tcp -m multiport --dports 80,99999 -j ACCEPT
+    #|COMMIT
+  let res = @moon_fwcheck.parse_iptables_v4(src)
+  // Line 8 missing -p tcp/udp, line 9 invalid port 99999 => 2 PARSE006 diagnostics
+  assert_eq(res.diagnostics.length(), 2)
+  assert_eq(res.diagnostics[0].code, "PARSE006")
+  assert_eq(res.diagnostics[0].span.line, 8)
+  assert_eq(res.diagnostics[1].code, "PARSE006")
+  assert_eq(res.diagnostics[1].span.line, 9)
+  let rules = res.policy
+    .find_table("filter")
+    .unwrap()
+    .find_chain("INPUT")
+    .unwrap().rules
+  assert_eq(rules.length(), 5)
+  // Swapping --tcp-flags and --syn produces identical sorted flag lists
+  assert_eq(rules[0].unmodeled_flags, ["--syn", "--tcp-flags"])
+  assert_eq(rules[1].unmodeled_flags, ["--syn", "--tcp-flags"])
+  // Duplicate module/flag deduplicated; --state preserved alongside -m limit regardless of order
+  assert_eq(rules[2].unmodeled_modules, ["limit"])
+  assert_eq(rules[2].state_match_flags, ["--state"])
+  assert_eq(rules[2].unmodeled_flags, ["--limit"])
+  assert_eq(rules[3].unmodeled_modules, ["limit"])
+  assert_eq(rules[3].state_match_flags, ["--state"])
+  assert_eq(rules[3].unmodeled_flags, ["--limit"])
+  // multiport --dports parsed as discrete PortRange list
+  assert_true(rules[4].has_explicit_dst_port)
+  assert_eq(rules[4].multiport_dst_ports.length(), 3)
+  assert_eq(
+    rules[4].multiport_dst_ports[0],
+    @moon_fwcheck.PortRange::single(8000).unwrap(),
+  )
+  assert_eq(
+    rules[4].multiport_dst_ports[2],
+    @moon_fwcheck.PortRange::new(9000, 9010).unwrap(),
+  )
 }
