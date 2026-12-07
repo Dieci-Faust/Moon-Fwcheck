@@ -92,7 +92,7 @@ pub fn lex_iptables(input : String) -> LexResult {
       line_start = true
       continue
     }
-    if c == '#' {
+    if c == '#' && line_start {
       while i < n && chars[i] != '\n' && chars[i] != '\r' {
         i += 1
         col += 1
@@ -231,9 +231,10 @@ pub fn lex_iptables(input : String) -> LexResult {
 }
 
 ///|
-/// Returns `true` for whitespace, newline, or comment delimiters.
+/// Returns `true` for whitespace or newline token delimiters.
+/// Per `iptables-restore`, `#` only begins a comment at the start of a line, not mid-token.
 fn is_delim(c : Char) -> Bool {
-  c == ' ' || c == '\t' || c == '\r' || c == '\n' || c == '#'
+  c == ' ' || c == '\t' || c == '\r' || c == '\n'
 }
 
 ///|

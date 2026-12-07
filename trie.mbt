@@ -84,26 +84,30 @@ pub fn[T] Ipv4Trie::longest_prefix_match(
   addr : Ipv4Addr,
 ) -> (Ipv4Cidr, Array[T])? {
   let mut cur = self.root
-  let mut best : (Ipv4Cidr, Array[T])? = None
+  let mut best_node : Ipv4TrieNode[T]? = None
   while cur is Some(node) {
     let common = common_prefix_v4(node.prefix, node.prefix_len, addr.value, 32)
     if common < node.prefix_len {
       break
     }
     if !node.values.is_empty() {
-      best = Some(
-        (
-          { addr: { value: node.prefix, }, prefix_len: node.prefix_len, },
-          copy_array(node.values),
-        ),
-      )
+      best_node = Some(node)
     }
     if node.prefix_len == 32 {
       break
     }
     cur = if bit_v4(addr.value, node.prefix_len) { node.one } else { node.zero }
   }
-  best
+  match best_node {
+    Some(node) =>
+      Some(
+        (
+          { addr: { value: node.prefix, }, prefix_len: node.prefix_len, },
+          copy_array(node.values),
+        ),
+      )
+    None => None
+  }
 }
 
 ///|
@@ -210,26 +214,30 @@ pub fn[T] Ipv6Trie::longest_prefix_match(
   addr : Ipv6Addr,
 ) -> (Ipv6Cidr, Array[T])? {
   let mut cur = self.root
-  let mut best : (Ipv6Cidr, Array[T])? = None
+  let mut best_node : Ipv6TrieNode[T]? = None
   while cur is Some(node) {
     let common = common_prefix_v6(node.prefix, node.prefix_len, addr, 128)
     if common < node.prefix_len {
       break
     }
     if !node.values.is_empty() {
-      best = Some(
-        (
-          { addr: node.prefix, prefix_len: node.prefix_len, },
-          copy_array(node.values),
-        ),
-      )
+      best_node = Some(node)
     }
     if node.prefix_len == 128 {
       break
     }
     cur = if bit_v6(addr, node.prefix_len) { node.one } else { node.zero }
   }
-  best
+  match best_node {
+    Some(node) =>
+      Some(
+        (
+          { addr: node.prefix, prefix_len: node.prefix_len, },
+          copy_array(node.values),
+        ),
+      )
+    None => None
+  }
 }
 
 ///|

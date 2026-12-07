@@ -8,11 +8,10 @@ pub struct PortRange {
 
 ///|
 /// Canonical finite union of non-overlapping, non-adjacent closed L4 port intervals.
-/// Unifies single ports, contiguous ranges, wildcards, and `multiport` lists under one
-/// exact set algebra shared by parsing, static analysis, and packet tracing.
+/// Internal storage is private so external callers cannot mutate or violate sorted/merged invariants.
 #derive(Eq, Debug)
 pub struct PortSet {
-  ranges : Array[PortRange]
+  priv ranges : Array[PortRange]
 }
 
 ///|
@@ -39,13 +38,15 @@ pub(all) enum IpRange {
 
 ///|
 /// 5-tuple L3/L4 rule match space (`src_ip × dst_ip × proto × src_port × dst_port`).
+/// Uses canonical `PortSet` for ports so single ports, contiguous ranges, and discrete
+/// `multiport` sets share a single source of truth across parsing, analysis, and tracing.
 #derive(Eq, Debug)
 pub struct MatchSpace {
   src_ip : IpRange
   dst_ip : IpRange
   proto : Protocol
-  src_port : PortRange
-  dst_port : PortRange
+  src_port : PortSet
+  dst_port : PortSet
 }
 
 ///|
@@ -274,6 +275,32 @@ pub fn PortSet::overlaps(self : PortSet, other : PortSet) -> Bool {
 }
 
 ///|
+/// Returns a shallow copy of the canonical sorted, non-overlapping intervals in `self`.
+pub fn PortSet::ranges(self : PortSet) -> Array[PortRange] {
+  let out : Array[PortRange] = []
+  for r in self.ranges {
+    out.push(r)
+  }
+  out
+}
+
+///|
+/// Returns the exact set intersection of `self` and `other`, or `None` if disjoint.
+pub fn PortSet::intersect(self : PortSet, other : PortSet) -> PortSet? {
+  let raw : Array[PortRange] = []
+  for a in self.ranges {
+    for b in other.ranges {
+      let lo = if a.start > b.start { a.start } else { b.start }
+      let hi = if a.end < b.end { a.end } else { b.end }
+      if lo <= hi {
+        raw.push({ start: lo, end: hi, })
+      }
+    }
+  }
+  PortSet::from_ranges(raw)
+}
+
+///|
 /// Formats a `PortSet` as a comma-separated list of canonical `PortRange` strings.
 pub fn PortSet::to_string(self : PortSet) -> String {
   let sb = StringBuilder::StringBuilder()
@@ -324,6 +351,15 @@ pub fn Protocol::overlaps(self : Protocol, other : Protocol) -> Bool {
   match (self, other) {
     (Any, _) | (_, Any) => true
     _ => self == other
+  }
+}
+
+///|
+/// Returns the narrowed protocol matched by both `self` and `other`, or `None` if disjoint.
+pub fn Protocol::intersect(self : Protocol, other : Protocol) -> Protocol? {
+  match (self, other) {
+    (Any, p) | (p, Any) => Some(p)
+    _ => if self == other { Some(self) } else { None }
   }
 }
 
@@ -427,14 +463,40 @@ pub fn IpRange::overlaps(self : IpRange, other : IpRange) -> Bool {
 }
 
 ///|
+/// Returns the exact address intersection of `self` and `other`, or `None` if disjoint or cross-family.
+pub fn IpRange::intersect(self : IpRange, other : IpRange) -> IpRange? {
+  match (self, other) {
+    (V4(a), V4(b)) => {
+      let lo = if a.start > b.start { a.start } else { b.start }
+      let hi = if a.end < b.end { a.end } else { b.end }
+      if lo <= hi {
+        Some(V4({ start: lo, end: hi, }))
+      } else {
+        None
+      }
+    }
+    (V6(a), V6(b)) => {
+      let lo = if a.start > b.start { a.start } else { b.start }
+      let hi = if a.end < b.end { a.end } else { b.end }
+      if lo <= hi {
+        Some(V6({ start: lo, end: hi, }))
+      } else {
+        None
+      }
+    }
+    _ => None
+  }
+}
+
+///|
 /// Returns a wildcard IPv4 `MatchSpace` matching any IPv4 traffic.
 pub fn MatchSpace::any_v4() -> MatchSpace {
   {
     src_ip: IpRange::any_v4(),
     dst_ip: IpRange::any_v4(),
     proto: Any,
-    src_port: PortRange::any(),
-    dst_port: PortRange::any(),
+    src_port: PortSet::any(),
+    dst_port: PortSet::any(),
   }
 }
 
@@ -445,13 +507,13 @@ pub fn MatchSpace::any_v6() -> MatchSpace {
     src_ip: IpRange::any_v6(),
     dst_ip: IpRange::any_v6(),
     proto: Any,
-    src_port: PortRange::any(),
-    dst_port: PortRange::any(),
+    src_port: PortSet::any(),
+    dst_port: PortSet::any(),
   }
 }
 
 ///|
-/// Constructs a validated 5-tuple `MatchSpace`.
+/// Constructs a validated 5-tuple `MatchSpace` from single `PortRange` bounds.
 /// Returns `None` if `src_ip` and `dst_ip` mix IPv4/IPv6 families, or if non-port protocols
 /// (e.g. ICMP) constrain `src_port` / `dst_port`.
 pub fn MatchSpace::new(
@@ -460,6 +522,26 @@ pub fn MatchSpace::new(
   proto : Protocol,
   src_port : PortRange,
   dst_port : PortRange,
+) -> MatchSpace? {
+  MatchSpace::from_port_sets(
+    src_ip,
+    dst_ip,
+    proto,
+    PortSet::from_range(src_port),
+    PortSet::from_range(dst_port),
+  )
+}
+
+///|
+/// Constructs a validated 5-tuple `MatchSpace` from canonical `PortSet` collections.
+/// Returns `None` if `src_ip` and `dst_ip` mix IPv4/IPv6 families, or if non-port protocols
+/// (e.g. ICMP) constrain `src_port` / `dst_port`.
+pub fn MatchSpace::from_port_sets(
+  src_ip : IpRange,
+  dst_ip : IpRange,
+  proto : Protocol,
+  src_port : PortSet,
+  dst_port : PortSet,
 ) -> MatchSpace? {
   if !src_ip.same_family(dst_ip) {
     return None

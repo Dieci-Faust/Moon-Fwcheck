@@ -73,6 +73,7 @@ pub(all) enum IpRange {
 pub fn IpRange::any_v4() -> Self
 pub fn IpRange::any_v6() -> Self
 pub fn IpRange::contains(Self, Self) -> Bool
+pub fn IpRange::intersect(Self, Self) -> Self?
 pub fn IpRange::is_any(Self) -> Bool
 pub fn IpRange::is_v6(Self) -> Bool
 pub fn IpRange::overlaps(Self, Self) -> Bool
@@ -170,12 +171,13 @@ pub struct MatchSpace {
   src_ip : IpRange
   dst_ip : IpRange
   proto : Protocol
-  src_port : PortRange
-  dst_port : PortRange
+  src_port : PortSet
+  dst_port : PortSet
 }
 pub fn MatchSpace::any_v4() -> Self
 pub fn MatchSpace::any_v6() -> Self
 pub fn MatchSpace::contains(Self, Self) -> Bool
+pub fn MatchSpace::from_port_sets(IpRange, IpRange, Protocol, PortSet, PortSet) -> Self?
 pub fn MatchSpace::matches_v4(Self, Ipv4Addr, Ipv4Addr, Protocol, Int32, Int32) -> Bool
 pub fn MatchSpace::matches_v6(Self, Ipv6Addr, Ipv6Addr, Protocol, Int32, Int32) -> Bool
 pub fn MatchSpace::new(IpRange, IpRange, Protocol, PortRange, PortRange) -> Self?
@@ -234,16 +236,18 @@ pub fn PortRange::to_string(Self) -> String
 
 #derive(Eq, @debug.Debug)
 pub struct PortSet {
-  ranges : Array[PortRange]
+  // private fields
 }
 pub fn PortSet::any() -> Self
 pub fn PortSet::contains(Self, Self) -> Bool
 pub fn PortSet::contains_port(Self, Int32) -> Bool
 pub fn PortSet::from_range(PortRange) -> Self
 pub fn PortSet::from_ranges(Array[PortRange]) -> Self?
+pub fn PortSet::intersect(Self, Self) -> Self?
 pub fn PortSet::is_any(Self) -> Bool
 pub fn PortSet::overlaps(Self, Self) -> Bool
 pub fn PortSet::parse_list(String) -> Self?
+pub fn PortSet::ranges(Self) -> Array[PortRange]
 pub fn PortSet::to_string(Self) -> String
 
 #derive(Eq, @debug.Debug)
@@ -256,6 +260,7 @@ pub(all) enum Protocol {
   Other(Int32)
 }
 pub fn Protocol::contains(Self, Self) -> Bool
+pub fn Protocol::intersect(Self, Self) -> Self?
 pub fn Protocol::overlaps(Self, Self) -> Bool
 pub fn Protocol::parse(String) -> Self?
 pub fn Protocol::supports_ports(Self) -> Bool
@@ -267,8 +272,6 @@ pub struct Rule {
   span : SourceSpan
   chain : String
   match_space : MatchSpace
-  src_ports : PortSet
-  dst_ports : PortSet
   has_explicit_dst_port : Bool
   negate_src_ip : Bool
   negate_dst_ip : Bool
@@ -319,6 +322,7 @@ pub struct StateMatchClause {
 #derive(Eq, @debug.Debug)
 pub struct Table {
   name : String
+  is_ipv6 : Bool
   span : SourceSpan
   chains : Array[Chain]
   committed : Bool

@@ -169,4 +169,15 @@ test "port set canonicalization, discrete containment, and overlap algebra" {
   assert_true(@moon_fwcheck.PortSet::parse_list("80,,443") is None)
   assert_true(@moon_fwcheck.PortSet::parse_list("80,99999") is None)
   assert_true(@moon_fwcheck.PortSet::from_ranges([]) is None)
+  // Encapsulation: mutating returned `ranges()` copy cannot corrupt internal PortSet invariants
+  let copy = web.ranges()
+  copy.clear()
+  assert_eq(web.ranges().length(), 2)
+  assert_true(web.contains_port(80))
+  // Exact intersection
+  let inter = web.intersect(alt).unwrap()
+  assert_eq(inter.to_string(), "443")
+  assert_true(
+    web.intersect(@moon_fwcheck.PortSet::parse_list("22,3306").unwrap()) is None,
+  )
 }

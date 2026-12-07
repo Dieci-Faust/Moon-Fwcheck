@@ -33,14 +33,13 @@ pub struct StateMatchClause {
 
 ///|
 /// Parsed L3/L4 firewall rule AST node storing objective match facts and source coordinates.
+/// `match_space` is the single source of truth for L3/L4 matching (including discrete `PortSet`).
 #derive(Eq, Debug)
 pub struct Rule {
   line : Int32
   span : SourceSpan
   chain : String
   match_space : MatchSpace
-  src_ports : PortSet
-  dst_ports : PortSet
   has_explicit_dst_port : Bool
   negate_src_ip : Bool
   negate_dst_ip : Bool
@@ -74,6 +73,7 @@ pub struct Chain {
 #derive(Eq, Debug)
 pub struct Table {
   name : String
+  is_ipv6 : Bool
   span : SourceSpan
   chains : Array[Chain]
   committed : Bool
@@ -207,29 +207,21 @@ pub fn Rule::is_exact_match_space(self : Rule) -> Bool {
 }
 
 ///|
-/// Returns `true` if every 5-tuple packet in `other`'s positive match model is covered by `self`
-/// (uses `PortSet` so contiguous ranges and discrete `multiport` sets share one exact algebra).
+/// Returns `true` if every 5-tuple packet in `other`'s positive match model is covered by `self`.
 pub fn Rule::covers_match(self : Rule, other : Rule) -> Bool {
-  self.match_space.src_ip.contains(other.match_space.src_ip) &&
-  self.match_space.dst_ip.contains(other.match_space.dst_ip) &&
-  self.match_space.proto.contains(other.match_space.proto) &&
-  self.src_ports.contains(other.src_ports) &&
-  self.dst_ports.contains(other.dst_ports)
+  self.match_space.contains(other.match_space)
 }
 
 ///|
 /// Returns `true` if `self` and `other`'s positive 5-tuple match models share at least one packet.
 pub fn Rule::overlaps_match(self : Rule, other : Rule) -> Bool {
-  self.match_space.src_ip.overlaps(other.match_space.src_ip) &&
-  self.match_space.dst_ip.overlaps(other.match_space.dst_ip) &&
-  self.match_space.proto.overlaps(other.match_space.proto) &&
-  self.src_ports.overlaps(other.src_ports) &&
-  self.dst_ports.overlaps(other.dst_ports)
+  self.match_space.overlaps(other.match_space)
 }
 
 ///|
 /// Evaluates `self`'s modeled L3/L4 predicates (including `!` negations and `PortSet`)
-/// against a concrete IPv4 5-tuple packet. Shared by M3 analysis and M4 packet tracing.
+/// against a concrete IPv4 5-tuple packet. Guaranteed identical to `self.match_space.matches_v4`
+/// whenever `self.is_exact_match_space()` holds.
 pub fn Rule::matches_v4(
   self : Rule,
   src : Ipv4Addr,
@@ -252,13 +244,13 @@ pub fn Rule::matches_v4(
   let proto_raw = self.match_space.proto.contains(proto)
   let proto_ok = if self.negate_proto { !proto_raw } else { proto_raw }
   let sport_ok = match_port_set(
-    self.src_ports,
+    self.match_space.src_port,
     self.negate_src_port,
     proto,
     src_port,
   )
   let dport_ok = match_port_set(
-    self.dst_ports,
+    self.match_space.dst_port,
     self.negate_dst_port,
     proto,
     dst_port,
@@ -268,7 +260,8 @@ pub fn Rule::matches_v4(
 
 ///|
 /// Evaluates `self`'s modeled L3/L4 predicates (including `!` negations and `PortSet`)
-/// against a concrete IPv6 5-tuple packet. Shared by M3 analysis and M4 packet tracing.
+/// against a concrete IPv6 5-tuple packet. Guaranteed identical to `self.match_space.matches_v6`
+/// whenever `self.is_exact_match_space()` holds.
 pub fn Rule::matches_v6(
   self : Rule,
   src : Ipv6Addr,
@@ -287,13 +280,13 @@ pub fn Rule::matches_v6(
   let proto_raw = self.match_space.proto.contains(proto)
   let proto_ok = if self.negate_proto { !proto_raw } else { proto_raw }
   let sport_ok = match_port_set(
-    self.src_ports,
+    self.match_space.src_port,
     self.negate_src_port,
     proto,
     src_port,
   )
   let dport_ok = match_port_set(
-    self.dst_ports,
+    self.match_space.dst_port,
     self.negate_dst_port,
     proto,
     dst_port,
@@ -361,6 +354,7 @@ pub fn parse_iptables_v6(input : String) -> ParseResult {
 /// Internal mutable table builder used while streaming logical lines.
 priv struct TableBuilder {
   name : String
+  is_ipv6 : Bool
   span : SourceSpan
   chains : Array[Chain]
   explicit : Bool
@@ -393,6 +387,14 @@ fn parse_iptables_internal(input : String, is_ipv6 : Bool) -> ParseResult {
     let first = effective_tokens[0]
     match first.kind {
       TableHeader(tname) => {
+        if effective_tokens.length() > 1 {
+          diagnostics.push({
+            code: "PARSE002",
+            message: "unexpected trailing token after '*\{tname}'",
+            span: effective_tokens[1].span,
+          })
+          continue
+        }
         if current is Some(prev) {
           if prev.explicit && !prev.committed {
             diagnostics.push({
@@ -405,6 +407,7 @@ fn parse_iptables_internal(input : String, is_ipv6 : Bool) -> ParseResult {
         }
         current = Some({
           name: tname,
+          is_ipv6,
           span: first.span,
           chains: [],
           explicit: true,
@@ -417,6 +420,7 @@ fn parse_iptables_internal(input : String, is_ipv6 : Bool) -> ParseResult {
           None => {
             let implicit : TableBuilder = {
               name: "filter",
+              is_ipv6,
               span: first.span,
               chains: [],
               explicit: false,
@@ -429,18 +433,30 @@ fn parse_iptables_internal(input : String, is_ipv6 : Bool) -> ParseResult {
         parse_chain_decl(tb, cname, effective_tokens, diagnostics)
       }
       Word("COMMIT") =>
-        match current {
-          Some(tb) => {
-            tb.committed = true
+        if effective_tokens.length() > 1 {
+          diagnostics.push({
+            code: "PARSE002",
+            message: "unexpected trailing token after 'COMMIT'",
+            span: effective_tokens[1].span,
+          })
+          if current is Some(tb) {
             tables.push(finalize_table(tb))
             current = None
           }
-          None =>
-            diagnostics.push({
-              code: "PARSE002",
-              message: "'COMMIT' without an active '*table' declaration",
-              span: first.span,
-            })
+        } else {
+          match current {
+            Some(tb) => {
+              tb.committed = true
+              tables.push(finalize_table(tb))
+              current = None
+            }
+            None =>
+              diagnostics.push({
+                code: "PARSE002",
+                message: "'COMMIT' without an active '*table' declaration",
+                span: first.span,
+              })
+          }
         }
       Flag("-A") | Flag("--append") | Flag("-I") | Flag("--insert") => {
         let tb = match current {
@@ -448,6 +464,7 @@ fn parse_iptables_internal(input : String, is_ipv6 : Bool) -> ParseResult {
           None => {
             let implicit : TableBuilder = {
               name: "filter",
+              is_ipv6,
               span: first.span,
               chains: [],
               explicit: false,
@@ -508,7 +525,13 @@ fn split_token_lines(tokens : Array[Token]) -> Array[Array[Token]] {
 ///|
 /// Converts a `TableBuilder` into an immutable `Table` AST node.
 fn finalize_table(tb : TableBuilder) -> Table {
-  { name: tb.name, span: tb.span, chains: tb.chains, committed: tb.committed, }
+  {
+    name: tb.name,
+    is_ipv6: tb.is_ipv6,
+    span: tb.span,
+    chains: tb.chains,
+    committed: tb.committed,
+  }
 }
 
 ///|
@@ -633,12 +656,14 @@ fn parse_rule_line(
   }
   let mut idx = 2
   let mut insert_pos : Int32? = None
+  let mut insert_pos_span : SourceSpan? = None
   if is_insert && idx < tokens.length() {
     match tokens[idx].kind {
       Word(num_str) =>
         match parse_positive_int(num_str) {
           Some(pos) => {
             insert_pos = Some(pos)
+            insert_pos_span = Some(tokens[idx].span)
             idx += 1
           }
           None => ()
@@ -649,8 +674,6 @@ fn parse_rule_line(
   let mut src_ip = if is_ipv6 { IpRange::any_v6() } else { IpRange::any_v4() }
   let mut dst_ip = if is_ipv6 { IpRange::any_v6() } else { IpRange::any_v4() }
   let mut proto = Protocol::Any
-  let mut src_port = PortRange::any()
-  let mut dst_port = PortRange::any()
   let mut src_ports = PortSet::any()
   let mut dst_ports = PortSet::any()
   let mut has_src_ip = false
@@ -806,7 +829,6 @@ fn parse_rule_line(
                       has_unmodeled_match = true
                       push_unique_string(unmodeled_flags, flag)
                     }
-                    src_port = pr
                     src_ports = PortSet::from_range(pr)
                     has_src_port = true
                     has_single_sport = true
@@ -825,26 +847,30 @@ fn parse_rule_line(
               None => has_error = true
             }
           "--sports" | "--source-ports" =>
+            // Enforce `iptables-extensions(8)` 15-port slot limit before merging intervals,
+            // and preserve both the discrete `PortSet` and `negate_src_port` on `! --sports`.
             match consume_text_arg(tokens, idx, flag, tok.span, diagnostics) {
               Some((val, val_span, next_idx)) => {
                 idx = next_idx
                 has_src_port = true
-                match PortSet::parse_list(val) {
-                  Some(ps) =>
-                    if neg || has_single_sport || has_multiport_sports {
+                match parse_iptables_multiport_list(val) {
+                  Ok(ps) =>
+                    if has_single_sport || has_multiport_sports {
                       has_ambiguous_src_port = true
                       has_unmodeled_match = true
                       multiport_had_unmodeled = true
                       push_unique_string(unmodeled_flags, flag)
+                      negate_src_port = negate_src_port || neg
                     } else {
                       src_ports = ps
                       has_multiport_sports = true
                       used_modeled_multiport = true
+                      negate_src_port = negate_src_port || neg
                     }
-                  None => {
+                  Err(reason) => {
                     diagnostics.push({
                       code: "PARSE006",
-                      message: "invalid multiport source port list '\{val}'",
+                      message: "invalid multiport source port list '\{val}': \{reason}",
                       span: val_span,
                     })
                     has_error = true
@@ -864,7 +890,6 @@ fn parse_rule_line(
                       has_unmodeled_match = true
                       push_unique_string(unmodeled_flags, flag)
                     }
-                    dst_port = pr
                     dst_ports = PortSet::from_range(pr)
                     has_dst_port = true
                     has_single_dport = true
@@ -883,29 +908,31 @@ fn parse_rule_line(
               None => has_error = true
             }
           "--dports" | "--destination-ports" =>
-            // Parse `-m multiport --dports` directly into `PortSet` so shadowing, exposure,
-            // and M4 packet tracing share one exact discrete port-set representation.
-            // Note: `--ports` matches `src OR dst` and therefore remains an unmodeled flag.
+            // Parse `-m multiport --dports` directly into `MatchSpace.dst_port` (`PortSet`),
+            // enforcing `iptables-extensions(8)` 15-port slot limit before coalescing and
+            // preserving both the discrete `PortSet` and `negate_dst_port` on `! --dports`.
             match consume_text_arg(tokens, idx, flag, tok.span, diagnostics) {
               Some((val, val_span, next_idx)) => {
                 idx = next_idx
                 has_dst_port = true
-                match PortSet::parse_list(val) {
-                  Some(ps) =>
-                    if neg || has_single_dport || has_multiport_dports {
+                match parse_iptables_multiport_list(val) {
+                  Ok(ps) =>
+                    if has_single_dport || has_multiport_dports {
                       has_ambiguous_dst_port = true
                       has_unmodeled_match = true
                       multiport_had_unmodeled = true
                       push_unique_string(unmodeled_flags, flag)
+                      negate_dst_port = negate_dst_port || neg
                     } else {
                       dst_ports = ps
                       has_multiport_dports = true
                       used_modeled_multiport = true
+                      negate_dst_port = negate_dst_port || neg
                     }
-                  None => {
+                  Err(reason) => {
                     diagnostics.push({
                       code: "PARSE006",
-                      message: "invalid multiport destination port list '\{val}'",
+                      message: "invalid multiport destination port list '\{val}': \{reason}",
                       span: val_span,
                     })
                     has_error = true
@@ -1001,7 +1028,8 @@ fn parse_rule_line(
                     span: target_span,
                   })
                   has_error = true
-                } else if is_builtin_verdict_target(target) {
+                } else if is_builtin_verdict_target(target) ||
+                  is_builtin_chain_in_table(tb.name, target) {
                   diagnostics.push({
                     code: "PARSE004",
                     message: "'-g'/'--goto' requires a user-defined chain target, not built-in target '\{target}'",
@@ -1084,7 +1112,9 @@ fn parse_rule_line(
     dst_ports
   }
   let match_space = match
-    MatchSpace::new(src_ip, dst_ip, proto, src_port, dst_port) {
+    MatchSpace::from_port_sets(
+      src_ip, dst_ip, proto, effective_src_ports, effective_dst_ports,
+    ) {
     Some(ms) => ms
     None => {
       diagnostics.push({
@@ -1104,8 +1134,6 @@ fn parse_rule_line(
     span: line_span,
     chain: chain_name,
     match_space,
-    src_ports: effective_src_ports,
-    dst_ports: effective_dst_ports,
     has_explicit_dst_port,
     negate_src_ip,
     negate_dst_ip,
@@ -1130,18 +1158,25 @@ fn parse_rule_line(
   }
   let rules = tb.chains[chain_idx].rules
   if is_insert {
-    let raw_pos = match insert_pos {
-      Some(p) => p - 1
-      None => 0
+    let pos_1based = match insert_pos {
+      Some(p) => p
+      None => 1
     }
-    let clamped = if raw_pos < 0 {
-      0
-    } else if raw_pos > rules.length() {
-      rules.length()
-    } else {
-      raw_pos
+    // Per `libiptc` (`iptc_insert_entry`), valid 1-based insertion indices are `1..=len + 1`.
+    // Out-of-bounds indices fail closed with `PARSE004` rather than silently appending.
+    if pos_1based > rules.length() + 1 {
+      let err_span = match insert_pos_span {
+        Some(s) => s
+        None => line_span
+      }
+      diagnostics.push({
+        code: "PARSE004",
+        message: "insert index \{pos_1based} out of bounds for chain '\{chain_name}' (valid range: 1..\{rules.length() + 1})",
+        span: err_span,
+      })
+      return
     }
-    rules.insert(clamped, rule)
+    rules.insert(pos_1based - 1, rule)
   } else {
     rules.push(rule)
   }
@@ -1312,4 +1347,37 @@ fn push_unique_string(arr : Array[String], value : String) -> Unit {
     }
   }
   arr.push(value)
+}
+
+///|
+/// Parses an `iptables` `multiport` comma-separated port/range list while enforcing the
+/// `xt_multiport` kernel limit of at most 15 port slots **before** interval coalescing
+/// (each single port consumes 1 slot; each `start:end` range consumes 2 slots).
+fn parse_iptables_multiport_list(raw : String) -> Result[PortSet, String] {
+  let parts = raw.split(",").collect()
+  if parts.is_empty() {
+    return Err("empty port list")
+  }
+  let ranges : Array[PortRange] = []
+  let mut slots = 0
+  for part in parts {
+    let item = part.to_owned()
+    if item.length() == 0 {
+      return Err("empty entry in port list")
+    }
+    match PortRange::parse(item) {
+      Some(pr) => {
+        slots += if pr.start == pr.end { 1 } else { 2 }
+        ranges.push(pr)
+      }
+      None => return Err("malformed port or range '\{item}'")
+    }
+  }
+  if slots > 15 {
+    return Err("exceeds iptables multiport 15-port slot limit (\{slots} slots)")
+  }
+  match PortSet::from_ranges(ranges) {
+    Some(ps) => Ok(ps)
+    None => Err("empty port list")
+  }
 }

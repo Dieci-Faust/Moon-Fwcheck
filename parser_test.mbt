@@ -35,7 +35,9 @@ test "parse full ipv4 iptables-save with comments, stateful modules, and custom 
   assert_eq(r1.match_space.proto, Tcp)
   assert_eq(
     r1.match_space.dst_port,
-    @moon_fwcheck.PortRange::parse("22").unwrap(),
+    @moon_fwcheck.PortSet::from_range(
+      @moon_fwcheck.PortRange::parse("22").unwrap(),
+    ),
   )
   // Rule 2: negated source + numeric protocol "6" canonicalized to Tcp + jump
   let r2 = input_chain.rules[2]
@@ -214,7 +216,16 @@ test "parse collects modules, state clauses, and unmodeled flags completely and 
   // multiport --dports parsed as first-class exact PortSet (coalesces 8000,8001 -> 8000:8001)
   assert_true(rules[4].has_explicit_dst_port)
   assert_true(rules[4].is_exact_match_space())
-  assert_eq(rules[4].dst_ports.to_string(), "8000:8001,9000:9010")
+  assert_eq(rules[4].match_space.dst_port.to_string(), "8000:8001,9000:9010")
+  // Acceptance check (P1 #1): exact multiport rule yields identical result across Rule & MatchSpace
+  let p_src = @moon_fwcheck.Ipv4Addr::parse("1.2.3.4").unwrap()
+  let p_dst = @moon_fwcheck.Ipv4Addr::parse("5.6.7.8").unwrap()
+  for port in [22, 80, 8000, 8001, 9005, 9999] {
+    assert_eq(
+      rules[4].matches_v4(p_src, p_dst, Tcp, 50000, port),
+      rules[4].match_space.matches_v4(p_src, p_dst, Tcp, 50000, port),
+    )
+  }
 }
 
 ///|
@@ -267,4 +278,69 @@ test "parse supports -g/--goto and counter-only rules, drops lex-corrupted lines
   assert_true(r_multi.matches_v4(pub_ip, dst_ip, Tcp, 50000, 443))
   assert_false(r_multi.matches_v4(pub_ip, dst_ip, Tcp, 50000, 22))
   assert_false(r_multi.matches_v4(priv_ip, dst_ip, Tcp, 50000, 443))
+}
+
+///|
+test "parse preserves negated multiport on IPv4 & IPv6 and enforces strict iptables limits" {
+  // 1. Negated multiport preserves discrete PortSet and negation flag on BOTH IPv4 and IPv6 (P1 #2)
+  let r_v4 = @moon_fwcheck.parse_iptables_v4(
+      "-A INPUT -p tcp -m multiport ! --dports 80,443 -j ACCEPT",
+    ).policy
+    .find_table("filter")
+    .unwrap()
+    .find_chain("INPUT")
+    .unwrap().rules[0]
+  assert_true(r_v4.negate_dst_port)
+  assert_false(r_v4.is_exact_match_space())
+  assert_eq(r_v4.match_space.dst_port.to_string(), "80,443")
+  let v4_s = @moon_fwcheck.Ipv4Addr::parse("1.2.3.4").unwrap()
+  let v4_d = @moon_fwcheck.Ipv4Addr::parse("5.6.7.8").unwrap()
+  assert_false(r_v4.matches_v4(v4_s, v4_d, Tcp, 50000, 80))
+  assert_false(r_v4.matches_v4(v4_s, v4_d, Tcp, 50000, 443))
+  assert_true(r_v4.matches_v4(v4_s, v4_d, Tcp, 50000, 22))
+  let r_v6 = @moon_fwcheck.parse_iptables_v6(
+      "-A INPUT -p tcp -m multiport ! --dports 80,443 -j ACCEPT",
+    ).policy
+    .find_table("filter")
+    .unwrap()
+    .find_chain("INPUT")
+    .unwrap().rules[0]
+  assert_true(r_v6.negate_dst_port)
+  assert_eq(r_v6.match_space.dst_port.to_string(), "80,443")
+  let v6_s = @moon_fwcheck.Ipv6Addr::parse("2001:db8::1").unwrap()
+  let v6_d = @moon_fwcheck.Ipv6Addr::parse("2001:db8::2").unwrap()
+  assert_false(r_v6.matches_v6(v6_s, v6_d, Tcp, 50000, 80))
+  assert_true(r_v6.matches_v6(v6_s, v6_d, Tcp, 50000, 22))
+  // 2. Rejects out-of-bounds -I index, trailing COMMIT args, -g to built-in chain, and >15 multiport slots
+  let bad =
+    #|*filter
+    #|:INPUT DROP [0:0]
+    #|:OUTPUT ACCEPT [0:0]
+    #|-A INPUT -p tcp --dport 80 -j ACCEPT
+    #|-I INPUT 3 -p tcp --dport 443 -j ACCEPT
+    #|-A INPUT -g OUTPUT
+    #|-A INPUT -p tcp -m multiport --dports 1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16 -j ACCEPT
+    #|-A INPUT -p tcp -m multiport --dports 10:11,20:21,30:31,40:41,50:51,60:61,70:71,80:81 -j ACCEPT
+    #|COMMIT trailing_junk
+  let res = @moon_fwcheck.parse_iptables_v4(bad)
+  // Expect 4 diagnostics:
+  // line 5: -I INPUT 3 out of bounds (valid range 1..2) => PARSE004
+  // line 6: -g OUTPUT built-in chain forbidden => PARSE004
+  // line 7: 16 single ports > 15 slots (before coalescing!) => PARSE006
+  // line 8: 8 ranges = 16 slots > 15 slots => PARSE006
+  // line 9: trailing token after COMMIT => PARSE002
+  assert_eq(res.diagnostics.length(), 5)
+  assert_eq(res.diagnostics[0].code, "PARSE004")
+  assert_eq(res.diagnostics[0].span.line, 5)
+  assert_eq(res.diagnostics[1].code, "PARSE004")
+  assert_eq(res.diagnostics[1].span.line, 6)
+  assert_eq(res.diagnostics[2].code, "PARSE006")
+  assert_eq(res.diagnostics[2].span.line, 7)
+  assert_eq(res.diagnostics[3].code, "PARSE006")
+  assert_eq(res.diagnostics[3].span.line, 8)
+  assert_eq(res.diagnostics[4].code, "PARSE002")
+  assert_eq(res.diagnostics[4].span.line, 9)
+  let filter = res.policy.find_table("filter").unwrap()
+  assert_false(filter.committed)
+  assert_eq(filter.find_chain("INPUT").unwrap().rules.length(), 1)
 }

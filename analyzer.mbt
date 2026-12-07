@@ -368,7 +368,7 @@ fn collect_unblocked_sensitive_ports(
   let can_check_prior = !has_tuple_negation(rule)
   for sp in sensitive_ports {
     let proto_matches = !sp.tcp_only || proto == Tcp || proto == Any
-    if !proto_matches || !rule.dst_ports.contains_port(sp.port) {
+    if !proto_matches || !rule.match_space.dst_port.contains_port(sp.port) {
       continue
     }
     let already_occluded = if !can_check_prior {
@@ -430,8 +430,8 @@ fn is_port_subspace_covered(
     if prev.match_space.src_ip.contains(rule.match_space.src_ip) &&
       prev.match_space.dst_ip.contains(rule.match_space.dst_ip) &&
       prev.match_space.proto.contains(target_proto) &&
-      prev.src_ports.contains(rule.src_ports) &&
-      prev.dst_ports.contains_port(port) {
+      prev.match_space.src_port.contains(rule.match_space.src_port) &&
+      prev.match_space.dst_port.contains_port(port) {
       return true
     }
   }

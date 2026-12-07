@@ -87,3 +87,34 @@ test "lex recovers from unterminated quotes, counters, and empty headers" {
   assert_eq(last.kind, Word("COMMIT"))
   assert_eq(last.span.line, 5)
 }
+
+///|
+test "lex treats # as comment only at line start and preserves # inside chain names and tokens" {
+  let src =
+    #|  # indented full-line comment
+    #|*filter
+    #|:CHAIN#1 - [0:0]
+    #|-A INPUT -j CHAIN#1 -m comment --comment foo#bar
+    #|COMMIT
+  let res = @moon_fwcheck.lex_iptables(src)
+  assert_eq(res.errors.length(), 0)
+  let kinds = res.tokens.map(fn(t) { t.kind })
+  assert_eq(kinds, [
+    TableHeader("filter"),
+    Newline,
+    ChainDecl("CHAIN#1"),
+    Word("-"),
+    Counter("0:0"),
+    Newline,
+    Flag("-A"),
+    Word("INPUT"),
+    Flag("-j"),
+    Word("CHAIN#1"),
+    Flag("-m"),
+    Word("comment"),
+    Flag("--comment"),
+    Word("foo#bar"),
+    Newline,
+    Word("COMMIT"),
+  ])
+}
