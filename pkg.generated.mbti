@@ -12,6 +12,8 @@ pub fn analyze_policy(PolicyFile) -> Array[Diagnostic]
 
 pub fn analyze_rules(PolicyFile) -> Array[Diagnostic]
 
+pub fn analyze_table_rules(Table) -> Array[Diagnostic]
+
 pub fn analyze_table_topology(Table) -> Array[Diagnostic]
 
 pub fn analyze_topology(PolicyFile) -> Array[Diagnostic]

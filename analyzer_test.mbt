@@ -427,7 +427,7 @@ test "analyzer FW008 condition listing is order-independent and keeps state sour
   assert_eq(diags_a[0].message, diags_b[0].message)
   assert_eq(diags_a[1].message, diags_b[1].message)
   assert_true(diags_a[0].message.contains("[--syn, --tcp-flags]"))
-  assert_true(diags_a[1].message.contains("[limit, --state, --limit]"))
+  assert_true(diags_a[1].message.contains("[limit, --limit, --state]"))
 }
 
 ///|
@@ -513,17 +513,14 @@ test "analyzer catches shadowing after RETURN and GOTO, while counter-only rules
   // Line 5 is counter-only (Count) => does NOT shadow Line 6!
   // Line 9 (`10.1.0.0/16` DROP) is shadowed by Line 8 (`10.0.0.0/8` GOTO CUSTOM_GOTO) => FW001!
   // Line 11 (`22/SSH` ACCEPT in CUSTOM_RET) is shadowed by Line 10 (`RETURN`) => FW001 (and NO FW007)!
-  // Line 12 (`CUSTOM_GOTO` ACCEPT all, reachable via INPUT -g) => FW007!
-  assert_eq(diags.length(), 3)
+  // Line 12 (`CUSTOM_GOTO` ACCEPT all) is ONLY reachable from private `-s 10.0.0.0/8` => NO false FW007!
+  assert_eq(diags.length(), 2)
   assert_eq(diags[0].code, "FW001")
   assert_eq(diags[0].line, 9)
   assert_eq(diags[0].related_line, Some(8))
   assert_eq(diags[1].code, "FW001")
   assert_eq(diags[1].line, 11)
   assert_eq(diags[1].related_line, Some(10))
-  assert_eq(diags[2].code, "FW007")
-  assert_eq(diags[2].chain, "CUSTOM_GOTO")
-  assert_eq(diags[2].line, 12)
 }
 
 ///|
@@ -540,4 +537,151 @@ test "analyzer never shadows downstream rules from a lex-corrupted rule line (P1
   // Corrupted line 3 was dropped fail-closed, so line 4 must NOT get a false FW001 shadowing error!
   let diags = @moon_fwcheck.analyze_policy(parsed.policy)
   assert_eq(diags.length(), 0)
+}
+
+///|
+test "analyzer propagates caller Jump/Goto constraints into custom chains (P1 #3)" {
+  let src =
+    #|*filter
+    #|:INPUT DROP [0:0]
+    #|:ADMIN_IN - [0:0]
+    #|:WEB_IN - [0:0]
+    #|:LO_IN - [0:0]
+    #|:BLOCKED_SSH_IN - [0:0]
+    #|:REAL_SSH_IN - [0:0]
+    #|:LIMIT_IN - [0:0]
+    #|-A INPUT -s 10.0.0.0/8 -j ADMIN_IN
+    #|-A INPUT -p tcp --dport 80 -j WEB_IN
+    #|-A INPUT -i lo -j LO_IN
+    #|-A INPUT -p tcp --dport 22:80 -j REAL_SSH_IN
+    #|-A INPUT -m limit --limit 50/s -j LIMIT_IN
+    #|-A INPUT -p tcp --dport 22 -j DROP
+    #|-A INPUT -p tcp --dport 20:25 -j BLOCKED_SSH_IN
+    #|-A ADMIN_IN -p tcp --dport 22 -j ACCEPT
+    #|-A WEB_IN -j ACCEPT
+    #|-A LO_IN -j ACCEPT
+    #|-A BLOCKED_SSH_IN -j ACCEPT
+    #|-A REAL_SSH_IN -j ACCEPT
+    #|-A LIMIT_IN -p tcp --dport 3306 -j ACCEPT
+    #|COMMIT
+  let parsed = @moon_fwcheck.parse_iptables_v4(src)
+  assert_eq(parsed.diagnostics.length(), 0)
+  let diags = @moon_fwcheck.analyze_rules(parsed.policy)
+  // Expect ONLY 2 exposure diagnostics:
+  // - REAL_SSH_IN line 20: FW007 listing ONLY `22/SSH` (narrowed by caller's `22:80`, NOT 3306/6379!)
+  // - LIMIT_IN line 21: FW008 listing `3306/MySQL` gated by caller's `[limit, --limit]`!
+  // Zero false positives on ADMIN_IN (10.0.0.0/8), WEB_IN (dport 80), LO_IN (-i lo),
+  // and BLOCKED_SSH_IN (port 22 dropped before jump in INPUT)!
+  assert_eq(diags.length(), 2)
+  assert_eq(diags[0].code, "FW007")
+  assert_eq(diags[0].chain, "REAL_SSH_IN")
+  assert_eq(diags[0].line, 20)
+  assert_true(diags[0].message.contains("22/SSH"))
+  assert_false(diags[0].message.contains("3306/MySQL"))
+  assert_eq(diags[1].code, "FW008")
+  assert_eq(diags[1].severity, Info)
+  assert_eq(diags[1].chain, "LIMIT_IN")
+  assert_eq(diags[1].line, 21)
+  assert_true(diags[1].message.contains("3306/MySQL"))
+  assert_true(diags[1].message.contains("limit"))
+  assert_true(diags[1].message.contains("--limit"))
+}
+
+///|
+test "analyzer skips shadowed dead jumps and keeps standalone analyze_chain_rules consistent (P1 #3, P2 #4)" {
+  let src =
+    #|*filter
+    #|:INPUT DROP [0:0]
+    #|:OUTPUT ACCEPT [0:0]
+    #|:DEAD_JUMP - [0:0]
+    #|-A INPUT -j DROP
+    #|-A INPUT -j DEAD_JUMP
+    #|-A DEAD_JUMP -p tcp --dport 22 -j ACCEPT
+    #|COMMIT
+  let parsed = @moon_fwcheck.parse_iptables_v4(src)
+  assert_eq(parsed.diagnostics.length(), 0)
+  let table = parsed.policy.find_table("filter").unwrap()
+  let diags = @moon_fwcheck.analyze_table_rules(table)
+  // Only FW001 for shadowed `-j DEAD_JUMP` on line 6; DEAD_JUMP itself gets NO FW007!
+  assert_eq(diags.length(), 1)
+  assert_eq(diags[0].code, "FW001")
+  assert_eq(diags[0].line, 6)
+  // Standalone analyze_chain_rules agrees on DEAD_JUMP (0 exposure), INPUT (FW001), OUTPUT (0 exposure)
+  assert_eq(
+    @moon_fwcheck.analyze_chain_rules(
+      "filter",
+      table.find_chain("DEAD_JUMP").unwrap(),
+    ).length(),
+    0,
+  )
+  assert_eq(
+    @moon_fwcheck.analyze_chain_rules(
+      "filter",
+      table.find_chain("OUTPUT").unwrap(),
+    ).length(),
+    0,
+  )
+  assert_eq(
+    @moon_fwcheck.analyze_chain_rules(
+      "filter",
+      table.find_chain("INPUT").unwrap(),
+    ),
+    diags,
+  )
+}
+
+///|
+test "analyzer audits default ACCEPT inbound chains and stays silent when catch-all DROP exists (P2 #5)" {
+  // 1. Empty IPv4 :INPUT ACCEPT [0:0] exposes all 7 sensitive ports
+  let empty_v4 =
+    #|*filter
+    #|:INPUT ACCEPT [0:0]
+    #|:FORWARD DROP [0:0]
+    #|:OUTPUT ACCEPT [0:0]
+    #|COMMIT
+  let d_v4 = @moon_fwcheck.analyze_rules(
+    @moon_fwcheck.parse_iptables_v4(empty_v4).policy,
+  )
+  assert_eq(d_v4.length(), 1)
+  assert_eq(d_v4[0].code, "FW007")
+  assert_eq(d_v4[0].chain, "INPUT")
+  assert_eq(d_v4[0].line, 2)
+  assert_true(d_v4[0].message.contains("default chain policy ACCEPT"))
+  assert_true(d_v4[0].message.contains("0.0.0.0/0"))
+  assert_true(d_v4[0].message.contains("22/SSH"))
+  // 2. Empty IPv6 :INPUT ACCEPT [0:0] reports ::/0
+  let empty_v6 =
+    #|*filter
+    #|:INPUT ACCEPT [0:0]
+    #|COMMIT
+  let d_v6 = @moon_fwcheck.analyze_rules(
+    @moon_fwcheck.parse_iptables_v6(empty_v6).policy,
+  )
+  assert_eq(d_v6.length(), 1)
+  assert_eq(d_v6[0].code, "FW007")
+  assert_true(d_v6[0].message.contains("::/0"))
+  // 3. :INPUT ACCEPT [0:0] with explicit port 22 DROP still exposes remaining 6 ports (not 22/SSH)
+  let partial_v4 =
+    #|*filter
+    #|:INPUT ACCEPT [0:0]
+    #|-A INPUT -p tcp --dport 22 -j DROP
+    #|COMMIT
+  let d_partial = @moon_fwcheck.analyze_rules(
+    @moon_fwcheck.parse_iptables_v4(partial_v4).policy,
+  )
+  assert_eq(d_partial.length(), 1)
+  assert_eq(d_partial[0].code, "FW007")
+  assert_false(d_partial[0].message.contains("22/SSH"))
+  assert_true(d_partial[0].message.contains("3306/MySQL"))
+  // 4. :INPUT ACCEPT [0:0] with catch-all `-A INPUT -j DROP` has 0 diagnostics
+  let guarded_v4 =
+    #|*filter
+    #|:INPUT ACCEPT [0:0]
+    #|-A INPUT -p tcp --dport 80 -j ACCEPT
+    #|-A INPUT -j DROP
+    #|COMMIT
+  let d_guarded = @moon_fwcheck.analyze_rules(
+    @moon_fwcheck.parse_iptables_v4(guarded_v4).policy,
+  )
+  assert_eq(d_guarded.length(), 0)
 }

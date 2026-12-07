@@ -132,11 +132,11 @@
 - **逆向思考（警惕“借未建模模块绕过审计”）**：
   - 反过来，如果因为怕误报，见到任何未建模模块（例如 `-m limit --limit 1000/sec` 或 `-m set`、甚至 `--ctstate NEW`）都一刀切地彻底静默放过，就会留下**安全审计绕过（Evasion）风险**——攻击者或写错的配置可能挂个宽松限速就把 SSH（22 端口）敞开给全网，却逃过了静态检测！
 - **`moon-fwcheck` 的分层折中方案**：
-  1. [`parser.mbt`](../parser.mbt) 显式标记 `has_unmodeled_match`，分三类独立收集并去重排序：`unmodeled_modules`（未建模模块）、`state_match_flags`（`--ctstate`/`--state`）与 `unmodeled_flags`（所有未知选项，消除参数顺序依赖与遗漏）；同时按静态启发式计算 `is_established_return`（仅当未建模模块限定在 `conntrack`/`state`、无额外未知选项、且所有状态名均为非取反的 `ESTABLISHED`/`RELATED` 时为 `true`）；
-  2. 对阴影/冗余检测（`FW001`/`FW002`）：坚守 **Soundness（零误报）**，前面规则非精确匹配时绝不乱报假阴影；
-  3. 对高危敏感端口公网放行：新增 **`FW008`（`Info` 级人工复核提示）**（[`analyzer.mbt`](../analyzer.mbt)），并严格区分「目的端口明确限制」（含 `--dport` 与离散解析的 `-m multiport --dports`，绝不用 `[min, max]` 外包区间）与「目的端口范围未知」（如 `-m bpf`、`-m multiport --ports` 或无端口约束的 `--ctstate NEW`，明确提示“有效目的端口范围未知”而不伪造具体敏感端口清单）；同时用上述静态启发式对常见 `ESTABLISHED,RELATED` 回包规则抑制噪音。
+  1. [`parser.mbt`](../parser.mbt) 保持为纯语法事实层：显式标记 `has_unmodeled_match`，分三类独立记录并去重排序：`state_clauses : Array[StateMatchClause]`（连接追踪 `--ctstate`/`--state` 的原始状态名与是否取反）、`unmodeled_modules`（未建模模块）与 `unmodeled_flags`（所有未知选项，消除参数顺序依赖与遗漏）；
+  2. 对阴影/冗余检测（`FW001`/`FW002`）：坚守 **Soundness（零误报）**，前面规则非精确匹配时绝不乱报假阴影；同时将 `MatchSpace` 统一建立在私有封装的 `PortSet` 之上，使单端口、区间与 `multiport` 离散端口集共享唯一匹配语义；
+  3. 对高危敏感端口公网放行：告警等级与静态抑制启发式统一归属 [`analyzer.mbt`](../analyzer.mbt)——由 `is_established_return_heuristic` 对常见的非取反 `ESTABLISHED,RELATED` 回包规则抑制噪音；对 `FW007`/`FW008` 沿存活的入站调用边传播并求交调用条件（保证每条自定义链告警都对应真实可满足的入站路径），并严格区分「目的端口明确限制」与「目的端口范围未知」（不伪造具体服务名）。
 - > **注释（精准边界与跨模型审计复盘）**：
-  > 1. **静态启发式 ≠ 动态连接验证**：`is_established_return` 只检查语法层面的状态名与是否取反，用于抑制常见放行回包规则的告警噪音，**并非**对真实数据包连接方向或内核运行时 `conntrack` 状态机的安全证明。
+  > 1. **静态启发式 ≠ 动态连接验证**：`analyzer.mbt` 中的 `is_established_return_heuristic` 只检查解析器保留的 `state_clauses` 状态名与是否取反，用于抑制常见放行回包规则的告警噪音，**并非**对真实数据包连接方向或内核运行时 `conntrack` 状态机的安全证明。
   > 2. **Soundness vs Completeness 权衡**：用 `Error`/`Warning` 守住数学可证明的高置信度结论，用 `Info` 级 `FW008` 兜住未建模扩展的绕过盲区；且遇到未知端口约束时必须诚实报告“范围未知”，不能拿默认的 `[0, 65535]` 退化值去误报具体服务端口。
 
 ---

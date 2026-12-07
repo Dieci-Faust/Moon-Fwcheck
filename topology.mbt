@@ -94,8 +94,21 @@ pub fn analyze_table_topology(table : Table) -> Array[Diagnostic] {
             })
           }
         Goto(target) =>
-          // Per `iptables(8)`, `-g/--goto` only targets user-defined chains (not target extensions).
-          if !chain_index.contains(target) {
+          // Per `iptables(8)`, `-g/--goto` only targets user-defined chains
+          // (never built-in chains or target extensions).
+          if is_builtin_chain_in_table(table.name, target) {
+            diagnostics.push({
+              code: "FW005",
+              severity: Error,
+              table: table.name,
+              chain: chain.name,
+              line: rule.line,
+              span: rule.span,
+              related_line: None,
+              related_span: None,
+              message: "goto cannot target built-in chain '\{target}' in table '*\{table.name}'",
+            })
+          } else if !chain_index.contains(target) {
             diagnostics.push({
               code: "FW005",
               severity: Error,
