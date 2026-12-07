@@ -133,3 +133,40 @@ test "match space 5-tuple shadowing, overlap, cross-family, and packet match" {
     is None,
   )
 }
+
+///|
+test "port set canonicalization, discrete containment, and overlap algebra" {
+  // Coalesces adjacent/overlapping intervals while preserving true gaps
+  let merged = @moon_fwcheck.PortSet::parse_list(
+    "443,80,81,8000:8010,8005:8020",
+  ).unwrap()
+  assert_eq(merged.to_string(), "80:81,443,8000:8020")
+  assert_true(merged.contains_port(80))
+  assert_true(merged.contains_port(81))
+  assert_false(merged.contains_port(22))
+  assert_false(merged.contains_port(100))
+  // Discrete multiport `{20, 25}` does NOT contain 22, and is contained in `20:25`
+  let discrete = @moon_fwcheck.PortSet::parse_list("25,20").unwrap()
+  let span = @moon_fwcheck.PortSet::from_range(
+    @moon_fwcheck.PortRange::parse("20:25").unwrap(),
+  )
+  assert_false(discrete.contains_port(22))
+  assert_true(span.contains(discrete))
+  assert_false(discrete.contains(span))
+  // Single port 80 is contained in `{80, 443}`
+  let web = @moon_fwcheck.PortSet::parse_list("80,443").unwrap()
+  let http = @moon_fwcheck.PortSet::from_range(
+    @moon_fwcheck.PortRange::single(80).unwrap(),
+  )
+  let alt = @moon_fwcheck.PortSet::parse_list("443,8443").unwrap()
+  assert_true(web.contains(http))
+  assert_false(http.contains(web))
+  assert_true(web.overlaps(alt))
+  assert_false(web.contains(alt))
+  assert_false(alt.contains(web))
+  // Invalid lists fail closed
+  assert_true(@moon_fwcheck.PortSet::parse_list("") is None)
+  assert_true(@moon_fwcheck.PortSet::parse_list("80,,443") is None)
+  assert_true(@moon_fwcheck.PortSet::parse_list("80,99999") is None)
+  assert_true(@moon_fwcheck.PortSet::from_ranges([]) is None)
+}

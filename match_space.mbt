@@ -1,9 +1,18 @@
 ///|
 /// Closed L4 port interval `[start, end]` within `0..=65535`.
-#derive(Eq, Debug)
+#derive(Compare, Eq, Debug)
 pub struct PortRange {
   start : Int32
   end : Int32
+}
+
+///|
+/// Canonical finite union of non-overlapping, non-adjacent closed L4 port intervals.
+/// Unifies single ports, contiguous ranges, wildcards, and `multiport` lists under one
+/// exact set algebra shared by parsing, static analysis, and packet tracing.
+#derive(Eq, Debug)
+pub struct PortSet {
+  ranges : Array[PortRange]
 }
 
 ///|
@@ -149,6 +158,132 @@ pub fn PortRange::to_string(self : PortRange) -> String {
   } else {
     "\{self.start}:\{self.end}"
   }
+}
+
+///|
+/// Returns the wildcard `PortSet` covering all ports `[0, 65535]`.
+pub fn PortSet::any() -> PortSet {
+  { ranges: [PortRange::any()], }
+}
+
+///|
+/// Wraps a single `PortRange` as a canonical `PortSet`.
+pub fn PortSet::from_range(r : PortRange) -> PortSet {
+  { ranges: [r], }
+}
+
+///|
+/// Constructs a canonical `PortSet` from a non-empty list of `PortRange` intervals,
+/// sorting and coalescing overlapping or adjacent (`next.start <= cur.end + 1`) intervals.
+/// Returns `None` if `raw` is empty.
+pub fn PortSet::from_ranges(raw : Array[PortRange]) -> PortSet? {
+  if raw.is_empty() {
+    return None
+  }
+  let sorted : Array[PortRange] = []
+  for r in raw {
+    sorted.push(r)
+  }
+  sorted.sort()
+  let merged : Array[PortRange] = []
+  let mut cur = sorted[0]
+  for i in 1..<sorted.length() {
+    let next = sorted[i]
+    if next.start <= cur.end + 1 {
+      let new_end = if next.end > cur.end { next.end } else { cur.end }
+      cur = { start: cur.start, end: new_end, }
+    } else {
+      merged.push(cur)
+      cur = next
+    }
+  }
+  merged.push(cur)
+  Some({ ranges: merged, })
+}
+
+///|
+/// Parses a comma-separated `multiport` port/range list (e.g. `"80,443,8000:8010"`)
+/// into a canonical discrete `PortSet` (never widening into a `[min, max]` bounding box).
+pub fn PortSet::parse_list(s : String) -> PortSet? {
+  let parts = s.split(",").collect()
+  if parts.is_empty() {
+    return None
+  }
+  let raw : Array[PortRange] = []
+  for part in parts {
+    let item = part.to_owned()
+    if item.length() == 0 {
+      return None
+    }
+    match PortRange::parse(item) {
+      Some(pr) => raw.push(pr)
+      None => return None
+    }
+  }
+  PortSet::from_ranges(raw)
+}
+
+///|
+/// Returns `true` if `self` covers all ports `[0, 65535]`.
+pub fn PortSet::is_any(self : PortSet) -> Bool {
+  self.ranges.length() == 1 && self.ranges[0].is_any()
+}
+
+///|
+/// Returns `true` if `port` belongs to any interval in `self`.
+pub fn PortSet::contains_port(self : PortSet, port : Int32) -> Bool {
+  for r in self.ranges {
+    if r.contains_port(port) {
+      return true
+    }
+  }
+  false
+}
+
+///|
+/// Returns `true` if every port in `other` is contained in `self`.
+/// Because overlapping and adjacent intervals in `self` are merged, each interval of `other`
+/// is covered iff a single merged interval of `self` completely contains it.
+pub fn PortSet::contains(self : PortSet, other : PortSet) -> Bool {
+  for b in other.ranges {
+    let mut covered = false
+    for a in self.ranges {
+      if a.contains(b) {
+        covered = true
+        break
+      }
+    }
+    if !covered {
+      return false
+    }
+  }
+  true
+}
+
+///|
+/// Returns `true` if `self` and `other` share at least one port.
+pub fn PortSet::overlaps(self : PortSet, other : PortSet) -> Bool {
+  for a in self.ranges {
+    for b in other.ranges {
+      if a.overlaps(b) {
+        return true
+      }
+    }
+  }
+  false
+}
+
+///|
+/// Formats a `PortSet` as a comma-separated list of canonical `PortRange` strings.
+pub fn PortSet::to_string(self : PortSet) -> String {
+  let sb = StringBuilder::StringBuilder()
+  for i in 0..<self.ranges.length() {
+    if i > 0 {
+      sb.write_string(",")
+    }
+    sb.write_string(self.ranges[i].to_string())
+  }
+  sb.to_string()
 }
 
 ///|

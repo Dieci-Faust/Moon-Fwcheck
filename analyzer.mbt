@@ -162,14 +162,14 @@ pub fn analyze_chain_rules(
       match cur.match_space.src_ip {
         V4(r) => {
           v4_all_live.push(j)
-          match ipv4_range_to_cidr(r) {
+          match r.to_cidr() {
             Some(cidr) => v4_trie.insert(cidr, j)
             None => v4_non_cidr.push(j)
           }
         }
         V6(r) => {
           v6_all_live.push(j)
-          match ipv6_range_to_cidr(r) {
+          match r.to_cidr() {
             Some(cidr) => v6_trie.insert(cidr, j)
             None => v6_non_cidr.push(j)
           }
@@ -421,7 +421,7 @@ fn collect_cover_candidates(
 ) -> Array[Int32] {
   match src_ip {
     V4(r) =>
-      match ipv4_range_to_cidr(r) {
+      match r.to_cidr() {
         Some(cidr) => {
           let out = v4_trie.covering_prefixes(cidr)
           for idx in v4_non_cidr {
@@ -432,7 +432,7 @@ fn collect_cover_candidates(
         None => v4_all_live
       }
     V6(r) =>
-      match ipv6_range_to_cidr(r) {
+      match r.to_cidr() {
         Some(cidr) => {
           let out = v6_trie.covering_prefixes(cidr)
           for idx in v6_non_cidr {
@@ -459,7 +459,7 @@ fn collect_overlap_candidates(
 ) -> Array[Int32] {
   match src_ip {
     V4(r) =>
-      match ipv4_range_to_cidr(r) {
+      match r.to_cidr() {
         Some(cidr) => {
           let out = v4_trie.covering_prefixes(cidr)
           let covered = v4_trie.covered_prefixes(cidr)
@@ -474,7 +474,7 @@ fn collect_overlap_candidates(
         None => copy_indices(v4_all_live)
       }
     V6(r) =>
-      match ipv6_range_to_cidr(r) {
+      match r.to_cidr() {
         Some(cidr) => {
           let out = v6_trie.covering_prefixes(cidr)
           let covered = v6_trie.covered_prefixes(cidr)
@@ -499,83 +499,4 @@ fn copy_indices(xs : Array[Int32]) -> Array[Int32] {
     out.push(x)
   }
   out
-}
-
-///|
-/// Converts a closed `Ipv4Range` back to an exact `Ipv4Cidr` if it is CIDR-aligned, or `None`.
-fn ipv4_range_to_cidr(r : Ipv4Range) -> Ipv4Cidr? {
-  if r.start == 0U && r.end == 0xFFFFFFFFU {
-    return Some({ addr: { value: 0U, }, prefix_len: 0, })
-  }
-  if r.start == r.end {
-    return Some({ addr: { value: r.start, }, prefix_len: 32, })
-  }
-  let diff = r.start ^ r.end
-  let prefix_len = diff.clz()
-  if prefix_len <= 0 || prefix_len >= 32 {
-    return None
-  }
-  let mask = 0xFFFFFFFFU << (32 - prefix_len)
-  let host_mask = 0xFFFFFFFFU ^ mask
-  if (r.start & host_mask) == 0U &&
-    (r.end & host_mask) == host_mask &&
-    (r.start & mask) == (r.end & mask) {
-    Some({ addr: { value: r.start, }, prefix_len, })
-  } else {
-    None
-  }
-}
-
-///|
-/// Converts a closed `Ipv6Range` back to an exact `Ipv6Cidr` if it is CIDR-aligned, or `None`.
-fn ipv6_range_to_cidr(r : Ipv6Range) -> Ipv6Cidr? {
-  let all_ones = 0xFFFF_FFFF_FFFF_FFFFUL
-  if r.start.hi == 0UL &&
-    r.start.lo == 0UL &&
-    r.end.hi == all_ones &&
-    r.end.lo == all_ones {
-    return Some({ addr: { hi: 0UL, lo: 0UL, }, prefix_len: 0, })
-  }
-  if r.start == r.end {
-    return Some({ addr: r.start, prefix_len: 128, })
-  }
-  let diff_hi = r.start.hi ^ r.end.hi
-  let prefix_len = if diff_hi != 0UL {
-    diff_hi.clz()
-  } else {
-    64 + (r.start.lo ^ r.end.lo).clz()
-  }
-  if prefix_len <= 0 || prefix_len >= 128 {
-    return None
-  }
-  if prefix_len == 64 {
-    if r.start.hi == r.end.hi && r.start.lo == 0UL && r.end.lo == all_ones {
-      Some({ addr: { hi: r.start.hi, lo: 0UL, }, prefix_len: 64, })
-    } else {
-      None
-    }
-  } else if prefix_len < 64 {
-    let mask_hi = all_ones << (64 - prefix_len)
-    let host_hi = all_ones ^ mask_hi
-    if (r.start.hi & host_hi) == 0UL &&
-      r.start.lo == 0UL &&
-      (r.end.hi & host_hi) == host_hi &&
-      r.end.lo == all_ones &&
-      (r.start.hi & mask_hi) == (r.end.hi & mask_hi) {
-      Some({ addr: { hi: r.start.hi, lo: 0UL, }, prefix_len, })
-    } else {
-      None
-    }
-  } else {
-    let mask_lo = all_ones << (128 - prefix_len)
-    let host_lo = all_ones ^ mask_lo
-    if r.start.hi == r.end.hi &&
-      (r.start.lo & host_lo) == 0UL &&
-      (r.end.lo & host_lo) == host_lo &&
-      (r.start.lo & mask_lo) == (r.end.lo & mask_lo) {
-      Some({ addr: r.start, prefix_len, })
-    } else {
-      None
-    }
-  }
 }

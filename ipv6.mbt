@@ -52,6 +52,64 @@ pub fn Ipv6Range::overlaps(self : Ipv6Range, other : Ipv6Range) -> Bool {
 }
 
 ///|
+/// Converts a closed `Ipv6Range` back into an exact `Ipv6Cidr` if it is CIDR-aligned,
+/// or `None` for non-CIDR arbitrary ranges. Explicitly guards `/0`, `/64`, and `/128`
+/// boundaries to avoid 64-bit shift wraparound.
+pub fn Ipv6Range::to_cidr(self : Ipv6Range) -> Ipv6Cidr? {
+  let all_ones = 0xFFFF_FFFF_FFFF_FFFFUL
+  if self.start.hi == 0UL &&
+    self.start.lo == 0UL &&
+    self.end.hi == all_ones &&
+    self.end.lo == all_ones {
+    return Some({ addr: { hi: 0UL, lo: 0UL, }, prefix_len: 0, })
+  }
+  if self.start == self.end {
+    return Some({ addr: self.start, prefix_len: 128, })
+  }
+  let diff_hi = self.start.hi ^ self.end.hi
+  let prefix_len = if diff_hi != 0UL {
+    diff_hi.clz()
+  } else {
+    64 + (self.start.lo ^ self.end.lo).clz()
+  }
+  if prefix_len <= 0 || prefix_len >= 128 {
+    return None
+  }
+  if prefix_len == 64 {
+    if self.start.hi == self.end.hi &&
+      self.start.lo == 0UL &&
+      self.end.lo == all_ones {
+      Some({ addr: { hi: self.start.hi, lo: 0UL, }, prefix_len: 64, })
+    } else {
+      None
+    }
+  } else if prefix_len < 64 {
+    let mask_hi = all_ones << (64 - prefix_len)
+    let host_hi = all_ones ^ mask_hi
+    if (self.start.hi & host_hi) == 0UL &&
+      self.start.lo == 0UL &&
+      (self.end.hi & host_hi) == host_hi &&
+      self.end.lo == all_ones &&
+      (self.start.hi & mask_hi) == (self.end.hi & mask_hi) {
+      Some({ addr: { hi: self.start.hi, lo: 0UL, }, prefix_len, })
+    } else {
+      None
+    }
+  } else {
+    let mask_lo = all_ones << (128 - prefix_len)
+    let host_lo = all_ones ^ mask_lo
+    if self.start.hi == self.end.hi &&
+      (self.start.lo & host_lo) == 0UL &&
+      (self.end.lo & host_lo) == host_lo &&
+      (self.start.lo & mask_lo) == (self.end.lo & mask_lo) {
+      Some({ addr: self.start, prefix_len, })
+    } else {
+      None
+    }
+  }
+}
+
+///|
 /// Parses a standard or `::`-compressed IPv6 string (e.g. `"2001:db8::1"`, `"::1"`, `"::"`).
 pub fn Ipv6Addr::parse(s : String) -> Ipv6Addr? {
   let halves = s.split("::").collect()

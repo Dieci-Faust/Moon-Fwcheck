@@ -156,3 +156,20 @@ test "ipv6 cidr parse and to_range" {
   assert_true(@moon_fwcheck.Ipv6Cidr::parse("::/64/32") is None)
   assert_true(@moon_fwcheck.Ipv6Cidr::parse("not-an-ip") is None)
 }
+
+///|
+test "ipv6 range to_cidr exact roundtrip across /0, /1, /32, /64, /96, /128 and non-cidr rejection" {
+  for
+    s in [
+      "::/0", "::/1", "2001:db8::/32", "2001:db8:1:2::/64", "2001:db8:0:0:1:2::/96",
+      "2001:db8::1/128",
+    ] {
+    let c = @moon_fwcheck.Ipv6Cidr::parse(s).unwrap()
+    assert_eq(c.to_range().to_cidr(), Some(c))
+  }
+  let non_cidr = @moon_fwcheck.Ipv6Range::new(
+    @moon_fwcheck.Ipv6Addr::new(0UL, 1UL),
+    @moon_fwcheck.Ipv6Addr::new(0UL, 2UL),
+  ).unwrap()
+  assert_true(non_cidr.to_cidr() is None)
+}

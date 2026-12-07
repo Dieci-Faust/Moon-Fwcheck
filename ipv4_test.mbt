@@ -53,3 +53,14 @@ test "ipv4 cidr parse and to_range" {
   assert_true(@moon_fwcheck.Ipv4Cidr::parse("10.0.0.0/16/8") is None)
   assert_true(@moon_fwcheck.Ipv4Cidr::parse("abc") is None)
 }
+
+///|
+test "ipv4 range to_cidr exact roundtrip and non-cidr rejection" {
+  for
+    s in ["0.0.0.0/0", "0.0.0.0/1", "10.0.0.0/8", "10.1.0.0/16", "10.1.2.3/32"] {
+    let c = @moon_fwcheck.Ipv4Cidr::parse(s).unwrap()
+    assert_eq(c.to_range().to_cidr(), Some(c))
+  }
+  let non_cidr = @moon_fwcheck.Ipv4Range::new(0x0A000001U, 0x0A000002U).unwrap()
+  assert_true(non_cidr.to_cidr() is None)
+}

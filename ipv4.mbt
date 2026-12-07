@@ -6,11 +6,68 @@ pub struct Ipv4Addr {
 }
 
 ///|
+/// Closed IPv4 address interval `[start, end]` represented as 32-bit unsigned integers.
+#derive(Eq, Debug)
+pub struct Ipv4Range {
+  start : UInt32
+  end : UInt32
+}
+
+///|
 /// IPv4 CIDR subnet consisting of an IPv4 address and prefix length (`0..=32`).
 #derive(Eq, Debug)
 pub struct Ipv4Cidr {
   addr : Ipv4Addr
   prefix_len : Int32
+}
+
+///|
+/// Creates a validated closed IPv4 interval `[start, end]`.
+/// Returns `None` when `start > end`.
+pub fn Ipv4Range::new(start : UInt32, end : UInt32) -> Ipv4Range? {
+  if start <= end {
+    Some({ start, end, })
+  } else {
+    None
+  }
+}
+
+///|
+/// Returns `true` if `self` completely covers `other` (`self.start <= other.start` and `self.end >= other.end`).
+pub fn Ipv4Range::contains(self : Ipv4Range, other : Ipv4Range) -> Bool {
+  self.start <= other.start && self.end >= other.end
+}
+
+///|
+/// Returns `true` if `self` and `other` share at least one IPv4 address.
+pub fn Ipv4Range::overlaps(self : Ipv4Range, other : Ipv4Range) -> Bool {
+  self.start <= other.end && other.start <= self.end
+}
+
+///|
+/// Converts a closed `Ipv4Range` back into an exact `Ipv4Cidr` if it is CIDR-aligned,
+/// or `None` for non-CIDR arbitrary ranges. Handles `/0` and `/32` without shift wraparound.
+pub fn Ipv4Range::to_cidr(self : Ipv4Range) -> Ipv4Cidr? {
+  if self.start == 0U && self.end == 0xFFFFFFFFU {
+    return Some({ addr: { value: 0U, }, prefix_len: 0, })
+  }
+  if self.start == self.end {
+    return Some({ addr: { value: self.start, }, prefix_len: 32, })
+  }
+  let diff = self.start ^ self.end
+  let prefix_len = diff.clz()
+  if prefix_len <= 0 || prefix_len >= 32 {
+    return None
+  }
+  let mask = 0xFFFFFFFFU << (32 - prefix_len)
+  let host_mask = 0xFFFFFFFFU ^ mask
+  if (self.start & host_mask) == 0U &&
+    (self.end & host_mask) == host_mask &&
+    (self.start & mask) == (self.end & mask) {
+    Some({ addr: { value: self.start, }, prefix_len, })
+  } else {
+    None
+  }
 }
 
 ///|

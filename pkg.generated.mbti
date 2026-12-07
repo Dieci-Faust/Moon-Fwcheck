@@ -99,6 +99,7 @@ pub struct Ipv4Range {
 pub fn Ipv4Range::contains(Self, Self) -> Bool
 pub fn Ipv4Range::new(UInt32, UInt32) -> Self?
 pub fn Ipv4Range::overlaps(Self, Self) -> Bool
+pub fn Ipv4Range::to_cidr(Self) -> Ipv4Cidr?
 
 pub struct Ipv4Trie[T] {
   // private fields
@@ -136,6 +137,7 @@ pub struct Ipv6Range {
 pub fn Ipv6Range::contains(Self, Self) -> Bool
 pub fn Ipv6Range::new(Ipv6Addr, Ipv6Addr) -> Self?
 pub fn Ipv6Range::overlaps(Self, Self) -> Bool
+pub fn Ipv6Range::to_cidr(Self) -> Ipv6Cidr?
 
 pub struct Ipv6Trie[T] {
   // private fields
@@ -207,7 +209,7 @@ pub struct PolicyFile {
 }
 pub fn PolicyFile::find_table(Self, String) -> Table?
 
-#derive(Eq, @debug.Debug)
+#derive(Compare, Eq, @debug.Debug)
 pub struct PortRange {
   start : Int32
   end : Int32
@@ -221,6 +223,20 @@ pub fn PortRange::overlaps(Self, Self) -> Bool
 pub fn PortRange::parse(String) -> Self?
 pub fn PortRange::single(Int32) -> Self?
 pub fn PortRange::to_string(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub struct PortSet {
+  ranges : Array[PortRange]
+}
+pub fn PortSet::any() -> Self
+pub fn PortSet::contains(Self, Self) -> Bool
+pub fn PortSet::contains_port(Self, Int32) -> Bool
+pub fn PortSet::from_range(PortRange) -> Self
+pub fn PortSet::from_ranges(Array[PortRange]) -> Self?
+pub fn PortSet::is_any(Self) -> Bool
+pub fn PortSet::overlaps(Self, Self) -> Bool
+pub fn PortSet::parse_list(String) -> Self?
+pub fn PortSet::to_string(Self) -> String
 
 #derive(Eq, @debug.Debug)
 pub(all) enum Protocol {
