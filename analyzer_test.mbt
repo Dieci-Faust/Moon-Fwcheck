@@ -1310,3 +1310,244 @@ test "analyzer inbound context budget reclaims subsumed slots independent of arr
   assert_false(d_b[0].message.contains("3389/RDP (tcp)"))
   assert_false(d_b[0].message.contains("3389/RDP (udp)"))
 }
+
+///|
+test "analyzer default ACCEPT combines ret_def and ret_may for FW008 without double-counting (P1-1)" {
+  // 1. Complementary 1/4 (0.0.0.0/2 exact RETURN) + 1/4 (64.0.0.0/2 opaque RETURN) = 1/2 => FW008!
+  let comp_v4 =
+    #|*filter
+    #|:INPUT ACCEPT [0:0]
+    #|-A INPUT -s 0.0.0.0/2 -p tcp --dport 22 -j RETURN
+    #|-A INPUT -s 64.0.0.0/2 -i eth0 -p tcp --dport 22 -j RETURN
+    #|-A INPUT -j DROP
+    #|COMMIT
+  let d_comp_v4 = @moon_fwcheck.analyze_rules(
+    @moon_fwcheck.parse_iptables_v4(comp_v4).policy,
+  )
+  assert_eq(d_comp_v4.length(), 1)
+  assert_eq(d_comp_v4[0].code, "FW008")
+  assert_eq(d_comp_v4[0].severity, Info)
+  assert_eq(d_comp_v4[0].related_line, Some(4))
+  assert_true(d_comp_v4[0].message.contains("22/SSH"))
+  assert_false(d_comp_v4[0].message.contains("3306/MySQL"))
+  // 2. Overlapping 1/4 + 1/4 on the SAME 0.0.0.0/2 src_ip (split by dst_ip) => union is still 1/4 < 1/2 => 0 diagnostics!
+  let overlap_v4 =
+    #|*filter
+    #|:INPUT ACCEPT [0:0]
+    #|-A INPUT -s 0.0.0.0/2 -d 203.0.113.0/24 -p tcp --dport 22 -j RETURN
+    #|-A INPUT -s 0.0.0.0/2 -i eth0 -p tcp --dport 22 -j RETURN
+    #|-A INPUT -j DROP
+    #|COMMIT
+  assert_eq(
+    @moon_fwcheck.analyze_rules(
+      @moon_fwcheck.parse_iptables_v4(overlap_v4).policy,
+    ).length(),
+    0,
+  )
+  // 3. Confirmed ret_def already >= 1/2 (0.0.0.0/1) + extra opaque 128.0.0.0/2 => FW007 takes priority!
+  let def_wins =
+    #|*filter
+    #|:INPUT ACCEPT [0:0]
+    #|-A INPUT -s 0.0.0.0/1 -p tcp --dport 22 -j RETURN
+    #|-A INPUT -s 128.0.0.0/2 -i eth0 -p tcp --dport 22 -j RETURN
+    #|-A INPUT -j DROP
+    #|COMMIT
+  let d_def = @moon_fwcheck.analyze_rules(
+    @moon_fwcheck.parse_iptables_v4(def_wins).policy,
+  )
+  assert_eq(d_def.length(), 1)
+  assert_eq(d_def[0].code, "FW007")
+  assert_true(d_def[0].message.contains("22/SSH"))
+  // 4. Complementary 1/4 + 1/4 on IPv6 (::/2 exact + 4000::/2 opaque = ::/1) => FW008!
+  let comp_v6 =
+    #|*filter
+    #|:INPUT ACCEPT [0:0]
+    #|-A INPUT -s ::/2 -p tcp --dport 22 -j RETURN
+    #|-A INPUT -s 4000::/2 -i eth0 -p tcp --dport 22 -j RETURN
+    #|-A INPUT -j DROP
+    #|COMMIT
+  let d_comp_v6 = @moon_fwcheck.analyze_rules(
+    @moon_fwcheck.parse_iptables_v6(comp_v6).policy,
+  )
+  assert_eq(d_comp_v6.length(), 1)
+  assert_eq(d_comp_v6[0].code, "FW008")
+  assert_true(d_comp_v6[0].message.contains("::/0"))
+  assert_true(d_comp_v6[0].message.contains("22/SSH"))
+}
+
+///|
+test "analyzer classifies interface constraints consistently across direct ACCEPT, call edges, and default policy (P1-2)" {
+  let src =
+    #|*filter
+    #|:INPUT DROP [0:0]
+    #|:FORWARD DROP [0:0]
+    #|:VPN_IN - [0:0]
+    #|:CONTRA_NEG - [0:0]
+    #|:CONTRA_DIFF - [0:0]
+    #|:WILD_OK - [0:0]
+    #|-A INPUT -i wg0 -p tcp --dport 22 -j ACCEPT
+    #|-A INPUT ! -i eth0 -p tcp --dport 3306 -j ACCEPT
+    #|-A FORWARD -o docker0 -p tcp --dport 6379 -j ACCEPT
+    #|-A INPUT -p tcp --dport 5432 -j ACCEPT
+    #|-A INPUT -i wg0 -j VPN_IN
+    #|-A INPUT -i eth0 -j CONTRA_NEG
+    #|-A INPUT -i eth0 -j CONTRA_DIFF
+    #|-A INPUT -i eth+ -j WILD_OK
+    #|-A VPN_IN -p tcp --dport 2375 -j ACCEPT
+    #|-A CONTRA_NEG ! -i eth0 -p tcp --dport 22 -j ACCEPT
+    #|-A CONTRA_DIFF -i wg0 -p tcp --dport 22 -j ACCEPT
+    #|-A WILD_OK -i eth0 -p tcp --dport 27017 -j ACCEPT
+    #|COMMIT
+  let diags = @moon_fwcheck.analyze_rules(
+    @moon_fwcheck.parse_iptables_v4(src).policy,
+  )
+  // Expect 6 diagnostics (zero on CONTRA_NEG and CONTRA_DIFF!):
+  // 1. INPUT line 8: FW008 (`22/SSH`, `[-i wg0]`)
+  // 2. INPUT line 9: FW008 (`3306/MySQL`, `[! -i eth0]`)
+  // 3. INPUT line 11: FW007 (`5432/PostgreSQL`, interface-free!)
+  // 4. FORWARD line 10: FW008 (`6379/Redis`, `[-o docker0]`)
+  // 5. VPN_IN line 16: FW008 (`2375/Docker`, `[-i wg0]` inherited from caller!)
+  // 6. WILD_OK line 19: FW008 (`27017/MongoDB`, `[-i eth+, -i eth0]`)
+  assert_eq(diags.length(), 6)
+  assert_eq(diags[0].code, "FW008")
+  assert_eq(diags[0].chain, "INPUT")
+  assert_true(diags[0].message.contains("22/SSH"))
+  assert_true(diags[0].message.contains("-i wg0"))
+  assert_eq(diags[1].code, "FW008")
+  assert_eq(diags[1].chain, "INPUT")
+  assert_true(diags[1].message.contains("3306/MySQL"))
+  assert_true(diags[1].message.contains("! -i eth0"))
+  assert_eq(diags[2].code, "FW007")
+  assert_eq(diags[2].chain, "INPUT")
+  assert_true(diags[2].message.contains("5432/PostgreSQL"))
+  assert_eq(diags[3].code, "FW008")
+  assert_eq(diags[3].chain, "FORWARD")
+  assert_true(diags[3].message.contains("6379/Redis"))
+  assert_true(diags[3].message.contains("-o docker0"))
+  assert_eq(diags[4].code, "FW008")
+  assert_eq(diags[4].chain, "VPN_IN")
+  assert_true(diags[4].message.contains("2375/Docker"))
+  assert_true(diags[4].message.contains("-i wg0"))
+  assert_eq(diags[5].code, "FW008")
+  assert_eq(diags[5].chain, "WILD_OK")
+  assert_true(diags[5].message.contains("27017/MongoDB"))
+  assert_true(diags[5].message.contains("-i eth+"))
+  assert_true(diags[5].message.contains("-i eth0"))
+  // Verify `! -i lo` is Unrestricted on BOTH default ACCEPT and explicit ACCEPT
+  let neg_lo_def =
+    #|*filter
+    #|:INPUT ACCEPT [0:0]
+    #|-A INPUT ! -i lo -p tcp --dport 22 -j RETURN
+    #|-A INPUT -j DROP
+    #|COMMIT
+  let d_neg_lo = @moon_fwcheck.analyze_rules(
+    @moon_fwcheck.parse_iptables_v4(neg_lo_def).policy,
+  )
+  assert_eq(d_neg_lo.length(), 1)
+  assert_eq(d_neg_lo[0].code, "FW007")
+  assert_true(d_neg_lo[0].message.contains("22/SSH"))
+}
+
+///|
+test "analyzer consumes prior JUMP subchain termination summaries for subsequent explicit ACCEPT (P1-3)" {
+  // 1. Full deny JUMP subchain blocks 22/SSH for BOTH subsequent direct ACCEPT and downstream JUMP target
+  let full_deny =
+    #|*filter
+    #|:INPUT DROP [0:0]
+    #|:DENY_SSH - [0:0]
+    #|:DOWNSTREAM - [0:0]
+    #|-A INPUT -j DENY_SSH
+    #|-A INPUT -p tcp --dport 22 -j ACCEPT
+    #|-A INPUT -j DOWNSTREAM
+    #|-A DENY_SSH -p tcp --dport 22 -j DROP
+    #|-A DOWNSTREAM -p tcp --dport 22 -j ACCEPT
+    #|COMMIT
+  assert_eq(
+    @moon_fwcheck.analyze_rules(
+      @moon_fwcheck.parse_iptables_v4(full_deny).policy,
+    ).length(),
+    0,
+  )
+  // 2. Full return JUMP subchain leaves subsequent explicit ACCEPT confirmed FW007
+  let full_ret =
+    #|*filter
+    #|:INPUT DROP [0:0]
+    #|:PASS_SUB - [0:0]
+    #|-A INPUT -j PASS_SUB
+    #|-A INPUT -p tcp --dport 22 -j ACCEPT
+    #|-A PASS_SUB -p tcp --dport 80 -j ACCEPT
+    #|-A PASS_SUB -j RETURN
+    #|COMMIT
+  let d_ret = @moon_fwcheck.analyze_rules(
+    @moon_fwcheck.parse_iptables_v4(full_ret).policy,
+  )
+  assert_eq(d_ret.length(), 1)
+  assert_eq(d_ret[0].code, "FW007")
+  assert_true(d_ret[0].message.contains("22/SSH"))
+  // 3. Partial/conditional JUMP subchain:
+  //    - COND_SSH conditionally drops 22/SSH (`-m limit`) -> subsequent direct ACCEPT & DOWNSTREAM emit FW008!
+  //    - PARTIAL_DST drops 3306/MySQL ONLY for `203.0.113.0/24` -> `-d 203.0.113.0/24` pruned (0 alerts),
+  //      while `-d 198.51.100.0/24` still emits confirmed FW007!
+  //    - Unrelated `5432/PostgreSQL` in DOWNSTREAM remains confirmed FW007!
+  let partial_sub =
+    #|*filter
+    #|:INPUT DROP [0:0]
+    #|:COND_SSH - [0:0]
+    #|:PARTIAL_DST - [0:0]
+    #|:DOWNSTREAM - [0:0]
+    #|-A INPUT -j COND_SSH
+    #|-A INPUT -j PARTIAL_DST
+    #|-A INPUT -p tcp --dport 22 -j ACCEPT
+    #|-A INPUT -d 203.0.113.0/24 -p tcp --dport 3306 -j ACCEPT
+    #|-A INPUT -d 198.51.100.0/24 -p tcp --dport 3306 -j ACCEPT
+    #|-A INPUT -j DOWNSTREAM
+    #|-A COND_SSH -m limit --limit 5/s -p tcp --dport 22 -j DROP
+    #|-A PARTIAL_DST -d 203.0.113.0/24 -p tcp --dport 3306 -j DROP
+    #|-A DOWNSTREAM -p tcp --dport 22 -j ACCEPT
+    #|-A DOWNSTREAM -p tcp --dport 5432 -j ACCEPT
+    #|COMMIT
+  let d_part = @moon_fwcheck.analyze_rules(
+    @moon_fwcheck.parse_iptables_v4(partial_sub).policy,
+  )
+  // Expect 3 diagnostics:
+  // - INPUT line 8 (`22/SSH`): FW008 mentioning `COND_SSH` (NOT FW007!)
+  // - INPUT line 10 (`-d 198.51.100.0/24 3306`): FW007 (`3306/MySQL`) (line 9 pruned!)
+  // - DOWNSTREAM line 15 (`5432`): FW007 (`5432/PostgreSQL`)
+  //   (Note: line 14 `DOWNSTREAM 22/SSH` is already terminated by INPUT line 8 exact `ACCEPT`!)
+  assert_eq(d_part.length(), 3)
+  assert_eq(d_part[0].code, "FW008")
+  assert_eq(d_part[0].chain, "INPUT")
+  assert_eq(d_part[0].line, 8)
+  assert_true(d_part[0].message.contains("22/SSH"))
+  assert_true(d_part[0].message.contains("COND_SSH"))
+  assert_eq(d_part[1].code, "FW007")
+  assert_eq(d_part[1].chain, "INPUT")
+  assert_eq(d_part[1].line, 10)
+  assert_true(d_part[1].message.contains("3306/MySQL"))
+  assert_eq(d_part[2].code, "FW007")
+  assert_eq(d_part[2].chain, "DOWNSTREAM")
+  assert_true(d_part[2].message.contains("5432/PostgreSQL"))
+  // Also verify cross-chain propagation when INPUT does NOT have a direct 22 ACCEPT before DOWNSTREAM:
+  let cross_cond =
+    #|*filter
+    #|:INPUT DROP [0:0]
+    #|:COND_SSH - [0:0]
+    #|:DOWNSTREAM - [0:0]
+    #|-A INPUT -j COND_SSH
+    #|-A INPUT -j DOWNSTREAM
+    #|-A COND_SSH -m limit --limit 5/s -p tcp --dport 22 -j DROP
+    #|-A DOWNSTREAM -p tcp --dport 22 -j ACCEPT
+    #|-A DOWNSTREAM -p tcp --dport 5432 -j ACCEPT
+    #|COMMIT
+  let d_cross = @moon_fwcheck.analyze_rules(
+    @moon_fwcheck.parse_iptables_v4(cross_cond).policy,
+  )
+  assert_eq(d_cross.length(), 2)
+  assert_eq(d_cross[0].code, "FW008")
+  assert_eq(d_cross[0].chain, "DOWNSTREAM")
+  assert_true(d_cross[0].message.contains("22/SSH"))
+  assert_true(d_cross[0].message.contains("COND_SSH"))
+  assert_eq(d_cross[1].code, "FW007")
+  assert_eq(d_cross[1].chain, "DOWNSTREAM")
+  assert_true(d_cross[1].message.contains("5432/PostgreSQL"))
+}
