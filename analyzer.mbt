@@ -33,28 +33,62 @@ priv struct InboundContext {
 }
 
 ///|
-/// Result of checking whether a built-in chain's rules prevent a sensitive-port subspace
-/// from falling through to the chain's default `ACCEPT` policy.
-/// Strictly separates "occludes later rules in this chain" (`RETURN`/`GOTO`) from
-/// "provably prevents default `ACCEPT`" (`DROP`/`REJECT`/`ACCEPT` or a provably denying `GOTO`).
-priv enum DefaultPolicyOutcome {
-  Prevented
-  ReachesDefault
-  UncertainViaGoto(Array[String])
+/// Exact 3-tuple abstract traffic box for a fixed `(target_proto, port)` probe during
+/// unified default-policy control-flow evaluation (`eval_chain_for_flow`).
+#derive(Eq)
+priv struct ProbeBox {
+  src_ip : IpRange
+  dst_ip : IpRange
+  src_port : PortSet
 }
 
 ///|
-/// Per-port gated exposure entry pairing a sensitive port label with the unmodeled
-/// conditions that gate it, used so confirmed `FW007` ports never swallow distinct `FW008` ports.
-priv struct GatedPortFinding {
-  label : String
+/// Unified control-flow outcome returned by `eval_chain_for_flow` for any chain
+/// (built-in entry hook or nested `JUMP`/`GOTO` subchain):
+/// - `ret_def`: exact boxes provably returning to the caller / default policy;
+/// - `ret_may`: boxes that may return due to opaque predicates, cycles, or missing targets;
+/// - `overflow_may_return`: fail-safe flag when box-splitting budget is exceeded.
+priv struct ChainFlowResult {
+  ret_def : Array[ProbeBox]
+  ret_may : Array[ProbeBox]
+  may_reasons : Array[String]
+  may_span : SourceSpan?
+  overflow_may_return : Bool
+}
+
+///|
+/// Transport-specific sensitive channel key `(port, proto)` so dual-transport services
+/// (e.g. `3389/RDP` on TCP vs UDP) never drop one transport's `FW008` due to the other's `FW007`.
+#derive(Eq)
+priv struct SensitiveChannelKey {
+  port : Int32
+  proto : Protocol
+}
+
+///|
+/// Per-channel gated exposure finding pairing `(port, proto)` with merged unmodeled conditions.
+priv struct GatedChannelFinding {
+  key : SensitiveChannelKey
   mut conditions : Array[String]
 }
 
 ///|
-/// Maximum deduplicated/non-subsumed inbound call contexts tracked per chain before emitting
-/// an explicit `FW008` truncation notice (never silently drops unanalyzed paths).
+/// Maximum non-dominated inbound call contexts tracked per chain before emitting an explicit
+/// `FW008` truncation notice (never silently drops unanalyzed paths).
 let max_inbound_contexts_per_chain : Int32 = 32
+
+///|
+/// Upper bound on buffered deferred contexts waiting for slot reclamation during antichain pruning.
+let max_deferred_contexts_per_chain : Int32 = 128
+
+///|
+/// Maximum disjoint abstract probe boxes tracked per bucket during default-policy evaluation
+/// before degrading conservatively to `FW008` (`overflow_may_return = true`).
+let max_probe_boxes : Int32 = 32
+
+///|
+/// Total number of sensitive `(port, proto)` channels (7 TCP + 1 UDP for 3389/RDP).
+let total_sensitive_channel_count : Int32 = 8
 
 ///|
 /// Canonical list of high-risk management/database ports checked by `FW007`/`FW008`.
@@ -137,7 +171,7 @@ pub fn analyze_table_rules(table : Table) -> Array[Diagnostic] {
 ///
 /// Consistency guarantee: uses `chain.is_ipv6` directly (never guesses IPv4 on empty IPv6 chains),
 /// and gives identical results to `analyze_table_rules`/`analyze_rules` for active built-in
-/// inbound entry hooks without table-level `Goto` targets; custom chains require table-level
+/// inbound entry hooks without table-level `Jump`/`Goto` targets; custom chains require table-level
 /// caller context via `analyze_table_rules`/`analyze_rules`.
 pub fn analyze_chain_rules(
   table_name : String,
@@ -182,16 +216,25 @@ fn root_inbound_context(is_ipv6 : Bool) -> InboundContext {
 ///|
 /// Propagates satisfiable worldwide inbound call contexts from `INPUT`/`FORWARD` hooks
 /// along live (non-shadowed) `Jump`/`Goto` edges within `table`.
-/// Performs exact deduplication and context subsumption before counting against the budget,
-/// and records `truncated[idx] = true` whenever a non-subsumed path exceeds the budget.
+///
+/// Maintains a non-dominated antichain (`per_chain[v]`) per chain so a later broader context
+/// reclaims slots previously occupied by narrower subsumed contexts and re-evaluates deferred
+/// candidates (eliminating arrival-order sensitivity on budget exhaustion). Records
+/// `truncated[v] = true` whenever any genuinely non-subsumed path remains unanalyzed.
 fn compute_inbound_contexts(
   table : Table,
 ) -> (Array[Array[InboundContext]], Array[Bool]) {
   let n = table.chains.length()
   let per_chain : Array[Array[InboundContext]] = []
+  let expanded_history : Array[Array[InboundContext]] = []
+  let deferred : Array[Array[InboundContext]] = []
+  let deferred_overflow : Array[Bool] = []
   let truncated : Array[Bool] = []
   for _ in 0..<n {
     per_chain.push([])
+    expanded_history.push([])
+    deferred.push([])
+    deferred_overflow.push(false)
     truncated.push(false)
   }
   if table.name != "filter" && table.name != "security" {
@@ -206,6 +249,7 @@ fn compute_inbound_contexts(
   for i in 0..<n {
     if is_inbound_entry_hook(table.name, table.chains[i]) {
       per_chain[i].push(root)
+      expanded_history[i].push(root)
       queue.push((i, root))
     }
   }
@@ -213,6 +257,10 @@ fn compute_inbound_contexts(
   while head < queue.length() {
     let (u_idx, ctx) = queue[head]
     head += 1
+    // Skip stale queued contexts that were later subsumed by a broader context.
+    if !contains_context(per_chain[u_idx], ctx) {
+      continue
+    }
     let u_chain = table.chains[u_idx]
     let prior_exact : Array[Rule] = []
     let cur_blocked_tcp = copy_int_array(ctx.blocked_tcp_ports)
@@ -225,23 +273,17 @@ fn compute_inbound_contexts(
       match rule.action.target_chain() {
         Some(target) =>
           match chain_index.get(target) {
-            Some(v_idx) =>
-              match
-                narrow_context_by_rule(
-                  ctx, rule, cur_blocked_tcp, cur_blocked_udp,
-                ) {
-                Some(next_ctx) =>
-                  if !is_subsumed_by_any(per_chain[v_idx], next_ctx) {
-                    if per_chain[v_idx].length() <
-                      max_inbound_contexts_per_chain {
-                      per_chain[v_idx].push(next_ctx)
-                      queue.push((v_idx, next_ctx))
-                    } else {
-                      truncated[v_idx] = true
-                    }
-                  }
-                None => ()
+            Some(v_idx) => {
+              let next_contexts = narrow_context_by_rule(
+                ctx, rule, cur_blocked_tcp, cur_blocked_udp,
+              )
+              for next_ctx in next_contexts {
+                admit_inbound_context(
+                  v_idx, next_ctx, per_chain, expanded_history, deferred, deferred_overflow,
+                  queue,
+                )
               }
+            }
             None => ()
           }
         None => ()
@@ -251,6 +293,19 @@ fn compute_inbound_contexts(
         record_blocked_sensitive_ports(
           rule, ctx, cur_blocked_tcp, cur_blocked_udp,
         )
+      }
+    }
+  }
+  // Determine final truncation strictly from remaining non-subsumed deferred contexts.
+  for i in 0..<n {
+    if deferred_overflow[i] {
+      truncated[i] = true
+    } else {
+      for dctx in deferred[i] {
+        if !is_subsumed_by_any(per_chain[i], dctx) {
+          truncated[i] = true
+          break
+        }
       }
     }
   }
@@ -282,6 +337,79 @@ fn compute_inbound_contexts(
     }
   }
   (per_chain, truncated)
+}
+
+///|
+/// Admits `candidate` into chain `v_idx`'s non-dominated antichain `per_chain[v_idx]`.
+/// When `candidate` subsumes older narrower contexts, those slots are reclaimed immediately
+/// and buffered `deferred[v_idx]` candidates are retried.
+fn admit_inbound_context(
+  v_idx : Int32,
+  candidate : InboundContext,
+  per_chain : Array[Array[InboundContext]],
+  expanded_history : Array[Array[InboundContext]],
+  deferred : Array[Array[InboundContext]],
+  deferred_overflow : Array[Bool],
+  queue : Array[(Int32, InboundContext)],
+) -> Unit {
+  if is_subsumed_by_any(per_chain[v_idx], candidate) {
+    return
+  }
+  // Reclaim slots occupied by any previously stored context strictly subsumed by `candidate`.
+  let retained : Array[InboundContext] = []
+  for old in per_chain[v_idx] {
+    if !context_subsumes(candidate, old) {
+      retained.push(old)
+    }
+  }
+  let freed_slots = retained.length() < per_chain[v_idx].length()
+  per_chain[v_idx] = retained
+  if per_chain[v_idx].length() < max_inbound_contexts_per_chain {
+    per_chain[v_idx].push(candidate)
+    if !is_subsumed_by_any(expanded_history[v_idx], candidate) {
+      expanded_history[v_idx].push(candidate)
+      queue.push((v_idx, candidate))
+    }
+    if freed_slots && !deferred[v_idx].is_empty() {
+      let pending = deferred[v_idx]
+      deferred[v_idx] = []
+      for dctx in pending {
+        admit_inbound_context(
+          v_idx, dctx, per_chain, expanded_history, deferred, deferred_overflow,
+          queue,
+        )
+      }
+    }
+  } else if !is_subsumed_by_any(deferred[v_idx], candidate) {
+    // Also maintain `deferred[v_idx]` as a non-dominated antichain so broader deferred contexts
+    // reclaim deferred slots from narrower deferred contexts.
+    let kept_deferred : Array[InboundContext] = []
+    for old_def in deferred[v_idx] {
+      if !context_subsumes(candidate, old_def) {
+        kept_deferred.push(old_def)
+      }
+    }
+    deferred[v_idx] = kept_deferred
+    if deferred[v_idx].length() < max_deferred_contexts_per_chain {
+      deferred[v_idx].push(candidate)
+    } else {
+      deferred_overflow[v_idx] = true
+    }
+  }
+}
+
+///|
+/// Returns `true` if `xs` already contains `target`.
+fn contains_context(
+  xs : Array[InboundContext],
+  target : InboundContext,
+) -> Bool {
+  for x in xs {
+    if x == target {
+      return true
+    }
+  }
+  false
 }
 
 ///|
@@ -377,6 +505,85 @@ fn record_blocked_sensitive_ports(
 }
 
 ///|
+/// Computes the exact address-interval set difference `a \ b` for same-family `IpRange` values.
+/// Returns `[]` when `b` completely covers `a`, `[a]` when disjoint, 1 interval when `b` trims
+/// one end, or `[left, right]` when `b` carves an interior hole inside `a`.
+fn subtract_ip_range(a : IpRange, b : IpRange) -> Array[IpRange] {
+  match (a, b) {
+    (V4(ra), V4(rb)) => {
+      if rb.contains(ra) {
+        return []
+      }
+      if !ra.overlaps(rb) {
+        return [a]
+      }
+      let out : Array[IpRange] = []
+      if ra.start < rb.start {
+        out.push(V4({ start: ra.start, end: rb.start - 1U, }))
+      }
+      if rb.end < ra.end {
+        out.push(V4({ start: rb.end + 1U, end: ra.end, }))
+      }
+      out
+    }
+    (V6(ra), V6(rb)) => {
+      if rb.contains(ra) {
+        return []
+      }
+      if !ra.overlaps(rb) {
+        return [a]
+      }
+      let out : Array[IpRange] = []
+      if ra.start < rb.start {
+        out.push(V6({ start: ra.start, end: ipv6_sub_one(rb.start), }))
+      }
+      if rb.end < ra.end {
+        out.push(V6({ start: ipv6_add_one(rb.end), end: ra.end, }))
+      }
+      out
+    }
+    _ => []
+  }
+}
+
+///|
+/// Adds `1` to a 128-bit `Ipv6Addr` (caller guarantees `addr < max_ipv6`).
+fn ipv6_add_one(addr : Ipv6Addr) -> Ipv6Addr {
+  if addr.lo == 0xFFFF_FFFF_FFFF_FFFFUL {
+    Ipv6Addr::new(addr.hi + 1UL, 0UL)
+  } else {
+    Ipv6Addr::new(addr.hi, addr.lo + 1UL)
+  }
+}
+
+///|
+/// Subtracts `1` from a 128-bit `Ipv6Addr` (caller guarantees `addr > ::`).
+fn ipv6_sub_one(addr : Ipv6Addr) -> Ipv6Addr {
+  if addr.lo == 0UL {
+    Ipv6Addr::new(addr.hi - 1UL, 0xFFFF_FFFF_FFFF_FFFFUL)
+  } else {
+    Ipv6Addr::new(addr.hi, addr.lo - 1UL)
+  }
+}
+
+///|
+/// Narrows `base` by a positive or negated IP predicate, returning 0, 1, or 2 exact intervals.
+fn narrow_ip_range(
+  base : IpRange,
+  pred : IpRange,
+  negated : Bool,
+) -> Array[IpRange] {
+  if negated {
+    subtract_ip_range(base, pred)
+  } else {
+    match base.intersect(pred) {
+      Some(ip) => [ip]
+      None => []
+    }
+  }
+}
+
+///|
 /// Computes the effective port-bearing protocol after intersecting `ctx_proto` with a rule's
 /// protocol predicate (supporting both positive `-p` and negated `! -p`).
 fn intersect_effective_protocol(
@@ -427,34 +634,31 @@ fn narrow_port_set(base : PortSet, pred : PortSet, negated : Bool) -> PortSet? {
 }
 
 ///|
-/// Intersects `ctx` with a caller `Jump`/`Goto` `rule`, returning `None` if the edge
-/// cannot carry worldwide (`0.0.0.0/0` / `::/0`) non-loopback port-bearing traffic.
+/// Intersects `ctx` with a caller `Jump`/`Goto` `rule`, returning 0, 1, or 2 narrowed contexts
+/// (2 when negated `! -d` splits `ctx.dst_ip` into exact left/right intervals).
 fn narrow_context_by_rule(
   ctx : InboundContext,
   rule : Rule,
   blocked_tcp : Array[Int32],
   blocked_udp : Array[Int32],
-) -> InboundContext? {
+) -> Array[InboundContext] {
   if is_loopback_input(rule) || is_established_return_heuristic(rule) {
-    return None
+    return []
   }
   if rule.negate_src_ip {
     if rule.match_space.src_ip.is_any() {
-      return None
+      return []
     }
   } else if !rule.match_space.src_ip.is_any() {
-    return None
+    return []
   }
-  let next_dst_ip = if rule.negate_dst_ip {
-    if rule.match_space.dst_ip.is_any() {
-      return None
-    }
-    ctx.dst_ip
-  } else {
-    match ctx.dst_ip.intersect(rule.match_space.dst_ip) {
-      Some(ip) => ip
-      None => return None
-    }
+  let next_dst_ips = narrow_ip_range(
+    ctx.dst_ip,
+    rule.match_space.dst_ip,
+    rule.negate_dst_ip,
+  )
+  if next_dst_ips.is_empty() {
+    return []
   }
   let next_proto = match
     intersect_effective_protocol(
@@ -463,7 +667,7 @@ fn narrow_context_by_rule(
       rule.negate_proto,
     ) {
     Some(p) => p
-    None => return None
+    None => return []
   }
   let next_src_port = match
     narrow_port_set(
@@ -472,7 +676,7 @@ fn narrow_context_by_rule(
       rule.negate_src_port,
     ) {
     Some(ps) => ps
-    None => return None
+    None => return []
   }
   let mut next_dst_port = ctx.dst_port
   let mut next_dst_port_unknown = ctx.dst_port_unknown
@@ -486,7 +690,7 @@ fn narrow_context_by_rule(
         rule.negate_dst_port,
       ) {
       Some(ps) => next_dst_port = ps
-      None => return None
+      None => return []
     }
   }
   let next_has_gate = ctx.has_unmodeled_gate || rule.has_unmodeled_match
@@ -498,17 +702,21 @@ fn narrow_context_by_rule(
   let next_budp = copy_int_array(blocked_udp)
   next_btcp.sort()
   next_budp.sort()
-  Some({
-    dst_ip: next_dst_ip,
-    proto: next_proto,
-    src_port: next_src_port,
-    dst_port: next_dst_port,
-    dst_port_unknown: next_dst_port_unknown,
-    has_unmodeled_gate: next_has_gate,
-    caller_conditions: next_conds,
-    blocked_tcp_ports: next_btcp,
-    blocked_udp_ports: next_budp,
-  })
+  let out : Array[InboundContext] = []
+  for dst_ip in next_dst_ips {
+    out.push({
+      dst_ip,
+      proto: next_proto,
+      src_port: next_src_port,
+      dst_port: next_dst_port,
+      dst_port_unknown: next_dst_port_unknown,
+      has_unmodeled_gate: next_has_gate,
+      caller_conditions: next_conds,
+      blocked_tcp_ports: next_btcp,
+      blocked_udp_ports: next_budp,
+    })
+  }
+  out
 }
 
 ///|
@@ -556,11 +764,7 @@ fn analyze_chain_rules_internal(
     // 1. Check full containment by an earlier live exact chain-terminating rule (FW001 / FW002).
     let mut is_dead = false
     let mut cover_candidates : Array[Int32] = []
-    let can_query_cover = !cur.negate_src_ip &&
-      !cur.negate_dst_ip &&
-      !cur.negate_proto &&
-      !cur.negate_src_port
-    if can_query_cover {
+    if !cur.negate_src_ip {
       cover_candidates = collect_cover_candidates(
         src_cidr, v4_trie, v6_trie, v4_non_cidr, v6_non_cidr, v4_all_live, v6_all_live,
       )
@@ -674,238 +878,884 @@ fn analyze_chain_rules_internal(
       }
     }
   }
-  // 5. Audit default `ACCEPT` policy on inbound/forwarded entry hooks (P0-1, P2 #5).
-  // Strictly separates "exits this chain" (`RETURN`/`GOTO`) from "prevents default ACCEPT":
-  // in a built-in chain, `-j RETURN` directly invokes default `ACCEPT`, and `-g SUB` only
-  // prevents default `ACCEPT` if `SUB` provably terminates the port without falling back.
+  // 5. Audit default `ACCEPT` policy on inbound/forwarded entry hooks using the unified
+  //    control-flow evaluator (handles non-exact early exits, `RETURN`, `JUMP`, and `GOTO`).
   if is_inbound_entry_hook(table_name, chain) &&
     chain.default_policy == ChainPolicy::Accept {
-    let any_src = if chain.is_ipv6 {
-      IpRange::any_v6()
-    } else {
-      IpRange::any_v4()
-    }
-    let any_cidr = if chain.is_ipv6 { "::/0" } else { "0.0.0.0/0" }
-    let default_cover = collect_cover_candidates(
-      cache_src_cidr(any_src),
-      v4_trie,
-      v6_trie,
-      v4_non_cidr,
-      v6_non_cidr,
-      v4_all_live,
-      v6_all_live,
-    )
-    default_cover.sort()
-    let default_fw007_ports : Array[String] = []
-    let default_fw008_ports : Array[String] = []
-    let mut uncertain_chains : Array[String] = []
-    for sp in sensitive_ports_catalog() {
-      let tcp_out = evaluate_default_policy_outcome_for_port(
-        table_opt,
-        rules,
-        default_cover,
-        any_src,
-        Tcp,
-        sp.port,
-      )
-      let combined = if sp.tcp_only {
-        tcp_out
-      } else {
-        let udp_out = evaluate_default_policy_outcome_for_port(
-          table_opt,
-          rules,
-          default_cover,
-          any_src,
-          Udp,
-          sp.port,
-        )
-        combine_default_outcomes(tcp_out, udp_out)
-      }
-      match combined {
-        Prevented => ()
-        ReachesDefault => default_fw007_ports.push("\{sp.port}/\{sp.service}")
-        UncertainViaGoto(chains) => {
-          default_fw008_ports.push("\{sp.port}/\{sp.service}")
-          uncertain_chains = merge_sorted_strings(uncertain_chains, chains)
-        }
-      }
-    }
-    if !default_fw007_ports.is_empty() {
-      let ports_str = join_comma(default_fw007_ports)
-      diagnostics.push({
-        code: "FW007",
-        severity: Warning,
-        table: table_name,
-        chain: chain.name,
-        line: chain.span.line,
-        span: chain.span,
-        related_line: None,
-        related_span: None,
-        message: "default chain policy ACCEPT exposes sensitive port(s) [\{ports_str}] to worldwide traffic (\{any_cidr})",
-      })
-    }
-    if !default_fw008_ports.is_empty() {
-      let ports_str = join_comma(default_fw008_ports)
-      let chains_str = join_comma(uncertain_chains)
-      diagnostics.push({
-        code: "FW008",
-        severity: Info,
-        table: table_name,
-        chain: chain.name,
-        line: chain.span.line,
-        span: chain.span,
-        related_line: None,
-        related_span: None,
-        message: "default chain policy ACCEPT (\{any_cidr}) may be reached on sensitive port(s) [\{ports_str}] via goto chain(s) [\{chains_str}]; manual review required",
-      })
-    }
+    audit_default_accept_chain(table_name, table_opt, chain, diagnostics)
   }
   diagnostics
 }
 
 ///|
-/// Combines TCP and UDP default-policy outcomes for dual-transport ports (e.g. 3389/RDP):
-/// if either transport reaches default `ACCEPT`, the port is confirmed exposed; else if either
-/// is uncertain via `GOTO`, flag for manual review; only if both are `Prevented` is it safe.
-fn combine_default_outcomes(
-  a : DefaultPolicyOutcome,
-  b : DefaultPolicyOutcome,
-) -> DefaultPolicyOutcome {
-  match (a, b) {
-    (ReachesDefault, _) | (_, ReachesDefault) => ReachesDefault
-    (UncertainViaGoto(ca), UncertainViaGoto(cb)) =>
-      UncertainViaGoto(merge_sorted_strings(ca, cb))
-    (UncertainViaGoto(c), _) | (_, UncertainViaGoto(c)) => UncertainViaGoto(c)
-    (Prevented, Prevented) => Prevented
-  }
-}
-
-///|
-/// Determines whether the earliest matching live exact rule in `sorted_cover` prevents
-/// `(any_src, any_src, target_proto, any_port, port)` from reaching default policy `ACCEPT`.
-fn evaluate_default_policy_outcome_for_port(
+/// Audits whether worldwide sensitive-port traffic can reach a built-in inbound chain's
+/// default `ACCEPT` policy, using `eval_chain_for_flow` uniformly across the entry chain
+/// and any nested `JUMP` / `GOTO` subchains (P0-1, P1-1, P1-3).
+fn audit_default_accept_chain(
+  table_name : String,
   table_opt : Table?,
-  rules : Array[Rule],
-  sorted_cover : Array[Int32],
-  any_src : IpRange,
-  target_proto : Protocol,
-  port : Int32,
-) -> DefaultPolicyOutcome {
-  for i in sorted_cover {
-    let prev = rules[i]
-    if prev.match_space.src_ip.contains(any_src) &&
-      prev.match_space.dst_ip.contains(any_src) &&
-      prev.match_space.proto.contains(target_proto) &&
-      prev.match_space.src_port.contains(PortSet::any()) &&
-      prev.match_space.dst_port.contains_port(port) {
-      match prev.action {
-        Drop | Reject | Accept => return Prevented
-        Return => return ReachesDefault
-        Goto(target) => {
-          let visited : Array[String] = []
-          return trace_goto_default_outcome(
-            table_opt, target, any_src, target_proto, port, visited,
-          )
+  chain : Chain,
+  diagnostics : Array[Diagnostic],
+) -> Unit {
+  let any_src = if chain.is_ipv6 {
+    IpRange::any_v6()
+  } else {
+    IpRange::any_v4()
+  }
+  let any_cidr = if chain.is_ipv6 { "::/0" } else { "0.0.0.0/0" }
+  let root_box : ProbeBox = {
+    src_ip: any_src,
+    dst_ip: any_src,
+    src_port: PortSet::any(),
+  }
+  let confirmed_channels : Array[SensitiveChannelKey] = []
+  let uncertain_channels : Array[SensitiveChannelKey] = []
+  let mut uncertain_reasons : Array[String] = []
+  let mut earliest_related_span : SourceSpan? = None
+  for sp in sensitive_ports_catalog() {
+    let protos : Array[Protocol] = if sp.tcp_only { [Tcp] } else { [Tcp, Udp] }
+    for target_proto in protos {
+      let key : SensitiveChannelKey = { port: sp.port, proto: target_proto, }
+      let visited : Array[String] = [chain.name]
+      let res = eval_chain_for_flow(
+        table_opt,
+        chain,
+        [root_box],
+        target_proto,
+        sp.port,
+        visited,
+      )
+      if reaches_broad_internet(res.ret_def, chain.is_ipv6) {
+        push_unique_channel(confirmed_channels, key)
+      } else if res.overflow_may_return ||
+        reaches_broad_internet(res.ret_may, chain.is_ipv6) {
+        push_unique_channel(uncertain_channels, key)
+        uncertain_reasons = merge_sorted_strings(
+          uncertain_reasons,
+          res.may_reasons,
+        )
+        if res.may_span is Some(rs) {
+          earliest_related_span = pick_min_span(earliest_related_span, rs)
         }
-        Log | Count | Jump(_) => ()
       }
     }
   }
-  ReachesDefault
+  if !confirmed_channels.is_empty() {
+    let ports_str = format_channel_list(confirmed_channels)
+    diagnostics.push({
+      code: "FW007",
+      severity: Warning,
+      table: table_name,
+      chain: chain.name,
+      line: chain.span.line,
+      span: chain.span,
+      related_line: None,
+      related_span: None,
+      message: "default chain policy ACCEPT exposes sensitive port(s) [\{ports_str}] to worldwide traffic (\{any_cidr})",
+    })
+  }
+  if !uncertain_channels.is_empty() {
+    let ports_str = format_channel_list(uncertain_channels)
+    let reasons_str = join_comma(uncertain_reasons)
+    let related_line : Int32? = match earliest_related_span {
+      Some(sp) => Some(sp.line)
+      None => None
+    }
+    diagnostics.push({
+      code: "FW008",
+      severity: Info,
+      table: table_name,
+      chain: chain.name,
+      line: chain.span.line,
+      span: chain.span,
+      related_line,
+      related_span: earliest_related_span,
+      message: "default chain policy ACCEPT (\{any_cidr}) may be reached on sensitive port(s) [\{ports_str}] due to conditional/unverified control flow [\{reasons_str}]; manual review required",
+    })
+  }
 }
 
 ///|
-/// Traces a `-g/--goto` target chain for `(any_src, any_src, target_proto, any_port, port)`
-/// to determine whether the target chain provably prevents fallback to the built-in chain's
-/// default `ACCEPT`, falls back cleanly (`RETURN` / end-of-chain), or requires manual review.
-fn trace_goto_default_outcome(
+/// Unified rule-order control-flow evaluator shared by built-in entry chains and nested
+/// `JUMP`/`GOTO` subchains:
+/// - Exact modeled 5-tuple predicates losslessly partition remaining `ProbeBox` flows;
+/// - Opaque predicates (unmodeled modules/flags or non-loopback interfaces) conservatively keep
+///   both the taken and skipped branches in `ret_may` / `rem_may` with source-line provenance;
+/// - `JUMP(target)` resumes evaluation in the current chain for boxes returning from `target`;
+/// - `GOTO(target)` exits the current chain directly with `target`'s returning boxes.
+fn eval_chain_for_flow(
   table_opt : Table?,
-  target : String,
-  any_src : IpRange,
+  chain : Chain,
+  incoming : Array[ProbeBox],
   target_proto : Protocol,
   port : Int32,
   visited : Array[String],
-) -> DefaultPolicyOutcome {
-  for seen in visited {
-    if seen == target {
-      return UncertainViaGoto([target])
+) -> ChainFlowResult {
+  let mut rem_def = copy_probe_boxes(incoming)
+  let mut rem_may : Array[ProbeBox] = []
+  let mut rem_may_reasons : Array[String] = []
+  let mut rem_may_span : SourceSpan? = None
+  let mut ret_def : Array[ProbeBox] = []
+  let mut ret_may : Array[ProbeBox] = []
+  let mut ret_may_reasons : Array[String] = []
+  let mut ret_may_span : SourceSpan? = None
+  let mut overflow_may_return = false
+  for rule in chain.rules {
+    if rem_def.is_empty() && rem_may.is_empty() {
+      break
+    }
+    if !rule_can_match_probe_l4(rule, target_proto, port) {
+      continue
+    }
+    match rule.action {
+      Log | Count => continue
+      _ => ()
+    }
+    let is_opaque = rule.has_unmodeled_match ||
+      rule.in_iface is Some(_) ||
+      rule.out_iface is Some(_)
+    let reason = describe_conditional_rule(chain.name, rule)
+    let (m_def, u_def, ov_def) = split_probe_boxes(rem_def, rule)
+    let (m_may, u_may, ov_may) = split_probe_boxes(rem_may, rule)
+    if ov_def || ov_may {
+      overflow_may_return = true
+      ret_may_reasons = merge_sorted_strings(ret_may_reasons, [reason])
+      ret_may_span = pick_min_span(ret_may_span, rule.span)
+    }
+    if m_def.is_empty() && m_may.is_empty() {
+      continue
+    }
+    if !is_opaque {
+      match rule.action {
+        Drop | Reject | Accept => {
+          rem_def = u_def
+          rem_may = u_may
+          if rem_may.is_empty() {
+            rem_may_reasons = []
+            rem_may_span = None
+          }
+        }
+        Return => {
+          let (next_ret_def, ov1) = append_probe_boxes(ret_def, m_def)
+          ret_def = next_ret_def
+          if ov1 {
+            overflow_may_return = true
+            ret_may_reasons = merge_sorted_strings(ret_may_reasons, [reason])
+            ret_may_span = pick_min_span(ret_may_span, rule.span)
+          }
+          if !m_may.is_empty() {
+            let (next_ret_may, ov2) = append_probe_boxes(ret_may, m_may)
+            ret_may = next_ret_may
+            if ov2 {
+              overflow_may_return = true
+            }
+            ret_may_reasons = merge_sorted_strings(
+              ret_may_reasons, rem_may_reasons,
+            )
+            ret_may_span = merge_min_opt_span(ret_may_span, rem_may_span)
+          }
+          rem_def = u_def
+          rem_may = u_may
+          if rem_may.is_empty() {
+            rem_may_reasons = []
+            rem_may_span = None
+          }
+        }
+        Goto(target) => {
+          if !m_def.is_empty() {
+            let sub = eval_named_chain_for_flow(
+              table_opt,
+              target,
+              m_def,
+              target_proto,
+              port,
+              visited,
+              rule.span,
+            )
+            let (next_ret_def, ov1) = append_probe_boxes(ret_def, sub.ret_def)
+            ret_def = next_ret_def
+            let (next_ret_may, ov2) = append_probe_boxes(ret_may, sub.ret_may)
+            ret_may = next_ret_may
+            if ov1 || ov2 || sub.overflow_may_return {
+              overflow_may_return = true
+            }
+            if !sub.ret_may.is_empty() || sub.overflow_may_return {
+              ret_may_reasons = merge_sorted_strings(
+                ret_may_reasons,
+                sub.may_reasons,
+              )
+              ret_may_span = merge_min_opt_span(ret_may_span, sub.may_span)
+            }
+          }
+          if !m_may.is_empty() {
+            let sub = eval_named_chain_for_flow(
+              table_opt,
+              target,
+              m_may,
+              target_proto,
+              port,
+              visited,
+              rule.span,
+            )
+            let (r1, ov1) = append_probe_boxes(ret_may, sub.ret_def)
+            let (r2, ov2) = append_probe_boxes(r1, sub.ret_may)
+            ret_may = r2
+            if ov1 || ov2 || sub.overflow_may_return {
+              overflow_may_return = true
+            }
+            if !sub.ret_def.is_empty() ||
+              !sub.ret_may.is_empty() ||
+              sub.overflow_may_return {
+              ret_may_reasons = merge_sorted_strings(
+                ret_may_reasons,
+                merge_sorted_strings(rem_may_reasons, sub.may_reasons),
+              )
+              ret_may_span = merge_min_opt_span(
+                ret_may_span,
+                merge_min_opt_span(rem_may_span, sub.may_span),
+              )
+            }
+          }
+          rem_def = u_def
+          rem_may = u_may
+          if rem_may.is_empty() {
+            rem_may_reasons = []
+            rem_may_span = None
+          }
+        }
+        Jump(target) => {
+          let mut next_rem_def = u_def
+          let mut next_rem_may = u_may
+          let mut next_may_reasons = if u_may.is_empty() {
+            []
+          } else {
+            rem_may_reasons
+          }
+          let mut next_may_span : SourceSpan? = if u_may.is_empty() {
+            None
+          } else {
+            rem_may_span
+          }
+          if !m_def.is_empty() {
+            let sub = eval_named_chain_for_flow(
+              table_opt,
+              target,
+              m_def,
+              target_proto,
+              port,
+              visited,
+              rule.span,
+            )
+            let (d1, ov1) = append_probe_boxes(next_rem_def, sub.ret_def)
+            next_rem_def = d1
+            let (m1, ov2) = append_probe_boxes(next_rem_may, sub.ret_may)
+            next_rem_may = m1
+            if ov1 || ov2 || sub.overflow_may_return {
+              overflow_may_return = true
+              ret_may_reasons = merge_sorted_strings(
+                ret_may_reasons,
+                sub.may_reasons,
+              )
+              ret_may_span = merge_min_opt_span(ret_may_span, sub.may_span)
+            }
+            if !sub.ret_may.is_empty() {
+              next_may_reasons = merge_sorted_strings(
+                next_may_reasons,
+                sub.may_reasons,
+              )
+              next_may_span = merge_min_opt_span(next_may_span, sub.may_span)
+            }
+          }
+          if !m_may.is_empty() {
+            let sub = eval_named_chain_for_flow(
+              table_opt,
+              target,
+              m_may,
+              target_proto,
+              port,
+              visited,
+              rule.span,
+            )
+            let (m1, ov1) = append_probe_boxes(next_rem_may, sub.ret_def)
+            let (m2, ov2) = append_probe_boxes(m1, sub.ret_may)
+            next_rem_may = m2
+            if ov1 || ov2 || sub.overflow_may_return {
+              overflow_may_return = true
+              ret_may_reasons = merge_sorted_strings(
+                ret_may_reasons,
+                merge_sorted_strings(rem_may_reasons, sub.may_reasons),
+              )
+              ret_may_span = merge_min_opt_span(
+                ret_may_span,
+                merge_min_opt_span(rem_may_span, sub.may_span),
+              )
+            }
+            if !sub.ret_def.is_empty() || !sub.ret_may.is_empty() {
+              next_may_reasons = merge_sorted_strings(
+                next_may_reasons,
+                merge_sorted_strings(rem_may_reasons, sub.may_reasons),
+              )
+              next_may_span = merge_min_opt_span(
+                next_may_span,
+                merge_min_opt_span(rem_may_span, sub.may_span),
+              )
+            }
+          }
+          rem_def = next_rem_def
+          rem_may = next_rem_may
+          rem_may_reasons = next_may_reasons
+          rem_may_span = next_may_span
+        }
+        Log | Count => ()
+      }
+    } else {
+      match rule.action {
+        Drop | Reject | Accept =>
+          if !m_def.is_empty() {
+            let (next_may, ov) = append_probe_boxes(rem_may, m_def)
+            rem_may = next_may
+            if ov {
+              overflow_may_return = true
+              ret_may_reasons = merge_sorted_strings(ret_may_reasons, [reason])
+              ret_may_span = pick_min_span(ret_may_span, rule.span)
+            }
+            rem_may_reasons = merge_sorted_strings(rem_may_reasons, [reason])
+            rem_may_span = pick_min_span(rem_may_span, rule.span)
+            rem_def = u_def
+          } else if !m_may.is_empty() {
+            rem_may_reasons = merge_sorted_strings(rem_may_reasons, [reason])
+            rem_may_span = pick_min_span(rem_may_span, rule.span)
+          }
+        Return => {
+          if !m_def.is_empty() {
+            let (next_ret_may, ov1) = append_probe_boxes(ret_may, m_def)
+            ret_may = next_ret_may
+            ret_may_reasons = merge_sorted_strings(ret_may_reasons, [reason])
+            ret_may_span = pick_min_span(ret_may_span, rule.span)
+            let (next_rem_may, ov2) = append_probe_boxes(rem_may, m_def)
+            rem_may = next_rem_may
+            rem_may_reasons = merge_sorted_strings(rem_may_reasons, [reason])
+            rem_may_span = pick_min_span(rem_may_span, rule.span)
+            if ov1 || ov2 {
+              overflow_may_return = true
+            }
+            rem_def = u_def
+          }
+          if !m_may.is_empty() {
+            let (next_ret_may, ov) = append_probe_boxes(ret_may, m_may)
+            ret_may = next_ret_may
+            if ov {
+              overflow_may_return = true
+            }
+            ret_may_reasons = merge_sorted_strings(
+              ret_may_reasons,
+              merge_sorted_strings(rem_may_reasons, [reason]),
+            )
+            ret_may_span = merge_min_opt_span(
+              ret_may_span,
+              pick_min_span(rem_may_span, rule.span),
+            )
+          }
+        }
+        Goto(target) => {
+          if !m_def.is_empty() {
+            let sub = eval_named_chain_for_flow(
+              table_opt,
+              target,
+              m_def,
+              target_proto,
+              port,
+              visited,
+              rule.span,
+            )
+            let (r1, ov1) = append_probe_boxes(ret_may, sub.ret_def)
+            let (r2, ov2) = append_probe_boxes(r1, sub.ret_may)
+            ret_may = r2
+            if ov1 || ov2 || sub.overflow_may_return {
+              overflow_may_return = true
+            }
+            if !sub.ret_def.is_empty() ||
+              !sub.ret_may.is_empty() ||
+              sub.overflow_may_return {
+              ret_may_reasons = merge_sorted_strings(
+                ret_may_reasons,
+                merge_sorted_strings([reason], sub.may_reasons),
+              )
+              ret_may_span = merge_min_opt_span(
+                ret_may_span,
+                merge_min_opt_span(Some(rule.span), sub.may_span),
+              )
+            }
+            // Packet might NOT satisfy the opaque GOTO condition and continue in current chain.
+            let (next_rem_may, ov3) = append_probe_boxes(rem_may, m_def)
+            rem_may = next_rem_may
+            if ov3 {
+              overflow_may_return = true
+            }
+            rem_may_reasons = merge_sorted_strings(rem_may_reasons, [reason])
+            rem_may_span = pick_min_span(rem_may_span, rule.span)
+            rem_def = u_def
+          }
+          if !m_may.is_empty() {
+            let sub = eval_named_chain_for_flow(
+              table_opt,
+              target,
+              m_may,
+              target_proto,
+              port,
+              visited,
+              rule.span,
+            )
+            let (r1, ov1) = append_probe_boxes(ret_may, sub.ret_def)
+            let (r2, ov2) = append_probe_boxes(r1, sub.ret_may)
+            ret_may = r2
+            if ov1 || ov2 || sub.overflow_may_return {
+              overflow_may_return = true
+            }
+            if !sub.ret_def.is_empty() ||
+              !sub.ret_may.is_empty() ||
+              sub.overflow_may_return {
+              ret_may_reasons = merge_sorted_strings(
+                ret_may_reasons,
+                merge_sorted_strings(
+                  rem_may_reasons,
+                  merge_sorted_strings([reason], sub.may_reasons),
+                ),
+              )
+              ret_may_span = merge_min_opt_span(
+                ret_may_span,
+                merge_min_opt_span(
+                  rem_may_span,
+                  merge_min_opt_span(Some(rule.span), sub.may_span),
+                ),
+              )
+            }
+          }
+        }
+        Jump(target) =>
+          if !m_def.is_empty() {
+            let sub = eval_named_chain_for_flow(
+              table_opt,
+              target,
+              m_def,
+              target_proto,
+              port,
+              visited,
+              rule.span,
+            )
+            let always_returns_all = sub.ret_def == m_def &&
+              sub.ret_may.is_empty() &&
+              !sub.overflow_may_return
+            if !always_returns_all {
+              let (next_rem_may, ov) = append_probe_boxes(rem_may, m_def)
+              rem_may = next_rem_may
+              if ov || sub.overflow_may_return {
+                overflow_may_return = true
+              }
+              rem_may_reasons = merge_sorted_strings(
+                rem_may_reasons,
+                merge_sorted_strings([reason], sub.may_reasons),
+              )
+              rem_may_span = merge_min_opt_span(
+                rem_may_span,
+                merge_min_opt_span(Some(rule.span), sub.may_span),
+              )
+              rem_def = u_def
+            }
+          }
+        Log | Count => ()
+      }
+    }
+  }
+  // Any remaining flow falls off the end of the chain back to its caller / default policy.
+  if !rem_def.is_empty() {
+    let (next_ret_def, ov) = append_probe_boxes(ret_def, rem_def)
+    ret_def = next_ret_def
+    if ov {
+      overflow_may_return = true
+    }
+  }
+  if !rem_may.is_empty() {
+    let (next_ret_may, ov) = append_probe_boxes(ret_may, rem_may)
+    ret_may = next_ret_may
+    if ov {
+      overflow_may_return = true
+    }
+    ret_may_reasons = merge_sorted_strings(ret_may_reasons, rem_may_reasons)
+    ret_may_span = merge_min_opt_span(ret_may_span, rem_may_span)
+  }
+  {
+    ret_def,
+    ret_may,
+    may_reasons: ret_may_reasons,
+    may_span: ret_may_span,
+    overflow_may_return,
+  }
+}
+
+///|
+/// Looks up `target` in `table_opt` and evaluates it recursively with cycle protection.
+/// Missing tables, undefined targets, and jump/goto cycles degrade conservatively into `ret_may`.
+fn eval_named_chain_for_flow(
+  table_opt : Table?,
+  target : String,
+  incoming : Array[ProbeBox],
+  target_proto : Protocol,
+  port : Int32,
+  visited : Array[String],
+  call_span : SourceSpan,
+) -> ChainFlowResult {
+  if incoming.is_empty() {
+    return {
+      ret_def: [],
+      ret_may: [],
+      may_reasons: [],
+      may_span: None,
+      overflow_may_return: false,
+    }
+  }
+  if contains_string(visited, target) {
+    return {
+      ret_def: [],
+      ret_may: copy_probe_boxes(incoming),
+      may_reasons: [target],
+      may_span: Some(call_span),
+      overflow_may_return: false,
     }
   }
   let table = match table_opt {
     Some(t) => t
-    None => return UncertainViaGoto([target])
+    None =>
+      return {
+        ret_def: [],
+        ret_may: copy_probe_boxes(incoming),
+        may_reasons: [target],
+        may_span: Some(call_span),
+        overflow_may_return: false,
+      }
   }
-  let chain = match table.find_chain(target) {
+  let sub_chain = match table.find_chain(target) {
     Some(c) => c
-    None => return UncertainViaGoto([target])
+    None =>
+      return {
+        ret_def: [],
+        ret_may: copy_probe_boxes(incoming),
+        may_reasons: [target],
+        may_span: Some(call_span),
+        overflow_may_return: false,
+      }
   }
   let next_visited : Array[String] = []
   for seen in visited {
     next_visited.push(seen)
   }
   next_visited.push(target)
-  let mut saw_nonexact_blocker = false
-  let mut saw_nonexact_return = false
-  for rule in chain.rules {
-    let covers_exact = rule.is_exact_match_space() &&
-      rule.match_space.src_ip.contains(any_src) &&
-      rule.match_space.dst_ip.contains(any_src) &&
-      rule.match_space.proto.contains(target_proto) &&
-      rule.match_space.src_port.contains(PortSet::any()) &&
-      rule.match_space.dst_port.contains_port(port)
-    if covers_exact {
-      match rule.action {
-        Drop | Reject | Accept =>
-          return if saw_nonexact_return {
-            UncertainViaGoto([target])
-          } else {
-            Prevented
-          }
-        Return =>
-          return if saw_nonexact_blocker {
-            UncertainViaGoto([target])
-          } else {
-            ReachesDefault
-          }
-        Goto(next_target) => {
-          let sub = trace_goto_default_outcome(
-            table_opt, next_target, any_src, target_proto, port, next_visited,
-          )
-          return match sub {
-            Prevented =>
-              if saw_nonexact_return {
-                UncertainViaGoto([target])
-              } else {
-                Prevented
-              }
-            ReachesDefault =>
-              if saw_nonexact_blocker {
-                UncertainViaGoto([target])
-              } else {
-                ReachesDefault
-              }
-            UncertainViaGoto(cs) => UncertainViaGoto(cs)
+  eval_chain_for_flow(
+    table_opt, sub_chain, incoming, target_proto, port, next_visited,
+  )
+}
+
+///|
+/// Returns `true` if `rule` can match an external `NEW` packet on `(target_proto, port)`.
+fn rule_can_match_probe_l4(
+  rule : Rule,
+  target_proto : Protocol,
+  port : Int32,
+) -> Bool {
+  if is_loopback_input(rule) || is_established_return_heuristic(rule) {
+    return false
+  }
+  if rule.negate_src_ip && rule.match_space.src_ip.is_any() {
+    return false
+  }
+  if rule.negate_dst_ip && rule.match_space.dst_ip.is_any() {
+    return false
+  }
+  if intersect_effective_protocol(
+      target_proto,
+      rule.match_space.proto,
+      rule.negate_proto,
+    )
+    is None {
+    return false
+  }
+  if !rule.has_unmodeled_match || rule.has_explicit_dst_port {
+    match
+      narrow_port_set(
+        PortSet::any(),
+        rule.match_space.dst_port,
+        rule.negate_dst_port,
+      ) {
+      Some(ps) => if !ps.contains_port(port) { return false }
+      None => return false
+    }
+  }
+  true
+}
+
+///|
+/// Losslessly partitions each `ProbeBox` in `boxes` into `(matched, unmatched)` along `rule`'s
+/// exact `(src_ip, dst_ip, src_port)` predicates (including `!` negations), capping each output
+/// bucket at `max_probe_boxes` and returning `overflow = true` if the budget is exceeded.
+fn split_probe_boxes(
+  boxes : Array[ProbeBox],
+  rule : Rule,
+) -> (Array[ProbeBox], Array[ProbeBox], Bool) {
+  let matched : Array[ProbeBox] = []
+  let unmatched : Array[ProbeBox] = []
+  let mut overflow = false
+  for b in boxes {
+    let s_in = narrow_ip_range(
+      b.src_ip,
+      rule.match_space.src_ip,
+      rule.negate_src_ip,
+    )
+    let s_out = narrow_ip_range(
+      b.src_ip,
+      rule.match_space.src_ip,
+      !rule.negate_src_ip,
+    )
+    for so in s_out {
+      if push_bounded_box(unmatched, {
+          src_ip: so,
+          dst_ip: b.dst_ip,
+          src_port: b.src_port,
+        }) {
+        overflow = true
+      }
+    }
+    for si in s_in {
+      let d_in = narrow_ip_range(
+        b.dst_ip,
+        rule.match_space.dst_ip,
+        rule.negate_dst_ip,
+      )
+      let d_out = narrow_ip_range(
+        b.dst_ip,
+        rule.match_space.dst_ip,
+        !rule.negate_dst_ip,
+      )
+      for do_ip in d_out {
+        if push_bounded_box(unmatched, {
+            src_ip: si,
+            dst_ip: do_ip,
+            src_port: b.src_port,
+          }) {
+          overflow = true
+        }
+      }
+      for di in d_in {
+        let p_in = narrow_port_set(
+          b.src_port,
+          rule.match_space.src_port,
+          rule.negate_src_port,
+        )
+        let p_out = narrow_port_set(
+          b.src_port,
+          rule.match_space.src_port,
+          !rule.negate_src_port,
+        )
+        if p_out is Some(po) {
+          if push_bounded_box(unmatched, {
+              src_ip: si,
+              dst_ip: di,
+              src_port: po,
+            }) {
+            overflow = true
           }
         }
-        Log | Count | Jump(_) => ()
-      }
-    } else if rule.action.terminates_current_chain() &&
-      (rule.match_space.src_ip.is_any() || rule.negate_src_ip) &&
-      (rule.negate_proto || rule.match_space.proto.overlaps(target_proto)) &&
-      (rule.negate_dst_port || rule.match_space.dst_port.contains_port(port)) {
-      match rule.action {
-        Drop | Reject | Accept => saw_nonexact_blocker = true
-        Return | Goto(_) => saw_nonexact_return = true
-        _ => ()
+        if p_in is Some(pi) {
+          if push_bounded_box(matched, { src_ip: si, dst_ip: di, src_port: pi, }) {
+            overflow = true
+          }
+        }
       }
     }
   }
-  // Falling off the end of a `-g/--goto` chain returns to the built-in chain's default policy.
-  if saw_nonexact_blocker {
-    UncertainViaGoto([target])
-  } else {
-    ReachesDefault
+  (matched, unmatched, overflow)
+}
+
+///|
+/// Appends `box` to `dst` if not already present and under `max_probe_boxes`.
+/// Returns `true` on budget overflow.
+fn push_bounded_box(dst : Array[ProbeBox], item : ProbeBox) -> Bool {
+  for existing in dst {
+    if existing == item {
+      return false
+    }
   }
+  if dst.length() < max_probe_boxes {
+    dst.push(item)
+    false
+  } else {
+    true
+  }
+}
+
+///|
+/// Merges two `ProbeBox` arrays bounded by `max_probe_boxes`, returning `(merged, overflow)`.
+fn append_probe_boxes(
+  a : Array[ProbeBox],
+  b : Array[ProbeBox],
+) -> (Array[ProbeBox], Bool) {
+  let out = copy_probe_boxes(a)
+  let mut overflow = false
+  for item in b {
+    if push_bounded_box(out, item) {
+      overflow = true
+    }
+  }
+  (out, overflow)
+}
+
+///|
+/// Shallow-copies an `Array[ProbeBox]`.
+fn copy_probe_boxes(xs : Array[ProbeBox]) -> Array[ProbeBox] {
+  let out : Array[ProbeBox] = []
+  for x in xs {
+    out.push(x)
+  }
+  out
+}
+
+///|
+/// Returns `true` if the union of `src_ip` ranges across `boxes` covers at least half of the
+/// address space (`>= 2^31` for IPv4 or `>= 2^127` for IPv6), distinguishing broad/worldwide
+/// default-`ACCEPT` exposure (including `! -s 10.0.0.0/8` or unguarded chains) from narrow
+/// source-allowlist `RETURN` rules (such as `-s 10.0.0.0/8 -j RETURN` before `-j DROP`).
+fn reaches_broad_internet(boxes : Array[ProbeBox], is_ipv6 : Bool) -> Bool {
+  if boxes.is_empty() {
+    return false
+  }
+  if !is_ipv6 {
+    let segs : Array[Ipv4Range] = []
+    for b in boxes {
+      match b.src_ip {
+        V4(r) => segs.push(r)
+        V6(_) => ()
+      }
+    }
+    if segs.is_empty() {
+      return false
+    }
+    segs.sort_by(fn(a, b) {
+      if a.start < b.start {
+        -1
+      } else if a.start > b.start {
+        1
+      } else if a.end < b.end {
+        -1
+      } else if a.end > b.end {
+        1
+      } else {
+        0
+      }
+    })
+    let mut cur_s = segs[0].start
+    let mut cur_e = segs[0].end
+    let mut total : UInt64 = 0UL
+    for i in 1..<segs.length() {
+      let s = segs[i].start
+      let e = segs[i].end
+      if cur_e == 0xFFFF_FFFFU || s <= cur_e + 1U {
+        if e > cur_e {
+          cur_e = e
+        }
+      } else {
+        total = total + (cur_e.to_uint64() - cur_s.to_uint64() + 1UL)
+        cur_s = s
+        cur_e = e
+      }
+    }
+    total = total + (cur_e.to_uint64() - cur_s.to_uint64() + 1UL)
+    total >= 0x8000_0000UL
+  } else {
+    let segs : Array[Ipv6Range] = []
+    for b in boxes {
+      match b.src_ip {
+        V6(r) => segs.push(r)
+        V4(_) => ()
+      }
+    }
+    if segs.is_empty() {
+      return false
+    }
+    segs.sort_by(fn(a, b) {
+      if a.start < b.start {
+        -1
+      } else if a.start > b.start {
+        1
+      } else if a.end < b.end {
+        -1
+      } else if a.end > b.end {
+        1
+      } else {
+        0
+      }
+    })
+    let max_v6 = Ipv6Addr::new(0xFFFF_FFFF_FFFF_FFFFUL, 0xFFFF_FFFF_FFFF_FFFFUL)
+    let mut cur_s = segs[0].start
+    let mut cur_e = segs[0].end
+    let mut sum_hi : UInt64 = 0UL
+    let mut sum_lo : UInt64 = 0UL
+    let merged : Array[Ipv6Range] = []
+    for i in 1..<segs.length() {
+      let s = segs[i].start
+      let e = segs[i].end
+      if cur_e == max_v6 || s <= ipv6_add_one(cur_e) {
+        if e > cur_e {
+          cur_e = e
+        }
+      } else {
+        merged.push({ start: cur_s, end: cur_e, })
+        cur_s = s
+        cur_e = e
+      }
+    }
+    merged.push({ start: cur_s, end: cur_e, })
+    for seg in merged {
+      let borrow : UInt64 = if seg.end.lo < seg.start.lo { 1UL } else { 0UL }
+      let d_lo = seg.end.lo - seg.start.lo
+      let d_hi = seg.end.hi - seg.start.hi - borrow
+      let mut w_hi = d_hi
+      let mut w_lo = d_lo
+      if d_lo == 0xFFFF_FFFF_FFFF_FFFFUL {
+        if d_hi == 0xFFFF_FFFF_FFFF_FFFFUL {
+          return true
+        }
+        w_hi = d_hi + 1UL
+        w_lo = 0UL
+      } else {
+        w_lo = d_lo + 1UL
+      }
+      let lo_carry : UInt64 = if sum_lo > 0xFFFF_FFFF_FFFF_FFFFUL - w_lo {
+        1UL
+      } else {
+        0UL
+      }
+      sum_lo = sum_lo + w_lo
+      if sum_hi > 0xFFFF_FFFF_FFFF_FFFFUL - w_hi {
+        return true
+      }
+      sum_hi = sum_hi + w_hi
+      if lo_carry == 1UL {
+        if sum_hi == 0xFFFF_FFFF_FFFF_FFFFUL {
+          return true
+        }
+        sum_hi = sum_hi + 1UL
+      }
+      if sum_hi >= 0x8000_0000_0000_0000UL {
+        return true
+      }
+    }
+    false
+  }
+}
+
+///|
+/// Formats a compact human-readable label for a conditional rule involved in uncertain default-policy flow.
+fn describe_conditional_rule(chain_name : String, rule : Rule) -> String {
+  "\{chain_name}:line \{rule.line} (\{rule.action.to_string()})"
 }
 
 ///|
@@ -952,9 +1802,9 @@ fn is_loopback_input(rule : Rule) -> Bool {
 
 ///|
 /// Evaluates a live `ACCEPT` rule under all satisfiable `inbound_contexts` reaching its chain.
-/// Supports positive and negated port sets uniformly (`! --dport`, `! --dports`), and emits
-/// confirmed `FW007` findings alongside any distinct gated/unknown-scope `FW008` findings
-/// (deduplicating only ports already confirmed directly by `FW007`).
+/// Supports positive/negated IP ranges and port sets uniformly (`! -d`, `! --dport`, `! --dports`),
+/// deduplicates confirmed `FW007` vs gated `FW008` strictly by `(port, proto)` channel key,
+/// and preserves distinct confirmed, gated, and unknown-scope findings together.
 fn check_sensitive_port_exposure(
   table_name : String,
   chain_name : String,
@@ -979,26 +1829,20 @@ fn check_sensitive_port_exposure(
     "0.0.0.0/0"
   }
   let rule_conds = collect_unmodeled_condition_list(rule)
-  let can_check_prior = !rule.negate_src_ip &&
-    !rule.negate_dst_ip &&
-    !rule.negate_proto &&
-    !rule.negate_src_port
+  let can_check_prior = true
   let rule_unknown_dst = rule.has_unmodeled_match && !rule.has_explicit_dst_port
-  let direct_ports : Array[String] = []
-  let gated_findings : Array[GatedPortFinding] = []
+  let direct_channels : Array[SensitiveChannelKey] = []
+  let gated_findings : Array[GatedChannelFinding] = []
   let mut unknown_scope = false
   let mut unknown_conds : Array[String] = []
   for ctx in inbound_contexts {
-    let eff_dst_ip = if rule.negate_dst_ip {
-      if rule.match_space.dst_ip.is_any() {
-        continue
-      }
-      ctx.dst_ip
-    } else {
-      match ctx.dst_ip.intersect(rule.match_space.dst_ip) {
-        Some(ip) => ip
-        None => continue
-      }
+    let eff_dst_ips = narrow_ip_range(
+      ctx.dst_ip,
+      rule.match_space.dst_ip,
+      rule.negate_dst_ip,
+    )
+    if eff_dst_ips.is_empty() {
+      continue
     }
     let eff_proto = match
       intersect_effective_protocol(
@@ -1021,65 +1865,72 @@ fn check_sensitive_port_exposure(
     let combined_conds = merge_sorted_strings(ctx.caller_conditions, rule_conds)
     let eff_unknown_dst = rule_unknown_dst ||
       (ctx.dst_port_unknown && !rule.has_explicit_dst_port)
-    if eff_unknown_dst {
-      let caller_allows_sensitive = ctx.dst_port_unknown ||
-        has_unblocked_sensitive_in_portset(
-          rule.match_space.src_ip,
-          eff_dst_ip,
-          eff_proto,
-          eff_src_port,
-          ctx.dst_port,
-          ctx,
-          can_check_prior,
-          rules,
-          cover_candidates,
-        )
-      if caller_allows_sensitive {
-        unknown_scope = true
-        unknown_conds = merge_sorted_strings(unknown_conds, combined_conds)
-      }
-      continue
-    }
-    let eff_dst_port = match
-      narrow_port_set(
-        ctx.dst_port,
-        rule.match_space.dst_port,
-        rule.negate_dst_port,
-      ) {
-      Some(ps) => ps
-      None => continue
-    }
-    let path_gated = ctx.has_unmodeled_gate || rule.has_unmodeled_match
-    for sp in sensitive_ports_catalog() {
-      let proto_matches = !sp.tcp_only || eff_proto == Tcp || eff_proto == Any
-      if !proto_matches || !eff_dst_port.contains_port(sp.port) {
+    for eff_dst_ip in eff_dst_ips {
+      if eff_unknown_dst {
+        let caller_allows_sensitive = ctx.dst_port_unknown ||
+          has_unblocked_sensitive_in_portset(
+            rule.match_space.src_ip,
+            eff_dst_ip,
+            eff_proto,
+            eff_src_port,
+            ctx.dst_port,
+            ctx,
+            can_check_prior,
+            rules,
+            cover_candidates,
+          )
+        if caller_allows_sensitive {
+          unknown_scope = true
+          unknown_conds = merge_sorted_strings(unknown_conds, combined_conds)
+        }
         continue
       }
-      let occluded = is_sensitive_port_occluded_on_path(
-        rule.match_space.src_ip,
-        eff_dst_ip,
-        eff_proto,
-        eff_src_port,
-        sp,
-        ctx,
-        can_check_prior,
-        rules,
-        cover_candidates,
-      )
-      if !occluded {
-        let label = "\{sp.port}/\{sp.service}"
-        if path_gated {
-          record_gated_port_finding(gated_findings, label, combined_conds)
-        } else {
-          push_unique_string(direct_ports, label)
+      let eff_dst_port = match
+        narrow_port_set(
+          ctx.dst_port,
+          rule.match_space.dst_port,
+          rule.negate_dst_port,
+        ) {
+        Some(ps) => ps
+        None => continue
+      }
+      let path_gated = ctx.has_unmodeled_gate || rule.has_unmodeled_match
+      for sp in sensitive_ports_catalog() {
+        if !eff_dst_port.contains_port(sp.port) {
+          continue
+        }
+        let target_protos = matching_transports_for_port(eff_proto, sp.tcp_only)
+        for target_proto in target_protos {
+          let occluded = is_channel_occluded_on_path(
+            rule.match_space.src_ip,
+            eff_dst_ip,
+            target_proto,
+            eff_src_port,
+            sp.port,
+            ctx,
+            can_check_prior,
+            rules,
+            cover_candidates,
+          )
+          if !occluded {
+            let key : SensitiveChannelKey = {
+              port: sp.port,
+              proto: target_proto,
+            }
+            if path_gated {
+              record_gated_channel_finding(gated_findings, key, combined_conds)
+            } else {
+              push_unique_channel(direct_channels, key)
+            }
+          }
         }
       }
     }
   }
-  // Emit confirmed FW007 findings, plus any distinct gated or unknown-scope FW008 findings
-  // without swallowing separate services discovered on other inbound paths (P1 #2).
-  if !direct_ports.is_empty() {
-    let ports_str = join_comma(direct_ports)
+  // Emit confirmed FW007 findings, plus any distinct `(port, proto)` gated or unknown-scope
+  // FW008 findings without dropping another transport of the same service (P1-3).
+  if !direct_channels.is_empty() {
+    let ports_str = format_channel_list(direct_channels)
     diagnostics.push({
       code: "FW007",
       severity: Warning,
@@ -1092,19 +1943,19 @@ fn check_sensitive_port_exposure(
       message: "worldwide exposure (\{any_cidr}) of sensitive port(s) [\{ports_str}]",
     })
   }
-  let remaining_gated_ports : Array[String] = []
+  let remaining_gated_channels : Array[SensitiveChannelKey] = []
   let mut remaining_gated_conds : Array[String] = []
   for gf in gated_findings {
-    if !contains_string(direct_ports, gf.label) {
-      remaining_gated_ports.push(gf.label)
+    if !contains_channel(direct_channels, gf.key) {
+      remaining_gated_channels.push(gf.key)
       remaining_gated_conds = merge_sorted_strings(
         remaining_gated_conds,
         gf.conditions,
       )
     }
   }
-  if !remaining_gated_ports.is_empty() {
-    let ports_str = join_comma(remaining_gated_ports)
+  if !remaining_gated_channels.is_empty() {
+    let ports_str = format_channel_list(remaining_gated_channels)
     let conds_str = join_comma(remaining_gated_conds)
     diagnostics.push({
       code: "FW008",
@@ -1118,7 +1969,7 @@ fn check_sensitive_port_exposure(
       message: "worldwide ACCEPT (\{any_cidr}) touching sensitive port(s) [\{ports_str}] is gated by unmodeled condition(s) [\{conds_str}]; manual review required to rule out bypass",
     })
   }
-  if unknown_scope && direct_ports.length() < sensitive_ports_catalog().length() {
+  if unknown_scope && direct_channels.length() < total_sensitive_channel_count {
     let conds_str = join_comma(unknown_conds)
     diagnostics.push({
       code: "FW008",
@@ -1135,24 +1986,87 @@ fn check_sensitive_port_exposure(
 }
 
 ///|
-/// Records or merges a gated sensitive port finding without duplicating port labels.
-fn record_gated_port_finding(
-  findings : Array[GatedPortFinding],
-  label : String,
+/// Returns the list of sensitive transport protocols matched by `eff_proto` for a service.
+fn matching_transports_for_port(
+  eff_proto : Protocol,
+  tcp_only : Bool,
+) -> Array[Protocol] {
+  match eff_proto {
+    Tcp => [Tcp]
+    Udp => if tcp_only { [] } else { [Udp] }
+    Any => if tcp_only { [Tcp] } else { [Tcp, Udp] }
+    _ => []
+  }
+}
+
+///|
+/// Formats a list of `(port, proto)` sensitive channels in canonical catalog order.
+/// Dual-transport services (e.g. `3389/RDP`) print `"3389/RDP"` when both TCP and UDP are
+/// present, or `"3389/RDP (tcp)"` / `"3389/RDP (udp)"` when only one transport is present.
+fn format_channel_list(channels : Array[SensitiveChannelKey]) -> String {
+  let labels : Array[String] = []
+  for sp in sensitive_ports_catalog() {
+    let has_tcp = contains_channel(channels, { port: sp.port, proto: Tcp, })
+    let has_udp = contains_channel(channels, { port: sp.port, proto: Udp, })
+    if sp.tcp_only {
+      if has_tcp {
+        labels.push("\{sp.port}/\{sp.service}")
+      }
+    } else if has_tcp && has_udp {
+      labels.push("\{sp.port}/\{sp.service}")
+    } else if has_tcp {
+      labels.push("\{sp.port}/\{sp.service} (tcp)")
+    } else if has_udp {
+      labels.push("\{sp.port}/\{sp.service} (udp)")
+    }
+  }
+  join_comma(labels)
+}
+
+///|
+/// Records or merges a gated `(port, proto)` channel finding.
+fn record_gated_channel_finding(
+  findings : Array[GatedChannelFinding],
+  key : SensitiveChannelKey,
   conditions : Array[String],
 ) -> Unit {
   for gf in findings {
-    if gf.label == label {
+    if gf.key == key {
       gf.conditions = merge_sorted_strings(gf.conditions, conditions)
       return
     }
   }
-  findings.push({ label, conditions, })
+  findings.push({ key, conditions, })
 }
 
 ///|
-/// Returns `true` if `dst_port` still overlaps at least one sensitive port not already
-/// occluded along `ctx` or by earlier live exact chain-terminating rules.
+/// Returns `true` if `xs` contains `key`.
+fn contains_channel(
+  xs : Array[SensitiveChannelKey],
+  key : SensitiveChannelKey,
+) -> Bool {
+  for x in xs {
+    if x == key {
+      return true
+    }
+  }
+  false
+}
+
+///|
+/// Appends `key` to `xs` only if absent.
+fn push_unique_channel(
+  xs : Array[SensitiveChannelKey],
+  key : SensitiveChannelKey,
+) -> Unit {
+  if !contains_channel(xs, key) {
+    xs.push(key)
+  }
+}
+
+///|
+/// Returns `true` if `dst_port` still overlaps at least one sensitive `(port, proto)` channel
+/// not already occluded along `ctx` or by earlier live exact chain-terminating rules.
 fn has_unblocked_sensitive_in_portset(
   src_ip : IpRange,
   dst_ip : IpRange,
@@ -1165,64 +2079,54 @@ fn has_unblocked_sensitive_in_portset(
   cover_candidates : Array[Int32],
 ) -> Bool {
   for sp in sensitive_ports_catalog() {
-    let proto_matches = !sp.tcp_only || proto == Tcp || proto == Any
-    if proto_matches &&
-      dst_port.contains_port(sp.port) &&
-      !is_sensitive_port_occluded_on_path(
-        src_ip, dst_ip, proto, src_port, sp, ctx, can_check_prior, rules, cover_candidates,
-      ) {
-      return true
+    if !dst_port.contains_port(sp.port) {
+      continue
+    }
+    for target_proto in matching_transports_for_port(proto, sp.tcp_only) {
+      if !is_channel_occluded_on_path(
+          src_ip,
+          dst_ip,
+          target_proto,
+          src_port,
+          sp.port,
+          ctx,
+          can_check_prior,
+          rules,
+          cover_candidates,
+        ) {
+        return true
+      }
     }
   }
   false
 }
 
 ///|
-/// Returns `true` if `sp` is completely occluded either by caller-chain prior blocks in `ctx`
-/// or by earlier live exact chain-terminating rules in the current chain.
-fn is_sensitive_port_occluded_on_path(
+/// Returns `true` if a single `(port, target_proto)` channel is completely occluded either by
+/// caller-chain prior blocks in `ctx` or by earlier live exact chain-terminating rules.
+fn is_channel_occluded_on_path(
   src_ip : IpRange,
   dst_ip : IpRange,
-  eff_proto : Protocol,
+  target_proto : Protocol,
   src_port : PortSet,
-  sp : SensitivePort,
+  port : Int32,
   ctx : InboundContext,
   can_check_prior : Bool,
   rules : Array[Rule],
   cover_candidates : Array[Int32],
 ) -> Bool {
-  let tcp_blocked = contains_int(ctx.blocked_tcp_ports, sp.port) ||
-    (
-      can_check_prior &&
-      is_subspace_covered_by_rules(
-        src_ip,
-        dst_ip,
-        Tcp,
-        src_port,
-        sp.port,
-        rules,
-        cover_candidates,
-      )
-    )
-  let udp_blocked = contains_int(ctx.blocked_udp_ports, sp.port) ||
-    (
-      can_check_prior &&
-      is_subspace_covered_by_rules(
-        src_ip,
-        dst_ip,
-        Udp,
-        src_port,
-        sp.port,
-        rules,
-        cover_candidates,
-      )
-    )
-  match eff_proto {
-    Tcp => tcp_blocked
-    Udp => udp_blocked
-    Any => if sp.tcp_only { tcp_blocked } else { tcp_blocked && udp_blocked }
+  let blocked_in_ctx = match target_proto {
+    Tcp => contains_int(ctx.blocked_tcp_ports, port)
+    Udp => contains_int(ctx.blocked_udp_ports, port)
     _ => true
   }
+  if blocked_in_ctx {
+    return true
+  }
+  can_check_prior &&
+  is_subspace_covered_by_rules(
+    src_ip, dst_ip, target_proto, src_port, port, rules, cover_candidates,
+  )
 }
 
 ///|
@@ -1340,6 +2244,31 @@ fn join_comma(items : Array[String]) -> String {
     sb.write_string(items[i])
   }
   sb.to_string()
+}
+
+///|
+/// Returns the earlier-line `SourceSpan` between an optional span and a concrete span.
+fn pick_min_span(cur : SourceSpan?, candidate : SourceSpan) -> SourceSpan? {
+  match cur {
+    None => Some(candidate)
+    Some(existing) =>
+      if candidate.line < existing.line {
+        Some(candidate)
+      } else {
+        Some(existing)
+      }
+  }
+}
+
+///|
+/// Returns the earlier-line `SourceSpan` between two optional spans.
+fn merge_min_opt_span(a : SourceSpan?, b : SourceSpan?) -> SourceSpan? {
+  match (a, b) {
+    (Some(x), Some(y)) => if x.line < y.line { Some(x) } else { Some(y) }
+    (Some(x), None) => Some(x)
+    (None, Some(y)) => Some(y)
+    (None, None) => None
+  }
 }
 
 ///|

@@ -883,3 +883,430 @@ test "analyzer audits complement ports of negated ! --dport and ! --dports on IP
     0,
   )
 }
+
+///|
+test "analyzer default ACCEPT audits non-exact, negated, and partitioned entry-chain exits (P0-1)" {
+  // 1. Opaque interface early RETURN before catch-all DROP => FW008 with related_line/span on line 3
+  let iface_ret =
+    #|*filter
+    #|:INPUT ACCEPT [0:0]
+    #|-A INPUT -i eth0 -p tcp --dport 22 -j RETURN
+    #|-A INPUT -j DROP
+    #|COMMIT
+  let d_iface = @moon_fwcheck.analyze_rules(
+    @moon_fwcheck.parse_iptables_v4(iface_ret).policy,
+  )
+  assert_eq(d_iface.length(), 1)
+  assert_eq(d_iface[0].code, "FW008")
+  assert_eq(d_iface[0].severity, Info)
+  assert_eq(d_iface[0].related_line, Some(3))
+  assert_true(d_iface[0].related_span is Some(_))
+  assert_true(d_iface[0].message.contains("22/SSH"))
+  assert_false(d_iface[0].message.contains("3306/MySQL"))
+  // 2. Opaque unmodeled module early RETURN before catch-all DROP => FW008 with related_line 3
+  let limit_ret =
+    #|*filter
+    #|:INPUT ACCEPT [0:0]
+    #|-A INPUT -m limit --limit 5/s -p tcp --dport 3306 -j RETURN
+    #|-A INPUT -j DROP
+    #|COMMIT
+  let d_limit = @moon_fwcheck.analyze_rules(
+    @moon_fwcheck.parse_iptables_v4(limit_ret).policy,
+  )
+  assert_eq(d_limit.length(), 1)
+  assert_eq(d_limit[0].code, "FW008")
+  assert_eq(d_limit[0].related_line, Some(3))
+  assert_true(d_limit[0].message.contains("3306/MySQL"))
+  // 3. Modeled negated `! --dport 22 -j RETURN` before `-j DROP`:
+  //    port 22 skips RETURN and hits DROP; all other TCP sensitive ports hit RETURN => FW007!
+  let neg_ret =
+    #|*filter
+    #|:INPUT ACCEPT [0:0]
+    #|-A INPUT -p tcp ! --dport 22 -j RETURN
+    #|-A INPUT -j DROP
+    #|COMMIT
+  let d_neg = @moon_fwcheck.analyze_rules(
+    @moon_fwcheck.parse_iptables_v4(neg_ret).policy,
+  )
+  assert_eq(d_neg.length(), 1)
+  assert_eq(d_neg[0].code, "FW007")
+  assert_false(d_neg[0].message.contains("22/SSH"))
+  assert_true(d_neg[0].message.contains("3306/MySQL"))
+  assert_true(d_neg[0].message.contains("3389/RDP (tcp)"))
+  // 4. Non-sensitive opaque early RETURN before `-j DROP` => 0 diagnostics
+  let safe_ret =
+    #|*filter
+    #|:INPUT ACCEPT [0:0]
+    #|-A INPUT -i eth0 -p tcp --dport 80 -j RETURN
+    #|-A INPUT -j DROP
+    #|COMMIT
+  assert_eq(
+    @moon_fwcheck.analyze_rules(
+      @moon_fwcheck.parse_iptables_v4(safe_ret).policy,
+    ).length(),
+    0,
+  )
+  // 5. Exact modeled predicate partitions covering entire address space => provably 0 diagnostics
+  let split_dst =
+    #|*filter
+    #|:INPUT ACCEPT [0:0]
+    #|-A INPUT -d 203.0.113.0/24 -j DROP
+    #|-A INPUT ! -d 203.0.113.0/24 -j DROP
+    #|COMMIT
+  assert_eq(
+    @moon_fwcheck.analyze_rules(
+      @moon_fwcheck.parse_iptables_v4(split_dst).policy,
+    ).length(),
+    0,
+  )
+  let split_src =
+    #|*filter
+    #|:INPUT ACCEPT [0:0]
+    #|-A INPUT -s 0.0.0.0/1 -j DROP
+    #|-A INPUT -s 128.0.0.0/1 -j DROP
+    #|COMMIT
+  assert_eq(
+    @moon_fwcheck.analyze_rules(
+      @moon_fwcheck.parse_iptables_v4(split_src).policy,
+    ).length(),
+    0,
+  )
+  // 6. Loopback + ESTABLISHED,RELATED rules without catch-all DROP still report confirmed FW007;
+  //    narrow `-s 10.0.0.0/8 -j RETURN` before DROP stays silent; `! -s 10.0.0.0/8 -j RETURN` reports FW007.
+  let open_with_lo_est =
+    #|*filter
+    #|:INPUT ACCEPT [0:0]
+    #|-A INPUT -i lo -j ACCEPT
+    #|-A INPUT -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
+    #|COMMIT
+  let d_open = @moon_fwcheck.analyze_rules(
+    @moon_fwcheck.parse_iptables_v4(open_with_lo_est).policy,
+  )
+  assert_eq(d_open.length(), 1)
+  assert_eq(d_open[0].code, "FW007")
+  assert_true(d_open[0].message.contains("22/SSH"))
+  let lan_ret =
+    #|*filter
+    #|:INPUT ACCEPT [0:0]
+    #|-A INPUT -s 10.0.0.0/8 -j RETURN
+    #|-A INPUT -j DROP
+    #|COMMIT
+  assert_eq(
+    @moon_fwcheck.analyze_rules(@moon_fwcheck.parse_iptables_v4(lan_ret).policy).length(),
+    0,
+  )
+  let non_lan_ret =
+    #|*filter
+    #|:INPUT ACCEPT [0:0]
+    #|-A INPUT ! -s 10.0.0.0/8 -p tcp --dport 22 -j RETURN
+    #|-A INPUT -j DROP
+    #|COMMIT
+  let d_non_lan = @moon_fwcheck.analyze_rules(
+    @moon_fwcheck.parse_iptables_v4(non_lan_ret).policy,
+  )
+  assert_eq(d_non_lan.length(), 1)
+  assert_eq(d_non_lan[0].code, "FW007")
+  assert_true(d_non_lan[0].message.contains("22/SSH"))
+}
+
+///|
+test "analyzer default ACCEPT evaluates entry and nested JUMP/GOTO subchains uniformly (P1-1)" {
+  // 1. Entry chain calling a JUMP subchain that terminates all traffic => 0 diagnostics
+  let entry_jump_drop =
+    #|*filter
+    #|:INPUT ACCEPT [0:0]
+    #|:ALWAYS_DROP - [0:0]
+    #|-A INPUT -j ALWAYS_DROP
+    #|-A ALWAYS_DROP -j DROP
+    #|COMMIT
+  assert_eq(
+    @moon_fwcheck.analyze_rules(
+      @moon_fwcheck.parse_iptables_v4(entry_jump_drop).policy,
+    ).length(),
+    0,
+  )
+  // 2. Entry chain JUMP returning + fallback DROP => 0 diagnostics (even when subchain has opaque DROP)
+  let entry_jump_cond_then_drop =
+    #|*filter
+    #|:INPUT ACCEPT [0:0]
+    #|:COND_J - [0:0]
+    #|-A INPUT -j COND_J
+    #|-A INPUT -j DROP
+    #|-A COND_J -m limit --limit 5/s -j DROP
+    #|COMMIT
+  assert_eq(
+    @moon_fwcheck.analyze_rules(
+      @moon_fwcheck.parse_iptables_v4(entry_jump_cond_then_drop).policy,
+    ).length(),
+    0,
+  )
+  // 3. Nested GOTO subchains combining JUMP vs GOTO against Terminated / ReturnsToCaller / Uncertain / Cycle:
+  //    - 22/SSH -> OUTER_J_DROP (`-j INNER_DROP`) => Terminated (no alert!)
+  //    - 3306/MySQL -> OUTER_J_RET_DROP (`-j INNER_RET`, then `-j DROP`) => continues after JUMP => Terminated (no alert!)
+  //    - 5432/PostgreSQL -> OUTER_G_RET_DROP (`-g INNER_RET`, then `-j DROP`) => exits OUTER on GOTO => FW007!
+  //    - 6379/Redis -> OUTER_J_COND (`-j INNER_COND` with `-m limit -j DROP`, no fallback DROP) => FW008!
+  //    - 27017/MongoDB -> OUTER_LOOP_A (`-j OUTER_LOOP_B` -> `-j OUTER_LOOP_A`) => cycle => FW008!
+  let nested =
+    #|*filter
+    #|:INPUT ACCEPT [0:0]
+    #|:INNER_DROP - [0:0]
+    #|:INNER_RET - [0:0]
+    #|:INNER_COND - [0:0]
+    #|:OUTER_J_DROP - [0:0]
+    #|:OUTER_J_RET_DROP - [0:0]
+    #|:OUTER_G_RET_DROP - [0:0]
+    #|:OUTER_J_COND - [0:0]
+    #|:OUTER_LOOP_A - [0:0]
+    #|:OUTER_LOOP_B - [0:0]
+    #|-A INPUT -p tcp --dport 22 -g OUTER_J_DROP
+    #|-A INPUT -p tcp --dport 3306 -g OUTER_J_RET_DROP
+    #|-A INPUT -p tcp --dport 5432 -g OUTER_G_RET_DROP
+    #|-A INPUT -p tcp --dport 6379 -g OUTER_J_COND
+    #|-A INPUT -p tcp --dport 27017 -g OUTER_LOOP_A
+    #|-A INPUT -j DROP
+    #|-A INNER_DROP -j DROP
+    #|-A INNER_RET -j RETURN
+    #|-A INNER_COND -m limit --limit 5/s -j DROP
+    #|-A OUTER_J_DROP -j INNER_DROP
+    #|-A OUTER_J_RET_DROP -j INNER_RET
+    #|-A OUTER_J_RET_DROP -j DROP
+    #|-A OUTER_G_RET_DROP -g INNER_RET
+    #|-A OUTER_G_RET_DROP -j DROP
+    #|-A OUTER_J_COND -j INNER_COND
+    #|-A OUTER_LOOP_A -j OUTER_LOOP_B
+    #|-A OUTER_LOOP_B -j OUTER_LOOP_A
+    #|COMMIT
+  let d_nested = @moon_fwcheck.analyze_rules(
+    @moon_fwcheck.parse_iptables_v4(nested).policy,
+  )
+  // Expect:
+  // - FW001 on OUTER_G_RET_DROP `-j DROP` (shadowed by `-g INNER_RET`)
+  // - FW007 on INPUT default ACCEPT for ONLY `5432/PostgreSQL`
+  // - FW008 on INPUT default ACCEPT for `6379/Redis` & `27017/MongoDB` (NOT 22/SSH or 3306/MySQL!)
+  let mut fw007_count = 0
+  let mut fw008_count = 0
+  for d in d_nested {
+    if d.code == "FW007" {
+      fw007_count += 1
+      assert_true(d.message.contains("5432/PostgreSQL"))
+      assert_false(d.message.contains("22/SSH"))
+      assert_false(d.message.contains("3306/MySQL"))
+      assert_false(d.message.contains("6379/Redis"))
+      assert_false(d.message.contains("27017/MongoDB"))
+    } else if d.code == "FW008" {
+      fw008_count += 1
+      assert_true(d.message.contains("6379/Redis"))
+      assert_true(d.message.contains("27017/MongoDB"))
+      assert_true(d.message.contains("INNER_COND"))
+      assert_true(d.message.contains("OUTER_LOOP_A"))
+      assert_false(d.message.contains("22/SSH"))
+      assert_false(d.message.contains("3306/MySQL"))
+      assert_false(d.message.contains("5432/PostgreSQL"))
+    }
+  }
+  assert_eq(fw007_count, 1)
+  assert_eq(fw008_count, 1)
+  // 4. Standalone analyze_chain_rules with unresolved GOTO target degrades conservatively to FW008
+  let t_nested = @moon_fwcheck.parse_iptables_v4(nested).policy
+    .find_table("filter")
+    .unwrap()
+  let d_standalone = @moon_fwcheck.analyze_chain_rules(
+    "filter",
+    t_nested.find_chain("INPUT").unwrap(),
+  )
+  assert_eq(d_standalone.length(), 1)
+  assert_eq(d_standalone[0].code, "FW008")
+  assert_true(d_standalone[0].message.contains("22/SSH"))
+  assert_true(d_standalone[0].message.contains("OUTER_J_DROP"))
+}
+
+///|
+test "analyzer computes exact negated ! -d IPv4 and IPv6 interval difference on direct and call paths (P1-2)" {
+  // 1. IPv4 (RFC 5737): complete exclusion, superset exclusion, partial trim, interior hole split, disjoint
+  let v4_src =
+    #|*filter
+    #|:INPUT DROP [0:0]
+    #|:V4_EXACT_EXCL - [0:0]
+    #|:V4_SUPER_EXCL - [0:0]
+    #|:V4_TRIM_MID - [0:0]
+    #|:V4_TRIM_LEAF - [0:0]
+    #|:V4_HOLE_MID - [0:0]
+    #|:V4_HOLE_LEAF - [0:0]
+    #|:V4_DISJ - [0:0]
+    #|-A INPUT -d 203.0.113.0/24 -j V4_EXACT_EXCL
+    #|-A INPUT -d 203.0.113.0/24 -j V4_SUPER_EXCL
+    #|-A INPUT -d 203.0.113.0/24 -j V4_TRIM_MID
+    #|-A INPUT -d 203.0.113.0/24 -j V4_HOLE_MID
+    #|-A INPUT -d 203.0.113.0/24 -j V4_DISJ
+    #|-A INPUT -p tcp --dport 22 -j DROP
+    #|-A INPUT ! -d 198.51.100.0/24 -p tcp --dport 22 -j ACCEPT
+    #|-A V4_EXACT_EXCL ! -d 203.0.113.0/24 -p tcp --dport 22 -j ACCEPT
+    #|-A V4_SUPER_EXCL ! -d 203.0.0.0/16 -p tcp --dport 22 -j ACCEPT
+    #|-A V4_TRIM_MID ! -d 203.0.113.0/25 -j V4_TRIM_LEAF
+    #|-A V4_TRIM_LEAF -d 203.0.113.0/25 -p tcp --dport 22 -j ACCEPT
+    #|-A V4_TRIM_LEAF -d 203.0.113.128/25 -p tcp --dport 2375 -j ACCEPT
+    #|-A V4_HOLE_MID ! -d 203.0.113.64/26 -j V4_HOLE_LEAF
+    #|-A V4_HOLE_LEAF -d 203.0.113.64/26 -p tcp --dport 22 -j ACCEPT
+    #|-A V4_HOLE_LEAF -d 203.0.113.0/26 -p tcp --dport 3306 -j ACCEPT
+    #|-A V4_HOLE_LEAF -d 203.0.113.128/25 -p tcp --dport 6379 -j ACCEPT
+    #|-A V4_DISJ ! -d 198.51.100.0/24 -p tcp --dport 5432 -j ACCEPT
+    #|COMMIT
+  let d_v4 = @moon_fwcheck.analyze_rules(
+    @moon_fwcheck.parse_iptables_v4(v4_src).policy,
+  )
+  // Expect ONLY 4 FW007 alerts (zero on V4_EXACT_EXCL, V4_SUPER_EXCL, occluded INPUT ! -d,
+  // excluded half of V4_TRIM_LEAF, and excluded hole of V4_HOLE_LEAF!):
+  // - V4_TRIM_LEAF: 2375/Docker
+  // - V4_HOLE_LEAF: 3306/MySQL (left split) and 6379/Redis (right split)
+  // - V4_DISJ: 5432/PostgreSQL
+  assert_eq(d_v4.length(), 4)
+  assert_eq(d_v4[0].chain, "V4_TRIM_LEAF")
+  assert_true(d_v4[0].message.contains("2375/Docker"))
+  assert_eq(d_v4[1].chain, "V4_HOLE_LEAF")
+  assert_true(d_v4[1].message.contains("3306/MySQL"))
+  assert_eq(d_v4[2].chain, "V4_HOLE_LEAF")
+  assert_true(d_v4[2].message.contains("6379/Redis"))
+  assert_eq(d_v4[3].chain, "V4_DISJ")
+  assert_true(d_v4[3].message.contains("5432/PostgreSQL"))
+  // 2. IPv6 (RFC 3849): complete exclusion, interior hole split, disjoint exclusion
+  let v6_src =
+    #|*filter
+    #|:INPUT DROP [0:0]
+    #|:V6_EXCL - [0:0]
+    #|:V6_HOLE_MID - [0:0]
+    #|:V6_HOLE_LEAF - [0:0]
+    #|:V6_DISJ - [0:0]
+    #|-A INPUT -d 2001:db8:1::/48 -j V6_EXCL
+    #|-A INPUT -d 2001:db8::/32 -j V6_HOLE_MID
+    #|-A INPUT -d 2001:db8:1::/48 -j V6_DISJ
+    #|-A V6_EXCL ! -d 2001:db8::/32 -p tcp --dport 22 -j ACCEPT
+    #|-A V6_HOLE_MID ! -d 2001:db8:1::/48 -j V6_HOLE_LEAF
+    #|-A V6_HOLE_LEAF -d 2001:db8:1::/48 -p tcp --dport 22 -j ACCEPT
+    #|-A V6_HOLE_LEAF -d 2001:db8:2::/48 -p tcp --dport 3306 -j ACCEPT
+    #|-A V6_DISJ ! -d 2001:db8:2::/48 -p tcp --dport 6379 -j ACCEPT
+    #|COMMIT
+  let d_v6 = @moon_fwcheck.analyze_rules(
+    @moon_fwcheck.parse_iptables_v6(v6_src).policy,
+  )
+  assert_eq(d_v6.length(), 2)
+  assert_eq(d_v6[0].chain, "V6_HOLE_LEAF")
+  assert_true(d_v6[0].message.contains("::/0"))
+  assert_true(d_v6[0].message.contains("3306/MySQL"))
+  assert_eq(d_v6[1].chain, "V6_DISJ")
+  assert_true(d_v6[1].message.contains("::/0"))
+  assert_true(d_v6[1].message.contains("6379/Redis"))
+}
+
+///|
+test "analyzer deduplicates confirmed FW007 and gated FW008 strictly per (port, proto) channel (P1-3)" {
+  // 1. Dual-transport 3389/RDP: TCP confirmed + UDP gated => BOTH FW007 (tcp) and FW008 (udp) emitted!
+  let dual_proto =
+    #|*filter
+    #|:INPUT DROP [0:0]
+    #|:SHARED - [0:0]
+    #|-A INPUT -p tcp --dport 3389 -j SHARED
+    #|-A INPUT -p udp --dport 3389 -m limit --limit 10/s -j SHARED
+    #|-A SHARED -j ACCEPT
+    #|COMMIT
+  let d_dual = @moon_fwcheck.analyze_rules(
+    @moon_fwcheck.parse_iptables_v4(dual_proto).policy,
+  )
+  assert_eq(d_dual.length(), 2)
+  assert_eq(d_dual[0].code, "FW007")
+  assert_true(d_dual[0].message.contains("3389/RDP (tcp)"))
+  assert_eq(d_dual[1].code, "FW008")
+  assert_true(d_dual[1].message.contains("3389/RDP (udp)"))
+  assert_true(d_dual[1].message.contains("limit"))
+  // 2. Same port + same protocol (TCP 3389 direct + TCP 3389 gated) => deduplicated to ONLY FW007!
+  let same_proto =
+    #|*filter
+    #|:INPUT DROP [0:0]
+    #|:SHARED - [0:0]
+    #|-A INPUT -p tcp --dport 3389 -j SHARED
+    #|-A INPUT -p tcp --dport 3389 -m limit --limit 10/s -j SHARED
+    #|-A SHARED -j ACCEPT
+    #|COMMIT
+  let d_same = @moon_fwcheck.analyze_rules(
+    @moon_fwcheck.parse_iptables_v4(same_proto).policy,
+  )
+  assert_eq(d_same.length(), 1)
+  assert_eq(d_same[0].code, "FW007")
+  assert_true(d_same[0].message.contains("3389/RDP (tcp)"))
+  // 3. All 7 TCP sensitive ports confirmed + unknown-scope UDP path => unknown-scope FW008 STILL emitted
+  //    (because channel #8 `3389/RDP (udp)` is not yet confirmed!)
+  let tcp_all_plus_udp_unknown =
+    #|*filter
+    #|:INPUT DROP [0:0]
+    #|:SHARED - [0:0]
+    #|-A INPUT -p tcp -j SHARED
+    #|-A INPUT -p udp -m bpf --bytecode "4,48 0 0 9,21 0 1 17,6 0 0 1,6 0 0 0" -j SHARED
+    #|-A SHARED -j ACCEPT
+    #|COMMIT
+  let d_unk = @moon_fwcheck.analyze_rules(
+    @moon_fwcheck.parse_iptables_v4(tcp_all_plus_udp_unknown).policy,
+  )
+  assert_eq(d_unk.length(), 2)
+  assert_eq(d_unk[0].code, "FW007")
+  assert_true(d_unk[0].message.contains("3389/RDP (tcp)"))
+  assert_eq(d_unk[1].code, "FW008")
+  assert_true(
+    d_unk[1].message.contains("unknown effective destination port scope"),
+  )
+  assert_true(d_unk[1].message.contains("bpf"))
+  // 4. Default ACCEPT audit also separates 3389/RDP TCP (confirmed FW007) vs UDP (conditional FW008)
+  let def_dual =
+    #|*filter
+    #|:INPUT ACCEPT [0:0]
+    #|-A INPUT -p tcp --dport 3389 -j RETURN
+    #|-A INPUT -p udp --dport 3389 -i eth0 -j RETURN
+    #|-A INPUT -j DROP
+    #|COMMIT
+  let d_def_dual = @moon_fwcheck.analyze_rules(
+    @moon_fwcheck.parse_iptables_v4(def_dual).policy,
+  )
+  assert_eq(d_def_dual.length(), 2)
+  assert_eq(d_def_dual[0].code, "FW007")
+  assert_true(d_def_dual[0].message.contains("3389/RDP (tcp)"))
+  assert_eq(d_def_dual[1].code, "FW008")
+  assert_true(d_def_dual[1].message.contains("3389/RDP (udp)"))
+}
+
+///|
+test "analyzer inbound context budget reclaims subsumed slots independent of arrival order (P2-1)" {
+  // Order A: broad `-p tcp -j TARGET` arrives BEFORE 35 narrow TCP jumps + 1 distinct UDP 3389 jump
+  let sb_broad_first = StringBuilder::StringBuilder()
+  sb_broad_first.write_string("*filter\n:INPUT DROP [0:0]\n:TARGET - [0:0]\n")
+  sb_broad_first.write_string("-A INPUT -p tcp -j TARGET\n")
+  for p in 8001..<=8035 {
+    sb_broad_first.write_string("-A INPUT -p tcp --dport \{p} -j TARGET\n")
+  }
+  sb_broad_first.write_string("-A INPUT -p udp --dport 3389 -j TARGET\n")
+  sb_broad_first.write_string("-A TARGET -j ACCEPT\nCOMMIT\n")
+  // Order B: 35 narrow TCP jumps + 1 distinct UDP 3389 jump arrive FIRST (filling budget + deferred),
+  //          then broad `-p tcp -j TARGET` arrives LAST and reclaims all 32 narrow slots + replays UDP 3389!
+  let sb_narrow_first = StringBuilder::StringBuilder()
+  sb_narrow_first.write_string("*filter\n:INPUT DROP [0:0]\n:TARGET - [0:0]\n")
+  for p in 8001..<=8035 {
+    sb_narrow_first.write_string("-A INPUT -p tcp --dport \{p} -j TARGET\n")
+  }
+  sb_narrow_first.write_string("-A INPUT -p udp --dport 3389 -j TARGET\n")
+  sb_narrow_first.write_string("-A INPUT -p tcp -j TARGET\n")
+  sb_narrow_first.write_string("-A TARGET -j ACCEPT\nCOMMIT\n")
+  let d_a = @moon_fwcheck.analyze_rules(
+    @moon_fwcheck.parse_iptables_v4(sb_broad_first.to_string()).policy,
+  )
+  let d_b = @moon_fwcheck.analyze_rules(
+    @moon_fwcheck.parse_iptables_v4(sb_narrow_first.to_string()).policy,
+  )
+  // Both orders produce ONLY 1 FW007 exposing ALL 8 channels (including both TCP & UDP 3389/RDP)
+  // and ZERO truncation FW008!
+  assert_eq(d_a.length(), 1)
+  assert_eq(d_b.length(), 1)
+  assert_eq(d_a[0].code, "FW007")
+  assert_eq(d_b[0].code, "FW007")
+  assert_eq(d_a[0].message, d_b[0].message)
+  assert_true(d_b[0].message.contains("22/SSH"))
+  assert_true(d_b[0].message.contains("3389/RDP"))
+  assert_false(d_b[0].message.contains("3389/RDP (tcp)"))
+  assert_false(d_b[0].message.contains("3389/RDP (udp)"))
+}
