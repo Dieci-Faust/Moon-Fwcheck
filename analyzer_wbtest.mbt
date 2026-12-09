@@ -6,16 +6,19 @@ test "whitebox reaches_broad_internet_union handles complementary, overlapping, 
     src_ip: V4(Ipv4Cidr::parse("0.0.0.0/2").unwrap().to_range()),
     dst_ip: any_dst_v4,
     src_port: any_port,
+    ifaces: [],
   }
   let q2_v4 : ProbeBox = {
     src_ip: V4(Ipv4Cidr::parse("64.0.0.0/2").unwrap().to_range()),
     dst_ip: any_dst_v4,
     src_port: any_port,
+    ifaces: [],
   }
   let half_v4 : ProbeBox = {
     src_ip: V4(Ipv4Cidr::parse("0.0.0.0/1").unwrap().to_range()),
     dst_ip: any_dst_v4,
     src_port: any_port,
+    ifaces: [],
   }
   // Complementary 1/4 + 1/4: each alone is false, union is true!
   assert_false(reaches_broad_internet([q1_v4], false))
@@ -31,11 +34,13 @@ test "whitebox reaches_broad_internet_union handles complementary, overlapping, 
     src_ip: V6(Ipv6Cidr::parse("::/2").unwrap().to_range()),
     dst_ip: any_dst_v6,
     src_port: any_port,
+    ifaces: [],
   }
   let q2_v6 : ProbeBox = {
     src_ip: V6(Ipv6Cidr::parse("4000::/2").unwrap().to_range()),
     dst_ip: any_dst_v6,
     src_port: any_port,
+    ifaces: [],
   }
   assert_false(reaches_broad_internet([q1_v6], true))
   assert_false(reaches_broad_internet([q2_v6], true))
@@ -71,8 +76,14 @@ test "whitebox inbound context propagation matches expansion counts across broad
   let t_b = parse_iptables_v4(sb_b.to_string()).policy
     .find_table("filter")
     .unwrap()
-  let st_a = compute_inbound_contexts_with_stats(t_a)
-  let st_b = compute_inbound_contexts_with_stats(t_b)
+  let st_a = compute_inbound_contexts_with_budget(
+    t_a,
+    new_flow_eval_budget(default_table_step_budget(t_a)),
+  )
+  let st_b = compute_inbound_contexts_with_budget(
+    t_b,
+    new_flow_eval_budget(default_table_step_budget(t_b)),
+  )
   // Chain indices: 0=INPUT, 1=TARGET, 2=LEAF
   assert_eq(st_a.total_expansions, st_b.total_expansions)
   assert_eq(st_a.total_expansions, 3)
@@ -94,10 +105,13 @@ test "whitebox inbound context propagation matches expansion counts across broad
     #|-A INPUT -j WAVE1
     #|-A WAVE1 -d 203.0.0.0/16 -j WAVE2
     #|-A WAVE2 -j HUB
-    #|-A HUB -p tcp --dport 22 -j ACCEPT
+    #|-A HUB -p tcp --dport 80 -j ACCEPT
     #|COMMIT
   let t_mw = parse_iptables_v4(multi_wave).policy.find_table("filter").unwrap()
-  let st_mw = compute_inbound_contexts_with_stats(t_mw)
+  let st_mw = compute_inbound_contexts_with_budget(
+    t_mw,
+    new_flow_eval_budget(default_table_step_budget(t_mw)),
+  )
   // HUB is chain index 3: expanded twice (first `/24`, then `/16`), yet `processed[HUB]` compresses to 1!
   assert_eq(st_mw.expansions_per_chain[3], 2)
   assert_eq(st_mw.processed_per_chain[3].length(), 1)
@@ -129,7 +143,10 @@ test "whitebox inbound context propagation matches expansion counts across broad
   let t_work = parse_iptables_v4(sb_work.to_string()).policy
     .find_table("filter")
     .unwrap()
-  let st_work = compute_inbound_contexts_with_stats(t_work)
+  let st_work = compute_inbound_contexts_with_budget(
+    t_work,
+    new_flow_eval_budget(default_table_step_budget(t_work)),
+  )
   // Chain indices: 0=INPUT, 1=W1, 2=W2, 3=W3, 4=HUB, 5=LEAF
   assert_eq(st_work.expansions_per_chain[4], max_inbound_expansions_per_chain)
   assert_true(st_work.truncated_chains[4])
@@ -144,4 +161,67 @@ test "whitebox inbound context propagation matches expansion counts across broad
     }
   }
   assert_true(saw_work_limit)
+}
+
+///|
+test "whitebox flow evaluation reuses memoized subchain summaries, steps prefixes incrementally, and enforces step budget (P2-1)" {
+  // 1. Small acyclic diamond DAG: INPUT -> L1A/L1B -> L2A/L2B -> SHARED_LEAF
+  //    Shared subchain summaries MUST be memoized (`cache_hits > 0`) without exhausting budget.
+  let diamond =
+    #|*filter
+    #|:INPUT DROP [0:0]
+    #|:L1A - [0:0]
+    #|:L1B - [0:0]
+    #|:L2A - [0:0]
+    #|:L2B - [0:0]
+    #|:SHARED_LEAF - [0:0]
+    #|-A INPUT -j L1A
+    #|-A INPUT -j L1B
+    #|-A L1A -j L2A
+    #|-A L1A -j L2B
+    #|-A L1B -j L2A
+    #|-A L1B -j L2B
+    #|-A L2A -j SHARED_LEAF
+    #|-A L2B -j SHARED_LEAF
+    #|-A SHARED_LEAF -p tcp --dport 80 -j ACCEPT
+    #|-A SHARED_LEAF -j RETURN
+    #|COMMIT
+  let t_dag = parse_iptables_v4(diamond).policy.find_table("filter").unwrap()
+  let (d_dag, budget_dag, _) = analyze_table_rules_with_budget(
+    t_dag,
+    default_table_step_budget(t_dag),
+  )
+  assert_eq(d_dag.length(), 0)
+  assert_false(budget_dag.budget_exhausted)
+  assert_true(budget_dag.cache_hits > 0)
+  // 2. Tight recursive step budget (`step_budget = 6`) deterministically caps work and emits explicit FW008!
+  let (d_tight, budget_tight, _) = analyze_table_rules_with_budget(t_dag, 6)
+  assert_true(budget_tight.budget_exhausted)
+  assert_eq(budget_tight.steps_used, 6)
+  let mut saw_step_budget_fw008 = false
+  for d in d_tight {
+    if d.code == "FW008" && d.message.contains("flow evaluation step budget") {
+      saw_step_budget_fw008 = true
+    }
+  }
+  assert_true(saw_step_budget_fw008)
+  // 3. Linear chain of 20 distinct explicit ACCEPT rules scales linearly in steps (incremental prefix reuse, not O(R^2))
+  let sb_lin = StringBuilder::StringBuilder()
+  sb_lin.write_string("*filter\n:INPUT DROP [0:0]\n")
+  for p in 9001..<=9020 {
+    sb_lin.write_string("-A INPUT -p tcp --dport \{p} -j ACCEPT\n")
+  }
+  sb_lin.write_string("COMMIT\n")
+  let t_lin = parse_iptables_v4(sb_lin.to_string()).policy
+    .find_table("filter")
+    .unwrap()
+  let (d_lin, budget_lin, _) = analyze_table_rules_with_budget(
+    t_lin,
+    default_table_step_budget(t_lin),
+  )
+  assert_eq(d_lin.length(), 0)
+  assert_false(budget_lin.budget_exhausted)
+  // 20 rules * 8 channels * 3 passes (ctx propagation=0 jumps, chain incremental=160, entry audit=160) <= 480 steps
+  // (Quadratic prefix re-evaluation would take 20 * 19 / 2 * 8 = 1520+ steps in the chain pass alone!)
+  assert_true(budget_lin.steps_used <= 480)
 }

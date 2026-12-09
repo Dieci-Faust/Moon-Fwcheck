@@ -1551,3 +1551,265 @@ test "analyzer consumes prior JUMP subchain termination summaries for subsequent
   assert_eq(d_cross[1].chain, "DOWNSTREAM")
   assert_true(d_cross[1].message.contains("5432/PostgreSQL"))
 }
+
+///|
+test "analyzer aggregates fragmented explicit ACCEPT coverage across IPv4 and IPv6 without merging DROP or double-counting (P1-1)" {
+  // 1. IPv4: two definite 1/4 ACCEPT partitions combine to 1/2 => FW007 with contributing lines [3, 4]
+  let split_acc_v4 =
+    #|*filter
+    #|:INPUT DROP [0:0]
+    #|-A INPUT -s 0.0.0.0/2 -p tcp --dport 22 -j ACCEPT
+    #|-A INPUT -s 64.0.0.0/2 -p tcp --dport 22 -j ACCEPT
+    #|COMMIT
+  let d_split_v4 = @moon_fwcheck.analyze_rules(
+    @moon_fwcheck.parse_iptables_v4(split_acc_v4).policy,
+  )
+  assert_eq(d_split_v4.length(), 1)
+  assert_eq(d_split_v4[0].code, "FW007")
+  assert_eq(d_split_v4[0].line, 3)
+  assert_eq(d_split_v4[0].related_line, Some(4))
+  assert_true(d_split_v4[0].message.contains("22/SSH"))
+  assert_true(d_split_v4[0].message.contains("3, 4"))
+  // 2. IPv4: three 1/4 ACCEPT rules followed by catch-all ACCEPT (only 1/4 reaches line 6) => FW007!
+  let catchall_v4 =
+    #|*filter
+    #|:INPUT DROP [0:0]
+    #|-A INPUT -s 0.0.0.0/2 -p tcp --dport 22 -j ACCEPT
+    #|-A INPUT -s 64.0.0.0/2 -p tcp --dport 22 -j ACCEPT
+    #|-A INPUT -s 128.0.0.0/2 -p tcp --dport 22 -j ACCEPT
+    #|-A INPUT -p tcp --dport 22 -j ACCEPT
+    #|COMMIT
+  let d_catch_v4 = @moon_fwcheck.analyze_rules(
+    @moon_fwcheck.parse_iptables_v4(catchall_v4).policy,
+  )
+  assert_eq(d_catch_v4.length(), 1)
+  assert_eq(d_catch_v4[0].code, "FW007")
+  assert_true(d_catch_v4[0].message.contains("22/SSH"))
+  // 3. IPv4: replacing ACCEPT partitions with DROP/REJECT MUST NOT trigger FW007/FW008
+  let drop_repl_v4 =
+    #|*filter
+    #|:INPUT DROP [0:0]
+    #|-A INPUT -s 0.0.0.0/2 -p tcp --dport 22 -j DROP
+    #|-A INPUT -s 64.0.0.0/2 -p tcp --dport 22 -j REJECT
+    #|-A INPUT -s 128.0.0.0/2 -p tcp --dport 22 -j ACCEPT
+    #|COMMIT
+  assert_eq(
+    @moon_fwcheck.analyze_rules(
+      @moon_fwcheck.parse_iptables_v4(drop_repl_v4).policy,
+    ).length(),
+    0,
+  )
+  // 4. IPv4: overlapping 1/4 ACCEPTs on the SAME 0.0.0.0/2 src_ip MUST NOT double-count
+  let overlap_v4 =
+    #|*filter
+    #|:INPUT DROP [0:0]
+    #|-A INPUT -s 0.0.0.0/2 -d 203.0.113.0/24 -p tcp --dport 22 -j ACCEPT
+    #|-A INPUT -s 0.0.0.0/2 -d 198.51.100.0/24 -p tcp --dport 22 -j ACCEPT
+    #|COMMIT
+  assert_eq(
+    @moon_fwcheck.analyze_rules(
+      @moon_fwcheck.parse_iptables_v4(overlap_v4).policy,
+    ).length(),
+    0,
+  )
+  // 5. IPv4: definite 1/4 ACCEPT + conditional 1/4 ACCEPT => FW008 (never promoted to FW007)
+  let mixed_v4 =
+    #|*filter
+    #|:INPUT DROP [0:0]
+    #|-A INPUT -s 0.0.0.0/2 -p tcp --dport 22 -j ACCEPT
+    #|-A INPUT -s 64.0.0.0/2 -i eth0 -p tcp --dport 22 -j ACCEPT
+    #|COMMIT
+  let d_mixed_v4 = @moon_fwcheck.analyze_rules(
+    @moon_fwcheck.parse_iptables_v4(mixed_v4).policy,
+  )
+  assert_eq(d_mixed_v4.length(), 1)
+  assert_eq(d_mixed_v4[0].code, "FW008")
+  assert_true(d_mixed_v4[0].message.contains("22/SSH"))
+  // 6. IPv6: split definite ACCEPT (::/2 + 4000::/2) => FW007, DROP replacement => 0, overlap => 0
+  let split_acc_v6 =
+    #|*filter
+    #|:INPUT DROP [0:0]
+    #|-A INPUT -s ::/2 -p tcp --dport 22 -j ACCEPT
+    #|-A INPUT -s 4000::/2 -p tcp --dport 22 -j ACCEPT
+    #|COMMIT
+  let d_split_v6 = @moon_fwcheck.analyze_rules(
+    @moon_fwcheck.parse_iptables_v6(split_acc_v6).policy,
+  )
+  assert_eq(d_split_v6.length(), 1)
+  assert_eq(d_split_v6[0].code, "FW007")
+  assert_true(d_split_v6[0].message.contains("::/0"))
+  assert_true(d_split_v6[0].message.contains("22/SSH"))
+  let drop_repl_v6 =
+    #|*filter
+    #|:INPUT DROP [0:0]
+    #|-A INPUT -s ::/2 -p tcp --dport 22 -j DROP
+    #|-A INPUT -s 4000::/2 -p tcp --dport 22 -j DROP
+    #|-A INPUT -s 8000::/2 -p tcp --dport 22 -j ACCEPT
+    #|COMMIT
+  assert_eq(
+    @moon_fwcheck.analyze_rules(
+      @moon_fwcheck.parse_iptables_v6(drop_repl_v6).policy,
+    ).length(),
+    0,
+  )
+  let overlap_v6 =
+    #|*filter
+    #|:INPUT DROP [0:0]
+    #|-A INPUT -s ::/2 -d 2001:db8:1::/48 -p tcp --dport 22 -j ACCEPT
+    #|-A INPUT -s ::/2 -d 2001:db8:2::/48 -p tcp --dport 22 -j ACCEPT
+    #|COMMIT
+  assert_eq(
+    @moon_fwcheck.analyze_rules(
+      @moon_fwcheck.parse_iptables_v6(overlap_v6).policy,
+    ).length(),
+    0,
+  )
+}
+
+///|
+test "analyzer carries exact per-channel surviving dst_ip and src_port regions across call edges (P1-2)" {
+  // 1. IPv4 disjoint destination regions across call edge:
+  //    203.0.113.0/24 is terminated in INPUT before `-j DOWNSTREAM` -> NO alert in DOWNSTREAM;
+  //    198.51.100.0/24 survives independently -> confirmed FW007!
+  let dst_v4 =
+    #|*filter
+    #|:INPUT DROP [0:0]
+    #|:DOWNSTREAM - [0:0]
+    #|-A INPUT -d 203.0.113.0/24 -p tcp --dport 22 -j DROP
+    #|-A INPUT -j DOWNSTREAM
+    #|-A DOWNSTREAM -d 203.0.113.0/24 -p tcp --dport 22 -j ACCEPT
+    #|-A DOWNSTREAM -d 198.51.100.0/24 -p tcp --dport 22 -j ACCEPT
+    #|COMMIT
+  let d_dst_v4 = @moon_fwcheck.analyze_rules(
+    @moon_fwcheck.parse_iptables_v4(dst_v4).policy,
+  )
+  assert_eq(d_dst_v4.length(), 1)
+  assert_eq(d_dst_v4[0].code, "FW007")
+  assert_eq(d_dst_v4[0].chain, "DOWNSTREAM")
+  assert_eq(d_dst_v4[0].line, 7)
+  assert_true(d_dst_v4[0].message.contains("22/SSH"))
+  // 2. Mirrored disjoint source-port regions across call edge:
+  //    sport 1000:2000 is dropped in INPUT -> NO alert in PORT_SUB;
+  //    sport 3000:4000 survives -> confirmed FW007!
+  let sport_v4 =
+    #|*filter
+    #|:INPUT DROP [0:0]
+    #|:PORT_SUB - [0:0]
+    #|-A INPUT -p tcp --sport 1000:2000 --dport 22 -j DROP
+    #|-A INPUT -j PORT_SUB
+    #|-A PORT_SUB -p tcp --sport 1000:2000 --dport 22 -j ACCEPT
+    #|-A PORT_SUB -p tcp --sport 3000:4000 --dport 22 -j ACCEPT
+    #|COMMIT
+  let d_sport_v4 = @moon_fwcheck.analyze_rules(
+    @moon_fwcheck.parse_iptables_v4(sport_v4).policy,
+  )
+  assert_eq(d_sport_v4.length(), 1)
+  assert_eq(d_sport_v4[0].code, "FW007")
+  assert_eq(d_sport_v4[0].chain, "PORT_SUB")
+  assert_eq(d_sport_v4[0].line, 7)
+  assert_true(d_sport_v4[0].message.contains("22/SSH"))
+  // 3. IPv6 disjoint destination regions across call edge
+  let dst_v6 =
+    #|*filter
+    #|:INPUT DROP [0:0]
+    #|:V6_SUB - [0:0]
+    #|-A INPUT -d 2001:db8:1::/48 -p tcp --dport 3306 -j DROP
+    #|-A INPUT -j V6_SUB
+    #|-A V6_SUB -d 2001:db8:1::/48 -p tcp --dport 3306 -j ACCEPT
+    #|-A V6_SUB -d 2001:db8:2::/48 -p tcp --dport 3306 -j ACCEPT
+    #|COMMIT
+  let d_dst_v6 = @moon_fwcheck.analyze_rules(
+    @moon_fwcheck.parse_iptables_v6(dst_v6).policy,
+  )
+  assert_eq(d_dst_v6.length(), 1)
+  assert_eq(d_dst_v6[0].code, "FW007")
+  assert_eq(d_dst_v6[0].chain, "V6_SUB")
+  assert_eq(d_dst_v6[0].line, 7)
+  assert_true(d_dst_v6[0].message.contains("3306/MySQL"))
+}
+
+///|
+test "analyzer evaluates prior interface rules with 3-state entailment, contradiction, and unknown logic (P1-3)" {
+  // 1. Exact, wildcard-prefix, and negated entailed prior DROPs completely prune later ACCEPTs (0 diagnostics!)
+  let entailed_pruned =
+    #|*filter
+    #|:INPUT DROP [0:0]
+    #|:SUB_EXACT - [0:0]
+    #|:SUB_WILD - [0:0]
+    #|:SUB_NEG - [0:0]
+    #|:SUB_NEG_WILD - [0:0]
+    #|-A INPUT -i eth0 -p tcp --dport 22 -j DROP
+    #|-A INPUT -i eth0 -p tcp --dport 22 -j ACCEPT
+    #|-A INPUT -i eth+ -p tcp --dport 3306 -j DROP
+    #|-A INPUT -i eth0 -p tcp --dport 3306 -j ACCEPT
+    #|-A INPUT -i eth0 -j SUB_EXACT
+    #|-A INPUT -i eth0 -j SUB_WILD
+    #|-A INPUT -i wg0 -j SUB_NEG
+    #|-A INPUT ! -i eth+ -j SUB_NEG_WILD
+    #|-A SUB_EXACT -i eth0 -p tcp --dport 5432 -j DROP
+    #|-A SUB_EXACT -p tcp --dport 5432 -j ACCEPT
+    #|-A SUB_WILD -i eth+ -p tcp --dport 6379 -j DROP
+    #|-A SUB_WILD -p tcp --dport 6379 -j ACCEPT
+    #|-A SUB_NEG ! -i eth0 -p tcp --dport 2375 -j DROP
+    #|-A SUB_NEG -p tcp --dport 2375 -j ACCEPT
+    #|-A SUB_NEG_WILD ! -i eth0 -p tcp --dport 27017 -j DROP
+    #|-A SUB_NEG_WILD -p tcp --dport 27017 -j ACCEPT
+    #|COMMIT
+  assert_eq(
+    @moon_fwcheck.analyze_rules(
+      @moon_fwcheck.parse_iptables_v4(entailed_pruned).policy,
+    ).length(),
+    0,
+  )
+  // 2. Mutually exclusive prior interface DROP skips cleanly without polluting surviving path
+  let disjoint_drop =
+    #|*filter
+    #|:INPUT DROP [0:0]
+    #|:ETH0_SUB - [0:0]
+    #|-A INPUT -i eth0 -j ETH0_SUB
+    #|-A ETH0_SUB -i wg0 -p tcp --dport 22 -j DROP
+    #|-A ETH0_SUB ! -i eth0 -p tcp --dport 22 -j DROP
+    #|-A ETH0_SUB -p tcp --dport 22 -j ACCEPT
+    #|COMMIT
+  let d_disj = @moon_fwcheck.analyze_rules(
+    @moon_fwcheck.parse_iptables_v4(disjoint_drop).policy,
+  )
+  assert_eq(d_disj.length(), 1)
+  assert_eq(d_disj[0].code, "FW008")
+  assert_eq(d_disj[0].chain, "ETH0_SUB")
+  assert_true(d_disj[0].message.contains("22/SSH"))
+  assert_true(d_disj[0].message.contains("[-i eth0]"))
+  assert_false(d_disj[0].message.contains("DROP"))
+  // 3. Undecidable narrower prior interface DROP (`eth0` inside `eth+`) and unmodeled `-m limit` still emit FW008
+  let undecidable =
+    #|*filter
+    #|:INPUT DROP [0:0]
+    #|:WILD_SUB - [0:0]
+    #|-A INPUT -i eth+ -j WILD_SUB
+    #|-A WILD_SUB -i eth0 -p tcp --dport 22 -j DROP
+    #|-A WILD_SUB -p tcp --dport 22 -j ACCEPT
+    #|-A INPUT -i wg0 -m limit --limit 5/s -p tcp --dport 3306 -j DROP
+    #|-A INPUT -i wg0 -p tcp --dport 3306 -j ACCEPT
+    #|COMMIT
+  let d_unk = @moon_fwcheck.analyze_rules(
+    @moon_fwcheck.parse_iptables_v4(undecidable).policy,
+  )
+  assert_eq(d_unk.length(), 2)
+  assert_eq(d_unk[0].code, "FW008")
+  assert_true(d_unk[0].message.contains("3306/MySQL"))
+  assert_eq(d_unk[1].code, "FW008")
+  assert_true(d_unk[1].message.contains("22/SSH"))
+  // 4. Complementary `-i eth0 -j DROP` + `! -i eth0 -j DROP` in default ACCEPT provably terminates all traffic
+  let comp_iface_drop =
+    #|*filter
+    #|:INPUT ACCEPT [0:0]
+    #|-A INPUT -i eth0 -j DROP
+    #|-A INPUT ! -i eth0 -j DROP
+    #|COMMIT
+  assert_eq(
+    @moon_fwcheck.analyze_rules(
+      @moon_fwcheck.parse_iptables_v4(comp_iface_drop).policy,
+    ).length(),
+    0,
+  )
+}
