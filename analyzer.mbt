@@ -59,6 +59,16 @@ priv struct ProbeBox {
 }
 
 ///|
+/// Exact or conditional accepted traffic box carrying its own explicit destination-port
+/// provenance (P1-1) and contributing rule spans (P1-2) so opaque call edges preserve
+/// explicitly port-scoped subchain accepts without fabricating unverified services.
+priv struct AcceptedBox {
+  box : ProbeBox
+  explicit_dst : Bool
+  spans : Array[SourceSpan]
+}
+
+///|
 /// Per-channel bounded surviving traffic region carried across call edges in `InboundContext` (P1-2).
 /// Present only when a sensitive `(port, proto)` channel has been narrowed below the context's
 /// full `(any_src, dst_ip, src_port)` box (e.g. partial `-d`/`--sport` drop, full termination,
@@ -68,6 +78,7 @@ priv struct ChannelFlowOverride {
   port : Int32
   proto : Protocol
   rem_def : Array[ProbeBox]
+  iface_reasons : Array[String]
   rem_may : Array[ProbeBox]
   may_reasons : Array[String]
   overflow : Bool
@@ -94,6 +105,7 @@ priv struct InboundContext {
 /// Result and work-budget statistics of inbound call-context propagation.
 priv struct InboundContextStats {
   contexts_per_chain : Array[Array[InboundContext]]
+  occlusion_per_chain : Array[Array[Int32?]]
   truncated_chains : Array[Bool]
   expansions_per_chain : Array[Int32]
   processed_per_chain : Array[Array[InboundContext]]
@@ -105,23 +117,36 @@ priv struct InboundContextStats {
 /// Mutable incremental control-flow state for stepping through a chain rule-by-rule on a
 /// single `(target_proto, port)` channel (shared by default-`ACCEPT` audit, policy-wide
 /// aggregate `ACCEPT` coverage, explicit exposure checks, and caller-context propagation).
+///
+/// Exact interface-partitioned boxes remain in `*_def` (distinct from unmodeled `*_may`)
+/// so complementary interface branches on the same L3/L4 region can collapse to unconditional
+/// certainty while unmodeled extensions stay strictly in `*_may` (P1-2).
 priv struct ChainFlowState {
   mut rem_def : Array[ProbeBox]
+  mut rem_iface_reasons : Array[String]
+  mut rem_iface_span : SourceSpan?
   mut rem_may : Array[ProbeBox]
   mut rem_may_reasons : Array[String]
   mut rem_may_span : SourceSpan?
   mut ret_def : Array[ProbeBox]
+  mut ret_iface_reasons : Array[String]
+  mut ret_iface_span : SourceSpan?
   mut ret_may : Array[ProbeBox]
   mut ret_may_reasons : Array[String]
   mut ret_may_span : SourceSpan?
-  mut acc_def : Array[ProbeBox]
-  mut acc_may : Array[ProbeBox]
-  acc_def_spans : Array[SourceSpan]
-  acc_may_spans : Array[SourceSpan]
+  mut acc_def : Array[AcceptedBox]
+  mut acc_iface_reasons : Array[String]
+  mut acc_iface_span : SourceSpan?
+  mut acc_may : Array[AcceptedBox]
   mut acc_may_reasons : Array[String]
   mut acc_may_span : SourceSpan?
+  mut acc_unk : Array[AcceptedBox]
+  mut acc_unk_reasons : Array[String]
   mut overflow_may_return : Bool
-  mut overflow_may_accept : Bool
+  mut overflow_may_accept_explicit : Bool
+  mut overflow_may_accept_any : Bool
+  mut overflow_may_accept_unk : Bool
+  mut aborted_by_budget : Bool
   mut hit_cycle : Bool
 }
 
@@ -130,17 +155,24 @@ priv struct ChainFlowState {
 /// (built-in entry hook or nested `JUMP`/`GOTO` subchain).
 priv struct ChainFlowResult {
   ret_def : Array[ProbeBox]
+  ret_iface_reasons : Array[String]
+  ret_iface_span : SourceSpan?
   ret_may : Array[ProbeBox]
   may_reasons : Array[String]
   may_span : SourceSpan?
-  acc_def : Array[ProbeBox]
-  acc_may : Array[ProbeBox]
-  acc_def_spans : Array[SourceSpan]
-  acc_may_spans : Array[SourceSpan]
+  acc_def : Array[AcceptedBox]
+  acc_iface_reasons : Array[String]
+  acc_iface_span : SourceSpan?
+  acc_may : Array[AcceptedBox]
   acc_may_reasons : Array[String]
   acc_may_span : SourceSpan?
+  acc_unk : Array[AcceptedBox]
+  acc_unk_reasons : Array[String]
   overflow_may_return : Bool
-  overflow_may_accept : Bool
+  overflow_may_accept_explicit : Bool
+  overflow_may_accept_any : Bool
+  overflow_may_accept_unk : Bool
+  aborted_by_budget : Bool
   hit_cycle : Bool
 }
 
@@ -156,13 +188,44 @@ priv struct SubchainMemoEntry {
 }
 
 ///|
-/// Shared work-budget and memoization context for recursive control-flow evaluation across a table (P2-1).
+/// Shared work-budget, memoization, and candidate-comparison metrics for table analysis (P2-1).
 priv struct FlowEvalBudget {
   step_budget : Int32
   mut steps_used : Int32
   mut cache_hits : Int32
+  mut occlusion_comparisons : Int32
+  mut overlap_comparisons : Int32
   mut budget_exhausted : Bool
   memo : Array[SubchainMemoEntry]
+}
+
+///|
+/// Family- and IP-dimension-indexed bucket of live exact chain-terminating rules.
+/// Rules with `src_ip.is_any() && !dst_ip.is_any()` are indexed by `dst_ip` trie instead of
+/// crowding the root `0.0.0.0/0` / `::/0` node of the `src_ip` trie (P2-1).
+priv struct ExactRuleIndex {
+  src_v4_trie : Ipv4Trie[Int32]
+  src_v6_trie : Ipv6Trie[Int32]
+  src_v4_non_cidr : Array[Int32]
+  src_v6_non_cidr : Array[Int32]
+  src_v4_all : Array[Int32]
+  src_v6_all : Array[Int32]
+  dst_v4_trie : Ipv4Trie[Int32]
+  dst_v6_trie : Ipv6Trie[Int32]
+  dst_v4_non_cidr : Array[Int32]
+  dst_v6_non_cidr : Array[Int32]
+  dst_v4_all : Array[Int32]
+  dst_v6_all : Array[Int32]
+}
+
+///|
+/// Protocol- and single-destination-port-partitioned candidate index used for both
+/// context-independent chain occlusion precomputation and `FW003` overlap checks (P2-1).
+priv struct RuleCandidateIndex {
+  wide_by_proto : Map[Int32, ExactRuleIndex]
+  single_dport : Map[Int64, ExactRuleIndex]
+  all_by_proto : Map[Int32, ExactRuleIndex]
+  all_rules : ExactRuleIndex
 }
 
 ///|
@@ -189,6 +252,16 @@ priv struct ReportedRuleChannel {
 priv struct GatedChannelFinding {
   key : SensitiveChannelKey
   mut conditions : Array[String]
+}
+
+///|
+/// Tracks an emitted per-rule gated `FW008` diagnostic so policy-wide confirmed `FW007`
+/// promotion (e.g. complementary interface ACCEPTs) can cleanly trim or supersede it in place.
+priv struct EmittedGatedDiag {
+  diag_index : Int32
+  line : Int32
+  any_cidr : String
+  findings : Array[GatedChannelFinding]
 }
 
 ///|
@@ -259,6 +332,8 @@ fn new_flow_eval_budget(step_budget : Int32) -> FlowEvalBudget {
     step_budget,
     steps_used: 0,
     cache_hits: 0,
+    occlusion_comparisons: 0,
+    overlap_comparisons: 0,
     budget_exhausted: false,
     memo: [],
   }
@@ -326,28 +401,35 @@ fn analyze_table_rules_with_budget(
 ) -> (Array[Diagnostic], FlowEvalBudget, InboundContextStats) {
   let diagnostics : Array[Diagnostic] = []
   let budget = new_flow_eval_budget(step_budget)
+  // Precompute context-independent static rule occlusion ONCE per chain and reuse across
+  // both context propagation and chain rule analysis (P2-1).
   let stats = compute_inbound_contexts_with_budget(table, budget)
   let reported_direct : Array[ReportedRuleChannel] = []
   let reported_gated : Array[ReportedRuleChannel] = []
+  let reported_unknown_lines : Array[Int32] = []
+  let emitted_gated : Array[EmittedGatedDiag] = []
+  let promoted_direct : Array[ReportedRuleChannel] = []
   let entry_chains : Array[Chain] = []
   for i in 0..<table.chains.length() {
     let chain = table.chains[i]
     if is_inbound_entry_hook(table.name, chain) {
       entry_chains.push(chain)
     }
-    let chain_diags = analyze_chain_rules_internal(
+    analyze_chain_rules_internal(
       table.name,
       Some(table),
       chain,
+      stats.occlusion_per_chain[i],
       stats.contexts_per_chain[i],
       budget,
       reported_direct,
       reported_gated,
+      reported_unknown_lines,
+      emitted_gated,
+      promoted_direct,
       false,
+      diagnostics,
     )
-    for d in chain_diags {
-      diagnostics.push(d)
-    }
     if stats.truncated_chains[i] {
       let msg = if stats.expansions_per_chain[i] >=
         max_inbound_expansions_per_chain ||
@@ -369,7 +451,7 @@ fn analyze_table_rules_with_budget(
       })
     }
   }
-  // Audit policy-wide aggregated ACCEPT exposure + default ACCEPT policy per inbound entry hook (P1-1).
+  // Audit policy-wide aggregated ACCEPT exposure + default ACCEPT policy per inbound entry hook (P1-1, P1-2).
   for entry_chain in entry_chains {
     audit_entry_hook_policy(
       table.name,
@@ -378,8 +460,14 @@ fn analyze_table_rules_with_budget(
       budget,
       reported_direct,
       reported_gated,
+      reported_unknown_lines,
+      promoted_direct,
       diagnostics,
     )
+  }
+  // Trim or supersede any per-rule gated FW008 now promoted to confirmed FW007 (e.g. complementary interfaces).
+  if !promoted_direct.is_empty() {
+    reconcile_promoted_gated_diags(diagnostics, emitted_gated, promoted_direct)
   }
   // Guarantee an explicit FW008 notice if the shared flow evaluation step budget was hit (P2-1).
   if budget.budget_exhausted {
@@ -405,7 +493,7 @@ fn analyze_table_rules_with_budget(
         span: anchor.span,
         related_line: None,
         related_span: None,
-        message: "flow evaluation step budget (\{budget.steps_used}/\{budget.step_budget} steps, cache_hits=\{budget.cache_hits}) exceeded in table '\{table.name}'; remaining control-flow paths were truncated and require manual review",
+        message: "flow evaluation step budget (\{budget.steps_used}/\{budget.step_budget} steps, cache_hits=\{budget.cache_hits}, occlusion_cmp=\{budget.occlusion_comparisons}, overlap_cmp=\{budget.overlap_comparisons}) exceeded in table '\{table.name}'; remaining control-flow paths were truncated and require manual review",
       })
     }
   }
@@ -438,18 +526,32 @@ pub fn analyze_chain_rules(
     min_flow_step_budget
   }
   let budget = new_flow_eval_budget(step_budget)
+  let chain_occlusion = compute_chain_occlusion(chain, budget)
   let reported_direct : Array[ReportedRuleChannel] = []
   let reported_gated : Array[ReportedRuleChannel] = []
+  let reported_unknown_lines : Array[Int32] = []
+  let emitted_gated : Array[EmittedGatedDiag] = []
+  let promoted_direct : Array[ReportedRuleChannel] = []
+  let diagnostics : Array[Diagnostic] = []
   analyze_chain_rules_internal(
     table_name,
     None,
     chain,
+    chain_occlusion,
     inbound_contexts,
     budget,
     reported_direct,
     reported_gated,
+    reported_unknown_lines,
+    emitted_gated,
+    promoted_direct,
     true,
+    diagnostics,
   )
+  if !promoted_direct.is_empty() {
+    reconcile_promoted_gated_diags(diagnostics, emitted_gated, promoted_direct)
+  }
+  diagnostics
 }
 
 ///|
@@ -482,14 +584,22 @@ fn root_inbound_context(is_ipv6 : Bool) -> InboundContext {
 /// Propagates satisfiable worldwide inbound call contexts from `INPUT`/`FORWARD` hooks
 /// along live (non-shadowed) `Jump`/`Goto` edges within `table`.
 ///
-/// Key invariants (P1-2, P1-3, P2-1):
-/// - Carries exact bounded per-channel surviving regions (`channel_overrides`) across call edges,
-///   intersected with edge predicates before downstream evaluation.
-/// - Evaluates prior rules against `ctx.iface_constraints` using 3-state interface logic.
-/// - Separates pending queue entries from the compressed `processed` antichain, compacts consumed
-///   queue prefixes, enforces per-chain/global expansion work caps, and shares `budget` + `memo`.
+/// Precomputes context-independent per-chain rule occlusion once via `compute_table_occlusion`
+/// so context expansions never repeat occlusion scans (P2-1).
 fn compute_inbound_contexts_with_budget(
   table : Table,
+  budget : FlowEvalBudget,
+) -> InboundContextStats {
+  let table_occlusion = compute_table_occlusion(table, budget)
+  compute_inbound_contexts_with_occlusion(table, table_occlusion, budget)
+}
+
+///|
+/// Context-propagation core reusing precomputed context-independent per-chain occlusion
+/// (`table_occlusion[chain_idx][rule_idx]`, P2-1).
+fn compute_inbound_contexts_with_occlusion(
+  table : Table,
+  table_occlusion : Array[Array[Int32?]],
   budget : FlowEvalBudget,
 ) -> InboundContextStats {
   let n = table.chains.length()
@@ -510,6 +620,7 @@ fn compute_inbound_contexts_with_budget(
   if table.name != "filter" && table.name != "security" {
     return {
       contexts_per_chain: per_chain,
+      occlusion_per_chain: table_occlusion,
       truncated_chains: truncated,
       expansions_per_chain,
       processed_per_chain: processed,
@@ -520,6 +631,22 @@ fn compute_inbound_contexts_with_budget(
   let chain_index : Map[String, Int32] = Map([])
   for i in 0..<n {
     chain_index[table.chains[i].name] = i
+  }
+  // Precompute the index of the last live in-table Jump/Goto rule per chain so expansions
+  // never step flow states past trailing rules with no downstream edges.
+  let last_edge_per_chain : Array[Int32] = []
+  for i in 0..<n {
+    let mut last_idx = -1
+    let rules = table.chains[i].rules
+    let occ = table_occlusion[i]
+    for r_idx in 0..<rules.length() {
+      if occ[r_idx] is None &&
+        rules[r_idx].action.target_chain() is Some(target) &&
+        chain_index.contains(target) {
+        last_idx = r_idx
+      }
+    }
+    last_edge_per_chain.push(last_idx)
   }
   let mut queue : Array[(Int32, InboundContext)] = []
   let root = root_inbound_context(table.is_ipv6)
@@ -568,15 +695,20 @@ fn compute_inbound_contexts_with_budget(
     expansions_per_chain[u_idx] = expansions_per_chain[u_idx] + 1
     total_expansions += 1
     insert_compressed_antichain(processed[u_idx], ctx, table.is_ipv6)
+    let last_edge = last_edge_per_chain[u_idx]
+    if last_edge < 0 {
+      continue
+    }
     let u_chain = table.chains[u_idx]
-    let prior_exact : Array[Rule] = []
+    let u_occ = table_occlusion[u_idx]
     let ch_states = init_channel_states_from_ctx(ctx, channels, any_src)
     let visited : Array[String] = [u_chain.name]
-    for rule in u_chain.rules {
-      // Skip shadowed/dead rules (including shadowed Jump/Goto edges).
-      if is_rule_occluded_by_prior(rule, prior_exact) {
+    for r_idx in 0..<=last_edge {
+      // O(1) lookup of precomputed context-independent occlusion (P2-1).
+      if u_occ[r_idx] is Some(_) {
         continue
       }
+      let rule = u_chain.rules[r_idx]
       match rule.action.target_chain() {
         Some(target) =>
           match chain_index.get(target) {
@@ -602,10 +734,13 @@ fn compute_inbound_contexts_with_budget(
           }
         None => ()
       }
+      if r_idx == last_edge {
+        break
+      }
       // Advance every sensitive channel's surviving flow past `rule` using per-box interfaces.
       for c_idx in 0..<channels.length() {
         let ch = channels[c_idx]
-        step_chain_flow_by_rule(
+        let _ = step_chain_flow_by_rule(
           Some(table),
           u_chain.name,
           ch_states[c_idx],
@@ -615,9 +750,6 @@ fn compute_inbound_contexts_with_budget(
           visited,
           budget,
         )
-      }
-      if rule.action.terminates_current_chain() && rule.is_exact_match_space() {
-        prior_exact.push(rule)
       }
     }
   }
@@ -663,6 +795,7 @@ fn compute_inbound_contexts_with_budget(
   }
   {
     contexts_per_chain: per_chain,
+    occlusion_per_chain: table_occlusion,
     truncated_chains: truncated,
     expansions_per_chain,
     processed_per_chain: processed,
@@ -689,6 +822,7 @@ fn init_channel_states_from_ctx(
     let st = match find_channel_override(ctx, ch.proto, ch.port) {
       Some(ov) => {
         let s = new_chain_flow_state(ov.rem_def)
+        s.rem_iface_reasons = ov.iface_reasons
         s.rem_may = copy_probe_boxes(ov.rem_may)
         s.rem_may_reasons = ov.may_reasons
         s.overflow_may_return = ov.overflow
@@ -888,16 +1022,20 @@ fn channel_overrides_subsumed(
     if !narrower.dst_port_unknown && !narrower.dst_port.contains_port(b_ov.port) {
       continue
     }
-    let (n_def, n_may, n_reasons, n_overflow) = match
+    let (n_def, n_iface_reasons, n_may, n_reasons, n_overflow) = match
       find_channel_override(narrower, b_ov.proto, b_ov.port) {
-      Some(ov) => (ov.rem_def, ov.rem_may, ov.may_reasons, ov.overflow)
-      None => ([narrower_full], [], [], false)
+      Some(ov) =>
+        (ov.rem_def, ov.iface_reasons, ov.rem_may, ov.may_reasons, ov.overflow)
+      None => ([narrower_full], [], [], [], false)
     }
     if n_overflow && !b_ov.overflow {
       return false
     }
     for nb in n_def {
-      if !box_covered_by_any(nb, b_ov.rem_def) {
+      let covered_uncond = box_covered_by_unconditional_any(nb, b_ov.rem_def)
+      let covered_def = box_covered_by_any(nb, b_ov.rem_def) &&
+        (covered_uncond || b_ov.iface_reasons == n_iface_reasons)
+      if !covered_def {
         return false
       }
     }
@@ -911,6 +1049,23 @@ fn channel_overrides_subsumed(
     }
   }
   true
+}
+
+///|
+/// Returns `true` if `target` is completely contained inside an interface-free box in `coverers`.
+fn box_covered_by_unconditional_any(
+  target : ProbeBox,
+  coverers : Array[ProbeBox],
+) -> Bool {
+  for c in coverers {
+    if c.ifaces.is_empty() &&
+      c.src_ip.contains(target.src_ip) &&
+      c.dst_ip.contains(target.dst_ip) &&
+      c.src_port.contains(target.src_port) {
+      return true
+    }
+  }
+  false
 }
 
 ///|
@@ -955,20 +1110,6 @@ fn find_channel_override(
     }
   }
   None
-}
-
-///|
-/// Returns `true` if `rule` (without 5-tuple negations) is completely occluded by `prior_exact`.
-fn is_rule_occluded_by_prior(rule : Rule, prior_exact : Array[Rule]) -> Bool {
-  if has_tuple_negation(rule) {
-    return false
-  }
-  for prev in prior_exact {
-    if prev.covers_match(rule) {
-      return true
-    }
-  }
-  false
 }
 
 ///|
@@ -1441,10 +1582,16 @@ fn narrow_context_by_rule(
       let overflow = st.overflow_may_return || ov1 || ov2
       let is_full = next_def == [full_box] && next_may.is_empty() && !overflow
       if !is_full {
+        let next_iface_reasons = if has_conditional_iface_boxes(next_def) {
+          st.rem_iface_reasons
+        } else {
+          []
+        }
         next_overrides.push({
           port: ch.port,
           proto: ch.proto,
           rem_def: next_def,
+          iface_reasons: next_iface_reasons,
           rem_may: next_may,
           may_reasons: if next_may.is_empty() && !overflow {
             []
@@ -1494,8 +1641,9 @@ fn subtract_port_set(a : PortSet, b : PortSet) -> PortSet? {
 }
 
 ///|
-/// Internal chain analyzer parameterized by optional parent `Table`, satisfiable inbound contexts,
-/// shared `FlowEvalBudget` (P2-1), and per-rule exposure tracking for P1-1 deduplication.
+/// Internal chain analyzer parameterized by optional parent `Table`, precomputed chain occlusion
+/// (`chain_occlusion[j]`, P2-1), satisfiable inbound contexts, shared `FlowEvalBudget`, and
+/// exposure deduplication/promotion tables.
 ///
 /// Maintains incremental per-`(ctx, channel)` control-flow prefix states as it scans `chain.rules`
 /// top-to-bottom so explicit `ACCEPT` checks reuse prefixes in `O(1)` rather than re-evaluating
@@ -1504,20 +1652,19 @@ fn analyze_chain_rules_internal(
   table_name : String,
   table_opt : Table?,
   chain : Chain,
+  chain_occlusion : Array[Int32?],
   inbound_contexts : Array[InboundContext],
   budget : FlowEvalBudget,
   reported_direct : Array[ReportedRuleChannel],
   reported_gated : Array[ReportedRuleChannel],
+  reported_unknown_lines : Array[Int32],
+  emitted_gated : Array[EmittedGatedDiag],
+  promoted_direct : Array[ReportedRuleChannel],
   audit_entry_inline : Bool,
-) -> Array[Diagnostic] {
-  let diagnostics : Array[Diagnostic] = []
+  diagnostics : Array[Diagnostic],
+) -> Unit {
   let rules = chain.rules
-  let v4_trie : Ipv4Trie[Int32] = Ipv4Trie::new()
-  let v6_trie : Ipv6Trie[Int32] = Ipv6Trie::new()
-  let v4_non_cidr : Array[Int32] = []
-  let v6_non_cidr : Array[Int32] = []
-  let v4_all_live : Array[Int32] = []
-  let v6_all_live : Array[Int32] = []
+  let overlap_index = new_rule_candidate_index()
   // Incremental prefix flow state per `(ctx_idx, channel_idx)` (P1-2, P1-3, P2-1).
   let channels = sensitive_channels_catalog()
   let any_src = if chain.is_ipv6 {
@@ -1532,62 +1679,40 @@ fn analyze_chain_rules_internal(
   let visited : Array[String] = [chain.name]
   for j in 0..<rules.length() {
     let cur = rules[j]
-    let src_cidr = cache_src_cidr(cur.match_space.src_ip)
-    // 1. Check full containment by an earlier live exact chain-terminating rule (FW001 / FW002).
-    let mut is_dead = false
-    let mut cover_candidates : Array[Int32] = []
-    if !cur.negate_src_ip {
-      cover_candidates = collect_cover_candidates(
-        src_cidr, v4_trie, v6_trie, v4_non_cidr, v6_non_cidr, v4_all_live, v6_all_live,
-      )
-    }
-    if !has_tuple_negation(cur) {
-      let mut earliest_cover : Int32? = None
-      for i in cover_candidates {
-        if rules[i].covers_match(cur) {
-          match earliest_cover {
-            None => earliest_cover = Some(i)
-            Some(best) => if i < best { earliest_cover = Some(i) }
-          }
-        }
+    // 1. Reuse precomputed context-independent occlusion (FW001 / FW002, P2-1).
+    if chain_occlusion[j] is Some(i) {
+      let prev = rules[i]
+      if prev.action == cur.action {
+        diagnostics.push({
+          code: "FW002",
+          severity: Warning,
+          table: table_name,
+          chain: chain.name,
+          line: cur.line,
+          span: cur.span,
+          related_line: Some(prev.line),
+          related_span: Some(prev.span),
+          message: "redundant rule (\{cur.action.to_string()}) is completely covered by earlier rule at line \{prev.line} (\{prev.action.to_string()})",
+        })
+      } else {
+        diagnostics.push({
+          code: "FW001",
+          severity: Error,
+          table: table_name,
+          chain: chain.name,
+          line: cur.line,
+          span: cur.span,
+          related_line: Some(prev.line),
+          related_span: Some(prev.span),
+          message: "shadowed rule (\{cur.action.to_string()}) is completely occluded by earlier rule at line \{prev.line} (\{prev.action.to_string()})",
+        })
       }
-      if earliest_cover is Some(i) {
-        let prev = rules[i]
-        is_dead = true
-        if prev.action == cur.action {
-          diagnostics.push({
-            code: "FW002",
-            severity: Warning,
-            table: table_name,
-            chain: chain.name,
-            line: cur.line,
-            span: cur.span,
-            related_line: Some(prev.line),
-            related_span: Some(prev.span),
-            message: "redundant rule (\{cur.action.to_string()}) is completely covered by earlier rule at line \{prev.line} (\{prev.action.to_string()})",
-          })
-        } else {
-          diagnostics.push({
-            code: "FW001",
-            severity: Error,
-            table: table_name,
-            chain: chain.name,
-            line: cur.line,
-            span: cur.span,
-            related_line: Some(prev.line),
-            related_span: Some(prev.span),
-            message: "shadowed rule (\{cur.action.to_string()}) is completely occluded by earlier rule at line \{prev.line} (\{prev.action.to_string()})",
-          })
-        }
-      }
-    }
-    if is_dead {
       continue
     }
     // 2. Check partial conflicting overlap (FW003) between two live exact allow/deny verdict rules.
     if cur.action.is_terminal_verdict() && cur.is_exact_match_space() {
-      let overlap_candidates = collect_overlap_candidates(
-        src_cidr, v4_trie, v6_trie, v4_non_cidr, v6_non_cidr, v4_all_live, v6_all_live,
+      let overlap_candidates = collect_overlap_candidates_from_index(
+        overlap_index, cur,
       )
       overlap_candidates.sort()
       let mut last_seen = -1
@@ -1597,6 +1722,7 @@ fn analyze_chain_rules_internal(
         }
         last_seen = i
         let prev = rules[i]
+        budget.overlap_comparisons += 1
         if prev.action.is_terminal_verdict() &&
           is_allow_action(prev.action) != is_allow_action(cur.action) &&
           prev.overlaps_match(cur) &&
@@ -1627,13 +1753,15 @@ fn analyze_chain_rules_internal(
         prefix_states,
         reported_direct,
         reported_gated,
+        reported_unknown_lines,
+        emitted_gated,
         diagnostics,
       )
       // Advance incremental per-`(ctx, channel)` states past live rule `cur` once (O(1) reuse, P2-1).
       for ctx_idx in 0..<inbound_contexts.length() {
         for c_idx in 0..<channels.length() {
           let ch = channels[c_idx]
-          step_chain_flow_by_rule(
+          let _ = step_chain_flow_by_rule(
             table_opt,
             chain.name,
             prefix_states[ctx_idx][c_idx],
@@ -1646,43 +1774,27 @@ fn analyze_chain_rules_internal(
         }
       }
     }
-    // 4. Index live exact chain-terminating rules into the family-specific Radix Trie once.
-    if cur.action.terminates_current_chain() && cur.is_exact_match_space() {
-      match src_cidr {
-        V4Cidr(cidr) => {
-          v4_all_live.push(j)
-          v4_trie.insert(cidr, j)
-        }
-        V4NonCidr => {
-          v4_all_live.push(j)
-          v4_non_cidr.push(j)
-        }
-        V6Cidr(cidr) => {
-          v6_all_live.push(j)
-          v6_trie.insert(cidr, j)
-        }
-        V6NonCidr => {
-          v6_all_live.push(j)
-          v6_non_cidr.push(j)
-        }
-      }
+    // 4. Index live exact terminal-verdict rules into the protocol/port/IP overlap index once.
+    if cur.action.is_terminal_verdict() && cur.is_exact_match_space() {
+      insert_rule_into_candidate_index(overlap_index, cur, j, true)
     }
   }
   // 5. In standalone `analyze_chain_rules`, run entry-hook default-policy + aggregate audit inline.
   if audit_entry_inline && is_inbound_entry_hook(table_name, chain) {
     audit_entry_hook_policy(
-      table_name, table_opt, chain, budget, reported_direct, reported_gated, diagnostics,
+      table_name, table_opt, chain, budget, reported_direct, reported_gated, reported_unknown_lines,
+      promoted_direct, diagnostics,
     )
   }
-  diagnostics
 }
 
 ///|
-/// Unified per-entry-hook policy audit covering BOTH:
-/// 1. Default `ACCEPT` policy reachability (`ret_def` -> `FW007`, `ret_def ∪ ret_may` -> `FW008`);
+/// Unified per-entry-hook policy audit covering:
+/// 1. Default `ACCEPT` policy reachability (`uncond(ret_def)` -> `FW007`, conditional/uncertain -> `FW008`);
 /// 2. Policy-wide aggregated explicit `ACCEPT` coverage across partitioned/multi-rule paths
-///    (`acc_def` -> `FW007`, `acc_def ∪ acc_may` -> `FW008`) without duplicating per-rule alerts
-///    and without ever merging `DROP`/`REJECT` or unreachable branches (P1-1).
+///    including complementary interface exhaustion (`P1-2`) and opaque call edges with
+///    explicitly port-scoped subchain accepts (`P1-1`), while preserving proven findings and
+///    never fabricating `FW007` from budget-aborted unscanned flow (`P0-1`).
 fn audit_entry_hook_policy(
   table_name : String,
   table_opt : Table?,
@@ -1690,6 +1802,8 @@ fn audit_entry_hook_policy(
   budget : FlowEvalBudget,
   reported_direct : Array[ReportedRuleChannel],
   reported_gated : Array[ReportedRuleChannel],
+  reported_unknown_lines : Array[Int32],
+  promoted_direct : Array[ReportedRuleChannel],
   diagnostics : Array[Diagnostic],
 ) -> Unit {
   let any_src = if chain.is_ipv6 {
@@ -1714,6 +1828,12 @@ fn audit_entry_hook_policy(
   let agg_uncertain_channels : Array[SensitiveChannelKey] = []
   let agg_uncertain_spans : Array[SourceSpan] = []
   let mut agg_uncertain_reasons : Array[String] = []
+  let budget_truncated_channels : Array[SensitiveChannelKey] = []
+  let mut budget_truncated_span : SourceSpan? = None
+  let agg_unk_spans : Array[SourceSpan] = []
+  let mut agg_unk_reasons : Array[String] = []
+  let mut has_agg_unk = false
+  let mut confirmed_channel_count : Int32 = 0
   for ch in sensitive_channels_catalog() {
     let visited : Array[String] = [chain.name]
     let res = eval_chain_for_flow(
@@ -1725,58 +1845,109 @@ fn audit_entry_hook_policy(
       visited,
       budget,
     )
+    let collapsed_ret_def = collapse_complementary_iface_boxes(res.ret_def)
+    let uncond_ret_def = filter_unconditional_boxes(collapsed_ret_def)
+    let iface_ret_def = filter_conditional_boxes(collapsed_ret_def)
     let mut def_confirmed = false
     let mut def_uncertain = false
     if is_def_accept {
-      if reaches_broad_internet(res.ret_def, chain.is_ipv6) {
+      if reaches_broad_internet(uncond_ret_def, chain.is_ipv6) {
         push_unique_channel(def_confirmed_channels, ch)
         def_confirmed = true
       } else if res.overflow_may_return ||
-        reaches_broad_internet_union(res.ret_def, res.ret_may, chain.is_ipv6) {
+        reaches_broad_internet_union(
+          collapsed_ret_def,
+          res.ret_may,
+          chain.is_ipv6,
+        ) {
         push_unique_channel(def_uncertain_channels, ch)
         def_uncertain = true
-        def_uncertain_reasons = merge_sorted_strings(
-          def_uncertain_reasons,
-          res.may_reasons,
-        )
-        if res.may_span is Some(rs) {
-          def_earliest_span = pick_min_span(def_earliest_span, rs)
+        if !res.ret_may.is_empty() || res.overflow_may_return {
+          def_uncertain_reasons = merge_sorted_strings(
+            def_uncertain_reasons,
+            res.may_reasons,
+          )
+          def_earliest_span = merge_min_opt_span(
+            def_earliest_span,
+            res.may_span,
+          )
+        }
+        if !iface_ret_def.is_empty() {
+          let irs = if !res.ret_iface_reasons.is_empty() {
+            res.ret_iface_reasons
+          } else {
+            collect_box_iface_labels(iface_ret_def)
+          }
+          def_uncertain_reasons = merge_sorted_strings(
+            def_uncertain_reasons, irs,
+          )
+          def_earliest_span = merge_min_opt_span(
+            def_earliest_span,
+            res.ret_iface_span,
+          )
         }
       }
     }
     // Aggregate accepted coverage across all contributing ACCEPT rules (plus default ACCEPT returns
-    // when the entry hook's default policy is ACCEPT, P1-1).
-    let eff_acc_def = if is_def_accept {
-      concat_probe_boxes_unbounded(res.acc_def, res.ret_def)
-    } else {
-      res.acc_def
+    // when the entry hook's default policy is ACCEPT, collapsing complementary interfaces, P1-1/P1-2).
+    let eff_acc_def_entries = copy_accepted_boxes(res.acc_def)
+    if is_def_accept {
+      for rb in res.ret_def {
+        eff_acc_def_entries.push({
+          box: rb,
+          explicit_dst: true,
+          spans: [chain.span],
+        })
+      }
     }
-    let eff_acc_may = if is_def_accept {
-      concat_probe_boxes_unbounded(res.acc_may, res.ret_may)
+    let collapsed_acc_def = collapse_accepted_boxes(eff_acc_def_entries)
+    let uncond_acc_def_entries = filter_unconditional_accepted(
+      collapsed_acc_def,
+    )
+    let uncond_acc_def_boxes = accepted_to_boxes(uncond_acc_def_entries)
+    let collapsed_acc_def_boxes = accepted_to_boxes(collapsed_acc_def)
+    let iface_acc_def_boxes = filter_conditional_boxes(collapsed_acc_def_boxes)
+    let acc_def_all_spans = collect_accepted_spans(res.acc_def)
+    let eff_acc_may_boxes = if is_def_accept {
+      concat_probe_boxes_unbounded(accepted_to_boxes(res.acc_may), res.ret_may)
     } else {
-      res.acc_may
+      accepted_to_boxes(res.acc_may)
     }
     let already_direct = def_confirmed ||
-      any_span_reported(res.acc_def_spans, ch, reported_direct)
-    if !already_direct && reaches_broad_internet(eff_acc_def, chain.is_ipv6) {
+      any_span_reported(acc_def_all_spans, ch, reported_direct)
+    let mut agg_confirmed = false
+    if !already_direct &&
+      reaches_broad_internet(uncond_acc_def_boxes, chain.is_ipv6) {
+      agg_confirmed = true
       push_unique_channel(agg_confirmed_channels, ch)
-      for sp in res.acc_def_spans {
+      let uncond_spans = collect_accepted_spans(uncond_acc_def_entries)
+      for sp in uncond_spans {
         push_unique_span(agg_confirmed_spans, sp)
-      }
-      if is_def_accept && !res.ret_def.is_empty() {
-        push_unique_span(agg_confirmed_spans, chain.span)
+        push_unique_reported(promoted_direct, {
+          line: sp.line,
+          port: ch.port,
+          proto: ch.proto,
+        })
       }
     } else if !already_direct {
-      let all_spans = copy_spans(res.acc_def_spans)
-      for sp in res.acc_may_spans {
+      let all_spans = copy_spans(acc_def_all_spans)
+      for sp in collect_accepted_spans(res.acc_may) {
         push_unique_span(all_spans, sp)
       }
       let already_gated = def_uncertain ||
         any_span_reported(all_spans, ch, reported_gated)
-      let may_reaches = res.overflow_may_accept ||
+      let accept_overflow = res.overflow_may_accept_explicit ||
+        res.overflow_may_accept_any
+      let has_concrete_accept = !all_spans.is_empty() ||
+        (is_def_accept && (!res.ret_def.is_empty() || !res.ret_may.is_empty()))
+      let may_reaches = accept_overflow ||
         (is_def_accept && res.overflow_may_return) ||
-        reaches_broad_internet_union(eff_acc_def, eff_acc_may, chain.is_ipv6)
-      if !already_gated && may_reaches {
+        reaches_broad_internet_union(
+          collapsed_acc_def_boxes,
+          eff_acc_may_boxes,
+          chain.is_ipv6,
+        )
+      if !already_gated && may_reaches && has_concrete_accept {
         push_unique_channel(agg_uncertain_channels, ch)
         for sp in all_spans {
           push_unique_span(agg_uncertain_spans, sp)
@@ -1784,16 +1955,66 @@ fn audit_entry_hook_policy(
         if is_def_accept && (!res.ret_def.is_empty() || !res.ret_may.is_empty()) {
           push_unique_span(agg_uncertain_spans, chain.span)
         }
-        agg_uncertain_reasons = merge_sorted_strings(
-          agg_uncertain_reasons,
-          res.acc_may_reasons,
-        )
-        if is_def_accept {
+        if !res.acc_may.is_empty() || accept_overflow {
           agg_uncertain_reasons = merge_sorted_strings(
             agg_uncertain_reasons,
-            res.may_reasons,
+            res.acc_may_reasons,
           )
         }
+        if !iface_acc_def_boxes.is_empty() {
+          let irs = if !res.acc_iface_reasons.is_empty() {
+            res.acc_iface_reasons
+          } else {
+            collect_box_iface_labels(iface_acc_def_boxes)
+          }
+          agg_uncertain_reasons = merge_sorted_strings(
+            agg_uncertain_reasons, irs,
+          )
+        }
+        if is_def_accept {
+          if !res.ret_may.is_empty() || res.overflow_may_return {
+            agg_uncertain_reasons = merge_sorted_strings(
+              agg_uncertain_reasons,
+              res.may_reasons,
+            )
+          }
+          if !iface_ret_def.is_empty() {
+            let rrs = if !res.ret_iface_reasons.is_empty() {
+              res.ret_iface_reasons
+            } else {
+              collect_box_iface_labels(iface_ret_def)
+            }
+            agg_uncertain_reasons = merge_sorted_strings(
+              agg_uncertain_reasons, rrs,
+            )
+          }
+        }
+      } else if !already_gated && res.aborted_by_budget {
+        push_unique_channel(budget_truncated_channels, ch)
+        budget_truncated_span = merge_min_opt_span(
+          budget_truncated_span,
+          merge_min_opt_span(res.acc_may_span, res.may_span),
+        )
+      }
+    }
+    if already_direct || agg_confirmed {
+      confirmed_channel_count += 1
+    } else if !res.acc_unk.is_empty() || res.overflow_may_accept_unk {
+      let unk_boxes = accepted_to_boxes(res.acc_unk)
+      let unk_spans = collect_accepted_spans(res.acc_unk)
+      if !any_span_line_reported(unk_spans, reported_unknown_lines) &&
+        (
+          res.overflow_may_accept_unk ||
+          reaches_broad_internet(unk_boxes, chain.is_ipv6)
+        ) {
+        has_agg_unk = true
+        for sp in unk_spans {
+          push_unique_span(agg_unk_spans, sp)
+        }
+        agg_unk_reasons = merge_sorted_strings(
+          agg_unk_reasons,
+          res.acc_unk_reasons,
+        )
       }
     }
   }
@@ -1891,6 +2112,124 @@ fn audit_entry_hook_policy(
       message: "combined ACCEPT rules at lines [\{lines_str}] may expose sensitive port(s) [\{ports_str}] to broad worldwide traffic (\{any_cidr}) under condition(s) [\{reasons_str}]; manual review required",
     })
   }
+  if has_agg_unk && confirmed_channel_count < total_sensitive_channel_count {
+    sort_spans_by_line(agg_unk_spans)
+    let primary_span = if !agg_unk_spans.is_empty() {
+      agg_unk_spans[0]
+    } else {
+      chain.span
+    }
+    let related_span : SourceSpan? = if agg_unk_spans.length() >= 2 {
+      Some(agg_unk_spans[1])
+    } else {
+      None
+    }
+    let related_line : Int32? = match related_span {
+      Some(sp) => Some(sp.line)
+      None => None
+    }
+    let lines_str = format_span_lines(agg_unk_spans)
+    let reasons_str = join_comma(agg_unk_reasons)
+    diagnostics.push({
+      code: "FW008",
+      severity: Info,
+      table: table_name,
+      chain: chain.name,
+      line: primary_span.line,
+      span: primary_span,
+      related_line,
+      related_span,
+      message: "combined ACCEPT rules at lines [\{lines_str}] with unmodeled condition(s) [\{reasons_str}] have unknown effective destination port scope; manual review required to rule out sensitive-port exposure",
+    })
+  }
+  if !budget_truncated_channels.is_empty() {
+    let ports_str = format_channel_list(budget_truncated_channels)
+    let related_line : Int32? = match budget_truncated_span {
+      Some(sp) => Some(sp.line)
+      None => None
+    }
+    diagnostics.push({
+      code: "FW008",
+      severity: Info,
+      table: table_name,
+      chain: chain.name,
+      line: chain.span.line,
+      span: chain.span,
+      related_line,
+      related_span: budget_truncated_span,
+      message: "flow evaluation step budget exceeded while auditing chain '\{chain.name}' on sensitive port(s) [\{ports_str}]; remaining control-flow paths were truncated and require manual review",
+    })
+  }
+}
+
+///|
+/// Trims or removes per-rule gated `FW008` diagnostics in place for `(line, port, proto)`
+/// pairs subsequently promoted to confirmed `FW007` (preserving relative order of all others).
+fn reconcile_promoted_gated_diags(
+  diagnostics : Array[Diagnostic],
+  emitted_gated : Array[EmittedGatedDiag],
+  promoted_direct : Array[ReportedRuleChannel],
+) -> Unit {
+  let remove_indices : Array[Int32] = []
+  for eg in emitted_gated {
+    let kept_channels : Array[SensitiveChannelKey] = []
+    let mut kept_conds : Array[String] = []
+    let mut removed_any = false
+    for gf in eg.findings {
+      let mut is_promoted = false
+      for p in promoted_direct {
+        if p.line == eg.line && p.port == gf.key.port && p.proto == gf.key.proto {
+          is_promoted = true
+          break
+        }
+      }
+      if is_promoted {
+        removed_any = true
+      } else {
+        kept_channels.push(gf.key)
+        kept_conds = merge_sorted_strings(kept_conds, gf.conditions)
+      }
+    }
+    if removed_any {
+      if kept_channels.is_empty() {
+        remove_indices.push(eg.diag_index)
+      } else {
+        let orig = diagnostics[eg.diag_index]
+        let ports_str = format_channel_list(kept_channels)
+        let conds_str = join_comma(kept_conds)
+        diagnostics[eg.diag_index] = {
+          code: orig.code,
+          severity: orig.severity,
+          table: orig.table,
+          chain: orig.chain,
+          line: orig.line,
+          span: orig.span,
+          related_line: orig.related_line,
+          related_span: orig.related_span,
+          message: "worldwide ACCEPT (\{eg.any_cidr}) touching sensitive port(s) [\{ports_str}] is gated by unmodeled condition(s) [\{conds_str}]; manual review required to rule out bypass",
+        }
+      }
+    }
+  }
+  if !remove_indices.is_empty() {
+    let compacted : Array[Diagnostic] = []
+    for idx in 0..<diagnostics.length() {
+      let mut drop_it = false
+      for r in remove_indices {
+        if r == idx {
+          drop_it = true
+          break
+        }
+      }
+      if !drop_it {
+        compacted.push(diagnostics[idx])
+      }
+    }
+    diagnostics.clear()
+    for d in compacted {
+      diagnostics.push(d)
+    }
+  }
 }
 
 ///|
@@ -1898,28 +2237,40 @@ fn audit_entry_hook_policy(
 fn new_chain_flow_state(incoming : Array[ProbeBox]) -> ChainFlowState {
   {
     rem_def: copy_probe_boxes(incoming),
+    rem_iface_reasons: [],
+    rem_iface_span: None,
     rem_may: [],
     rem_may_reasons: [],
     rem_may_span: None,
     ret_def: [],
+    ret_iface_reasons: [],
+    ret_iface_span: None,
     ret_may: [],
     ret_may_reasons: [],
     ret_may_span: None,
     acc_def: [],
+    acc_iface_reasons: [],
+    acc_iface_span: None,
     acc_may: [],
-    acc_def_spans: [],
-    acc_may_spans: [],
     acc_may_reasons: [],
     acc_may_span: None,
+    acc_unk: [],
+    acc_unk_reasons: [],
     overflow_may_return: false,
-    overflow_may_accept: false,
+    overflow_may_accept_explicit: false,
+    overflow_may_accept_any: false,
+    overflow_may_accept_unk: false,
+    aborted_by_budget: false,
     hit_cycle: false,
   }
 }
 
 ///|
 /// Unified rule-order control-flow evaluator shared by built-in entry chains and nested
-/// `JUMP`/`GOTO` subchains (P1-1, P1-2, P1-3, P2-1).
+/// `JUMP`/`GOTO` subchains (P0-1, P1-1, P1-2, P1-3, P2-1).
+///
+/// Explicitly distinguishes natural end-of-chain fall-through, explicit `RETURN`/`GOTO`,
+/// and early step-budget abortion so unscanned flow is never promoted into `ret_def`.
 fn eval_chain_for_flow(
   table_opt : Table?,
   chain : Chain,
@@ -1934,7 +2285,7 @@ fn eval_chain_for_flow(
     if st.rem_def.is_empty() && st.rem_may.is_empty() {
       break
     }
-    step_chain_flow_by_rule(
+    let executed = step_chain_flow_by_rule(
       table_opt,
       chain.name,
       st,
@@ -1944,16 +2295,28 @@ fn eval_chain_for_flow(
       visited,
       budget,
     )
-    if budget.budget_exhausted {
+    if !executed {
+      // Early step-budget abort: `step_chain_flow_by_rule` already demoted unscanned `rem_def`
+      // into `rem_may`; break immediately without letting unscanned flow enter `ret_def`.
       break
     }
   }
-  // Any remaining flow falls off the end of the chain back to its caller / default policy.
+  // Remaining `rem_def` only exists when all rules completed naturally without aborting.
   if !st.rem_def.is_empty() {
     let (next_ret_def, ov) = append_probe_boxes(st.ret_def, st.rem_def)
     st.ret_def = next_ret_def
     if ov {
       st.overflow_may_return = true
+    }
+    if has_conditional_iface_boxes(st.rem_def) {
+      st.ret_iface_reasons = merge_sorted_strings(
+        st.ret_iface_reasons,
+        st.rem_iface_reasons,
+      )
+      st.ret_iface_span = merge_min_opt_span(
+        st.ret_iface_span,
+        st.rem_iface_span,
+      )
     }
   }
   if !st.rem_may.is_empty() {
@@ -1970,25 +2333,58 @@ fn eval_chain_for_flow(
   }
   {
     ret_def: st.ret_def,
+    ret_iface_reasons: st.ret_iface_reasons,
+    ret_iface_span: st.ret_iface_span,
     ret_may: st.ret_may,
     may_reasons: st.ret_may_reasons,
     may_span: st.ret_may_span,
     acc_def: st.acc_def,
+    acc_iface_reasons: st.acc_iface_reasons,
+    acc_iface_span: st.acc_iface_span,
     acc_may: st.acc_may,
-    acc_def_spans: st.acc_def_spans,
-    acc_may_spans: st.acc_may_spans,
     acc_may_reasons: st.acc_may_reasons,
     acc_may_span: st.acc_may_span,
+    acc_unk: st.acc_unk,
+    acc_unk_reasons: st.acc_unk_reasons,
     overflow_may_return: st.overflow_may_return,
-    overflow_may_accept: st.overflow_may_accept,
+    overflow_may_accept_explicit: st.overflow_may_accept_explicit,
+    overflow_may_accept_any: st.overflow_may_accept_any,
+    overflow_may_accept_unk: st.overflow_may_accept_unk,
+    aborted_by_budget: st.aborted_by_budget,
     hit_cycle: st.hit_cycle,
   }
 }
 
 ///|
+/// Demotes all unscanned `st.rem_def` flow into `st.rem_may` when the shared step budget is
+/// exhausted before evaluating a rule, preserving already-proven `st.acc_def`/`st.ret_def` (P0-1).
+fn demote_remaining_on_budget_exhaustion(
+  st : ChainFlowState,
+  span : SourceSpan,
+) -> Unit {
+  let budget_reason = "flow evaluation step budget exceeded"
+  st.aborted_by_budget = true
+  st.overflow_may_return = true
+  if !st.rem_def.is_empty() {
+    let (moved, _) = append_probe_boxes(st.rem_may, st.rem_def)
+    st.rem_may = moved
+    st.rem_def = []
+    st.rem_iface_reasons = []
+    st.rem_iface_span = None
+  }
+  st.rem_may_reasons = merge_sorted_strings(st.rem_may_reasons, [budget_reason])
+  st.rem_may_span = pick_min_span(st.rem_may_span, span)
+  st.ret_may_reasons = merge_sorted_strings(st.ret_may_reasons, [budget_reason])
+  st.ret_may_span = pick_min_span(st.ret_may_span, span)
+  st.acc_may_reasons = merge_sorted_strings(st.acc_may_reasons, [budget_reason])
+  st.acc_may_span = pick_min_span(st.acc_may_span, span)
+}
+
+///|
 /// Advances `st` by one ordered `rule` in `chain_name` for `(target_proto, port)` using exact
-/// per-box 3-state interface partitioning (P1-3), charging the shared `budget` (P2-1) and
-/// tracking both returning and accepted flows (P1-1).
+/// per-box 3-state interface partitioning (P1-2, P1-3), charging the shared `budget` (P0-1, P2-1),
+/// and preserving explicit destination-port provenance across opaque call edges (P1-1).
+/// Returns `false` iff the step was aborted due to step-budget exhaustion before evaluating `rule`.
 fn step_chain_flow_by_rule(
   table_opt : Table?,
   chain_name : String,
@@ -1998,35 +2394,21 @@ fn step_chain_flow_by_rule(
   port : Int32,
   visited : Array[String],
   budget : FlowEvalBudget,
-) -> Unit {
+) -> Bool {
   if st.rem_def.is_empty() && st.rem_may.is_empty() {
-    return
+    return true
   }
   if budget.steps_used >= budget.step_budget {
     budget.budget_exhausted = true
-    st.overflow_may_return = true
-    st.overflow_may_accept = true
-    let budget_reason = "flow evaluation step budget exceeded"
-    st.rem_may_reasons = merge_sorted_strings(st.rem_may_reasons, [
-      budget_reason,
-    ])
-    st.rem_may_span = pick_min_span(st.rem_may_span, rule.span)
-    st.ret_may_reasons = merge_sorted_strings(st.ret_may_reasons, [
-      budget_reason,
-    ])
-    st.ret_may_span = pick_min_span(st.ret_may_span, rule.span)
-    st.acc_may_reasons = merge_sorted_strings(st.acc_may_reasons, [
-      budget_reason,
-    ])
-    st.acc_may_span = pick_min_span(st.acc_may_span, rule.span)
-    return
+    demote_remaining_on_budget_exhaustion(st, rule.span)
+    return false
   }
   budget.steps_used += 1
   if !rule_can_match_probe_l4(rule, target_proto, port) {
-    return
+    return true
   }
   match rule.action {
-    Log | Count => return
+    Log | Count => return true
     _ => ()
   }
   let known_dst_scope = !rule.has_unmodeled_match || rule.has_explicit_dst_port
@@ -2046,128 +2428,170 @@ fn step_chain_flow_by_rule(
     st.rem_may_reasons = merge_sorted_strings(st.rem_may_reasons, [reason])
     st.rem_may_span = pick_min_span(st.rem_may_span, rule.span)
     if rule.action == Accept {
-      st.overflow_may_accept = true
-      st.acc_may_reasons = merge_sorted_strings(st.acc_may_reasons, [reason])
-      st.acc_may_span = pick_min_span(st.acc_may_span, rule.span)
+      if !known_dst_scope {
+        st.overflow_may_accept_unk = true
+        st.acc_unk_reasons = merge_sorted_strings(st.acc_unk_reasons, [reason])
+      } else if rule.has_explicit_dst_port {
+        st.overflow_may_accept_explicit = true
+        st.acc_may_reasons = merge_sorted_strings(st.acc_may_reasons, [reason])
+        st.acc_may_span = pick_min_span(st.acc_may_span, rule.span)
+      } else {
+        st.overflow_may_accept_any = true
+        st.acc_may_reasons = merge_sorted_strings(st.acc_may_reasons, [reason])
+        st.acc_may_span = pick_min_span(st.acc_may_span, rule.span)
+      }
     }
   }
   if m_def_ex.is_empty() &&
     m_def_sp.is_empty() &&
     m_may_ex.is_empty() &&
     m_may_sp.is_empty() {
-    return
+    return true
   }
-  // Prepare base surviving `rem_may` from unmatched boxes (u_def_sp, u_may_ex, u_may_sp).
-  let (um1, ovu1) = append_probe_boxes(u_may_ex, u_may_sp)
-  let (base_u_may, ovu2) = append_probe_boxes(um1, u_def_sp)
-  let has_split_unmatched = !u_def_sp.is_empty() || !u_may_sp.is_empty()
-  let mut base_u_may_reasons : Array[String] = if base_u_may.is_empty() {
-    []
-  } else if !u_may_ex.is_empty() || !u_may_sp.is_empty() {
-    st.rem_may_reasons
-  } else {
-    []
-  }
-  let mut base_u_may_span : SourceSpan? = if base_u_may.is_empty() {
-    None
-  } else if !u_may_ex.is_empty() || !u_may_sp.is_empty() {
-    st.rem_may_span
-  } else {
-    None
-  }
-  if has_split_unmatched {
-    base_u_may_reasons = merge_sorted_strings(base_u_may_reasons, [reason])
-    base_u_may_span = pick_min_span(base_u_may_span, rule.span)
-  }
-  if ovu1 || ovu2 {
+  // Exact (zero unmodeled extensions) matched & unmatched boxes (interface-scoped boxes stay exact!).
+  let (m_def_all, ov_md) = append_probe_boxes(m_def_ex, m_def_sp)
+  let (u_def_all, ov_ud) = append_probe_boxes(u_def_ex, u_def_sp)
+  let (m_may_all, ov_mm) = append_probe_boxes(m_may_ex, m_may_sp)
+  let (u_may_all, ov_um) = append_probe_boxes(u_may_ex, u_may_sp)
+  if ov_md || ov_ud || ov_mm || ov_um {
     st.overflow_may_return = true
     st.ret_may_reasons = merge_sorted_strings(st.ret_may_reasons, [reason])
     st.ret_may_span = pick_min_span(st.ret_may_span, rule.span)
   }
+  let mut m_def_iface_reasons : Array[String] = if has_conditional_iface_boxes(
+      m_def_ex,
+    ) {
+    st.rem_iface_reasons
+  } else {
+    []
+  }
+  let mut m_def_iface_span : SourceSpan? = if has_conditional_iface_boxes(
+      m_def_ex,
+    ) {
+    st.rem_iface_span
+  } else {
+    None
+  }
+  if !m_def_sp.is_empty() {
+    m_def_iface_reasons = merge_sorted_strings(m_def_iface_reasons, [reason])
+    m_def_iface_span = pick_min_span(m_def_iface_span, rule.span)
+  }
+  let mut u_def_iface_reasons : Array[String] = if has_conditional_iface_boxes(
+      u_def_ex,
+    ) {
+    st.rem_iface_reasons
+  } else {
+    []
+  }
+  let mut u_def_iface_span : SourceSpan? = if has_conditional_iface_boxes(
+      u_def_ex,
+    ) {
+    st.rem_iface_span
+  } else {
+    None
+  }
+  if !u_def_sp.is_empty() {
+    u_def_iface_reasons = merge_sorted_strings(u_def_iface_reasons, [reason])
+    u_def_iface_span = pick_min_span(u_def_iface_span, rule.span)
+  }
+  let u_may_reasons = if u_may_all.is_empty() {
+    []
+  } else if !u_may_sp.is_empty() {
+    merge_sorted_strings(st.rem_may_reasons, [reason])
+  } else {
+    st.rem_may_reasons
+  }
+  let u_may_span : SourceSpan? = if u_may_all.is_empty() {
+    None
+  } else if !u_may_sp.is_empty() {
+    pick_min_span(st.rem_may_span, rule.span)
+  } else {
+    st.rem_may_span
+  }
+  let m_may_reasons = if m_may_all.is_empty() {
+    []
+  } else if !m_may_sp.is_empty() {
+    merge_sorted_strings(st.rem_may_reasons, [reason])
+  } else {
+    st.rem_may_reasons
+  }
+  let m_may_span : SourceSpan? = if m_may_all.is_empty() {
+    None
+  } else if !m_may_sp.is_empty() {
+    pick_min_span(st.rem_may_span, rule.span)
+  } else {
+    st.rem_may_span
+  }
   if !rule.has_unmodeled_match {
-    // Pure 5-tuple + interface rule: boxes in `m_*` satisfy EVERY predicate on `rule`!
-    // Boxes in `m_def_ex` with empty `ifaces` are definite; boxes in `m_def_sp` or carrying
-    // non-empty `ifaces` are interface-conditional (`*_may` for Accept/Return).
-    let (m_may_all, ovm) = append_probe_boxes(m_may_ex, m_may_sp)
-    if ovm {
-      st.overflow_may_return = true
-    }
+    // Pure 5-tuple + interface rule: every box in `m_def_all` / `u_def_all` is exact
+    // (carrying its exact `ifaces` constraints, separate from unmodeled `*_may`, P1-2).
     match rule.action {
       Drop | Reject => {
-        st.rem_def = u_def_ex
-        st.rem_may = base_u_may
-        st.rem_may_reasons = base_u_may_reasons
-        st.rem_may_span = base_u_may_span
+        st.rem_def = u_def_all
+        st.rem_iface_reasons = u_def_iface_reasons
+        st.rem_iface_span = u_def_iface_span
+        st.rem_may = u_may_all
+        st.rem_may_reasons = u_may_reasons
+        st.rem_may_span = u_may_span
       }
       Accept => {
-        // Split `m_def_ex` into interface-free (confirmed `acc_def`) vs interface-scoped (`acc_may`).
-        let def_acc : Array[ProbeBox] = []
-        let iface_acc : Array[ProbeBox] = []
-        for b in m_def_ex {
-          if b.ifaces.is_empty() {
-            def_acc.push(b)
-          } else {
-            iface_acc.push(b)
-          }
-        }
-        if !def_acc.is_empty() {
-          let (next_acc_def, ov1) = append_probe_boxes(st.acc_def, def_acc)
+        if !m_def_all.is_empty() {
+          let entries = make_accepted_boxes(
+            m_def_all,
+            rule.has_explicit_dst_port,
+            rule.span,
+          )
+          let (next_acc_def, ov1) = append_accepted_boxes(st.acc_def, entries)
           st.acc_def = next_acc_def
-          push_unique_span(st.acc_def_spans, rule.span)
           if ov1 {
-            st.overflow_may_accept = true
+            if rule.has_explicit_dst_port {
+              st.overflow_may_accept_explicit = true
+            } else {
+              st.overflow_may_accept_any = true
+            }
           }
-        }
-        let (ia1, ovi1) = append_probe_boxes(iface_acc, m_def_sp)
-        if !ia1.is_empty() {
-          let (next_acc_may, ovi2) = append_probe_boxes(st.acc_may, ia1)
-          st.acc_may = next_acc_may
-          push_unique_span(st.acc_may_spans, rule.span)
-          if ovi1 || ovi2 {
-            st.overflow_may_accept = true
+          if has_conditional_iface_boxes(m_def_all) {
+            st.acc_iface_reasons = merge_sorted_strings(
+              st.acc_iface_reasons,
+              m_def_iface_reasons,
+            )
+            st.acc_iface_span = merge_min_opt_span(
+              st.acc_iface_span,
+              m_def_iface_span,
+            )
           }
-          st.acc_may_reasons = merge_sorted_strings(st.acc_may_reasons, [reason])
-          st.acc_may_span = pick_min_span(st.acc_may_span, rule.span)
         }
         if !m_may_all.is_empty() {
-          let (next_acc_may, ov2) = append_probe_boxes(st.acc_may, m_may_all)
-          st.acc_may = next_acc_may
-          push_unique_span(st.acc_may_spans, rule.span)
-          if ov2 {
-            st.overflow_may_accept = true
-          }
-          let may_rs = if !m_may_sp.is_empty() {
-            merge_sorted_strings(st.rem_may_reasons, [reason])
-          } else {
-            st.rem_may_reasons
-          }
-          st.acc_may_reasons = merge_sorted_strings(st.acc_may_reasons, may_rs)
-          st.acc_may_span = merge_min_opt_span(
-            st.acc_may_span,
-            if !m_may_sp.is_empty() {
-              pick_min_span(st.rem_may_span, rule.span)
-            } else {
-              st.rem_may_span
-            },
+          let entries = make_accepted_boxes(
+            m_may_all,
+            rule.has_explicit_dst_port,
+            rule.span,
           )
+          let (next_acc_may, ov2) = append_accepted_boxes(st.acc_may, entries)
+          st.acc_may = next_acc_may
+          if ov2 {
+            if rule.has_explicit_dst_port {
+              st.overflow_may_accept_explicit = true
+            } else {
+              st.overflow_may_accept_any = true
+            }
+          }
+          st.acc_may_reasons = merge_sorted_strings(
+            st.acc_may_reasons,
+            m_may_reasons,
+          )
+          st.acc_may_span = merge_min_opt_span(st.acc_may_span, m_may_span)
         }
-        st.rem_def = u_def_ex
-        st.rem_may = base_u_may
-        st.rem_may_reasons = base_u_may_reasons
-        st.rem_may_span = base_u_may_span
+        st.rem_def = u_def_all
+        st.rem_iface_reasons = u_def_iface_reasons
+        st.rem_iface_span = u_def_iface_span
+        st.rem_may = u_may_all
+        st.rem_may_reasons = u_may_reasons
+        st.rem_may_span = u_may_span
       }
       Return => {
-        let def_ret : Array[ProbeBox] = []
-        let iface_ret : Array[ProbeBox] = []
-        for b in m_def_ex {
-          if b.ifaces.is_empty() {
-            def_ret.push(b)
-          } else {
-            iface_ret.push(b)
-          }
-        }
-        if !def_ret.is_empty() {
-          let (next_ret_def, ov1) = append_probe_boxes(st.ret_def, def_ret)
+        if !m_def_all.is_empty() {
+          let (next_ret_def, ov1) = append_probe_boxes(st.ret_def, m_def_all)
           st.ret_def = next_ret_def
           if ov1 {
             st.overflow_may_return = true
@@ -2176,16 +2600,16 @@ fn step_chain_flow_by_rule(
             ])
             st.ret_may_span = pick_min_span(st.ret_may_span, rule.span)
           }
-        }
-        let (ir1, ovr1) = append_probe_boxes(iface_ret, m_def_sp)
-        if !ir1.is_empty() {
-          let (next_ret_may, ovr2) = append_probe_boxes(st.ret_may, ir1)
-          st.ret_may = next_ret_may
-          if ovr1 || ovr2 {
-            st.overflow_may_return = true
+          if has_conditional_iface_boxes(m_def_all) {
+            st.ret_iface_reasons = merge_sorted_strings(
+              st.ret_iface_reasons,
+              m_def_iface_reasons,
+            )
+            st.ret_iface_span = merge_min_opt_span(
+              st.ret_iface_span,
+              m_def_iface_span,
+            )
           }
-          st.ret_may_reasons = merge_sorted_strings(st.ret_may_reasons, [reason])
-          st.ret_may_span = pick_min_span(st.ret_may_span, rule.span)
         }
         if !m_may_all.is_empty() {
           let (next_ret_may, ov2) = append_probe_boxes(st.ret_may, m_may_all)
@@ -2193,32 +2617,25 @@ fn step_chain_flow_by_rule(
           if ov2 {
             st.overflow_may_return = true
           }
-          let may_rs = if !m_may_sp.is_empty() {
-            merge_sorted_strings(st.rem_may_reasons, [reason])
-          } else {
-            st.rem_may_reasons
-          }
-          st.ret_may_reasons = merge_sorted_strings(st.ret_may_reasons, may_rs)
-          st.ret_may_span = merge_min_opt_span(
-            st.ret_may_span,
-            if !m_may_sp.is_empty() {
-              pick_min_span(st.rem_may_span, rule.span)
-            } else {
-              st.rem_may_span
-            },
+          st.ret_may_reasons = merge_sorted_strings(
+            st.ret_may_reasons,
+            m_may_reasons,
           )
+          st.ret_may_span = merge_min_opt_span(st.ret_may_span, m_may_span)
         }
-        st.rem_def = u_def_ex
-        st.rem_may = base_u_may
-        st.rem_may_reasons = base_u_may_reasons
-        st.rem_may_span = base_u_may_span
+        st.rem_def = u_def_all
+        st.rem_iface_reasons = u_def_iface_reasons
+        st.rem_iface_span = u_def_iface_span
+        st.rem_may = u_may_all
+        st.rem_may_reasons = u_may_reasons
+        st.rem_may_span = u_may_span
       }
       Goto(target) => {
-        if !m_def_ex.is_empty() {
+        if !m_def_all.is_empty() {
           let sub = eval_named_chain_for_flow(
             table_opt,
             target,
-            m_def_ex,
+            m_def_all,
             target_proto,
             port,
             visited,
@@ -2228,9 +2645,28 @@ fn step_chain_flow_by_rule(
           if sub.hit_cycle {
             st.hit_cycle = true
           }
-          merge_sub_accept_exact(st, sub)
+          if sub.aborted_by_budget {
+            st.aborted_by_budget = true
+          }
+          merge_sub_accept_exact(
+            st,
+            sub,
+            rule.has_explicit_dst_port,
+            m_def_iface_reasons,
+            m_def_iface_span,
+          )
           let (next_ret_def, ov1) = append_probe_boxes(st.ret_def, sub.ret_def)
           st.ret_def = next_ret_def
+          if has_conditional_iface_boxes(sub.ret_def) {
+            st.ret_iface_reasons = merge_sorted_strings(
+              st.ret_iface_reasons,
+              merge_sorted_strings(m_def_iface_reasons, sub.ret_iface_reasons),
+            )
+            st.ret_iface_span = merge_min_opt_span(
+              st.ret_iface_span,
+              merge_min_opt_span(m_def_iface_span, sub.ret_iface_span),
+            )
+          }
           let (next_ret_may, ov2) = append_probe_boxes(st.ret_may, sub.ret_may)
           st.ret_may = next_ret_may
           if ov1 || ov2 || sub.overflow_may_return {
@@ -2242,40 +2678,6 @@ fn step_chain_flow_by_rule(
               sub.may_reasons,
             )
             st.ret_may_span = merge_min_opt_span(st.ret_may_span, sub.may_span)
-          }
-        }
-        if !m_def_sp.is_empty() {
-          let sub = eval_named_chain_for_flow(
-            table_opt,
-            target,
-            m_def_sp,
-            target_proto,
-            port,
-            visited,
-            rule.span,
-            budget,
-          )
-          if sub.hit_cycle {
-            st.hit_cycle = true
-          }
-          merge_sub_accept_may(st, sub, [reason], Some(rule.span))
-          let (r1, ov1) = append_probe_boxes(st.ret_may, sub.ret_def)
-          let (r2, ov2) = append_probe_boxes(r1, sub.ret_may)
-          st.ret_may = r2
-          if ov1 || ov2 || sub.overflow_may_return {
-            st.overflow_may_return = true
-          }
-          if !sub.ret_def.is_empty() ||
-            !sub.ret_may.is_empty() ||
-            sub.overflow_may_return {
-            st.ret_may_reasons = merge_sorted_strings(
-              st.ret_may_reasons,
-              merge_sorted_strings([reason], sub.may_reasons),
-            )
-            st.ret_may_span = merge_min_opt_span(
-              st.ret_may_span,
-              merge_min_opt_span(Some(rule.span), sub.may_span),
-            )
           }
         }
         if !m_may_all.is_empty() {
@@ -2292,17 +2694,16 @@ fn step_chain_flow_by_rule(
           if sub.hit_cycle {
             st.hit_cycle = true
           }
-          let extra_rs = if !m_may_sp.is_empty() {
-            merge_sorted_strings(st.rem_may_reasons, [reason])
-          } else {
-            st.rem_may_reasons
+          if sub.aborted_by_budget {
+            st.aborted_by_budget = true
           }
-          let extra_sp = if !m_may_sp.is_empty() {
-            pick_min_span(st.rem_may_span, rule.span)
-          } else {
-            st.rem_may_span
-          }
-          merge_sub_accept_may(st, sub, extra_rs, extra_sp)
+          merge_sub_accept_may(
+            st,
+            sub,
+            m_may_reasons,
+            m_may_span,
+            rule.has_explicit_dst_port,
+          )
           let (r1, ov1) = append_probe_boxes(st.ret_may, sub.ret_def)
           let (r2, ov2) = append_probe_boxes(r1, sub.ret_may)
           st.ret_may = r2
@@ -2312,31 +2713,40 @@ fn step_chain_flow_by_rule(
           if !sub.ret_def.is_empty() ||
             !sub.ret_may.is_empty() ||
             sub.overflow_may_return {
+            let sub_rs = merge_sorted_strings(
+              sub.may_reasons,
+              sub.ret_iface_reasons,
+            )
+            let sub_sp = merge_min_opt_span(sub.may_span, sub.ret_iface_span)
             st.ret_may_reasons = merge_sorted_strings(
               st.ret_may_reasons,
-              merge_sorted_strings(extra_rs, sub.may_reasons),
+              merge_sorted_strings(m_may_reasons, sub_rs),
             )
             st.ret_may_span = merge_min_opt_span(
               st.ret_may_span,
-              merge_min_opt_span(extra_sp, sub.may_span),
+              merge_min_opt_span(m_may_span, sub_sp),
             )
           }
         }
-        st.rem_def = u_def_ex
-        st.rem_may = base_u_may
-        st.rem_may_reasons = base_u_may_reasons
-        st.rem_may_span = base_u_may_span
+        st.rem_def = u_def_all
+        st.rem_iface_reasons = u_def_iface_reasons
+        st.rem_iface_span = u_def_iface_span
+        st.rem_may = u_may_all
+        st.rem_may_reasons = u_may_reasons
+        st.rem_may_span = u_may_span
       }
       Jump(target) => {
-        let mut next_rem_def = u_def_ex
-        let mut next_rem_may = base_u_may
-        let mut next_may_reasons = base_u_may_reasons
-        let mut next_may_span = base_u_may_span
-        if !m_def_ex.is_empty() {
+        let mut next_rem_def = u_def_all
+        let mut next_iface_reasons = u_def_iface_reasons
+        let mut next_iface_span = u_def_iface_span
+        let mut next_rem_may = u_may_all
+        let mut next_may_reasons = u_may_reasons
+        let mut next_may_span = u_may_span
+        if !m_def_all.is_empty() {
           let sub = eval_named_chain_for_flow(
             table_opt,
             target,
-            m_def_ex,
+            m_def_all,
             target_proto,
             port,
             visited,
@@ -2346,9 +2756,33 @@ fn step_chain_flow_by_rule(
           if sub.hit_cycle {
             st.hit_cycle = true
           }
-          merge_sub_accept_exact(st, sub)
+          if sub.aborted_by_budget {
+            st.aborted_by_budget = true
+          }
+          merge_sub_accept_exact(
+            st,
+            sub,
+            rule.has_explicit_dst_port,
+            m_def_iface_reasons,
+            m_def_iface_span,
+          )
           let (d1, ov1) = append_probe_boxes(next_rem_def, sub.ret_def)
-          next_rem_def = d1
+          next_rem_def = collapse_complementary_iface_boxes(d1)
+          if has_conditional_iface_boxes(next_rem_def) {
+            if has_conditional_iface_boxes(sub.ret_def) {
+              next_iface_reasons = merge_sorted_strings(
+                next_iface_reasons,
+                merge_sorted_strings(m_def_iface_reasons, sub.ret_iface_reasons),
+              )
+              next_iface_span = merge_min_opt_span(
+                next_iface_span,
+                merge_min_opt_span(m_def_iface_span, sub.ret_iface_span),
+              )
+            }
+          } else {
+            next_iface_reasons = []
+            next_iface_span = None
+          }
           let (m1, ov2) = append_probe_boxes(next_rem_may, sub.ret_may)
           next_rem_may = m1
           if ov1 || ov2 || sub.overflow_may_return {
@@ -2367,40 +2801,6 @@ fn step_chain_flow_by_rule(
             next_may_span = merge_min_opt_span(next_may_span, sub.may_span)
           }
         }
-        if !m_def_sp.is_empty() {
-          let sub = eval_named_chain_for_flow(
-            table_opt,
-            target,
-            m_def_sp,
-            target_proto,
-            port,
-            visited,
-            rule.span,
-            budget,
-          )
-          if sub.hit_cycle {
-            st.hit_cycle = true
-          }
-          merge_sub_accept_may(st, sub, [reason], Some(rule.span))
-          let (m1, ov1) = append_probe_boxes(next_rem_may, sub.ret_def)
-          let (m2, ov2) = append_probe_boxes(m1, sub.ret_may)
-          next_rem_may = m2
-          if ov1 || ov2 || sub.overflow_may_return {
-            st.overflow_may_return = true
-          }
-          if !sub.ret_def.is_empty() ||
-            !sub.ret_may.is_empty() ||
-            sub.overflow_may_return {
-            next_may_reasons = merge_sorted_strings(
-              next_may_reasons,
-              merge_sorted_strings([reason], sub.may_reasons),
-            )
-            next_may_span = merge_min_opt_span(
-              next_may_span,
-              merge_min_opt_span(Some(rule.span), sub.may_span),
-            )
-          }
-        }
         if !m_may_all.is_empty() {
           let sub = eval_named_chain_for_flow(
             table_opt,
@@ -2415,45 +2815,56 @@ fn step_chain_flow_by_rule(
           if sub.hit_cycle {
             st.hit_cycle = true
           }
-          let extra_rs = if !m_may_sp.is_empty() {
-            merge_sorted_strings(st.rem_may_reasons, [reason])
-          } else {
-            st.rem_may_reasons
+          if sub.aborted_by_budget {
+            st.aborted_by_budget = true
           }
-          let extra_sp = if !m_may_sp.is_empty() {
-            pick_min_span(st.rem_may_span, rule.span)
-          } else {
-            st.rem_may_span
-          }
-          merge_sub_accept_may(st, sub, extra_rs, extra_sp)
+          merge_sub_accept_may(
+            st,
+            sub,
+            m_may_reasons,
+            m_may_span,
+            rule.has_explicit_dst_port,
+          )
           let (m1, ov1) = append_probe_boxes(next_rem_may, sub.ret_def)
           let (m2, ov2) = append_probe_boxes(m1, sub.ret_may)
           next_rem_may = m2
           if ov1 || ov2 || sub.overflow_may_return {
             st.overflow_may_return = true
+            let sub_rs = merge_sorted_strings(
+              sub.may_reasons,
+              sub.ret_iface_reasons,
+            )
+            let sub_sp = merge_min_opt_span(sub.may_span, sub.ret_iface_span)
             st.ret_may_reasons = merge_sorted_strings(
               st.ret_may_reasons,
-              merge_sorted_strings(extra_rs, sub.may_reasons),
+              merge_sorted_strings(m_may_reasons, sub_rs),
             )
             st.ret_may_span = merge_min_opt_span(
               st.ret_may_span,
-              merge_min_opt_span(extra_sp, sub.may_span),
+              merge_min_opt_span(m_may_span, sub_sp),
             )
           }
           if !sub.ret_def.is_empty() ||
             !sub.ret_may.is_empty() ||
             sub.overflow_may_return {
+            let sub_rs = merge_sorted_strings(
+              sub.may_reasons,
+              sub.ret_iface_reasons,
+            )
+            let sub_sp = merge_min_opt_span(sub.may_span, sub.ret_iface_span)
             next_may_reasons = merge_sorted_strings(
               next_may_reasons,
-              merge_sorted_strings(extra_rs, sub.may_reasons),
+              merge_sorted_strings(m_may_reasons, sub_rs),
             )
             next_may_span = merge_min_opt_span(
               next_may_span,
-              merge_min_opt_span(extra_sp, sub.may_span),
+              merge_min_opt_span(m_may_span, sub_sp),
             )
           }
         }
         st.rem_def = next_rem_def
+        st.rem_iface_reasons = next_iface_reasons
+        st.rem_iface_span = next_iface_span
         st.rem_may = next_rem_may
         st.rem_may_reasons = next_may_reasons
         st.rem_may_span = next_may_span
@@ -2463,35 +2874,33 @@ fn step_chain_flow_by_rule(
   } else {
     // Rule has unmodeled match extensions (e.g. `-m limit`, `-m set`, `-m bpf`):
     // matched boxes MIGHT satisfy the unmodeled extension OR skip it and continue in `rem_may`.
-    let (m_def_all, ovd) = append_probe_boxes(m_def_ex, m_def_sp)
-    let (m_may_all, ovm) = append_probe_boxes(m_may_ex, m_may_sp)
-    if ovd || ovm {
-      st.overflow_may_return = true
-    }
-    let (rm1, ovr1) = append_probe_boxes(base_u_may, m_def_all)
+    // Unmatched boxes (`u_def_all`) definitely skipped the rule and remain exact in `rem_def`.
+    let (rm1, ovr1) = append_probe_boxes(u_may_all, m_def_all)
     let (rm_all, ovr2) = append_probe_boxes(rm1, m_may_all)
     if ovr1 || ovr2 {
       st.overflow_may_return = true
     }
     let rm_all_reasons = if !m_def_all.is_empty() || !m_may_all.is_empty() {
       merge_sorted_strings(
-        merge_sorted_strings(base_u_may_reasons, st.rem_may_reasons),
+        merge_sorted_strings(u_may_reasons, st.rem_may_reasons),
         [reason],
       )
     } else {
-      base_u_may_reasons
+      u_may_reasons
     }
     let rm_all_span = if !m_def_all.is_empty() || !m_may_all.is_empty() {
       merge_min_opt_span(
-        merge_min_opt_span(base_u_may_span, st.rem_may_span),
+        merge_min_opt_span(u_may_span, st.rem_may_span),
         Some(rule.span),
       )
     } else {
-      base_u_may_span
+      u_may_span
     }
     match rule.action {
       Drop | Reject => {
-        st.rem_def = u_def_ex
+        st.rem_def = u_def_all
+        st.rem_iface_reasons = u_def_iface_reasons
+        st.rem_iface_span = u_def_iface_span
         st.rem_may = rm_all
         st.rem_may_reasons = rm_all_reasons
         st.rem_may_span = rm_all_span
@@ -2499,35 +2908,49 @@ fn step_chain_flow_by_rule(
       Accept => {
         if known_dst_scope {
           if !m_def_all.is_empty() {
-            let (next_acc_may, ov1) = append_probe_boxes(st.acc_may, m_def_all)
+            let entries = make_accepted_boxes(m_def_all, true, rule.span)
+            let (next_acc_may, ov1) = append_accepted_boxes(st.acc_may, entries)
             st.acc_may = next_acc_may
-            push_unique_span(st.acc_may_spans, rule.span)
             if ov1 {
-              st.overflow_may_accept = true
-            }
-            st.acc_may_reasons = merge_sorted_strings(st.acc_may_reasons, [
-              reason,
-            ])
-            st.acc_may_span = pick_min_span(st.acc_may_span, rule.span)
-          }
-          if !m_may_all.is_empty() {
-            let (next_acc_may, ov2) = append_probe_boxes(st.acc_may, m_may_all)
-            st.acc_may = next_acc_may
-            push_unique_span(st.acc_may_spans, rule.span)
-            if ov2 {
-              st.overflow_may_accept = true
+              st.overflow_may_accept_explicit = true
             }
             st.acc_may_reasons = merge_sorted_strings(
               st.acc_may_reasons,
-              merge_sorted_strings(st.rem_may_reasons, [reason]),
+              merge_sorted_strings(m_def_iface_reasons, [reason]),
+            )
+            st.acc_may_span = pick_min_span(st.acc_may_span, rule.span)
+          }
+          if !m_may_all.is_empty() {
+            let entries = make_accepted_boxes(m_may_all, true, rule.span)
+            let (next_acc_may, ov2) = append_accepted_boxes(st.acc_may, entries)
+            st.acc_may = next_acc_may
+            if ov2 {
+              st.overflow_may_accept_explicit = true
+            }
+            st.acc_may_reasons = merge_sorted_strings(
+              st.acc_may_reasons,
+              merge_sorted_strings(m_may_reasons, [reason]),
             )
             st.acc_may_span = merge_min_opt_span(
               st.acc_may_span,
-              pick_min_span(st.rem_may_span, rule.span),
+              pick_min_span(m_may_span, rule.span),
             )
           }
+        } else {
+          // Unmodeled ACCEPT without explicit destination port: record strictly in `acc_unk`
+          // so concrete sensitive services are never fabricated (P1-1).
+          let (all_m, ov_m) = append_probe_boxes(m_def_all, m_may_all)
+          let entries = make_accepted_boxes(all_m, false, rule.span)
+          let (next_unk, ov_u) = append_accepted_boxes(st.acc_unk, entries)
+          st.acc_unk = next_unk
+          if ov_m || ov_u {
+            st.overflow_may_accept_unk = true
+          }
+          st.acc_unk_reasons = merge_sorted_strings(st.acc_unk_reasons, [reason])
         }
-        st.rem_def = u_def_ex
+        st.rem_def = u_def_all
+        st.rem_iface_reasons = u_def_iface_reasons
+        st.rem_iface_span = u_def_iface_span
         st.rem_may = rm_all
         st.rem_may_reasons = rm_all_reasons
         st.rem_may_span = rm_all_span
@@ -2536,7 +2959,10 @@ fn step_chain_flow_by_rule(
         if !m_def_all.is_empty() {
           let (next_ret_may, ov1) = append_probe_boxes(st.ret_may, m_def_all)
           st.ret_may = next_ret_may
-          st.ret_may_reasons = merge_sorted_strings(st.ret_may_reasons, [reason])
+          st.ret_may_reasons = merge_sorted_strings(
+            st.ret_may_reasons,
+            merge_sorted_strings(m_def_iface_reasons, [reason]),
+          )
           st.ret_may_span = pick_min_span(st.ret_may_span, rule.span)
           if ov1 {
             st.overflow_may_return = true
@@ -2550,14 +2976,16 @@ fn step_chain_flow_by_rule(
           }
           st.ret_may_reasons = merge_sorted_strings(
             st.ret_may_reasons,
-            merge_sorted_strings(st.rem_may_reasons, [reason]),
+            merge_sorted_strings(m_may_reasons, [reason]),
           )
           st.ret_may_span = merge_min_opt_span(
             st.ret_may_span,
-            pick_min_span(st.rem_may_span, rule.span),
+            pick_min_span(m_may_span, rule.span),
           )
         }
-        st.rem_def = u_def_ex
+        st.rem_def = u_def_all
+        st.rem_iface_reasons = u_def_iface_reasons
+        st.rem_iface_span = u_def_iface_span
         st.rem_may = rm_all
         st.rem_may_reasons = rm_all_reasons
         st.rem_may_span = rm_all_span
@@ -2577,8 +3005,19 @@ fn step_chain_flow_by_rule(
           if sub.hit_cycle {
             st.hit_cycle = true
           }
+          if sub.aborted_by_budget {
+            st.aborted_by_budget = true
+          }
+          let edge_rs = merge_sorted_strings(m_def_iface_reasons, [reason])
           if known_dst_scope {
-            merge_sub_accept_may(st, sub, [reason], Some(rule.span))
+            merge_sub_accept_may(st, sub, edge_rs, Some(rule.span), true)
+          } else {
+            merge_sub_accept_opaque_unknown_dst(
+              st,
+              sub,
+              edge_rs,
+              Some(rule.span),
+            )
           }
           let (r1, ov1) = append_probe_boxes(st.ret_may, sub.ret_def)
           let (r2, ov2) = append_probe_boxes(r1, sub.ret_may)
@@ -2589,13 +3028,18 @@ fn step_chain_flow_by_rule(
           if !sub.ret_def.is_empty() ||
             !sub.ret_may.is_empty() ||
             sub.overflow_may_return {
+            let sub_rs = merge_sorted_strings(
+              sub.may_reasons,
+              sub.ret_iface_reasons,
+            )
+            let sub_sp = merge_min_opt_span(sub.may_span, sub.ret_iface_span)
             st.ret_may_reasons = merge_sorted_strings(
               st.ret_may_reasons,
-              merge_sorted_strings([reason], sub.may_reasons),
+              merge_sorted_strings(edge_rs, sub_rs),
             )
             st.ret_may_span = merge_min_opt_span(
               st.ret_may_span,
-              merge_min_opt_span(Some(rule.span), sub.may_span),
+              merge_min_opt_span(Some(rule.span), sub_sp),
             )
           }
         }
@@ -2613,13 +3057,15 @@ fn step_chain_flow_by_rule(
           if sub.hit_cycle {
             st.hit_cycle = true
           }
+          if sub.aborted_by_budget {
+            st.aborted_by_budget = true
+          }
+          let edge_rs = merge_sorted_strings(m_may_reasons, [reason])
+          let edge_sp = pick_min_span(m_may_span, rule.span)
           if known_dst_scope {
-            merge_sub_accept_may(
-              st,
-              sub,
-              merge_sorted_strings(st.rem_may_reasons, [reason]),
-              pick_min_span(st.rem_may_span, rule.span),
-            )
+            merge_sub_accept_may(st, sub, edge_rs, edge_sp, true)
+          } else {
+            merge_sub_accept_opaque_unknown_dst(st, sub, edge_rs, edge_sp)
           }
           let (r1, ov1) = append_probe_boxes(st.ret_may, sub.ret_def)
           let (r2, ov2) = append_probe_boxes(r1, sub.ret_may)
@@ -2630,32 +3076,35 @@ fn step_chain_flow_by_rule(
           if !sub.ret_def.is_empty() ||
             !sub.ret_may.is_empty() ||
             sub.overflow_may_return {
+            let sub_rs = merge_sorted_strings(
+              sub.may_reasons,
+              sub.ret_iface_reasons,
+            )
+            let sub_sp = merge_min_opt_span(sub.may_span, sub.ret_iface_span)
             st.ret_may_reasons = merge_sorted_strings(
               st.ret_may_reasons,
-              merge_sorted_strings(
-                st.rem_may_reasons,
-                merge_sorted_strings([reason], sub.may_reasons),
-              ),
+              merge_sorted_strings(edge_rs, sub_rs),
             )
             st.ret_may_span = merge_min_opt_span(
               st.ret_may_span,
-              merge_min_opt_span(
-                st.rem_may_span,
-                merge_min_opt_span(Some(rule.span), sub.may_span),
-              ),
+              merge_min_opt_span(edge_sp, sub_sp),
             )
           }
         }
-        st.rem_def = u_def_ex
+        st.rem_def = u_def_all
+        st.rem_iface_reasons = u_def_iface_reasons
+        st.rem_iface_span = u_def_iface_span
         st.rem_may = rm_all
         st.rem_may_reasons = rm_all_reasons
         st.rem_may_span = rm_all_span
       }
       Jump(target) => {
-        let mut next_rem_def = u_def_ex
-        let mut next_rem_may = base_u_may
-        let mut next_may_reasons = base_u_may_reasons
-        let mut next_may_span = base_u_may_span
+        let mut next_rem_def = u_def_all
+        let mut next_iface_reasons = u_def_iface_reasons
+        let mut next_iface_span = u_def_iface_span
+        let mut next_rem_may = u_may_all
+        let mut next_may_reasons = u_may_reasons
+        let mut next_may_span = u_may_span
         if !m_def_all.is_empty() {
           let sub = eval_named_chain_for_flow(
             table_opt,
@@ -2670,16 +3119,41 @@ fn step_chain_flow_by_rule(
           if sub.hit_cycle {
             st.hit_cycle = true
           }
+          if sub.aborted_by_budget {
+            st.aborted_by_budget = true
+          }
+          let edge_rs = merge_sorted_strings(m_def_iface_reasons, [reason])
           if known_dst_scope {
-            merge_sub_accept_may(st, sub, [reason], Some(rule.span))
+            merge_sub_accept_may(st, sub, edge_rs, Some(rule.span), true)
+          } else {
+            merge_sub_accept_opaque_unknown_dst(
+              st,
+              sub,
+              edge_rs,
+              Some(rule.span),
+            )
           }
           let always_returns_all = m_def_sp.is_empty() &&
+            !sub.aborted_by_budget &&
             sub.ret_def == m_def_all &&
             sub.ret_may.is_empty() &&
             !sub.overflow_may_return
           if always_returns_all {
             let (d1, ov1) = append_probe_boxes(next_rem_def, m_def_all)
-            next_rem_def = d1
+            next_rem_def = collapse_complementary_iface_boxes(d1)
+            if has_conditional_iface_boxes(next_rem_def) {
+              if has_conditional_iface_boxes(m_def_all) {
+                next_iface_reasons = merge_sorted_strings(
+                  next_iface_reasons, m_def_iface_reasons,
+                )
+                next_iface_span = merge_min_opt_span(
+                  next_iface_span, m_def_iface_span,
+                )
+              }
+            } else {
+              next_iface_reasons = []
+              next_iface_span = None
+            }
             if ov1 {
               st.overflow_may_return = true
             }
@@ -2691,7 +3165,7 @@ fn step_chain_flow_by_rule(
             }
             next_may_reasons = merge_sorted_strings(
               next_may_reasons,
-              merge_sorted_strings([reason], sub.may_reasons),
+              merge_sorted_strings(edge_rs, sub.may_reasons),
             )
             next_may_span = merge_min_opt_span(
               next_may_span,
@@ -2713,13 +3187,15 @@ fn step_chain_flow_by_rule(
           if sub.hit_cycle {
             st.hit_cycle = true
           }
+          if sub.aborted_by_budget {
+            st.aborted_by_budget = true
+          }
+          let edge_rs = merge_sorted_strings(m_may_reasons, [reason])
+          let edge_sp = pick_min_span(m_may_span, rule.span)
           if known_dst_scope {
-            merge_sub_accept_may(
-              st,
-              sub,
-              merge_sorted_strings(st.rem_may_reasons, [reason]),
-              pick_min_span(st.rem_may_span, rule.span),
-            )
+            merge_sub_accept_may(st, sub, edge_rs, edge_sp, true)
+          } else {
+            merge_sub_accept_opaque_unknown_dst(st, sub, edge_rs, edge_sp)
           }
           let (m1, ov) = append_probe_boxes(next_rem_may, m_may_all)
           next_rem_may = m1
@@ -2728,20 +3204,16 @@ fn step_chain_flow_by_rule(
           }
           next_may_reasons = merge_sorted_strings(
             next_may_reasons,
-            merge_sorted_strings(
-              st.rem_may_reasons,
-              merge_sorted_strings([reason], sub.may_reasons),
-            ),
+            merge_sorted_strings(edge_rs, sub.may_reasons),
           )
           next_may_span = merge_min_opt_span(
             next_may_span,
-            merge_min_opt_span(
-              st.rem_may_span,
-              merge_min_opt_span(Some(rule.span), sub.may_span),
-            ),
+            merge_min_opt_span(edge_sp, sub.may_span),
           )
         }
         st.rem_def = next_rem_def
+        st.rem_iface_reasons = next_iface_reasons
+        st.rem_iface_span = next_iface_span
         st.rem_may = next_rem_may
         st.rem_may_reasons = next_may_reasons
         st.rem_may_span = next_may_span
@@ -2749,29 +3221,63 @@ fn step_chain_flow_by_rule(
       Log | Count => ()
     }
   }
+  true
 }
 
 ///|
-/// Merges accepted flows from an unconditionally taken `Jump`/`Goto` subchain into `st`.
-fn merge_sub_accept_exact(st : ChainFlowState, sub : ChainFlowResult) -> Unit {
+/// Merges accepted flows from a pure (non-unmodeled) `Jump`/`Goto` subchain into `st`,
+/// promoting `explicit_dst` to `true` when the call edge itself constrains destination ports.
+fn merge_sub_accept_exact(
+  st : ChainFlowState,
+  sub : ChainFlowResult,
+  promote_explicit : Bool,
+  edge_iface_reasons : Array[String],
+  edge_iface_span : SourceSpan?,
+) -> Unit {
   if !sub.acc_def.is_empty() {
-    let (next_acc_def, ov) = append_probe_boxes(st.acc_def, sub.acc_def)
-    st.acc_def = next_acc_def
-    for sp in sub.acc_def_spans {
-      push_unique_span(st.acc_def_spans, sp)
+    let entries = if promote_explicit {
+      mark_accepted_explicit(sub.acc_def)
+    } else {
+      sub.acc_def
     }
+    let (next_acc_def, ov) = append_accepted_boxes(st.acc_def, entries)
+    st.acc_def = next_acc_def
     if ov {
-      st.overflow_may_accept = true
+      if promote_explicit || has_explicit_accepted(entries) {
+        st.overflow_may_accept_explicit = true
+      } else {
+        st.overflow_may_accept_any = true
+      }
+    }
+    if has_conditional_iface_accepted(entries) {
+      st.acc_iface_reasons = merge_sorted_strings(
+        st.acc_iface_reasons,
+        merge_sorted_strings(edge_iface_reasons, sub.acc_iface_reasons),
+      )
+      st.acc_iface_span = merge_min_opt_span(
+        st.acc_iface_span,
+        merge_min_opt_span(edge_iface_span, sub.acc_iface_span),
+      )
     }
   }
-  if !sub.acc_may.is_empty() || sub.overflow_may_accept {
-    let (next_acc_may, ov) = append_probe_boxes(st.acc_may, sub.acc_may)
-    st.acc_may = next_acc_may
-    for sp in sub.acc_may_spans {
-      push_unique_span(st.acc_may_spans, sp)
+  let sub_acc_ov = sub.overflow_may_accept_explicit ||
+    sub.overflow_may_accept_any
+  if !sub.acc_may.is_empty() || sub_acc_ov {
+    let entries = if promote_explicit {
+      mark_accepted_explicit(sub.acc_may)
+    } else {
+      sub.acc_may
     }
-    if ov || sub.overflow_may_accept {
-      st.overflow_may_accept = true
+    let (next_acc_may, ov) = append_accepted_boxes(st.acc_may, entries)
+    st.acc_may = next_acc_may
+    if sub.overflow_may_accept_explicit ||
+      (promote_explicit && sub.overflow_may_accept_any) ||
+      (ov && (promote_explicit || has_explicit_accepted(entries))) {
+      st.overflow_may_accept_explicit = true
+    }
+    if (!promote_explicit && sub.overflow_may_accept_any) ||
+      (ov && !promote_explicit && !has_explicit_accepted(entries)) {
+      st.overflow_may_accept_any = true
     }
     st.acc_may_reasons = merge_sorted_strings(
       st.acc_may_reasons,
@@ -2779,38 +3285,146 @@ fn merge_sub_accept_exact(st : ChainFlowState, sub : ChainFlowResult) -> Unit {
     )
     st.acc_may_span = merge_min_opt_span(st.acc_may_span, sub.acc_may_span)
   }
+  if !sub.acc_unk.is_empty() || sub.overflow_may_accept_unk {
+    let (next_unk, ov_u) = append_accepted_boxes(st.acc_unk, sub.acc_unk)
+    st.acc_unk = next_unk
+    if ov_u || sub.overflow_may_accept_unk {
+      st.overflow_may_accept_unk = true
+    }
+    st.acc_unk_reasons = merge_sorted_strings(
+      st.acc_unk_reasons,
+      sub.acc_unk_reasons,
+    )
+  }
 }
 
 ///|
-/// Merges accepted flows from a conditionally taken `Jump`/`Goto` subchain into `st.acc_may`.
+/// Merges accepted flows from a conditionally taken `Jump`/`Goto` subchain (with known destination
+/// port scope on the call edge) into `st.acc_may`.
 fn merge_sub_accept_may(
   st : ChainFlowState,
   sub : ChainFlowResult,
   extra_reasons : Array[String],
   extra_span : SourceSpan?,
+  promote_explicit : Bool,
 ) -> Unit {
-  if !sub.acc_def.is_empty() ||
-    !sub.acc_may.is_empty() ||
-    sub.overflow_may_accept {
-    let (a1, ov1) = append_probe_boxes(st.acc_may, sub.acc_def)
-    let (a2, ov2) = append_probe_boxes(a1, sub.acc_may)
+  let sub_acc_ov = sub.overflow_may_accept_explicit ||
+    sub.overflow_may_accept_any
+  if !sub.acc_def.is_empty() || !sub.acc_may.is_empty() || sub_acc_ov {
+    let def_entries = if promote_explicit {
+      mark_accepted_explicit(sub.acc_def)
+    } else {
+      sub.acc_def
+    }
+    let may_entries = if promote_explicit {
+      mark_accepted_explicit(sub.acc_may)
+    } else {
+      sub.acc_may
+    }
+    let (a1, ov1) = append_accepted_boxes(st.acc_may, def_entries)
+    let (a2, ov2) = append_accepted_boxes(a1, may_entries)
     st.acc_may = a2
-    for sp in sub.acc_def_spans {
-      push_unique_span(st.acc_may_spans, sp)
+    if ov1 ||
+      ov2 ||
+      sub.overflow_may_accept_explicit ||
+      (promote_explicit && sub_acc_ov) {
+      st.overflow_may_accept_explicit = true
     }
-    for sp in sub.acc_may_spans {
-      push_unique_span(st.acc_may_spans, sp)
+    if !promote_explicit && sub.overflow_may_accept_any {
+      st.overflow_may_accept_any = true
     }
-    if ov1 || ov2 || sub.overflow_may_accept {
-      st.overflow_may_accept = true
-    }
+    let sub_rs = merge_sorted_strings(
+      sub.acc_may_reasons,
+      sub.acc_iface_reasons,
+    )
+    let sub_sp = merge_min_opt_span(sub.acc_may_span, sub.acc_iface_span)
     st.acc_may_reasons = merge_sorted_strings(
       st.acc_may_reasons,
-      merge_sorted_strings(extra_reasons, sub.acc_may_reasons),
+      merge_sorted_strings(extra_reasons, sub_rs),
     )
     st.acc_may_span = merge_min_opt_span(
       st.acc_may_span,
-      merge_min_opt_span(extra_span, sub.acc_may_span),
+      merge_min_opt_span(extra_span, sub_sp),
+    )
+  }
+  if !sub.acc_unk.is_empty() || sub.overflow_may_accept_unk {
+    let (next_unk, ov_u) = append_accepted_boxes(st.acc_unk, sub.acc_unk)
+    st.acc_unk = next_unk
+    if ov_u || sub.overflow_may_accept_unk {
+      st.overflow_may_accept_unk = true
+    }
+    st.acc_unk_reasons = merge_sorted_strings(
+      st.acc_unk_reasons,
+      merge_sorted_strings(extra_reasons, sub.acc_unk_reasons),
+    )
+  }
+}
+
+///|
+/// Merges accepted flows from a subchain reached via an opaque call edge that does NOT explicitly
+/// constrain destination ports (`rule.has_unmodeled_match && !rule.has_explicit_dst_port`, P1-1):
+/// - Subchain accepts WITH `explicit_dst == true` are preserved into `st.acc_may` (never `acc_def`)
+///   with the call edge's conditions merged in;
+/// - Subchain accepts WITHOUT `explicit_dst` are routed strictly to `st.acc_unk` so unverified
+///   concrete services are never fabricated.
+fn merge_sub_accept_opaque_unknown_dst(
+  st : ChainFlowState,
+  sub : ChainFlowResult,
+  extra_reasons : Array[String],
+  extra_span : SourceSpan?,
+) -> Unit {
+  let explicit_entries : Array[AcceptedBox] = []
+  let unknown_entries : Array[AcceptedBox] = []
+  for e in sub.acc_def {
+    if e.explicit_dst {
+      explicit_entries.push(e)
+    } else {
+      unknown_entries.push(e)
+    }
+  }
+  for e in sub.acc_may {
+    if e.explicit_dst {
+      explicit_entries.push(e)
+    } else {
+      unknown_entries.push(e)
+    }
+  }
+  if !explicit_entries.is_empty() || sub.overflow_may_accept_explicit {
+    let (next_may, ov) = append_accepted_boxes(st.acc_may, explicit_entries)
+    st.acc_may = next_may
+    if ov || sub.overflow_may_accept_explicit {
+      st.overflow_may_accept_explicit = true
+    }
+    let sub_rs = merge_sorted_strings(
+      sub.acc_may_reasons,
+      sub.acc_iface_reasons,
+    )
+    let sub_sp = merge_min_opt_span(sub.acc_may_span, sub.acc_iface_span)
+    st.acc_may_reasons = merge_sorted_strings(
+      st.acc_may_reasons,
+      merge_sorted_strings(extra_reasons, sub_rs),
+    )
+    st.acc_may_span = merge_min_opt_span(
+      st.acc_may_span,
+      merge_min_opt_span(extra_span, sub_sp),
+    )
+  }
+  let (u1, ovu1) = append_accepted_boxes(st.acc_unk, unknown_entries)
+  let (u2, ovu2) = append_accepted_boxes(u1, sub.acc_unk)
+  if !unknown_entries.is_empty() ||
+    !sub.acc_unk.is_empty() ||
+    sub.overflow_may_accept_any ||
+    sub.overflow_may_accept_unk {
+    st.acc_unk = u2
+    if ovu1 ||
+      ovu2 ||
+      sub.overflow_may_accept_any ||
+      sub.overflow_may_accept_unk {
+      st.overflow_may_accept_unk = true
+    }
+    st.acc_unk_reasons = merge_sorted_strings(
+      st.acc_unk_reasons,
+      merge_sorted_strings(extra_reasons, sub.acc_unk_reasons),
     )
   }
 }
@@ -2834,17 +3448,24 @@ fn eval_named_chain_for_flow(
   if contains_string(visited, target) {
     return {
       ret_def: [],
+      ret_iface_reasons: [],
+      ret_iface_span: None,
       ret_may: copy_probe_boxes(incoming),
       may_reasons: [target],
       may_span: Some(call_span),
       acc_def: [],
+      acc_iface_reasons: [],
+      acc_iface_span: None,
       acc_may: [],
-      acc_def_spans: [],
-      acc_may_spans: [],
       acc_may_reasons: [],
       acc_may_span: None,
+      acc_unk: [],
+      acc_unk_reasons: [],
       overflow_may_return: false,
-      overflow_may_accept: false,
+      overflow_may_accept_explicit: false,
+      overflow_may_accept_any: false,
+      overflow_may_accept_unk: false,
+      aborted_by_budget: false,
       hit_cycle: true,
     }
   }
@@ -2853,17 +3474,24 @@ fn eval_named_chain_for_flow(
     None =>
       return {
         ret_def: [],
+        ret_iface_reasons: [],
+        ret_iface_span: None,
         ret_may: copy_probe_boxes(incoming),
         may_reasons: [target],
         may_span: Some(call_span),
         acc_def: [],
+        acc_iface_reasons: [],
+        acc_iface_span: None,
         acc_may: [],
-        acc_def_spans: [],
-        acc_may_spans: [],
         acc_may_reasons: [],
         acc_may_span: None,
+        acc_unk: [],
+        acc_unk_reasons: [],
         overflow_may_return: false,
-        overflow_may_accept: false,
+        overflow_may_accept_explicit: false,
+        overflow_may_accept_any: false,
+        overflow_may_accept_unk: false,
+        aborted_by_budget: false,
         hit_cycle: false,
       }
   }
@@ -2872,17 +3500,24 @@ fn eval_named_chain_for_flow(
     None =>
       return {
         ret_def: [],
+        ret_iface_reasons: [],
+        ret_iface_span: None,
         ret_may: copy_probe_boxes(incoming),
         may_reasons: [target],
         may_span: Some(call_span),
         acc_def: [],
+        acc_iface_reasons: [],
+        acc_iface_span: None,
         acc_may: [],
-        acc_def_spans: [],
-        acc_may_spans: [],
         acc_may_reasons: [],
         acc_may_span: None,
+        acc_unk: [],
+        acc_unk_reasons: [],
         overflow_may_return: false,
-        overflow_may_accept: false,
+        overflow_may_accept_explicit: false,
+        overflow_may_accept_any: false,
+        overflow_may_accept_unk: false,
+        aborted_by_budget: false,
         hit_cycle: false,
       }
   }
@@ -2906,6 +3541,7 @@ fn eval_named_chain_for_flow(
   )
   // Cache pure (acyclic, non-budget-exhausted) subchain summaries up to `max_flow_memo_entries`.
   if !res.hit_cycle &&
+    !res.aborted_by_budget &&
     !budget.budget_exhausted &&
     budget.memo.length() < max_flow_memo_entries {
     budget.memo.push({
@@ -2924,17 +3560,24 @@ fn eval_named_chain_for_flow(
 fn empty_chain_flow_result() -> ChainFlowResult {
   {
     ret_def: [],
+    ret_iface_reasons: [],
+    ret_iface_span: None,
     ret_may: [],
     may_reasons: [],
     may_span: None,
     acc_def: [],
+    acc_iface_reasons: [],
+    acc_iface_span: None,
     acc_may: [],
-    acc_def_spans: [],
-    acc_may_spans: [],
     acc_may_reasons: [],
     acc_may_span: None,
+    acc_unk: [],
+    acc_unk_reasons: [],
     overflow_may_return: false,
-    overflow_may_accept: false,
+    overflow_may_accept_explicit: false,
+    overflow_may_accept_any: false,
+    overflow_may_accept_unk: false,
+    aborted_by_budget: false,
     hit_cycle: false,
   }
 }
@@ -3393,7 +4036,8 @@ fn has_tuple_negation(rule : Rule) -> Bool {
 /// Evaluates a live `ACCEPT` rule under all satisfiable `inbound_contexts` reaching its chain:
 /// - Reuses incremental per-`(ctx, channel)` surviving prefix states strictly in `O(1)` (P1-2, P2-1);
 /// - Intersects surviving regions with `rule`'s `(dst_ip, src_port, eff_ifaces)` BEFORE coverage checks (P1-2, P1-3);
-/// - Records emitted `(line, port, proto)` alerts so policy-wide aggregation avoids duplicates (P1-1).
+/// - Collapses complementary interface partitions before separating unconditional (`FW007`) from conditional (`FW008`);
+/// - Records emitted `(line, port, proto)` alerts and unknown-scope lines so policy-wide aggregation avoids duplicates.
 fn check_sensitive_port_exposure(
   table_name : String,
   chain_name : String,
@@ -3403,6 +4047,8 @@ fn check_sensitive_port_exposure(
   prefix_states : Array[Array[ChainFlowState]],
   reported_direct : Array[ReportedRuleChannel],
   reported_gated : Array[ReportedRuleChannel],
+  reported_unknown_lines : Array[Int32],
+  emitted_gated : Array[EmittedGatedDiag],
   diagnostics : Array[Diagnostic],
 ) -> Unit {
   if rule.action != Accept {
@@ -3505,26 +4151,41 @@ fn check_sensitive_port_exposure(
         if !eff_proto.contains(ch.proto) || !eff_dst_port.contains_port(ch.port) {
           continue
         }
-        let (surv_def, surv_may, surv_reasons, surv_overflow) = surviving_flow_at_rule(
+        let (surv_def, surv_may, surv_reasons, surv_iface_reasons, surv_overflow
+        ) = surviving_flow_at_rule(
           eff_dst_ip,
           eff_src_port,
           eff_ifaces,
           prefix_states[ctx_idx][c_idx],
         )
-        if reaches_broad_internet(surv_def, is_ipv6) {
-          if path_gated {
+        let collapsed_def = collapse_complementary_iface_boxes(surv_def)
+        if path_gated {
+          if reaches_broad_internet(collapsed_def, is_ipv6) ||
+            surv_overflow ||
+            reaches_broad_internet_union(collapsed_def, surv_may, is_ipv6) {
             record_gated_channel_finding(gated_findings, ch, combined_conds)
-          } else {
+          }
+        } else {
+          let uncond_def = filter_unconditional_boxes(collapsed_def)
+          if reaches_broad_internet(uncond_def, is_ipv6) {
             push_unique_channel(direct_channels, ch)
+          } else if surv_overflow ||
+            reaches_broad_internet_union(collapsed_def, surv_may, is_ipv6) {
+            let mut conds = combined_conds
+            if !surv_may.is_empty() || surv_overflow {
+              conds = merge_sorted_strings(conds, surv_reasons)
+            }
+            let iface_def = filter_conditional_boxes(collapsed_def)
+            if !iface_def.is_empty() {
+              let irs = if !surv_iface_reasons.is_empty() {
+                surv_iface_reasons
+              } else {
+                collect_box_iface_labels(iface_def)
+              }
+              conds = merge_sorted_strings(conds, irs)
+            }
+            record_gated_channel_finding(gated_findings, ch, conds)
           }
-        } else if surv_overflow ||
-          reaches_broad_internet_union(surv_def, surv_may, is_ipv6) {
-          let conds = if path_gated {
-            combined_conds
-          } else {
-            merge_sorted_strings(combined_conds, surv_reasons)
-          }
-          record_gated_channel_finding(gated_findings, ch, conds)
         }
       }
     }
@@ -3553,10 +4214,12 @@ fn check_sensitive_port_exposure(
     })
   }
   let remaining_gated_channels : Array[SensitiveChannelKey] = []
+  let remaining_gated_findings : Array[GatedChannelFinding] = []
   let mut remaining_gated_conds : Array[String] = []
   for gf in gated_findings {
     if !contains_channel(direct_channels, gf.key) {
       remaining_gated_channels.push(gf.key)
+      remaining_gated_findings.push(gf)
       remaining_gated_conds = merge_sorted_strings(
         remaining_gated_conds,
         gf.conditions,
@@ -3573,6 +4236,12 @@ fn check_sensitive_port_exposure(
     }
     let ports_str = format_channel_list(remaining_gated_channels)
     let conds_str = join_comma(remaining_gated_conds)
+    emitted_gated.push({
+      diag_index: diagnostics.length(),
+      line: rule.line,
+      any_cidr,
+      findings: remaining_gated_findings,
+    })
     diagnostics.push({
       code: "FW008",
       severity: Info,
@@ -3586,6 +4255,7 @@ fn check_sensitive_port_exposure(
     })
   }
   if unknown_scope && direct_channels.length() < total_sensitive_channel_count {
+    reported_unknown_lines.push(rule.line)
     let conds_str = join_comma(unknown_conds)
     diagnostics.push({
       code: "FW008",
@@ -3602,14 +4272,14 @@ fn check_sensitive_port_exposure(
 }
 
 ///|
-/// Computes the surviving `(rem_def, rem_may, reasons, overflow)` reaching the current rule in `O(1)`
-/// by intersecting the incremental `prefix_state` with `(eff_dst_ip, eff_src_port, eff_ifaces)`.
+/// Computes the surviving `(rem_def, rem_may, may_reasons, iface_reasons, overflow)` reaching
+/// the current rule in `O(1)` by intersecting `prefix_state` with `(eff_dst_ip, eff_src_port, eff_ifaces)`.
 fn surviving_flow_at_rule(
   eff_dst_ip : IpRange,
   eff_src_port : PortSet,
   eff_ifaces : Array[IfaceConstraint],
   prefix_state : ChainFlowState,
-) -> (Array[ProbeBox], Array[ProbeBox], Array[String], Bool) {
+) -> (Array[ProbeBox], Array[ProbeBox], Array[String], Array[String], Bool) {
   let (d, ov1) = intersect_boxes_with_target(
     prefix_state.rem_def,
     eff_dst_ip,
@@ -3626,6 +4296,7 @@ fn surviving_flow_at_rule(
     d,
     m,
     prefix_state.rem_may_reasons,
+    prefix_state.rem_iface_reasons,
     prefix_state.overflow_may_return || ov1 || ov2,
   )
 }
@@ -3789,7 +4460,7 @@ fn has_unblocked_sensitive_in_portset(
     if !proto.contains(ch.proto) || !dst_port.contains_port(ch.port) {
       continue
     }
-    let (surv_def, surv_may, _, surv_overflow) = surviving_flow_at_rule(
+    let (surv_def, surv_may, _, _, surv_overflow) = surviving_flow_at_rule(
       dst_ip,
       src_port,
       eff_ifaces,
@@ -3942,72 +4613,822 @@ fn copy_int_array(xs : Array[Int32]) -> Array[Int32] {
 }
 
 ///|
-/// Collects candidate earlier live rule indices whose `src_ip` covers `src_cidr`.
-fn collect_cover_candidates(
-  src_cidr : CachedSrcCidr,
-  v4_trie : Ipv4Trie[Int32],
-  v6_trie : Ipv6Trie[Int32],
-  v4_non_cidr : Array[Int32],
-  v6_non_cidr : Array[Int32],
-  v4_all_live : Array[Int32],
-  v6_all_live : Array[Int32],
-) -> Array[Int32] {
-  match src_cidr {
-    V4Cidr(cidr) => {
-      let out = v4_trie.covering_prefixes(cidr)
-      for idx in v4_non_cidr {
-        out.push(idx)
+/// Wraps `boxes` into `AcceptedBox` entries tagged with `explicit_dst` and `[span]`.
+fn make_accepted_boxes(
+  boxes : Array[ProbeBox],
+  explicit_dst : Bool,
+  span : SourceSpan,
+) -> Array[AcceptedBox] {
+  let out : Array[AcceptedBox] = []
+  for b in boxes {
+    out.push({ box: b, explicit_dst, spans: [span], })
+  }
+  out
+}
+
+///|
+/// Shallow-copies an `Array[AcceptedBox]` (copying each entry's span list).
+fn copy_accepted_boxes(xs : Array[AcceptedBox]) -> Array[AcceptedBox] {
+  let out : Array[AcceptedBox] = []
+  for x in xs {
+    out.push({
+      box: x.box,
+      explicit_dst: x.explicit_dst,
+      spans: copy_spans(x.spans),
+    })
+  }
+  out
+}
+
+///|
+/// Appends `item` into `dst` bounded by `max_probe_boxes`, merging spans on identical
+/// `(box, explicit_dst)` pairs. Returns `true` on budget overflow.
+fn push_bounded_accepted(dst : Array[AcceptedBox], item : AcceptedBox) -> Bool {
+  for existing in dst {
+    if existing.box == item.box && existing.explicit_dst == item.explicit_dst {
+      for sp in item.spans {
+        push_unique_span(existing.spans, sp)
       }
-      out
+      return false
     }
-    V4NonCidr => v4_all_live
-    V6Cidr(cidr) => {
-      let out = v6_trie.covering_prefixes(cidr)
-      for idx in v6_non_cidr {
-        out.push(idx)
-      }
-      out
-    }
-    V6NonCidr => v6_all_live
+  }
+  if dst.length() < max_probe_boxes {
+    dst.push({
+      box: item.box,
+      explicit_dst: item.explicit_dst,
+      spans: copy_spans(item.spans),
+    })
+    false
+  } else {
+    true
   }
 }
 
 ///|
-/// Collects candidate earlier live rule indices whose `src_ip` overlaps `src_cidr`.
-/// Because CIDR prefixes form dyadic binary intervals, two CIDRs overlap iff one covers the other.
-fn collect_overlap_candidates(
+/// Merges two `AcceptedBox` arrays bounded by `max_probe_boxes`, returning `(merged, overflow)`.
+fn append_accepted_boxes(
+  a : Array[AcceptedBox],
+  b : Array[AcceptedBox],
+) -> (Array[AcceptedBox], Bool) {
+  let out = copy_accepted_boxes(a)
+  let mut overflow = false
+  for item in b {
+    if push_bounded_accepted(out, item) {
+      overflow = true
+    }
+  }
+  (out, overflow)
+}
+
+///|
+/// Returns a copy of `entries` with `explicit_dst` promoted to `true`.
+fn mark_accepted_explicit(entries : Array[AcceptedBox]) -> Array[AcceptedBox] {
+  let out : Array[AcceptedBox] = []
+  for e in entries {
+    out.push({ box: e.box, explicit_dst: true, spans: copy_spans(e.spans), })
+  }
+  out
+}
+
+///|
+/// Returns `true` if any `AcceptedBox` in `entries` has `explicit_dst == true`.
+fn has_explicit_accepted(entries : Array[AcceptedBox]) -> Bool {
+  for e in entries {
+    if e.explicit_dst {
+      return true
+    }
+  }
+  false
+}
+
+///|
+/// Returns `true` if any `ProbeBox` in `boxes` carries non-empty interface constraints.
+fn has_conditional_iface_boxes(boxes : Array[ProbeBox]) -> Bool {
+  for b in boxes {
+    if !b.ifaces.is_empty() {
+      return true
+    }
+  }
+  false
+}
+
+///|
+/// Returns `true` if any `AcceptedBox` in `entries` carries non-empty interface constraints.
+fn has_conditional_iface_accepted(entries : Array[AcceptedBox]) -> Bool {
+  for e in entries {
+    if !e.box.ifaces.is_empty() {
+      return true
+    }
+  }
+  false
+}
+
+///|
+/// Extracts the underlying `ProbeBox` array from `entries`.
+fn accepted_to_boxes(entries : Array[AcceptedBox]) -> Array[ProbeBox] {
+  let out : Array[ProbeBox] = []
+  for e in entries {
+    out.push(e.box)
+  }
+  out
+}
+
+///|
+/// Collects all unique source spans referenced across `entries`.
+fn collect_accepted_spans(entries : Array[AcceptedBox]) -> Array[SourceSpan] {
+  let out : Array[SourceSpan] = []
+  for e in entries {
+    for sp in e.spans {
+      push_unique_span(out, sp)
+    }
+  }
+  out
+}
+
+///|
+/// Filters `boxes` to only interface-free (`ifaces.is_empty()`) unconditional boxes.
+fn filter_unconditional_boxes(boxes : Array[ProbeBox]) -> Array[ProbeBox] {
+  let out : Array[ProbeBox] = []
+  for b in boxes {
+    if b.ifaces.is_empty() {
+      out.push(b)
+    }
+  }
+  out
+}
+
+///|
+/// Filters `boxes` to only interface-constrained (`!ifaces.is_empty()`) boxes.
+fn filter_conditional_boxes(boxes : Array[ProbeBox]) -> Array[ProbeBox] {
+  let out : Array[ProbeBox] = []
+  for b in boxes {
+    if !b.ifaces.is_empty() {
+      out.push(b)
+    }
+  }
+  out
+}
+
+///|
+/// Filters `entries` to only interface-free (`box.ifaces.is_empty()`) unconditional entries.
+fn filter_unconditional_accepted(
+  entries : Array[AcceptedBox],
+) -> Array[AcceptedBox] {
+  let out : Array[AcceptedBox] = []
+  for e in entries {
+    if e.box.ifaces.is_empty() {
+      out.push(e)
+    }
+  }
+  out
+}
+
+///|
+/// Formats all distinct interface constraints appearing across `boxes`.
+fn collect_box_iface_labels(boxes : Array[ProbeBox]) -> Array[String] {
+  let mut out : Array[String] = []
+  for b in boxes {
+    out = merge_sorted_strings(out, format_iface_constraint_list(b.ifaces))
+  }
+  out
+}
+
+///|
+/// Returns `true` if any span in `spans` matches a line already reported in `lines`.
+fn any_span_line_reported(
+  spans : Array[SourceSpan],
+  lines : Array[Int32],
+) -> Bool {
+  for sp in spans {
+    for ln in lines {
+      if sp.line == ln {
+        return true
+      }
+    }
+  }
+  false
+}
+
+///|
+/// Intersects the L3/L4 coordinates `(src_ip, dst_ip, src_port)` of two `ProbeBox`es.
+fn intersect_probe_box_l3l4(
+  a : ProbeBox,
+  b : ProbeBox,
+) -> (IpRange, IpRange, PortSet)? {
+  match a.src_ip.intersect(b.src_ip) {
+    None => None
+    Some(si) =>
+      match a.dst_ip.intersect(b.dst_ip) {
+        None => None
+        Some(di) =>
+          match a.src_port.intersect(b.src_port) {
+            None => None
+            Some(sp) => Some((si, di, sp))
+          }
+      }
+  }
+}
+
+///|
+/// Performs one sound DNF consensus/resolution step on two canonical interface conjunctions
+/// `a` and `b` (P1-2): when `a` has positive `pat1` and `b` has negated `!pat2` (or vice versa)
+/// on the same direction with `iface_pattern_covers(pat1, pat2)` — proving `pat1 ∨ !pat2 = true`
+/// — returns `merge_iface_constraints(a \ {ca}, b \ {cb})`.
+/// Narrow non-exhaustive pairs like `-i eth0` vs `! -i eth+` fail `iface_pattern_covers` and
+/// return `None`.
+fn resolve_iface_constraints(
+  a : Array[IfaceConstraint],
+  b : Array[IfaceConstraint],
+) -> Array[IfaceConstraint]? {
+  for i in 0..<a.length() {
+    let ca = a[i]
+    for j in 0..<b.length() {
+      let cb = b[j]
+      if ca.is_out != cb.is_out || ca.negated == cb.negated {
+        continue
+      }
+      let pos = if !ca.negated { ca } else { cb }
+      let neg = if ca.negated { ca } else { cb }
+      if !iface_pattern_covers(pos.name, neg.name) {
+        continue
+      }
+      let a_rest : Array[IfaceConstraint] = []
+      for k in 0..<a.length() {
+        if k != i {
+          a_rest.push(a[k])
+        }
+      }
+      let b_rest : Array[IfaceConstraint] = []
+      for k in 0..<b.length() {
+        if k != j {
+          b_rest.push(b[k])
+        }
+      }
+      if merge_iface_constraints(a_rest, b_rest) is Some(resolvent) {
+        return Some(resolvent)
+      }
+    }
+  }
+  None
+}
+
+///|
+/// Collapses complementary exact interface-constrained `ProbeBox`es on overlapping L3/L4 regions
+/// using sound DNF interface resolution (P1-2). Strictly bounded in iterations and box count.
+fn collapse_complementary_iface_boxes(
+  boxes : Array[ProbeBox],
+) -> Array[ProbeBox] {
+  if boxes.length() <= 1 {
+    return copy_probe_boxes(boxes)
+  }
+  let mut work = copy_probe_boxes(boxes)
+  let max_iters = 64
+  let max_work = max_probe_boxes * 2
+  for _ in 0..<max_iters {
+    let mut changed = false
+    let n = work.length()
+    for i in 0..<n {
+      if work[i].ifaces.is_empty() {
+        continue
+      }
+      for j in (i + 1)..<n {
+        if work[j].ifaces.is_empty() {
+          continue
+        }
+        if intersect_probe_box_l3l4(work[i], work[j]) is Some((si, di, sp)) {
+          if resolve_iface_constraints(work[i].ifaces, work[j].ifaces)
+            is Some(res_ifaces) {
+            let resolved : ProbeBox = {
+              src_ip: si,
+              dst_ip: di,
+              src_port: sp,
+              ifaces: res_ifaces,
+            }
+            if !box_covered_by_any(resolved, work) {
+              let next : Array[ProbeBox] = []
+              for w in work {
+                if !box_covered_by_any(w, [resolved]) {
+                  next.push(w)
+                }
+              }
+              if next.length() < max_work {
+                next.push(resolved)
+                work = next
+                changed = true
+                break
+              }
+            }
+          }
+        }
+      }
+      if changed {
+        break
+      }
+    }
+    if !changed {
+      break
+    }
+  }
+  work
+}
+
+///|
+/// Returns `true` if `target` is covered by an `AcceptedBox` in `coverers` with equal or
+/// stronger `explicit_dst` provenance.
+fn accepted_covered_by_any(
+  target : AcceptedBox,
+  coverers : Array[AcceptedBox],
+) -> Bool {
+  for c in coverers {
+    if (!target.explicit_dst || c.explicit_dst) &&
+      c.box.src_ip.contains(target.box.src_ip) &&
+      c.box.dst_ip.contains(target.box.dst_ip) &&
+      c.box.src_port.contains(target.box.src_port) &&
+      ifaces_entail_all(target.box.ifaces, c.box.ifaces) {
+      return true
+    }
+  }
+  false
+}
+
+///|
+/// Collapses complementary exact interface-constrained `AcceptedBox`es on overlapping L3/L4
+/// regions, merging contributing rule spans and preserving `explicit_dst` conservatively (P1-2).
+fn collapse_accepted_boxes(entries : Array[AcceptedBox]) -> Array[AcceptedBox] {
+  if entries.length() <= 1 {
+    return copy_accepted_boxes(entries)
+  }
+  let mut work = copy_accepted_boxes(entries)
+  let max_iters = 64
+  let max_work = max_probe_boxes * 2
+  for _ in 0..<max_iters {
+    let mut changed = false
+    let n = work.length()
+    for i in 0..<n {
+      if work[i].box.ifaces.is_empty() {
+        continue
+      }
+      for j in (i + 1)..<n {
+        if work[j].box.ifaces.is_empty() {
+          continue
+        }
+        if intersect_probe_box_l3l4(work[i].box, work[j].box)
+          is Some((si, di, sp)) {
+          if resolve_iface_constraints(work[i].box.ifaces, work[j].box.ifaces)
+            is Some(res_ifaces) {
+            let merged_spans = copy_spans(work[i].spans)
+            for sp_item in work[j].spans {
+              push_unique_span(merged_spans, sp_item)
+            }
+            let resolved : AcceptedBox = {
+              box: { src_ip: si, dst_ip: di, src_port: sp, ifaces: res_ifaces, },
+              explicit_dst: work[i].explicit_dst && work[j].explicit_dst,
+              spans: merged_spans,
+            }
+            if !accepted_covered_by_any(resolved, work) {
+              let next : Array[AcceptedBox] = []
+              for w in work {
+                if !accepted_covered_by_any(w, [resolved]) {
+                  next.push(w)
+                }
+              }
+              if next.length() < max_work {
+                next.push(resolved)
+                work = next
+                changed = true
+                break
+              }
+            }
+          }
+        }
+      }
+      if changed {
+        break
+      }
+    }
+    if !changed {
+      break
+    }
+  }
+  work
+}
+
+///|
+/// Creates an empty IP-dimension-indexed `ExactRuleIndex` (P2-1).
+fn new_exact_rule_index() -> ExactRuleIndex {
+  {
+    src_v4_trie: Ipv4Trie::new(),
+    src_v6_trie: Ipv6Trie::new(),
+    src_v4_non_cidr: [],
+    src_v6_non_cidr: [],
+    src_v4_all: [],
+    src_v6_all: [],
+    dst_v4_trie: Ipv4Trie::new(),
+    dst_v6_trie: Ipv6Trie::new(),
+    dst_v4_non_cidr: [],
+    dst_v6_non_cidr: [],
+    dst_v4_all: [],
+    dst_v6_all: [],
+  }
+}
+
+///|
+/// Creates an empty protocol/port/IP-indexed `RuleCandidateIndex` (P2-1).
+fn new_rule_candidate_index() -> RuleCandidateIndex {
+  {
+    wide_by_proto: Map([]),
+    single_dport: Map([]),
+    all_by_proto: Map([]),
+    all_rules: new_exact_rule_index(),
+  }
+}
+
+///|
+/// Maps `Protocol` to a compact deterministic integer bucket tag (`0` for `Any`).
+fn proto_bucket_tag(proto : Protocol) -> Int32 {
+  match proto {
+    Any => 0
+    Tcp => 1
+    Udp => 2
+    Icmp => 3
+    Icmpv6 => 4
+    Other(n) => 100 + n
+  }
+}
+
+///|
+/// Returns `Some(port)` iff `ps` consists of a single exact port, or `None` for wider port sets.
+fn single_port_of(ps : PortSet) -> Int32? {
+  let rs = ps.ranges()
+  if rs.length() == 1 && rs[0].start == rs[0].end {
+    Some(rs[0].start)
+  } else {
+    None
+  }
+}
+
+///|
+/// Packs `(proto_tag, port)` into a collision-free `Int64` map key.
+fn single_dport_key(proto_tag : Int32, port : Int32) -> Int64 {
+  (proto_tag.to_int64() << 32) | (port.to_int64() & 0xFFFF_FFFFL)
+}
+
+///|
+/// Inserts rule index `rule_idx` into `idx`, indexing `src_ip.is_any() && !dst_ip.is_any()`
+/// rules into the `dst_ip` trie so same-source/distinct-destination chains avoid root crowding.
+fn insert_into_exact_index(
+  idx : ExactRuleIndex,
+  rule : Rule,
+  rule_idx : Int32,
+) -> Unit {
+  if rule.match_space.src_ip.is_any() && !rule.match_space.dst_ip.is_any() {
+    match cache_src_cidr(rule.match_space.dst_ip) {
+      V4Cidr(cidr) => {
+        idx.dst_v4_all.push(rule_idx)
+        idx.dst_v4_trie.insert(cidr, rule_idx)
+      }
+      V4NonCidr => {
+        idx.dst_v4_all.push(rule_idx)
+        idx.dst_v4_non_cidr.push(rule_idx)
+      }
+      V6Cidr(cidr) => {
+        idx.dst_v6_all.push(rule_idx)
+        idx.dst_v6_trie.insert(cidr, rule_idx)
+      }
+      V6NonCidr => {
+        idx.dst_v6_all.push(rule_idx)
+        idx.dst_v6_non_cidr.push(rule_idx)
+      }
+    }
+  } else {
+    match cache_src_cidr(rule.match_space.src_ip) {
+      V4Cidr(cidr) => {
+        idx.src_v4_all.push(rule_idx)
+        idx.src_v4_trie.insert(cidr, rule_idx)
+      }
+      V4NonCidr => {
+        idx.src_v4_all.push(rule_idx)
+        idx.src_v4_non_cidr.push(rule_idx)
+      }
+      V6Cidr(cidr) => {
+        idx.src_v6_all.push(rule_idx)
+        idx.src_v6_trie.insert(cidr, rule_idx)
+      }
+      V6NonCidr => {
+        idx.src_v6_all.push(rule_idx)
+        idx.src_v6_non_cidr.push(rule_idx)
+      }
+    }
+  }
+}
+
+///|
+/// Inserts a live exact rule into `index` partitioned by `(proto, single_dport)` (P2-1).
+fn insert_rule_into_candidate_index(
+  index : RuleCandidateIndex,
+  rule : Rule,
+  rule_idx : Int32,
+  track_all : Bool,
+) -> Unit {
+  let p_tag = proto_bucket_tag(rule.match_space.proto)
+  match single_port_of(rule.match_space.dst_port) {
+    Some(port) => {
+      let key = single_dport_key(p_tag, port)
+      let bucket = match index.single_dport.get(key) {
+        Some(b) => b
+        None => {
+          let b = new_exact_rule_index()
+          index.single_dport[key] = b
+          b
+        }
+      }
+      insert_into_exact_index(bucket, rule, rule_idx)
+    }
+    None => {
+      let bucket = match index.wide_by_proto.get(p_tag) {
+        Some(b) => b
+        None => {
+          let b = new_exact_rule_index()
+          index.wide_by_proto[p_tag] = b
+          b
+        }
+      }
+      insert_into_exact_index(bucket, rule, rule_idx)
+    }
+  }
+  if track_all {
+    let proto_all = match index.all_by_proto.get(p_tag) {
+      Some(b) => b
+      None => {
+        let b = new_exact_rule_index()
+        index.all_by_proto[p_tag] = b
+        b
+      }
+    }
+    insert_into_exact_index(proto_all, rule, rule_idx)
+    insert_into_exact_index(index.all_rules, rule, rule_idx)
+  }
+}
+
+///|
+/// Appends all covering candidate rule indices from `idx` for `(src_cidr, dst_cidr)` into `out`.
+fn collect_cover_from_exact_index(
+  idx : ExactRuleIndex,
   src_cidr : CachedSrcCidr,
-  v4_trie : Ipv4Trie[Int32],
-  v6_trie : Ipv6Trie[Int32],
-  v4_non_cidr : Array[Int32],
-  v6_non_cidr : Array[Int32],
-  v4_all_live : Array[Int32],
-  v6_all_live : Array[Int32],
-) -> Array[Int32] {
+  dst_cidr : CachedSrcCidr,
+  dst_is_any : Bool,
+  out : Array[Int32],
+) -> Unit {
   match src_cidr {
     V4Cidr(cidr) => {
-      let out = v4_trie.covering_prefixes(cidr)
-      let covered = v4_trie.covered_prefixes(cidr)
-      for idx in covered {
-        out.push(idx)
+      for r in idx.src_v4_trie.covering_prefixes(cidr) {
+        out.push(r)
       }
-      for idx in v4_non_cidr {
-        out.push(idx)
+      for r in idx.src_v4_non_cidr {
+        out.push(r)
       }
-      out
     }
-    V4NonCidr => copy_int_array(v4_all_live)
+    V4NonCidr =>
+      for r in idx.src_v4_all {
+        out.push(r)
+      }
     V6Cidr(cidr) => {
-      let out = v6_trie.covering_prefixes(cidr)
-      let covered = v6_trie.covered_prefixes(cidr)
-      for idx in covered {
-        out.push(idx)
+      for r in idx.src_v6_trie.covering_prefixes(cidr) {
+        out.push(r)
       }
-      for idx in v6_non_cidr {
-        out.push(idx)
+      for r in idx.src_v6_non_cidr {
+        out.push(r)
       }
-      out
     }
-    V6NonCidr => copy_int_array(v6_all_live)
+    V6NonCidr =>
+      for r in idx.src_v6_all {
+        out.push(r)
+      }
   }
+  // Rules stored in `dst_*` have `!prev.dst_ip.is_any()`, so they can never cover `dst_is_any`.
+  if !dst_is_any {
+    match dst_cidr {
+      V4Cidr(cidr) => {
+        for r in idx.dst_v4_trie.covering_prefixes(cidr) {
+          out.push(r)
+        }
+        for r in idx.dst_v4_non_cidr {
+          out.push(r)
+        }
+      }
+      V4NonCidr =>
+        for r in idx.dst_v4_all {
+          out.push(r)
+        }
+      V6Cidr(cidr) => {
+        for r in idx.dst_v6_trie.covering_prefixes(cidr) {
+          out.push(r)
+        }
+        for r in idx.dst_v6_non_cidr {
+          out.push(r)
+        }
+      }
+      V6NonCidr =>
+        for r in idx.dst_v6_all {
+          out.push(r)
+        }
+    }
+  }
+}
+
+///|
+/// Appends all overlapping candidate rule indices from `idx` for `(src_cidr, dst_cidr)` into `out`.
+fn collect_overlap_from_exact_index(
+  idx : ExactRuleIndex,
+  src_cidr : CachedSrcCidr,
+  dst_cidr : CachedSrcCidr,
+  out : Array[Int32],
+) -> Unit {
+  match src_cidr {
+    V4Cidr(cidr) => {
+      for r in idx.src_v4_trie.covering_prefixes(cidr) {
+        out.push(r)
+      }
+      for r in idx.src_v4_trie.covered_prefixes(cidr) {
+        out.push(r)
+      }
+      for r in idx.src_v4_non_cidr {
+        out.push(r)
+      }
+    }
+    V4NonCidr =>
+      for r in copy_int_array(idx.src_v4_all) {
+        out.push(r)
+      }
+    V6Cidr(cidr) => {
+      for r in idx.src_v6_trie.covering_prefixes(cidr) {
+        out.push(r)
+      }
+      for r in idx.src_v6_trie.covered_prefixes(cidr) {
+        out.push(r)
+      }
+      for r in idx.src_v6_non_cidr {
+        out.push(r)
+      }
+    }
+    V6NonCidr =>
+      for r in copy_int_array(idx.src_v6_all) {
+        out.push(r)
+      }
+  }
+  match dst_cidr {
+    V4Cidr(cidr) => {
+      for r in idx.dst_v4_trie.covering_prefixes(cidr) {
+        out.push(r)
+      }
+      for r in idx.dst_v4_trie.covered_prefixes(cidr) {
+        out.push(r)
+      }
+      for r in idx.dst_v4_non_cidr {
+        out.push(r)
+      }
+    }
+    V4NonCidr =>
+      for r in copy_int_array(idx.dst_v4_all) {
+        out.push(r)
+      }
+    V6Cidr(cidr) => {
+      for r in idx.dst_v6_trie.covering_prefixes(cidr) {
+        out.push(r)
+      }
+      for r in idx.dst_v6_trie.covered_prefixes(cidr) {
+        out.push(r)
+      }
+      for r in idx.dst_v6_non_cidr {
+        out.push(r)
+      }
+    }
+    V6NonCidr =>
+      for r in copy_int_array(idx.dst_v6_all) {
+        out.push(r)
+      }
+  }
+}
+
+///|
+/// Collects only protocol-, destination-port-, and IP-compatible earlier rules that could
+/// possibly cover `cur` (P2-1).
+fn collect_cover_candidates_from_index(
+  index : RuleCandidateIndex,
+  cur : Rule,
+) -> Array[Int32] {
+  let out : Array[Int32] = []
+  let src_cidr = cache_src_cidr(cur.match_space.src_ip)
+  let dst_cidr = cache_src_cidr(cur.match_space.dst_ip)
+  let dst_is_any = cur.match_space.dst_ip.is_any()
+  let cur_tag = proto_bucket_tag(cur.match_space.proto)
+  if index.wide_by_proto.get(0) is Some(b) {
+    collect_cover_from_exact_index(b, src_cidr, dst_cidr, dst_is_any, out)
+  }
+  if cur_tag != 0 {
+    if index.wide_by_proto.get(cur_tag) is Some(b) {
+      collect_cover_from_exact_index(b, src_cidr, dst_cidr, dst_is_any, out)
+    }
+  }
+  if single_port_of(cur.match_space.dst_port) is Some(port) {
+    if index.single_dport.get(single_dport_key(0, port)) is Some(b) {
+      collect_cover_from_exact_index(b, src_cidr, dst_cidr, dst_is_any, out)
+    }
+    if cur_tag != 0 {
+      if index.single_dport.get(single_dport_key(cur_tag, port)) is Some(b) {
+        collect_cover_from_exact_index(b, src_cidr, dst_cidr, dst_is_any, out)
+      }
+    }
+  }
+  out
+}
+
+///|
+/// Collects only protocol-, destination-port-, and IP-compatible earlier terminal verdict rules
+/// that could possibly overlap `cur` for `FW003` (P2-1).
+fn collect_overlap_candidates_from_index(
+  index : RuleCandidateIndex,
+  cur : Rule,
+) -> Array[Int32] {
+  let out : Array[Int32] = []
+  let src_cidr = cache_src_cidr(cur.match_space.src_ip)
+  let dst_cidr = cache_src_cidr(cur.match_space.dst_ip)
+  let cur_tag = proto_bucket_tag(cur.match_space.proto)
+  if cur_tag == 0 {
+    collect_overlap_from_exact_index(index.all_rules, src_cidr, dst_cidr, out)
+    return out
+  }
+  match single_port_of(cur.match_space.dst_port) {
+    Some(port) => {
+      if index.wide_by_proto.get(0) is Some(b) {
+        collect_overlap_from_exact_index(b, src_cidr, dst_cidr, out)
+      }
+      if index.wide_by_proto.get(cur_tag) is Some(b) {
+        collect_overlap_from_exact_index(b, src_cidr, dst_cidr, out)
+      }
+      if index.single_dport.get(single_dport_key(0, port)) is Some(b) {
+        collect_overlap_from_exact_index(b, src_cidr, dst_cidr, out)
+      }
+      if index.single_dport.get(single_dport_key(cur_tag, port)) is Some(b) {
+        collect_overlap_from_exact_index(b, src_cidr, dst_cidr, out)
+      }
+    }
+    None => {
+      if index.all_by_proto.get(0) is Some(b) {
+        collect_overlap_from_exact_index(b, src_cidr, dst_cidr, out)
+      }
+      if index.all_by_proto.get(cur_tag) is Some(b) {
+        collect_overlap_from_exact_index(b, src_cidr, dst_cidr, out)
+      }
+    }
+  }
+  out
+}
+
+///|
+/// Precomputes context-independent static rule occlusion (`earliest_cover[j]`) ONCE for `chain`
+/// using the protocol/port/IP candidate index and records exact candidate comparisons in `budget` (P2-1).
+fn compute_chain_occlusion(
+  chain : Chain,
+  budget : FlowEvalBudget,
+) -> Array[Int32?] {
+  let rules = chain.rules
+  let result : Array[Int32?] = []
+  let index = new_rule_candidate_index()
+  for j in 0..<rules.length() {
+    let cur = rules[j]
+    let mut earliest_cover : Int32? = None
+    if !has_tuple_negation(cur) {
+      let candidates = collect_cover_candidates_from_index(index, cur)
+      for i in candidates {
+        budget.occlusion_comparisons += 1
+        if rules[i].covers_match(cur) {
+          match earliest_cover {
+            None => earliest_cover = Some(i)
+            Some(best) => if i < best { earliest_cover = Some(i) }
+          }
+        }
+      }
+    }
+    result.push(earliest_cover)
+    if earliest_cover is None &&
+      cur.action.terminates_current_chain() &&
+      cur.is_exact_match_space() {
+      insert_rule_into_candidate_index(index, cur, j, false)
+    }
+  }
+  result
+}
+
+///|
+/// Precomputes context-independent rule occlusion once for every chain in `table` (P2-1).
+fn compute_table_occlusion(
+  table : Table,
+  budget : FlowEvalBudget,
+) -> Array[Array[Int32?]] {
+  let out : Array[Array[Int32?]] = []
+  for chain in table.chains {
+    out.push(compute_chain_occlusion(chain, budget))
+  }
+  out
 }

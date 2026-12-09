@@ -221,7 +221,224 @@ test "whitebox flow evaluation reuses memoized subchain summaries, steps prefixe
   )
   assert_eq(d_lin.length(), 0)
   assert_false(budget_lin.budget_exhausted)
-  // 20 rules * 8 channels * 3 passes (ctx propagation=0 jumps, chain incremental=160, entry audit=160) <= 480 steps
-  // (Quadratic prefix re-evaluation would take 20 * 19 / 2 * 8 = 1520+ steps in the chain pass alone!)
-  assert_true(budget_lin.steps_used <= 480)
+  // 20 rules * 8 channels * 2 passes (ctx propagation=0 jumps, chain incremental=160, entry audit=160) <= 320 steps
+  // AND protocol/port-indexed occlusion & overlap checks perform ZERO quadratic candidate comparisons!
+  assert_true(budget_lin.steps_used <= 320)
+  assert_eq(budget_lin.occlusion_comparisons, 0)
+  assert_eq(budget_lin.overlap_comparisons, 0)
+}
+
+///|
+test "whitebox budget exhaustion never promotes unscanned flow to FW007 while preserving prior proven exposure (P0-1)" {
+  // 1. Minimal counterexample: default ACCEPT + unconditional DROP with step_budget = 0
+  //    MUST emit 0 FW007 and emit FW008 explaining incomplete budget-truncated audit.
+  let drop_first =
+    #|*filter
+    #|:INPUT ACCEPT [0:0]
+    #|-A INPUT -j DROP
+    #|COMMIT
+  let t_drop_first = parse_iptables_v4(drop_first).policy
+    .find_table("filter")
+    .unwrap()
+  let (d0, b0, _) = analyze_table_rules_with_budget(t_drop_first, 0)
+  assert_true(b0.budget_exhausted)
+  assert_eq(b0.steps_used, 0)
+  let mut fw007_0 = 0
+  let mut fw008_budget_0 = 0
+  for d in d0 {
+    if d.code == "FW007" {
+      fw007_0 += 1
+    } else if d.code == "FW008" &&
+      d.message.contains("flow evaluation step budget") {
+      fw008_budget_0 += 1
+    }
+  }
+  assert_eq(fw007_0, 0)
+  assert_eq(fw008_budget_0, 1)
+  // 2. Subchain aborts midway BEFORE its catch-all DROP => MUST emit 0 FW007, only FW008!
+  let sub_abort =
+    #|*filter
+    #|:INPUT ACCEPT [0:0]
+    #|:SUB - [0:0]
+    #|-A INPUT -j SUB
+    #|-A SUB -p tcp --dport 80 -j ACCEPT
+    #|-A SUB -j DROP
+    #|COMMIT
+  let t_sub = parse_iptables_v4(sub_abort).policy.find_table("filter").unwrap()
+  // Direct eval_chain_for_flow with step_budget = 2:
+  // step 1 = INPUT `-j SUB`, step 2 = SUB `--dport 80`, step 3 aborts BEFORE SUB `-j DROP`!
+  let b_sub_direct = new_flow_eval_budget(2)
+  let root_box : ProbeBox = {
+    src_ip: IpRange::any_v4(),
+    dst_ip: IpRange::any_v4(),
+    src_port: PortSet::any(),
+    ifaces: [],
+  }
+  let res_sub = eval_chain_for_flow(
+    Some(t_sub),
+    t_sub.find_chain("INPUT").unwrap(),
+    [root_box],
+    Tcp,
+    22,
+    ["INPUT"],
+    b_sub_direct,
+  )
+  assert_true(b_sub_direct.budget_exhausted)
+  assert_true(res_sub.aborted_by_budget)
+  assert_eq(res_sub.ret_def.length(), 0)
+  assert_eq(res_sub.ret_may.length(), 1)
+  assert_true(res_sub.overflow_may_return)
+  // Table-level analysis with tight budget hitting subchain midway also emits 0 FW007 + FW008!
+  let (d_sub, b_sub, _) = analyze_table_rules_with_budget(t_sub, 10)
+  assert_true(b_sub.budget_exhausted)
+  let mut sub_fw007 = 0
+  let mut sub_fw008 = 0
+  for d in d_sub {
+    if d.code == "FW007" {
+      sub_fw007 += 1
+    } else if d.code == "FW008" &&
+      d.message.contains("flow evaluation step budget") {
+      sub_fw008 += 1
+    }
+  }
+  assert_eq(sub_fw007, 0)
+  assert_true(sub_fw008 >= 1)
+  // 3. Genuine proven ACCEPT (0.0.0.0/1 on 22/SSH) BEFORE budget aborts at `-j DROP`:
+  //    22/SSH keeps confirmed FW007; unscanned channels (e.g. 3306/MySQL) get 0 FW007, only FW008!
+  let proven_before_abort =
+    #|*filter
+    #|:INPUT ACCEPT [0:0]
+    #|-A INPUT -s 0.0.0.0/1 -p tcp --dport 22 -j ACCEPT
+    #|-A INPUT -j DROP
+    #|COMMIT
+  let t_proven = parse_iptables_v4(proven_before_abort).policy
+    .find_table("filter")
+    .unwrap()
+  // 16 steps consumed by chain incremental scan (2 rules * 8 channels); step 17 executes line 3
+  // in entry-hook audit for 22/SSH (`acc_def = [0.0.0.0/1]`), then aborts before line 4 `-j DROP`!
+  let (d_prov, b_prov, _) = analyze_table_rules_with_budget(t_proven, 17)
+  assert_true(b_prov.budget_exhausted)
+  let mut prov_fw007_ssh = false
+  let mut prov_fw007_mysql = false
+  let mut prov_fw008_budget = false
+  for d in d_prov {
+    if d.code == "FW007" {
+      if d.message.contains("22/SSH") {
+        prov_fw007_ssh = true
+      }
+      if d.message.contains("3306/MySQL") {
+        prov_fw007_mysql = true
+      }
+    } else if d.code == "FW008" &&
+      d.message.contains("flow evaluation step budget") {
+      prov_fw008_budget = true
+    }
+  }
+  assert_true(prov_fw007_ssh)
+  assert_false(prov_fw007_mysql)
+  assert_true(prov_fw008_budget)
+  // 4. Stale `rem_def` after budget exhaustion MUST NOT form FW007 on subsequent rules or callees!
+  let stale_prefix =
+    #|*filter
+    #|:INPUT DROP [0:0]
+    #|:DOWN - [0:0]
+    #|-A INPUT ! -s 192.0.2.0/24 -p tcp --dport 22 -j DROP
+    #|-A INPUT -p tcp --dport 22 -j ACCEPT
+    #|-A INPUT -j DOWN
+    #|-A DOWN -p tcp --dport 22 -j ACCEPT
+    #|COMMIT
+  let t_stale = parse_iptables_v4(stale_prefix).policy
+    .find_table("filter")
+    .unwrap()
+  let (d_stale, b_stale, _) = analyze_table_rules_with_budget(t_stale, 0)
+  assert_true(b_stale.budget_exhausted)
+  let mut stale_fw007 = 0
+  let mut stale_fw008 = 0
+  for d in d_stale {
+    if d.code == "FW007" {
+      stale_fw007 += 1
+    } else if d.code == "FW008" {
+      stale_fw008 += 1
+    }
+  }
+  assert_eq(stale_fw007, 0)
+  assert_true(stale_fw008 >= 1)
+}
+
+///|
+test "whitebox occlusion precomputation decouples candidate comparisons from inbound contexts and distinct L4/dst rules (P2-1)" {
+  // 1. Long same-source chain with alternating ACCEPT/DROP across 40 distinct `--dport` values:
+  //    track BOTH `steps_used` (linear) and `occlusion_comparisons`/`overlap_comparisons` (0!) separately.
+  let sb_ports = StringBuilder::StringBuilder()
+  sb_ports.write_string("*filter\n:INPUT DROP [0:0]\n")
+  for k in 0..<40 {
+    let port = 9001 + k
+    let action = if k % 2 == 0 { "ACCEPT" } else { "DROP" }
+    sb_ports.write_string("-A INPUT -p tcp --dport \{port} -j \{action}\n")
+  }
+  sb_ports.write_string("COMMIT\n")
+  let t_ports = parse_iptables_v4(sb_ports.to_string()).policy
+    .find_table("filter")
+    .unwrap()
+  let (d_ports, b_ports, _) = analyze_table_rules_with_budget(
+    t_ports,
+    default_table_step_budget(t_ports),
+  )
+  assert_eq(d_ports.length(), 0)
+  assert_false(b_ports.budget_exhausted)
+  assert_eq(b_ports.occlusion_comparisons, 0)
+  assert_eq(b_ports.overlap_comparisons, 0)
+  assert_true(b_ports.steps_used <= 640)
+  // 2. Occlusion comparisons MUST NOT multiply with inbound context fan-in to `HUB`:
+  //    compare 1 caller context vs 16 distinct caller contexts entering the same 25-rule `HUB`.
+  let build_fanin = fn(callers : Int32) -> Table {
+    let sb = StringBuilder::StringBuilder()
+    sb.write_string("*filter\n:INPUT DROP [0:0]\n:HUB - [0:0]\n:LEAF - [0:0]\n")
+    for k in 0..<callers {
+      sb.write_string("-A INPUT -d 198.18.\{k}.0/24 -j HUB\n")
+    }
+    for k in 0..<24 {
+      let port = 8100 + k
+      sb.write_string("-A HUB -p tcp --dport \{port} -j DROP\n")
+    }
+    // One shadowed rule inside HUB to ensure occlusion still runs accurately once per chain.
+    sb.write_string("-A HUB -p tcp --dport 8100 -j ACCEPT\n")
+    sb.write_string(
+      "-A HUB -j LEAF\n-A LEAF -p tcp --dport 80 -j ACCEPT\nCOMMIT\n",
+    )
+    parse_iptables_v4(sb.to_string()).policy.find_table("filter").unwrap()
+  }
+  let t_one = build_fanin(1)
+  let t_many = build_fanin(16)
+  let (d_one, b_one, st_one) = analyze_table_rules_with_budget(t_one, 16384)
+  let (d_many, b_many, st_many) = analyze_table_rules_with_budget(t_many, 16384)
+  assert_false(b_one.budget_exhausted)
+  assert_false(b_many.budget_exhausted)
+  // Both find the exact 1 shadowed rule (`FW001`) inside HUB!
+  assert_eq(d_one.length(), 1)
+  assert_eq(d_one[0].code, "FW001")
+  assert_eq(d_many.length(), 1)
+  assert_eq(d_many[0].code, "FW001")
+  assert_eq(st_one.expansions_per_chain[1], 1)
+  assert_eq(st_many.expansions_per_chain[1], 16)
+  // Precomputed once per chain + port/IP bucketing => IDENTICAL tiny comparison count (1!) regardless of fan-in!
+  assert_eq(b_one.occlusion_comparisons, 1)
+  assert_eq(b_many.occlusion_comparisons, 1)
+  // 3. Same-source (`0.0.0.0/0`), wide-port, disjoint `-d 198.18.k.0/24` rules also avoid quadratic scans!
+  let sb_dst = StringBuilder::StringBuilder()
+  sb_dst.write_string("*filter\n:INPUT DROP [0:0]\n")
+  for k in 0..<30 {
+    sb_dst.write_string("-A INPUT -d 198.18.\{k}.0/24 -j DROP\n")
+  }
+  sb_dst.write_string("COMMIT\n")
+  let t_dst = parse_iptables_v4(sb_dst.to_string()).policy
+    .find_table("filter")
+    .unwrap()
+  let (d_dst, b_dst, _) = analyze_table_rules_with_budget(
+    t_dst,
+    default_table_step_budget(t_dst),
+  )
+  assert_eq(d_dst.length(), 0)
+  assert_eq(b_dst.occlusion_comparisons, 0)
+  assert_eq(b_dst.overlap_comparisons, 0)
 }

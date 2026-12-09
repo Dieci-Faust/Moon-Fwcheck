@@ -1813,3 +1813,217 @@ test "analyzer evaluates prior interface rules with 3-state entailment, contradi
     0,
   )
 }
+
+///|
+test "analyzer preserves explicitly port-scoped subchain ACCEPTs across opaque JUMP/GOTO edges without fabricating unconstrained services (P1-1)" {
+  // 1. Opaque JUMP edge without `--dport` + subchain split 1/4 + 1/4 explicit `--dport 22` ACCEPTs
+  //    => MUST emit FW008 (NOT FW007) for 22/SSH ONLY!
+  let opaque_jump_explicit =
+    #|*filter
+    #|:INPUT DROP [0:0]
+    #|:SUB - [0:0]
+    #|-A INPUT -m limit --limit 10/s -j SUB
+    #|-A SUB -s 0.0.0.0/2 -p tcp --dport 22 -j ACCEPT
+    #|-A SUB -s 64.0.0.0/2 -p tcp --dport 22 -j ACCEPT
+    #|COMMIT
+  let d_jump = @moon_fwcheck.analyze_rules(
+    @moon_fwcheck.parse_iptables_v4(opaque_jump_explicit).policy,
+  )
+  assert_eq(d_jump.length(), 1)
+  assert_eq(d_jump[0].code, "FW008")
+  assert_eq(d_jump[0].severity, Info)
+  assert_true(d_jump[0].message.contains("22/SSH"))
+  assert_true(d_jump[0].message.contains("5, 6"))
+  assert_true(d_jump[0].message.contains("INPUT:line 4 (SUB)"))
+  assert_false(d_jump[0].message.contains("3306/MySQL"))
+  // 2. Identical policy using `-g` (GOTO) instead of `-j` (JUMP) => same FW008 for 22/SSH ONLY!
+  let opaque_goto_explicit =
+    #|*filter
+    #|:INPUT DROP [0:0]
+    #|:SUB - [0:0]
+    #|-A INPUT -m limit --limit 10/s -g SUB
+    #|-A SUB -s 0.0.0.0/2 -p tcp --dport 22 -j ACCEPT
+    #|-A SUB -s 64.0.0.0/2 -p tcp --dport 22 -j ACCEPT
+    #|COMMIT
+  let d_goto = @moon_fwcheck.analyze_rules(
+    @moon_fwcheck.parse_iptables_v4(opaque_goto_explicit).policy,
+  )
+  assert_eq(d_goto.length(), 1)
+  assert_eq(d_goto[0].code, "FW008")
+  assert_eq(d_goto[0].severity, Info)
+  assert_true(d_goto[0].message.contains("22/SSH"))
+  assert_true(d_goto[0].message.contains("5, 6"))
+  assert_true(d_goto[0].message.contains("INPUT:line 4 (goto:SUB)"))
+  assert_false(d_goto[0].message.contains("3306/MySQL"))
+  // 3. 3-hop chain where intermediate hop constrains `--dport 22` and leaf splits bare ACCEPT
+  let three_hop =
+    #|*filter
+    #|:INPUT DROP [0:0]
+    #|:MID - [0:0]
+    #|:LEAF - [0:0]
+    #|-A INPUT -m limit --limit 10/s -j MID
+    #|-A MID -p tcp --dport 22 -j LEAF
+    #|-A LEAF -s 0.0.0.0/2 -j ACCEPT
+    #|-A LEAF -s 64.0.0.0/2 -j ACCEPT
+    #|COMMIT
+  let d_3hop = @moon_fwcheck.analyze_rules(
+    @moon_fwcheck.parse_iptables_v4(three_hop).policy,
+  )
+  assert_eq(d_3hop.length(), 1)
+  assert_eq(d_3hop[0].code, "FW008")
+  assert_true(d_3hop[0].message.contains("22/SSH"))
+  assert_false(d_3hop[0].message.contains("3306/MySQL"))
+  // 4. Unconstrained terminal ACCEPT rules (no `--dport`) behind opaque JUMP/GOTO edge
+  //    MUST NOT fabricate unverified concrete services (only generic unknown-dst-port FW008)!
+  let opaque_jump_unconstrained =
+    #|*filter
+    #|:INPUT DROP [0:0]
+    #|:SUB - [0:0]
+    #|-A INPUT -m bpf --bytecode "4,48 0 0 9,21 0 1 6,6 0 0 1,6 0 0 0" -j SUB
+    #|-A SUB -s 0.0.0.0/2 -j ACCEPT
+    #|-A SUB -s 64.0.0.0/2 -j ACCEPT
+    #|COMMIT
+  let d_unk_j = @moon_fwcheck.analyze_rules(
+    @moon_fwcheck.parse_iptables_v4(opaque_jump_unconstrained).policy,
+  )
+  assert_eq(d_unk_j.length(), 1)
+  assert_eq(d_unk_j[0].code, "FW008")
+  assert_true(
+    d_unk_j[0].message.contains("unknown effective destination port scope"),
+  )
+  assert_false(d_unk_j[0].message.contains("22/SSH"))
+  assert_false(d_unk_j[0].message.contains("3306/MySQL"))
+  assert_false(d_unk_j[0].message.contains("3389/RDP"))
+  let opaque_goto_unconstrained =
+    #|*filter
+    #|:INPUT DROP [0:0]
+    #|:SUB - [0:0]
+    #|-A INPUT -m bpf --bytecode "4,48 0 0 9,21 0 1 6,6 0 0 1,6 0 0 0" -g SUB
+    #|-A SUB -s 0.0.0.0/2 -j ACCEPT
+    #|-A SUB -s 64.0.0.0/2 -j ACCEPT
+    #|COMMIT
+  let d_unk_g = @moon_fwcheck.analyze_rules(
+    @moon_fwcheck.parse_iptables_v4(opaque_goto_unconstrained).policy,
+  )
+  assert_eq(d_unk_g.length(), 1)
+  assert_eq(d_unk_g[0].code, "FW008")
+  assert_true(
+    d_unk_g[0].message.contains("unknown effective destination port scope"),
+  )
+  assert_false(d_unk_g[0].message.contains("22/SSH"))
+  assert_false(d_unk_g[0].message.contains("5432/PostgreSQL"))
+}
+
+///|
+test "analyzer promotes exhaustive complementary interface ACCEPTs to FW007 while keeping non-exhaustive or unmodeled branches FW008 (P1-2)" {
+  // 1. Positive + negated complementary `-i eth0` and `! -i eth0` on identical L3/L4 => confirmed FW007!
+  let comp_acc =
+    #|*filter
+    #|:INPUT DROP [0:0]
+    #|-A INPUT -i eth0 -p tcp --dport 22 -j ACCEPT
+    #|-A INPUT ! -i eth0 -p tcp --dport 22 -j ACCEPT
+    #|COMMIT
+  let p_comp = @moon_fwcheck.parse_iptables_v4(comp_acc).policy
+  let d_comp = @moon_fwcheck.analyze_rules(p_comp)
+  assert_eq(d_comp.length(), 1)
+  assert_eq(d_comp[0].code, "FW007")
+  assert_eq(d_comp[0].severity, Warning)
+  assert_eq(d_comp[0].line, 3)
+  assert_eq(d_comp[0].related_line, Some(4))
+  assert_true(d_comp[0].message.contains("22/SSH"))
+  assert_true(d_comp[0].message.contains("3, 4"))
+  // Standalone analyze_chain_rules matches analyze_rules identically!
+  let d_comp_single = @moon_fwcheck.analyze_chain_rules(
+    "filter",
+    p_comp.find_table("filter").unwrap().find_chain("INPUT").unwrap(),
+  )
+  assert_eq(d_comp_single, d_comp)
+  // Wildcard superset `-i eth+` + `! -i eth0` is also exhaustive => confirmed FW007!
+  let wild_exhaustive =
+    #|*filter
+    #|:INPUT DROP [0:0]
+    #|-A INPUT -i eth+ -p tcp --dport 22 -j ACCEPT
+    #|-A INPUT ! -i eth0 -p tcp --dport 22 -j ACCEPT
+    #|COMMIT
+  let d_wild_ex = @moon_fwcheck.analyze_rules(
+    @moon_fwcheck.parse_iptables_v4(wild_exhaustive).policy,
+  )
+  assert_eq(d_wild_ex.length(), 1)
+  assert_eq(d_wild_ex[0].code, "FW007")
+  assert_true(d_wild_ex[0].message.contains("22/SSH"))
+  // Complementary across two subchains + multiport partial promotion (22 promoted, 3306 stays FW008)!
+  let comp_multiport =
+    #|*filter
+    #|:INPUT DROP [0:0]
+    #|-A INPUT -i eth0 -p tcp -m multiport --dports 22,3306 -j ACCEPT
+    #|-A INPUT ! -i eth0 -p tcp --dport 22 -j ACCEPT
+    #|COMMIT
+  let d_mp = @moon_fwcheck.analyze_rules(
+    @moon_fwcheck.parse_iptables_v4(comp_multiport).policy,
+  )
+  assert_eq(d_mp.length(), 2)
+  assert_eq(d_mp[0].code, "FW008")
+  assert_eq(d_mp[0].line, 3)
+  assert_true(d_mp[0].message.contains("3306/MySQL"))
+  assert_false(d_mp[0].message.contains("22/SSH"))
+  assert_eq(d_mp[1].code, "FW007")
+  assert_true(d_mp[1].message.contains("22/SSH"))
+  assert_false(d_mp[1].message.contains("3306/MySQL"))
+  // Complementary RETURN on default ACCEPT => confirmed FW007!
+  let comp_ret =
+    #|*filter
+    #|:INPUT ACCEPT [0:0]
+    #|-A INPUT -i eth0 -p tcp --dport 22 -j RETURN
+    #|-A INPUT ! -i eth0 -p tcp --dport 22 -j RETURN
+    #|-A INPUT -j DROP
+    #|COMMIT
+  let d_ret = @moon_fwcheck.analyze_rules(
+    @moon_fwcheck.parse_iptables_v4(comp_ret).policy,
+  )
+  assert_eq(d_ret.length(), 1)
+  assert_eq(d_ret[0].code, "FW007")
+  assert_true(d_ret[0].message.contains("22/SSH"))
+  // 2. Narrow prefix NOT exhaustive (`-i eth0` + `! -i eth+`, leaving `eth1` uncovered) => 0 FW007, ONLY FW008!
+  let narrow_not_exhaustive =
+    #|*filter
+    #|:INPUT DROP [0:0]
+    #|-A INPUT -i eth0 -p tcp --dport 22 -j ACCEPT
+    #|-A INPUT ! -i eth+ -p tcp --dport 22 -j ACCEPT
+    #|COMMIT
+  let d_narrow = @moon_fwcheck.analyze_rules(
+    @moon_fwcheck.parse_iptables_v4(narrow_not_exhaustive).policy,
+  )
+  assert_true(d_narrow.length() >= 1)
+  for d in d_narrow {
+    assert_eq(d.code, "FW008")
+    assert_true(d.message.contains("22/SSH"))
+  }
+  // 3. One side still has an unmodeled extension (`-m limit`) => MUST NOT promote to FW007 (ONLY FW008)!
+  let one_side_unmodeled =
+    #|*filter
+    #|:INPUT DROP [0:0]
+    #|-A INPUT -i eth0 -p tcp --dport 22 -j ACCEPT
+    #|-A INPUT ! -i eth0 -m limit --limit 5/s -p tcp --dport 22 -j ACCEPT
+    #|COMMIT
+  let d_unmod = @moon_fwcheck.analyze_rules(
+    @moon_fwcheck.parse_iptables_v4(one_side_unmodeled).policy,
+  )
+  assert_true(d_unmod.length() >= 1)
+  for d in d_unmod {
+    assert_eq(d.code, "FW008")
+    assert_true(d.message.contains("22/SSH"))
+  }
+  // 4. Disjoint L3 regions with complementary interfaces MUST NOT promote to FW007 (ONLY FW008)!
+  let disjoint_l3 =
+    #|*filter
+    #|:INPUT DROP [0:0]
+    #|-A INPUT -s 0.0.0.0/2 -i eth0 -p tcp --dport 22 -j ACCEPT
+    #|-A INPUT -s 64.0.0.0/2 ! -i eth0 -p tcp --dport 22 -j ACCEPT
+    #|COMMIT
+  let d_disj_l3 = @moon_fwcheck.analyze_rules(
+    @moon_fwcheck.parse_iptables_v4(disjoint_l3).policy,
+  )
+  assert_eq(d_disj_l3.length(), 1)
+  assert_eq(d_disj_l3[0].code, "FW008")
+  assert_true(d_disj_l3[0].message.contains("22/SSH"))
+}
