@@ -90,12 +90,13 @@ priv struct ChannelFlowOverride {
 /// corresponds to a satisfiable inbound call path.
 #derive(Eq)
 priv struct InboundContext {
+  entry_chain : String
   dst_ip : IpRange
   proto : Protocol
   src_port : PortSet
   dst_port : PortSet
-  dst_port_unknown : Bool
-  has_unmodeled_gate : Bool
+  explicit_dst : Bool
+  has_unmodeled_match : Bool
   iface_constraints : Array[IfaceConstraint]
   caller_conditions : Array[String]
   channel_overrides : Array[ChannelFlowOverride]
@@ -219,13 +220,20 @@ priv struct ExactRuleIndex {
 }
 
 ///|
-/// Protocol- and single-destination-port-partitioned candidate index used for both
-/// context-independent chain occlusion precomputation and `FW003` overlap checks (P2-1).
+/// Sparse destination-port tree. Each rule is stored under disjoint segments
+/// fully covered by its port set, with an IP index at each occupied segment.
+priv struct PortCandidateIndex {
+  start : Int32
+  end : Int32
+  mut rules : ExactRuleIndex?
+  mut left : PortCandidateIndex?
+  mut right : PortCandidateIndex?
+}
+
+///|
+/// Protocol, destination-port, and IP candidate index for occlusion and overlap.
 priv struct RuleCandidateIndex {
-  wide_by_proto : Map[Int32, ExactRuleIndex]
-  single_dport : Map[Int64, ExactRuleIndex]
-  all_by_proto : Map[Int32, ExactRuleIndex]
-  all_rules : ExactRuleIndex
+  by_proto : Map[Int32, PortCandidateIndex]
 }
 
 ///|
@@ -248,10 +256,21 @@ priv struct ReportedRuleChannel {
 }
 
 ///|
-/// Per-channel gated exposure finding pairing `(port, proto)` with merged unmodeled conditions.
+/// Conditional exposure on one entry path and sensitive channel.
 priv struct GatedChannelFinding {
   key : SensitiveChannelKey
-  mut conditions : Array[String]
+  entry_chain : String
+  conditions : Array[String]
+  boxes : Array[ProbeBox]
+  overflow : Bool
+}
+
+///|
+/// Certain acceptance on an entry path, with the rule spans that proved each region.
+priv struct ConfirmedExposure {
+  key : SensitiveChannelKey
+  entry_chain : String
+  entries : Array[AcceptedBox]
 }
 
 ///|
@@ -259,7 +278,6 @@ priv struct GatedChannelFinding {
 /// promotion (e.g. complementary interface ACCEPTs) can cleanly trim or supersede it in place.
 priv struct EmittedGatedDiag {
   diag_index : Int32
-  line : Int32
   any_cidr : String
   findings : Array[GatedChannelFinding]
 }
@@ -408,7 +426,7 @@ fn analyze_table_rules_with_budget(
   let reported_gated : Array[ReportedRuleChannel] = []
   let reported_unknown_lines : Array[Int32] = []
   let emitted_gated : Array[EmittedGatedDiag] = []
-  let promoted_direct : Array[ReportedRuleChannel] = []
+  let promoted_direct : Array[ConfirmedExposure] = []
   let entry_chains : Array[Chain] = []
   for i in 0..<table.chains.length() {
     let chain = table.chains[i]
@@ -515,7 +533,7 @@ pub fn analyze_chain_rules(
   let inbound_contexts : Array[InboundContext] = if is_inbound_entry_hook(
       table_name, chain,
     ) {
-    [root_inbound_context(chain.is_ipv6)]
+    [root_inbound_context(chain.name, chain.is_ipv6)]
   } else {
     []
   }
@@ -531,7 +549,7 @@ pub fn analyze_chain_rules(
   let reported_gated : Array[ReportedRuleChannel] = []
   let reported_unknown_lines : Array[Int32] = []
   let emitted_gated : Array[EmittedGatedDiag] = []
-  let promoted_direct : Array[ReportedRuleChannel] = []
+  let promoted_direct : Array[ConfirmedExposure] = []
   let diagnostics : Array[Diagnostic] = []
   analyze_chain_rules_internal(
     table_name,
@@ -565,15 +583,16 @@ fn is_inbound_entry_hook(table_name : String, chain : Chain) -> Bool {
 
 ///|
 /// Constructs the unconstrained worldwide inbound context for an entry hook.
-fn root_inbound_context(is_ipv6 : Bool) -> InboundContext {
+fn root_inbound_context(entry_chain : String, is_ipv6 : Bool) -> InboundContext {
   let any_ip = if is_ipv6 { IpRange::any_v6() } else { IpRange::any_v4() }
   {
+    entry_chain,
     dst_ip: any_ip,
     proto: Any,
     src_port: PortSet::any(),
     dst_port: PortSet::any(),
-    dst_port_unknown: false,
-    has_unmodeled_gate: false,
+    explicit_dst: false,
+    has_unmodeled_match: false,
     iface_constraints: [],
     caller_conditions: [],
     channel_overrides: [],
@@ -649,9 +668,9 @@ fn compute_inbound_contexts_with_occlusion(
     last_edge_per_chain.push(last_idx)
   }
   let mut queue : Array[(Int32, InboundContext)] = []
-  let root = root_inbound_context(table.is_ipv6)
   for i in 0..<n {
     if is_inbound_entry_hook(table.name, table.chains[i]) {
+      let root = root_inbound_context(table.chains[i].name, table.is_ipv6)
       per_chain[i].push(root)
       queue.push((i, root))
     }
@@ -979,20 +998,39 @@ fn context_subsumes(
   if broader == narrower {
     return true
   }
-  let gate_ok = !broader.has_unmodeled_gate ||
+  let gate_ok = (
+      !broader.has_unmodeled_match && broader.iface_constraints.is_empty()
+    ) ||
     (
-      narrower.has_unmodeled_gate &&
+      broader.has_unmodeled_match == narrower.has_unmodeled_match &&
       broader.caller_conditions == narrower.caller_conditions &&
       broader.iface_constraints == narrower.iface_constraints
     )
-  let unknown_ok = !narrower.dst_port_unknown || broader.dst_port_unknown
+  let unknown_dst = narrower.has_unmodeled_match && !narrower.explicit_dst
+  broader.entry_chain == narrower.entry_chain &&
   broader.dst_ip.contains(narrower.dst_ip) &&
   broader.proto.contains(narrower.proto) &&
   broader.src_port.contains(narrower.src_port) &&
   broader.dst_port.contains(narrower.dst_port) &&
   gate_ok &&
-  unknown_ok &&
+  (!unknown_dst || (broader.has_unmodeled_match && !broader.explicit_dst)) &&
+  (
+    broader.explicit_dst ||
+    !narrower.explicit_dst ||
+    !context_includes_sensitive_port(narrower)
+  ) &&
   channel_overrides_subsumed(broader, narrower, is_ipv6)
+}
+
+///|
+/// A narrower context's explicit port provenance matters only on probed channels.
+fn context_includes_sensitive_port(ctx : InboundContext) -> Bool {
+  for ch in sensitive_channels_catalog() {
+    if ctx.proto.contains(ch.proto) && ctx.dst_port.contains_port(ch.port) {
+      return true
+    }
+  }
+  false
 }
 
 ///|
@@ -1019,7 +1057,7 @@ fn channel_overrides_subsumed(
     if !narrower.proto.contains(b_ov.proto) {
       continue
     }
-    if !narrower.dst_port_unknown && !narrower.dst_port.contains_port(b_ov.port) {
+    if !narrower.dst_port.contains_port(b_ov.port) {
       continue
     }
     let (n_def, n_iface_reasons, n_may, n_reasons, n_overflow) = match
@@ -1238,6 +1276,16 @@ fn narrow_port_set(base : PortSet, pred : PortSet, negated : Bool) -> PortSet? {
     subtract_port_set(base, pred)
   } else {
     base.intersect(pred)
+  }
+}
+
+///|
+/// Keeps the caller's port bound when a rule's own destination-port match is opaque.
+fn narrow_modeled_dst_ports(base : PortSet, rule : Rule) -> PortSet? {
+  if rule.has_unmodeled_match && !rule.has_explicit_dst_port {
+    Some(base)
+  } else {
+    narrow_port_set(base, rule.match_space.dst_port, rule.negate_dst_port)
   }
 }
 
@@ -1526,24 +1574,10 @@ fn narrow_context_by_rule(
     Some(ps) => ps
     None => return []
   }
-  let mut next_dst_port = ctx.dst_port
-  let mut next_dst_port_unknown = ctx.dst_port_unknown
-  if rule.has_unmodeled_match && !rule.has_explicit_dst_port {
-    next_dst_port_unknown = true
-  } else {
-    match
-      narrow_port_set(
-        ctx.dst_port,
-        rule.match_space.dst_port,
-        rule.negate_dst_port,
-      ) {
-      Some(ps) => next_dst_port = ps
-      None => return []
-    }
+  let next_dst_port = match narrow_modeled_dst_ports(ctx.dst_port, rule) {
+    Some(ps) => ps
+    None => return []
   }
-  let rule_has_gate = rule.has_unmodeled_match ||
-    !rule_iface_constraints.is_empty()
-  let next_has_gate = ctx.has_unmodeled_gate || rule_has_gate
   let rule_all_conds = merge_sorted_strings(
     collect_unmodeled_condition_list(rule),
     format_iface_constraint_list(rule_iface_constraints),
@@ -1563,7 +1597,7 @@ fn narrow_context_by_rule(
       if !next_proto.contains(ch.proto) {
         continue
       }
-      if !next_dst_port_unknown && !next_dst_port.contains_port(ch.port) {
+      if !next_dst_port.contains_port(ch.port) {
         continue
       }
       let st = ch_states[c_idx]
@@ -1603,12 +1637,13 @@ fn narrow_context_by_rule(
       }
     }
     out.push({
+      entry_chain: ctx.entry_chain,
       dst_ip,
       proto: next_proto,
       src_port: next_src_port,
       dst_port: next_dst_port,
-      dst_port_unknown: next_dst_port_unknown,
-      has_unmodeled_gate: next_has_gate,
+      explicit_dst: ctx.explicit_dst || rule.has_explicit_dst_port,
+      has_unmodeled_match: ctx.has_unmodeled_match || rule.has_unmodeled_match,
       iface_constraints: next_iface_constraints,
       caller_conditions: next_conds,
       channel_overrides: next_overrides,
@@ -1659,7 +1694,7 @@ fn analyze_chain_rules_internal(
   reported_gated : Array[ReportedRuleChannel],
   reported_unknown_lines : Array[Int32],
   emitted_gated : Array[EmittedGatedDiag],
-  promoted_direct : Array[ReportedRuleChannel],
+  promoted_direct : Array[ConfirmedExposure],
   audit_entry_inline : Bool,
   diagnostics : Array[Diagnostic],
 ) -> Unit {
@@ -1715,12 +1750,7 @@ fn analyze_chain_rules_internal(
         overlap_index, cur,
       )
       overlap_candidates.sort()
-      let mut last_seen = -1
       for i in overlap_candidates {
-        if i == last_seen {
-          continue
-        }
-        last_seen = i
         let prev = rules[i]
         budget.overlap_comparisons += 1
         if prev.action.is_terminal_verdict() &&
@@ -1776,7 +1806,7 @@ fn analyze_chain_rules_internal(
     }
     // 4. Index live exact terminal-verdict rules into the protocol/port/IP overlap index once.
     if cur.action.is_terminal_verdict() && cur.is_exact_match_space() {
-      insert_rule_into_candidate_index(overlap_index, cur, j, true)
+      insert_rule_into_candidate_index(overlap_index, cur, j)
     }
   }
   // 5. In standalone `analyze_chain_rules`, run entry-hook default-policy + aggregate audit inline.
@@ -1803,7 +1833,7 @@ fn audit_entry_hook_policy(
   reported_direct : Array[ReportedRuleChannel],
   reported_gated : Array[ReportedRuleChannel],
   reported_unknown_lines : Array[Int32],
-  promoted_direct : Array[ReportedRuleChannel],
+  promoted_direct : Array[ConfirmedExposure],
   diagnostics : Array[Diagnostic],
 ) -> Unit {
   let any_src = if chain.is_ipv6 {
@@ -1923,12 +1953,12 @@ fn audit_entry_hook_policy(
       let uncond_spans = collect_accepted_spans(uncond_acc_def_entries)
       for sp in uncond_spans {
         push_unique_span(agg_confirmed_spans, sp)
-        push_unique_reported(promoted_direct, {
-          line: sp.line,
-          port: ch.port,
-          proto: ch.proto,
-        })
       }
+      promoted_direct.push({
+        key: ch,
+        entry_chain: chain.name,
+        entries: uncond_acc_def_entries,
+      })
     } else if !already_direct {
       let all_spans = copy_spans(acc_def_all_spans)
       for sp in collect_accepted_spans(res.acc_may) {
@@ -2163,30 +2193,23 @@ fn audit_entry_hook_policy(
 }
 
 ///|
-/// Trims or removes per-rule gated `FW008` diagnostics in place for `(line, port, proto)`
-/// pairs subsequently promoted to confirmed `FW007` (preserving relative order of all others).
+/// Trims gated findings covered by confirmed acceptance from the same entry hook.
 fn reconcile_promoted_gated_diags(
   diagnostics : Array[Diagnostic],
   emitted_gated : Array[EmittedGatedDiag],
-  promoted_direct : Array[ReportedRuleChannel],
+  promoted_direct : Array[ConfirmedExposure],
 ) -> Unit {
   let remove_indices : Array[Int32] = []
   for eg in emitted_gated {
     let kept_channels : Array[SensitiveChannelKey] = []
     let mut kept_conds : Array[String] = []
     let mut removed_any = false
+    let span = diagnostics[eg.diag_index].span
     for gf in eg.findings {
-      let mut is_promoted = false
-      for p in promoted_direct {
-        if p.line == eg.line && p.port == gf.key.port && p.proto == gf.key.proto {
-          is_promoted = true
-          break
-        }
-      }
-      if is_promoted {
+      if gated_finding_is_covered(gf, span, promoted_direct) {
         removed_any = true
       } else {
-        kept_channels.push(gf.key)
+        push_unique_channel(kept_channels, gf.key)
         kept_conds = merge_sorted_strings(kept_conds, gf.conditions)
       }
     }
@@ -2230,6 +2253,33 @@ fn reconcile_promoted_gated_diags(
       diagnostics.push(d)
     }
   }
+}
+
+///|
+fn gated_finding_is_covered(
+  finding : GatedChannelFinding,
+  span : SourceSpan,
+  confirmed : Array[ConfirmedExposure],
+) -> Bool {
+  if finding.overflow || finding.boxes.is_empty() {
+    return false
+  }
+  let coverers : Array[ProbeBox] = []
+  for proof in confirmed {
+    if proof.key == finding.key && proof.entry_chain == finding.entry_chain {
+      for entry in proof.entries {
+        if entry.spans.contains(span) {
+          coverers.push(entry.box)
+        }
+      }
+    }
+  }
+  for box in finding.boxes {
+    if !box_covered_by_unconditional_any(box, coverers) {
+      return false
+    }
+  }
+  true
 }
 
 ///|
@@ -2946,7 +2996,13 @@ fn step_chain_flow_by_rule(
           if ov_m || ov_u {
             st.overflow_may_accept_unk = true
           }
-          st.acc_unk_reasons = merge_sorted_strings(st.acc_unk_reasons, [reason])
+          st.acc_unk_reasons = merge_sorted_strings(
+            st.acc_unk_reasons,
+            merge_sorted_strings(
+              [reason],
+              merge_sorted_strings(m_def_iface_reasons, m_may_reasons),
+            ),
+          )
         }
         st.rem_def = u_def_all
         st.rem_iface_reasons = u_def_iface_reasons
@@ -3285,17 +3341,9 @@ fn merge_sub_accept_exact(
     )
     st.acc_may_span = merge_min_opt_span(st.acc_may_span, sub.acc_may_span)
   }
-  if !sub.acc_unk.is_empty() || sub.overflow_may_accept_unk {
-    let (next_unk, ov_u) = append_accepted_boxes(st.acc_unk, sub.acc_unk)
-    st.acc_unk = next_unk
-    if ov_u || sub.overflow_may_accept_unk {
-      st.overflow_may_accept_unk = true
-    }
-    st.acc_unk_reasons = merge_sorted_strings(
-      st.acc_unk_reasons,
-      sub.acc_unk_reasons,
-    )
-  }
+  merge_sub_accept_unknown(
+    st, sub, promote_explicit, edge_iface_reasons, edge_iface_span,
+  )
 }
 
 ///|
@@ -3347,16 +3395,40 @@ fn merge_sub_accept_may(
       merge_min_opt_span(extra_span, sub_sp),
     )
   }
-  if !sub.acc_unk.is_empty() || sub.overflow_may_accept_unk {
-    let (next_unk, ov_u) = append_accepted_boxes(st.acc_unk, sub.acc_unk)
-    st.acc_unk = next_unk
-    if ov_u || sub.overflow_may_accept_unk {
-      st.overflow_may_accept_unk = true
-    }
-    st.acc_unk_reasons = merge_sorted_strings(
-      st.acc_unk_reasons,
-      merge_sorted_strings(extra_reasons, sub.acc_unk_reasons),
-    )
+  merge_sub_accept_unknown(st, sub, promote_explicit, extra_reasons, extra_span)
+}
+
+///|
+/// An explicitly port-scoped call was evaluated only for ports allowed by its
+/// predicate. It supplies port provenance to uncertain accepts on the way back,
+/// leaving the memoized subchain result independent of its callers.
+fn merge_sub_accept_unknown(
+  st : ChainFlowState,
+  sub : ChainFlowResult,
+  explicit_dst : Bool,
+  edge_reasons : Array[String],
+  edge_span : SourceSpan?,
+) -> Unit {
+  if sub.acc_unk.is_empty() && !sub.overflow_may_accept_unk {
+    return
+  }
+  let reasons = merge_sorted_strings(edge_reasons, sub.acc_unk_reasons)
+  if explicit_dst {
+    let entries = mark_accepted_explicit(sub.acc_unk)
+    let (next, overflow) = append_accepted_boxes(st.acc_may, entries)
+    st.acc_may = next
+    st.overflow_may_accept_explicit = st.overflow_may_accept_explicit ||
+      overflow ||
+      sub.overflow_may_accept_unk
+    st.acc_may_reasons = merge_sorted_strings(st.acc_may_reasons, reasons)
+    st.acc_may_span = merge_min_opt_span(st.acc_may_span, edge_span)
+  } else {
+    let (next, overflow) = append_accepted_boxes(st.acc_unk, sub.acc_unk)
+    st.acc_unk = next
+    st.overflow_may_accept_unk = st.overflow_may_accept_unk ||
+      overflow ||
+      sub.overflow_may_accept_unk
+    st.acc_unk_reasons = merge_sorted_strings(st.acc_unk_reasons, reasons)
   }
 }
 
@@ -3424,7 +3496,13 @@ fn merge_sub_accept_opaque_unknown_dst(
     }
     st.acc_unk_reasons = merge_sorted_strings(
       st.acc_unk_reasons,
-      merge_sorted_strings(extra_reasons, sub.acc_unk_reasons),
+      merge_sorted_strings(
+        extra_reasons,
+        merge_sorted_strings(
+          sub.acc_unk_reasons,
+          merge_sorted_strings(sub.acc_iface_reasons, sub.acc_may_reasons),
+        ),
+      ),
     )
   }
 }
@@ -3609,18 +3687,10 @@ fn rule_can_match_probe_l4(
     is None {
     return false
   }
-  if !rule.has_unmodeled_match || rule.has_explicit_dst_port {
-    match
-      narrow_port_set(
-        PortSet::any(),
-        rule.match_space.dst_port,
-        rule.negate_dst_port,
-      ) {
-      Some(ps) => if !ps.contains_port(port) { return false }
-      None => return false
-    }
+  match narrow_modeled_dst_ports(PortSet::any(), rule) {
+    Some(ps) => ps.contains_port(port)
+    None => false
   }
-  true
 }
 
 ///|
@@ -4066,14 +4136,12 @@ fn check_sensitive_port_exposure(
   }
   let is_ipv6 = rule.match_space.src_ip.is_v6()
   let any_cidr = if is_ipv6 { "::/0" } else { "0.0.0.0/0" }
-  let rule_has_gate = rule.has_unmodeled_match ||
-    !rule_iface_constraints.is_empty()
   let rule_conds = merge_sorted_strings(
     collect_unmodeled_condition_list(rule),
     format_iface_constraint_list(rule_iface_constraints),
   )
-  let rule_unknown_dst = rule.has_unmodeled_match && !rule.has_explicit_dst_port
   let direct_channels : Array[SensitiveChannelKey] = []
+  let direct_coverage : Array[ConfirmedExposure] = []
   let gated_findings : Array[GatedChannelFinding] = []
   let mut unknown_scope = false
   let mut unknown_conds : Array[String] = []
@@ -4111,20 +4179,21 @@ fn check_sensitive_port_exposure(
       None => continue
     }
     let combined_conds = merge_sorted_strings(ctx.caller_conditions, rule_conds)
-    let eff_unknown_dst = rule_unknown_dst ||
-      (ctx.dst_port_unknown && !rule.has_explicit_dst_port)
+    let has_unmodeled_match = ctx.has_unmodeled_match ||
+      rule.has_unmodeled_match
+    let explicit_dst = ctx.explicit_dst || rule.has_explicit_dst_port
+    let eff_dst_port = match narrow_modeled_dst_ports(ctx.dst_port, rule) {
+      Some(ps) => ps
+      None => continue
+    }
+    let path_gated = has_unmodeled_match || !eff_ifaces.is_empty()
     for eff_dst_ip in eff_dst_ips {
-      if eff_unknown_dst {
-        let probe_ports = if ctx.dst_port_unknown {
-          PortSet::any()
-        } else {
-          ctx.dst_port
-        }
+      if has_unmodeled_match && !explicit_dst {
         let caller_allows_sensitive = has_unblocked_sensitive_in_portset(
           eff_dst_ip,
           eff_proto,
           eff_src_port,
-          probe_ports,
+          eff_dst_port,
           channels,
           prefix_states[ctx_idx],
           eff_ifaces,
@@ -4136,16 +4205,6 @@ fn check_sensitive_port_exposure(
         }
         continue
       }
-      let eff_dst_port = match
-        narrow_port_set(
-          ctx.dst_port,
-          rule.match_space.dst_port,
-          rule.negate_dst_port,
-        ) {
-        Some(ps) => ps
-        None => continue
-      }
-      let path_gated = ctx.has_unmodeled_gate || rule_has_gate
       for c_idx in 0..<channels.length() {
         let ch = channels[c_idx]
         if !eff_proto.contains(ch.proto) || !eff_dst_port.contains_port(ch.port) {
@@ -4159,19 +4218,18 @@ fn check_sensitive_port_exposure(
           prefix_states[ctx_idx][c_idx],
         )
         let collapsed_def = collapse_complementary_iface_boxes(surv_def)
-        if path_gated {
-          if reaches_broad_internet(collapsed_def, is_ipv6) ||
-            surv_overflow ||
-            reaches_broad_internet_union(collapsed_def, surv_may, is_ipv6) {
-            record_gated_channel_finding(gated_findings, ch, combined_conds)
-          }
-        } else {
-          let uncond_def = filter_unconditional_boxes(collapsed_def)
-          if reaches_broad_internet(uncond_def, is_ipv6) {
-            push_unique_channel(direct_channels, ch)
-          } else if surv_overflow ||
-            reaches_broad_internet_union(collapsed_def, surv_may, is_ipv6) {
-            let mut conds = combined_conds
+        let uncond_def = filter_unconditional_boxes(collapsed_def)
+        if !path_gated && reaches_broad_internet(uncond_def, is_ipv6) {
+          push_unique_channel(direct_channels, ch)
+          direct_coverage.push({
+            key: ch,
+            entry_chain: ctx.entry_chain,
+            entries: make_accepted_boxes(uncond_def, explicit_dst, rule.span),
+          })
+        } else if surv_overflow ||
+          reaches_broad_internet_union(collapsed_def, surv_may, is_ipv6) {
+          let mut conds = combined_conds
+          if !path_gated {
             if !surv_may.is_empty() || surv_overflow {
               conds = merge_sorted_strings(conds, surv_reasons)
             }
@@ -4184,8 +4242,14 @@ fn check_sensitive_port_exposure(
               }
               conds = merge_sorted_strings(conds, irs)
             }
-            record_gated_channel_finding(gated_findings, ch, conds)
           }
+          gated_findings.push({
+            key: ch,
+            entry_chain: ctx.entry_chain,
+            conditions: conds,
+            boxes: concat_probe_boxes_unbounded(collapsed_def, surv_may),
+            overflow: surv_overflow,
+          })
         }
       }
     }
@@ -4217,8 +4281,8 @@ fn check_sensitive_port_exposure(
   let remaining_gated_findings : Array[GatedChannelFinding] = []
   let mut remaining_gated_conds : Array[String] = []
   for gf in gated_findings {
-    if !contains_channel(direct_channels, gf.key) {
-      remaining_gated_channels.push(gf.key)
+    if !gated_finding_is_covered(gf, rule.span, direct_coverage) {
+      push_unique_channel(remaining_gated_channels, gf.key)
       remaining_gated_findings.push(gf)
       remaining_gated_conds = merge_sorted_strings(
         remaining_gated_conds,
@@ -4238,7 +4302,6 @@ fn check_sensitive_port_exposure(
     let conds_str = join_comma(remaining_gated_conds)
     emitted_gated.push({
       diag_index: diagnostics.length(),
-      line: rule.line,
       any_cidr,
       findings: remaining_gated_findings,
     })
@@ -4323,22 +4386,6 @@ fn format_channel_list(channels : Array[SensitiveChannelKey]) -> String {
     }
   }
   join_comma(labels)
-}
-
-///|
-/// Records or merges a gated `(port, proto)` channel finding.
-fn record_gated_channel_finding(
-  findings : Array[GatedChannelFinding],
-  key : SensitiveChannelKey,
-  conditions : Array[String],
-) -> Unit {
-  for gf in findings {
-    if gf.key == key {
-      gf.conditions = merge_sorted_strings(gf.conditions, conditions)
-      return
-    }
-  }
-  findings.push({ key, conditions, })
 }
 
 ///|
@@ -4600,16 +4647,6 @@ fn contains_string(xs : Array[String], s : String) -> Bool {
     }
   }
   false
-}
-
-///|
-/// Shallow-copies an `Array[Int32]`.
-fn copy_int_array(xs : Array[Int32]) -> Array[Int32] {
-  let out : Array[Int32] = []
-  for x in xs {
-    out.push(x)
-  }
-  out
 }
 
 ///|
@@ -5033,14 +5070,9 @@ fn new_exact_rule_index() -> ExactRuleIndex {
 }
 
 ///|
-/// Creates an empty protocol/port/IP-indexed `RuleCandidateIndex` (P2-1).
+/// Creates an empty candidate index.
 fn new_rule_candidate_index() -> RuleCandidateIndex {
-  {
-    wide_by_proto: Map([]),
-    single_dport: Map([]),
-    all_by_proto: Map([]),
-    all_rules: new_exact_rule_index(),
-  }
+  { by_proto: Map([]), }
 }
 
 ///|
@@ -5057,20 +5089,8 @@ fn proto_bucket_tag(proto : Protocol) -> Int32 {
 }
 
 ///|
-/// Returns `Some(port)` iff `ps` consists of a single exact port, or `None` for wider port sets.
-fn single_port_of(ps : PortSet) -> Int32? {
-  let rs = ps.ranges()
-  if rs.length() == 1 && rs[0].start == rs[0].end {
-    Some(rs[0].start)
-  } else {
-    None
-  }
-}
-
-///|
-/// Packs `(proto_tag, port)` into a collision-free `Int64` map key.
-fn single_dport_key(proto_tag : Int32, port : Int32) -> Int64 {
-  (proto_tag.to_int64() << 32) | (port.to_int64() & 0xFFFF_FFFFL)
+fn new_port_candidate_index(start : Int32, end : Int32) -> PortCandidateIndex {
+  { start, end, rules: None, left: None, right: None, }
 }
 
 ///|
@@ -5123,50 +5143,88 @@ fn insert_into_exact_index(
 }
 
 ///|
-/// Inserts a live exact rule into `index` partitioned by `(proto, single_dport)` (P2-1).
+/// Inserts a live exact rule into the segments covered by its port set.
 fn insert_rule_into_candidate_index(
   index : RuleCandidateIndex,
   rule : Rule,
   rule_idx : Int32,
-  track_all : Bool,
 ) -> Unit {
-  let p_tag = proto_bucket_tag(rule.match_space.proto)
-  match single_port_of(rule.match_space.dst_port) {
-    Some(port) => {
-      let key = single_dport_key(p_tag, port)
-      let bucket = match index.single_dport.get(key) {
-        Some(b) => b
-        None => {
-          let b = new_exact_rule_index()
-          index.single_dport[key] = b
-          b
-        }
-      }
-      insert_into_exact_index(bucket, rule, rule_idx)
-    }
+  let tag = proto_bucket_tag(rule.match_space.proto)
+  let root = match index.by_proto.get(tag) {
+    Some(root) => root
     None => {
-      let bucket = match index.wide_by_proto.get(p_tag) {
-        Some(b) => b
-        None => {
-          let b = new_exact_rule_index()
-          index.wide_by_proto[p_tag] = b
-          b
-        }
-      }
-      insert_into_exact_index(bucket, rule, rule_idx)
+      let all_ports = PortRange::any()
+      let root = new_port_candidate_index(all_ports.start, all_ports.end)
+      index.by_proto[tag] = root
+      root
     }
   }
-  if track_all {
-    let proto_all = match index.all_by_proto.get(p_tag) {
-      Some(b) => b
+  for range in rule.match_space.dst_port.ranges() {
+    insert_port_range(root, range, rule, rule_idx)
+  }
+}
+
+///|
+fn insert_port_range(
+  node : PortCandidateIndex,
+  range : PortRange,
+  rule : Rule,
+  rule_idx : Int32,
+) -> Unit {
+  if range.start <= node.start && range.end >= node.end {
+    let rules = match node.rules {
+      Some(rules) => rules
       None => {
-        let b = new_exact_rule_index()
-        index.all_by_proto[p_tag] = b
-        b
+        let rules = new_exact_rule_index()
+        node.rules = Some(rules)
+        rules
       }
     }
-    insert_into_exact_index(proto_all, rule, rule_idx)
-    insert_into_exact_index(index.all_rules, rule, rule_idx)
+    insert_into_exact_index(rules, rule, rule_idx)
+    return
+  }
+  let mid = (node.start + node.end) / 2
+  if range.start <= mid {
+    let child = match node.left {
+      Some(child) => child
+      None => {
+        let child = new_port_candidate_index(node.start, mid)
+        node.left = Some(child)
+        child
+      }
+    }
+    insert_port_range(child, range, rule, rule_idx)
+  }
+  if range.end > mid {
+    let child = match node.right {
+      Some(child) => child
+      None => {
+        let child = new_port_candidate_index(mid + 1, node.end)
+        node.right = Some(child)
+        child
+      }
+    }
+    insert_port_range(child, range, rule, rule_idx)
+  }
+}
+
+///|
+fn visit_overlapping_port_buckets(
+  node : PortCandidateIndex,
+  query : PortRange,
+  visit : (ExactRuleIndex) -> Unit,
+) -> Unit {
+  if query.end < node.start || query.start > node.end {
+    return
+  }
+  if node.rules is Some(rules) {
+    visit(rules)
+  }
+  if node.left is Some(left) {
+    visit_overlapping_port_buckets(left, query, visit)
+  }
+  if node.right is Some(right) {
+    visit_overlapping_port_buckets(right, query, visit)
   }
 }
 
@@ -5237,75 +5295,75 @@ fn collect_cover_from_exact_index(
 }
 
 ///|
-/// Appends all overlapping candidate rule indices from `idx` for `(src_cidr, dst_cidr)` into `out`.
+/// Adds overlapping IP candidates, counting each rule once across port segments.
 fn collect_overlap_from_exact_index(
   idx : ExactRuleIndex,
   src_cidr : CachedSrcCidr,
   dst_cidr : CachedSrcCidr,
-  out : Array[Int32],
+  out : Map[Int32, Unit],
 ) -> Unit {
   match src_cidr {
     V4Cidr(cidr) => {
       for r in idx.src_v4_trie.covering_prefixes(cidr) {
-        out.push(r)
+        out[r] = ()
       }
       for r in idx.src_v4_trie.covered_prefixes(cidr) {
-        out.push(r)
+        out[r] = ()
       }
       for r in idx.src_v4_non_cidr {
-        out.push(r)
+        out[r] = ()
       }
     }
     V4NonCidr =>
-      for r in copy_int_array(idx.src_v4_all) {
-        out.push(r)
+      for r in idx.src_v4_all {
+        out[r] = ()
       }
     V6Cidr(cidr) => {
       for r in idx.src_v6_trie.covering_prefixes(cidr) {
-        out.push(r)
+        out[r] = ()
       }
       for r in idx.src_v6_trie.covered_prefixes(cidr) {
-        out.push(r)
+        out[r] = ()
       }
       for r in idx.src_v6_non_cidr {
-        out.push(r)
+        out[r] = ()
       }
     }
     V6NonCidr =>
-      for r in copy_int_array(idx.src_v6_all) {
-        out.push(r)
+      for r in idx.src_v6_all {
+        out[r] = ()
       }
   }
   match dst_cidr {
     V4Cidr(cidr) => {
       for r in idx.dst_v4_trie.covering_prefixes(cidr) {
-        out.push(r)
+        out[r] = ()
       }
       for r in idx.dst_v4_trie.covered_prefixes(cidr) {
-        out.push(r)
+        out[r] = ()
       }
       for r in idx.dst_v4_non_cidr {
-        out.push(r)
+        out[r] = ()
       }
     }
     V4NonCidr =>
-      for r in copy_int_array(idx.dst_v4_all) {
-        out.push(r)
+      for r in idx.dst_v4_all {
+        out[r] = ()
       }
     V6Cidr(cidr) => {
       for r in idx.dst_v6_trie.covering_prefixes(cidr) {
-        out.push(r)
+        out[r] = ()
       }
       for r in idx.dst_v6_trie.covered_prefixes(cidr) {
-        out.push(r)
+        out[r] = ()
       }
       for r in idx.dst_v6_non_cidr {
-        out.push(r)
+        out[r] = ()
       }
     }
     V6NonCidr =>
-      for r in copy_int_array(idx.dst_v6_all) {
-        out.push(r)
+      for r in idx.dst_v6_all {
+        out[r] = ()
       }
   }
 }
@@ -5322,23 +5380,17 @@ fn collect_cover_candidates_from_index(
   let dst_cidr = cache_src_cidr(cur.match_space.dst_ip)
   let dst_is_any = cur.match_space.dst_ip.is_any()
   let cur_tag = proto_bucket_tag(cur.match_space.proto)
-  if index.wide_by_proto.get(0) is Some(b) {
-    collect_cover_from_exact_index(b, src_cidr, dst_cidr, dst_is_any, out)
+  // A candidate that covers the complete port set must contain its first port.
+  let first = cur.match_space.dst_port.ranges()[0].start
+  let query : PortRange = { start: first, end: first, }
+  let collect = fn(bucket) {
+    collect_cover_from_exact_index(bucket, src_cidr, dst_cidr, dst_is_any, out)
   }
-  if cur_tag != 0 {
-    if index.wide_by_proto.get(cur_tag) is Some(b) {
-      collect_cover_from_exact_index(b, src_cidr, dst_cidr, dst_is_any, out)
-    }
+  if index.by_proto.get(0) is Some(root) {
+    visit_overlapping_port_buckets(root, query, collect)
   }
-  if single_port_of(cur.match_space.dst_port) is Some(port) {
-    if index.single_dport.get(single_dport_key(0, port)) is Some(b) {
-      collect_cover_from_exact_index(b, src_cidr, dst_cidr, dst_is_any, out)
-    }
-    if cur_tag != 0 {
-      if index.single_dport.get(single_dport_key(cur_tag, port)) is Some(b) {
-        collect_cover_from_exact_index(b, src_cidr, dst_cidr, dst_is_any, out)
-      }
-    }
+  if cur_tag != 0 && index.by_proto.get(cur_tag) is Some(root) {
+    visit_overlapping_port_buckets(root, query, collect)
   }
   out
 }
@@ -5350,39 +5402,32 @@ fn collect_overlap_candidates_from_index(
   index : RuleCandidateIndex,
   cur : Rule,
 ) -> Array[Int32] {
-  let out : Array[Int32] = []
+  let out : Map[Int32, Unit] = Map([])
   let src_cidr = cache_src_cidr(cur.match_space.src_ip)
   let dst_cidr = cache_src_cidr(cur.match_space.dst_ip)
   let cur_tag = proto_bucket_tag(cur.match_space.proto)
+  let ranges = cur.match_space.dst_port.ranges()
+  let collect = fn(bucket) {
+    collect_overlap_from_exact_index(bucket, src_cidr, dst_cidr, out)
+  }
+  let visit = fn(root) {
+    for range in ranges {
+      visit_overlapping_port_buckets(root, range, collect)
+    }
+  }
   if cur_tag == 0 {
-    collect_overlap_from_exact_index(index.all_rules, src_cidr, dst_cidr, out)
-    return out
-  }
-  match single_port_of(cur.match_space.dst_port) {
-    Some(port) => {
-      if index.wide_by_proto.get(0) is Some(b) {
-        collect_overlap_from_exact_index(b, src_cidr, dst_cidr, out)
-      }
-      if index.wide_by_proto.get(cur_tag) is Some(b) {
-        collect_overlap_from_exact_index(b, src_cidr, dst_cidr, out)
-      }
-      if index.single_dport.get(single_dport_key(0, port)) is Some(b) {
-        collect_overlap_from_exact_index(b, src_cidr, dst_cidr, out)
-      }
-      if index.single_dport.get(single_dport_key(cur_tag, port)) is Some(b) {
-        collect_overlap_from_exact_index(b, src_cidr, dst_cidr, out)
-      }
+    for _, root in index.by_proto {
+      visit(root)
     }
-    None => {
-      if index.all_by_proto.get(0) is Some(b) {
-        collect_overlap_from_exact_index(b, src_cidr, dst_cidr, out)
-      }
-      if index.all_by_proto.get(cur_tag) is Some(b) {
-        collect_overlap_from_exact_index(b, src_cidr, dst_cidr, out)
-      }
+  } else {
+    if index.by_proto.get(0) is Some(root) {
+      visit(root)
+    }
+    if index.by_proto.get(cur_tag) is Some(root) {
+      visit(root)
     }
   }
-  out
+  out.keys().collect()
 }
 
 ///|
@@ -5414,7 +5459,7 @@ fn compute_chain_occlusion(
     if earliest_cover is None &&
       cur.action.terminates_current_chain() &&
       cur.is_exact_match_space() {
-      insert_rule_into_candidate_index(index, cur, j, false)
+      insert_rule_into_candidate_index(index, cur, j)
     }
   }
   result

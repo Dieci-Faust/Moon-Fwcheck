@@ -442,3 +442,30 @@ test "whitebox occlusion precomputation decouples candidate comparisons from inb
   assert_eq(b_dst.occlusion_comparisons, 0)
   assert_eq(b_dst.overlap_comparisons, 0)
 }
+
+///|
+test "whitebox disjoint destination port ranges and multiport sets avoid candidate comparisons" {
+  let sb = StringBuilder::StringBuilder()
+  sb.write_string("*filter\n:INPUT DROP [0:0]\n")
+  for k in 0..<40 {
+    let start = 8000 + k * 4
+    let action = if k % 2 == 0 { "ACCEPT" } else { "DROP" }
+    sb.write_string(
+      "-A INPUT -p tcp --dport \{start}:\{start + 1} -j \{action}\n",
+    )
+    sb.write_string(
+      "-A INPUT -p tcp -m multiport --dports \{start + 2},\{9000 + k} -j \{action}\n",
+    )
+  }
+  sb.write_string("COMMIT\n")
+  let parsed = parse_iptables_v4(sb.to_string())
+  assert_eq(parsed.diagnostics, [])
+  let table = parsed.policy.find_table("filter").unwrap()
+  let (diagnostics, budget, _) = analyze_table_rules_with_budget(
+    table,
+    default_table_step_budget(table),
+  )
+  assert_eq(diagnostics, [])
+  assert_false(budget.budget_exhausted)
+  assert_eq((budget.occlusion_comparisons, budget.overlap_comparisons), (0, 0))
+}

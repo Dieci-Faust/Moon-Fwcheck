@@ -2027,3 +2027,134 @@ test "analyzer promotes exhaustive complementary interface ACCEPTs to FW007 whil
   assert_eq(d_disj_l3[0].code, "FW008")
   assert_true(d_disj_l3[0].message.contains("22/SSH"))
 }
+
+///|
+test "analyzer keeps conditional exposure outside complementary interface coverage" {
+  let rules =
+    #|*filter
+    #|:INPUT DROP [0:0]
+    #|:FORWARD DROP [0:0]
+    #|:LEAF - [0:0]
+    #|-A INPUT -d 192.0.2.1 -i eth0 -j LEAF
+    #|-A INPUT -d 192.0.2.1 ! -i eth0 -j LEAF
+    #|-A INPUT -d 198.51.100.1 -m limit --limit 5/s -j LEAF
+    #|-A FORWARD -d 192.0.2.1 -o wg0 -j LEAF
+    #|-A LEAF -p tcp --dport 22 -j ACCEPT
+    #|COMMIT
+  let diagnostics = @moon_fwcheck.analyze_rules(
+    @moon_fwcheck.parse_iptables_v4(rules).policy,
+  )
+  assert_eq(diagnostics.length(), 2)
+  let gated = diagnostics[0]
+  assert_eq(gated.code, "FW008")
+  assert_eq(gated.chain, "LEAF")
+  assert_eq(gated.line, 9)
+  assert_true(gated.message.contains("22/SSH"))
+  assert_true(gated.message.contains("limit"))
+  assert_true(gated.message.contains("-o wg0"))
+  assert_false(gated.message.contains("eth0"))
+  assert_eq(diagnostics[1].code, "FW007")
+  assert_eq(diagnostics[1].chain, "INPUT")
+  assert_true(diagnostics[1].message.contains("22/SSH"))
+}
+
+///|
+test "analyzer keeps caller port scope across unmodeled accepts" {
+  let rules =
+    #|*filter
+    #|:INPUT DROP [0:0]
+    #|:SUB - [0:0]
+    #|-A INPUT -p tcp --dport 22 -j SUB
+    #|-A SUB -m limit --limit 5/s -j ACCEPT
+    #|COMMIT
+  let diagnostics = @moon_fwcheck.analyze_rules(
+    @moon_fwcheck.parse_iptables_v4(rules).policy,
+  )
+  assert_eq(diagnostics.length(), 1)
+  assert_eq(diagnostics[0].code, "FW008")
+  assert_eq(diagnostics[0].chain, "SUB")
+  assert_true(diagnostics[0].message.contains("[22/SSH]"))
+  assert_true(diagnostics[0].message.contains("limit"))
+  assert_false(
+    diagnostics[0].message.contains("unknown effective destination port scope"),
+  )
+  let disjoint = rules.replace(old="--dport 22", new="--dport 9000:9100")
+  assert_eq(
+    @moon_fwcheck.analyze_rules(
+      @moon_fwcheck.parse_iptables_v4(disjoint).policy,
+    ),
+    [],
+  )
+  // The same subchain can still be reached without an explicit bound.
+  let mixed = rules
+    .replace(old=":SUB - [0:0]", new=":FORWARD DROP [0:0]\n:SUB - [0:0]")
+    .replace(old="-A SUB", new="-A FORWARD -j SUB\n-A SUB")
+  let mixed_diagnostics = @moon_fwcheck.analyze_rules(
+    @moon_fwcheck.parse_iptables_v4(mixed).policy,
+  )
+  assert_eq(mixed_diagnostics.length(), 2)
+  assert_eq(mixed_diagnostics[0].code, "FW008")
+  assert_true(mixed_diagnostics[0].message.contains("[22/SSH]"))
+  assert_eq(mixed_diagnostics[1].code, "FW008")
+  assert_true(
+    mixed_diagnostics[1].message.contains(
+      "unknown effective destination port scope",
+    ),
+  )
+}
+
+///|
+test "analyzer restores caller port scope for aggregate conditional coverage" {
+  let rules =
+    #|*filter
+    #|:INPUT DROP [0:0]
+    #|:MID - [0:0]
+    #|:LEAF - [0:0]
+    #|-A INPUT -p tcp --dport 3306 -g MID
+    #|-A MID -m limit --limit 5/s -j LEAF
+    #|-A LEAF ! -s 192.0.2.0/24 -j ACCEPT
+    #|COMMIT
+  let diagnostics = @moon_fwcheck.analyze_rules(
+    @moon_fwcheck.parse_iptables_v4(rules).policy,
+  )
+  assert_eq(diagnostics.length(), 1)
+  assert_eq(diagnostics[0].code, "FW008")
+  assert_eq(diagnostics[0].chain, "INPUT")
+  assert_eq(diagnostics[0].line, 7)
+  assert_true(diagnostics[0].message.contains("[3306/MySQL]"))
+  assert_true(diagnostics[0].message.contains("MID:line 6"))
+  let opaque_caller = rules.replace(
+    old="--dport 3306 -g MID",
+    new="--dport 3306 -m limit --limit 3/s -g MID",
+  )
+  let opaque_diagnostics = @moon_fwcheck.analyze_rules(
+    @moon_fwcheck.parse_iptables_v4(opaque_caller).policy,
+  )
+  assert_eq(opaque_diagnostics.length(), 1)
+  assert_eq(opaque_diagnostics[0].code, "FW008")
+  assert_true(opaque_diagnostics[0].message.contains("[3306/MySQL]"))
+  assert_true(opaque_diagnostics[0].message.contains("INPUT:line 5"))
+  assert_true(opaque_diagnostics[0].message.contains("MID:line 6"))
+}
+
+///|
+test "analyzer indexes actual range and multiport intersections once per rule pair" {
+  let rules =
+    #|*filter
+    #|:PORTS - [0:0]
+    #|-A PORTS -p tcp -m multiport --dports 9100:9110,9200:9210 -j DROP
+    #|-A PORTS -p tcp --dport 9103:9107 -j ACCEPT
+    #|-A PORTS -p tcp -m multiport --dports 9108:9112,9208:9212 -j ACCEPT
+    #|-A PORTS -p udp --dport 9108:9112 -j ACCEPT
+    #|COMMIT
+  let parsed = @moon_fwcheck.parse_iptables_v4(rules)
+  assert_eq(parsed.diagnostics, [])
+  let diagnostics = @moon_fwcheck.analyze_rules(parsed.policy)
+  assert_eq(diagnostics.length(), 2)
+  assert_eq(diagnostics[0].code, "FW001")
+  assert_eq(diagnostics[0].line, 4)
+  assert_eq(diagnostics[0].related_line, Some(3))
+  assert_eq(diagnostics[1].code, "FW003")
+  assert_eq(diagnostics[1].line, 5)
+  assert_eq(diagnostics[1].related_line, Some(3))
+}
