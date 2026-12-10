@@ -1,0 +1,357 @@
+///|
+fn trace_test_packet(dst_port : Int32) -> @moon_fwcheck.Packet {
+  @moon_fwcheck.Packet::new(
+    @moon_fwcheck.IpAddr::parse("192.0.2.10").unwrap(),
+    @moon_fwcheck.IpAddr::parse("198.51.100.20").unwrap(),
+    Tcp,
+    49152,
+    dst_port,
+  ).unwrap()
+}
+
+///|
+test "Packet validates addresses, port bounds and concrete protocol" {
+  let v4 = @moon_fwcheck.IpAddr::parse("192.0.2.10").unwrap()
+  let v6 = @moon_fwcheck.IpAddr::parse("2001:db8::20").unwrap()
+  assert_eq(v4.to_string(), "192.0.2.10")
+  assert_eq(@moon_fwcheck.IpAddr::parse(v6.to_string()), Some(v6))
+  assert_true(@moon_fwcheck.IpAddr::parse("invalid") is None)
+  assert_true(@moon_fwcheck.Packet::new(v4, v6, Tcp, 0, 0) is None)
+  assert_true(@moon_fwcheck.Packet::new(v4, v4, Tcp, -1, 0) is None)
+  assert_true(@moon_fwcheck.Packet::new(v4, v4, Udp, 0, 65536) is None)
+  assert_true(@moon_fwcheck.Packet::new(v4, v4, Any, 0, 0) is None)
+  assert_true(@moon_fwcheck.Packet::new(v4, v4, Other(256), 0, 0) is None)
+  assert_true(@moon_fwcheck.Packet::new(v4, v4, Icmpv6, 0, 0) is None)
+  assert_true(@moon_fwcheck.Packet::new(v6, v6, Icmp, 0, 0) is None)
+  assert_true(
+    @moon_fwcheck.Packet::new(v4, v4, Tcp, 0, 0, out_iface="") is None,
+  )
+  let canonical = @moon_fwcheck.Packet::new(v4, v4, Other(6), 0, 65535).unwrap()
+  assert_eq(canonical.proto, Tcp)
+}
+
+///|
+test "trace applies negated and discrete IPv4 tuple predicates" {
+  let source =
+    #|*filter
+    #|:INPUT DROP [0:0]
+    #|-A INPUT -p tcp -m multiport --dports 22,443 -s 192.0.2.0/24 ! -d 203.0.113.0/24 ! --sport 1000:2000 -j ACCEPT
+    #|COMMIT
+  let parsed = @moon_fwcheck.parse_iptables_v4(source)
+  assert_eq(parsed.diagnostics, [])
+  let accepted = @moon_fwcheck.trace_packet(
+    parsed.policy,
+    trace_test_packet(443),
+    "filter",
+    "INPUT",
+  )
+  assert_eq(accepted.outcome, RuleVerdict(Accept))
+  assert_eq(accepted.steps.length(), 1)
+  assert_eq(accepted.steps[0].event, Matched(Accept))
+  assert_eq(accepted.stop_span.unwrap().line, 3)
+  let denied = @moon_fwcheck.trace_packet(
+    parsed.policy,
+    trace_test_packet(80),
+    "filter",
+    "INPUT",
+  )
+  assert_eq(denied.outcome, DefaultPolicy(Drop))
+  assert_eq(denied.steps.map(step => step.event), [Skipped(Accept), EndOfChain])
+  assert_eq(denied.stop_span.unwrap().line, 2)
+}
+
+///|
+test "trace checks the table family even for empty chains and matches IPv6" {
+  let source =
+    #|*filter
+    #|:INPUT DROP [0:0]
+    #|:OUTPUT ACCEPT [0:0]
+    #|-A INPUT -s 2001:db8:1::/48 -p ipv6-icmp -j REJECT
+    #|COMMIT
+  let parsed = @moon_fwcheck.parse_iptables_v6(source)
+  assert_eq(parsed.diagnostics, [])
+  let packet = @moon_fwcheck.Packet::new(
+    @moon_fwcheck.IpAddr::parse("2001:db8:1::10").unwrap(),
+    @moon_fwcheck.IpAddr::parse("2001:db8:2::20").unwrap(),
+    Icmpv6,
+    0,
+    0,
+  ).unwrap()
+  assert_eq(
+    @moon_fwcheck.trace_packet(parsed.policy, packet, "filter", "INPUT").outcome,
+    RuleVerdict(Reject),
+  )
+  let wrong_family = @moon_fwcheck.trace_packet(
+    parsed.policy,
+    trace_test_packet(22),
+    "filter",
+    "OUTPUT",
+  )
+  assert_eq(wrong_family.outcome, FamilyMismatch)
+  assert_eq(wrong_family.steps, [])
+  assert_eq(
+    @moon_fwcheck.trace_packet(parsed.policy, packet, "filter", "OUTPUT").outcome,
+    DefaultPolicy(Accept),
+  )
+}
+
+///|
+test "trace resumes nested jumps after RETURN and records LOG and COUNT" {
+  let source =
+    #|*filter
+    #|:INPUT DROP [0:0]
+    #|:OUTER - [0:0]
+    #|:INNER - [0:0]
+    #|-A INPUT -j OUTER
+    #|-A INPUT -j DROP
+    #|-A OUTER -j INNER
+    #|-A OUTER -j ACCEPT
+    #|-A INNER -j LOG
+    #|-A INNER -p tcp
+    #|-A INNER -j RETURN
+    #|COMMIT
+  let parsed = @moon_fwcheck.parse_iptables_v4(source)
+  assert_eq(parsed.diagnostics, [])
+  let result = @moon_fwcheck.trace_packet(
+    parsed.policy,
+    trace_test_packet(22),
+    "filter",
+    "INPUT",
+  )
+  assert_eq(result.outcome, RuleVerdict(Accept))
+  assert_eq(result.stop_chain, "OUTER")
+  assert_eq(result.steps.map(step => step.span.line), [5, 7, 9, 10, 11, 8])
+  assert_eq(result.steps.map(step => step.event), [
+    Matched(Jump("OUTER")),
+    Matched(Jump("INNER")),
+    Matched(Log),
+    Matched(Count),
+    Matched(Return),
+    Matched(Accept),
+  ])
+}
+
+///|
+test "trace replaces the frame on GOTO and falls back to the entry policy" {
+  let source =
+    #|*filter
+    #|:INPUT DROP [0:0]
+    #|:A - [0:0]
+    #|:B - [0:0]
+    #|-A INPUT -j A
+    #|-A INPUT -j REJECT
+    #|-A A -g B
+    #|-A A -j ACCEPT
+    #|COMMIT
+  let packet = trace_test_packet(22)
+  let policy = @moon_fwcheck.parse_iptables_v4(source).policy
+  let nested = @moon_fwcheck.trace_packet(policy, packet, "filter", "INPUT")
+  assert_eq(nested.outcome, RuleVerdict(Reject))
+  assert_eq(nested.steps.map(step => step.span.line), [5, 7, 4, 6])
+  let root_goto = source.replace(old="-A INPUT -j A", new="-A INPUT -g A")
+  let result = @moon_fwcheck.trace_packet(
+    @moon_fwcheck.parse_iptables_v4(root_goto).policy,
+    packet,
+    "filter",
+    "INPUT",
+  )
+  assert_eq(result.outcome, DefaultPolicy(Drop))
+  assert_eq(result.stop_chain, "INPUT")
+  assert_eq(result.stop_span.unwrap().line, 2)
+  assert_eq(result.steps.map(step => step.event), [
+    Matched(Goto("A")),
+    Matched(Goto("B")),
+    EndOfChain,
+  ])
+  assert_eq(
+    @moon_fwcheck.trace_packet(policy, packet, "filter", "A").outcome,
+    NoDefaultPolicy,
+  )
+}
+
+///|
+test "trace stops on unknown interface or extension matches unless a predicate rules it out" {
+  let source =
+    #|*filter
+    #|:FORWARD DROP [0:0]
+    #|-A FORWARD -d 203.0.113.0/24 -m limit --limit 1/s -j DROP
+    #|-A FORWARD -i lan+ ! -o wg0 -m conntrack --ctstate ESTABLISHED -j ACCEPT
+    #|-A FORWARD -j REJECT
+    #|COMMIT
+  let policy = @moon_fwcheck.parse_iptables_v4(source).policy
+  let packet = trace_test_packet(22)
+  let unknown = @moon_fwcheck.trace_packet(policy, packet, "filter", "FORWARD")
+  assert_eq(unknown.outcome, UncertainMatch)
+  assert_eq(unknown.steps.map(step => step.event), [
+    Skipped(Drop),
+    Uncertain(Accept, [
+      MissingInputInterface,
+      MissingOutputInterface,
+      UnmodeledMatch(["conntrack", "--ctstate"]),
+    ]),
+  ])
+  let mismatched = @moon_fwcheck.Packet::new(
+    packet.src_ip,
+    packet.dst_ip,
+    Tcp,
+    49152,
+    22,
+    out_iface="wg0",
+  ).unwrap()
+  assert_eq(
+    @moon_fwcheck.trace_packet(policy, mismatched, "filter", "FORWARD").outcome,
+    RuleVerdict(Reject),
+  )
+  let known = @moon_fwcheck.Packet::new(
+    packet.src_ip,
+    packet.dst_ip,
+    Tcp,
+    49152,
+    22,
+    in_iface="lan2",
+    out_iface="wg1",
+  ).unwrap()
+  let modeled = source.replace(
+    old=" -m conntrack --ctstate ESTABLISHED",
+    new="",
+  )
+  assert_eq(
+    @moon_fwcheck.trace_packet(
+      @moon_fwcheck.parse_iptables_v4(modeled).policy,
+      known,
+      "filter",
+      "FORWARD",
+    ).outcome,
+    RuleVerdict(Accept),
+  )
+  assert_eq(
+    @moon_fwcheck.trace_packet(policy, known, "filter", "FORWARD").steps[1].event,
+    Uncertain(Accept, [UnmodeledMatch(["conntrack", "--ctstate"])]),
+  )
+}
+
+///|
+test "trace does not assume a lossy tuple projection proves a skip" {
+  let source =
+    #|*filter
+    #|:INPUT DROP [0:0]
+    #|-A INPUT -p tcp ! --dport 22 --dport 443 -j ACCEPT
+    #|COMMIT
+  let parsed = @moon_fwcheck.parse_iptables_v4(source)
+  assert_eq(parsed.diagnostics, [])
+  let result = @moon_fwcheck.trace_packet(
+    parsed.policy,
+    trace_test_packet(443),
+    "filter",
+    "INPUT",
+  )
+  assert_eq(result.outcome, UncertainMatch)
+  assert_eq(
+    result.steps[0].event,
+    Uncertain(Accept, [UnmodeledMatch(["--dport"])]),
+  )
+}
+
+///|
+test "trace detects mixed Jump and Goto cycles and enforces the step budget" {
+  let source =
+    #|*filter
+    #|:INPUT DROP [0:0]
+    #|:A - [0:0]
+    #|:B - [0:0]
+    #|-A INPUT -j A
+    #|-A A -g B
+    #|-A B -j A
+    #|COMMIT
+  let policy = @moon_fwcheck.parse_iptables_v4(source).policy
+  let packet = trace_test_packet(22)
+  let result = @moon_fwcheck.trace_packet(policy, packet, "filter", "INPUT")
+  assert_eq(result.outcome, Loop("A"))
+  assert_eq(result.steps.map(step => step.span.line), [5, 6, 7])
+  let limited = @moon_fwcheck.trace_packet(
+    policy,
+    packet,
+    "filter",
+    "INPUT",
+    max_steps=2,
+  )
+  assert_eq(limited.outcome, StepLimit)
+  assert_eq(limited.steps.map(step => step.span.line), [5, 6])
+  assert_eq(limited.stop_span.unwrap().line, 7)
+  let zero = @moon_fwcheck.trace_packet(
+    policy,
+    packet,
+    "filter",
+    "INPUT",
+    max_steps=0,
+  )
+  assert_eq(zero.outcome, StepLimit)
+  assert_eq(zero.steps, [])
+}
+
+///|
+test "trace can revisit a returned subchain and uses the exact step limit" {
+  let source =
+    #|*filter
+    #|:INPUT DROP [0:0]
+    #|:A - [0:0]
+    #|:B - [0:0]
+    #|-A INPUT -j A
+    #|-A INPUT -j B
+    #|-A INPUT -j RETURN
+    #|-A A -g B
+    #|-A B -j RETURN
+    #|COMMIT
+  let result = @moon_fwcheck.trace_packet(
+    @moon_fwcheck.parse_iptables_v4(source).policy,
+    trace_test_packet(22),
+    "filter",
+    "INPUT",
+    max_steps=6,
+  )
+  assert_eq(result.outcome, DefaultPolicy(Drop))
+  assert_eq(result.steps.map(step => step.span.line), [5, 8, 9, 6, 9, 7])
+}
+
+///|
+test "trace distinguishes unresolved entries, invalid chain targets and target extensions" {
+  let source =
+    #|*filter
+    #|:INPUT DROP [0:0]
+    #|-A INPUT -j TARGET
+    #|COMMIT
+  let packet = trace_test_packet(22)
+  let policy = @moon_fwcheck.parse_iptables_v4(source).policy
+  assert_eq(
+    @moon_fwcheck.trace_packet(policy, packet, "raw", "INPUT").outcome,
+    MissingTable,
+  )
+  assert_eq(
+    @moon_fwcheck.trace_packet(policy, packet, "filter", "OUTPUT").outcome,
+    MissingEntryChain,
+  )
+  assert_eq(
+    @moon_fwcheck.trace_packet(policy, packet, "filter", "INPUT").outcome,
+    MissingTarget("TARGET"),
+  )
+  let invalid = source.replace(old="TARGET", new="OUTPUT")
+  assert_eq(
+    @moon_fwcheck.trace_packet(
+      @moon_fwcheck.parse_iptables_v4(invalid).policy,
+      packet,
+      "filter",
+      "INPUT",
+    ).outcome,
+    InvalidTarget("OUTPUT"),
+  )
+  let extension = source.replace(old="TARGET", new="MARK")
+  assert_eq(
+    @moon_fwcheck.trace_packet(
+      @moon_fwcheck.parse_iptables_v4(extension).policy,
+      packet,
+      "filter",
+      "INPUT",
+    ).outcome,
+    UnmodeledTarget("MARK"),
+  )
+}

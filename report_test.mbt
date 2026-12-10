@@ -1,0 +1,270 @@
+///|
+fn report_fixture() -> (
+  @moon_fwcheck.ParseResult,
+  Array[@moon_fwcheck.Diagnostic],
+  @moon_fwcheck.TraceResult,
+) {
+  let source =
+    #|*filter
+    #|:INPUT DROP [0:0]
+    #|-A INPUT -i lan0 -j LOG
+    #|-A INPUT -p tcp --dport 22 -j ACCEPT
+    #|-A INPUT -p tcp --dport 22 -j DROP
+    #|-A UNDECLARED -j DROP
+    #|-A INPUT -m comment --comment "🧱" -s broken -j ACCEPT
+    #|COMMIT
+    #|*
+    #|COMMIT
+  let parsed = @moon_fwcheck.parse_iptables_v4(source)
+  let packet = @moon_fwcheck.Packet::new(
+    @moon_fwcheck.IpAddr::parse("192.0.2.10").unwrap(),
+    @moon_fwcheck.IpAddr::parse("198.51.100.20").unwrap(),
+    Tcp,
+    49152,
+    22,
+    in_iface="lan0",
+  ).unwrap()
+  (
+    parsed,
+    @moon_fwcheck.analyze_policy(parsed.policy),
+    @moon_fwcheck.trace_packet(parsed.policy, packet, "filter", "INPUT"),
+  )
+}
+
+///|
+fn report_member(value : Json, key : String) -> Json {
+  match value {
+    Object(fields) => fields[key]
+    _ => abort("expected a report object with key '\{key}'")
+  }
+}
+
+///|
+fn report_items(value : Json) -> Array[Json] {
+  match value {
+    Array(items) => items
+    _ => abort("expected a report array")
+  }
+}
+
+///|
+test "Text report includes parser diagnostics, related lines and the traced verdict" {
+  let (parsed, diagnostics, trace) = report_fixture()
+  assert_eq(trace.outcome, RuleVerdict(Accept))
+  let report = @moon_fwcheck.render_report(
+    Text,
+    source_uri="fixtures/rules.v4",
+    parse_diagnostics=parsed.diagnostics,
+    diagnostics~,
+    traces=[trace],
+  )
+  for code in ["PARSE001", "PARSE002", "PARSE003", "FW001", "FW007"] {
+    assert_true(report.contains("[\{code}]"))
+  }
+  assert_true(report.contains("fixtures/rules.v4"))
+  assert_true(report.contains("related: line 4"))
+  assert_true(report.contains("192.0.2.10:49152 -> 198.51.100.20:22 in=lan0"))
+  assert_true(report.contains("INPUT 3:1 matched LOG"))
+  assert_true(report.contains("Result ACCEPT (INPUT 4:1)"))
+}
+
+///|
+test "JSON report round-trips every ASCII control character and preserves diagnostic and trace fields" {
+  let (parsed, diagnostics, trace) = report_fixture()
+  let message = "引号 \" 反斜杠 \\ 火墙 🧱 \u{0}\u{1}\u{2}\u{3}\u{4}\u{5}\u{6}\u{7}\u{8}\u{9}\u{a}\u{b}\u{c}\u{d}\u{e}\u{f}\u{10}\u{11}\u{12}\u{13}\u{14}\u{15}\u{16}\u{17}\u{18}\u{19}\u{1a}\u{1b}\u{1c}\u{1d}\u{1e}\u{1f}"
+  let synthetic = @moon_fwcheck.Diagnostic::new(
+    "CUSTOM",
+    Info,
+    "filter",
+    "TEST",
+    2,
+    @moon_fwcheck.SourceSpan::new(2, 3, 4),
+    Some(1),
+    None,
+    message,
+  )
+  diagnostics.push(synthetic)
+  let encoded = @moon_fwcheck.render_report(
+    Json,
+    source_uri="fixtures/rules.v4",
+    parse_diagnostics=parsed.diagnostics,
+    diagnostics~,
+    traces=[trace],
+  )
+  assert_false(encoded.to_array().any(c => c.to_int() < 32))
+  let result = @json.parse(encoded[:], reject_duplicate_keys=true)
+  assert_eq(report_member(result, "sourceUri"), "fixtures/rules.v4")
+  let issues = report_items(report_member(result, "diagnostics"))
+  let shadow = issues[issues
+    .search_by(d => report_member(d, "code") == "FW001")
+    .unwrap()]
+  assert_eq(report_member(shadow, "line"), 5)
+  assert_eq(report_member(shadow, "relatedLine"), 4)
+  assert_eq(report_member(report_member(shadow, "relatedSpan"), "line"), 4)
+  assert_eq(
+    report_member(issues[issues.length() - 1], "relatedSpan"),
+    Json::null(),
+  )
+  assert_eq(
+    report_member(issues[issues.length() - 1], "message"),
+    Json::string(message),
+  )
+  let parse_issues = report_items(report_member(result, "parseDiagnostics"))
+  assert_eq(parse_issues.map(d => report_member(d, "code")), [
+    "PARSE001", "PARSE003", "PARSE005", "PARSE002",
+  ])
+  let path = report_items(report_member(result, "traces"))[0]
+  assert_eq(report_member(report_member(path, "packet"), "inIface"), "lan0")
+  assert_eq(
+    report_member(report_member(path, "packet"), "outIface"),
+    Json::null(),
+  )
+  assert_eq(report_member(path, "entryChain"), "INPUT")
+  assert_eq(report_member(report_member(path, "outcome"), "verdict"), "ACCEPT")
+  assert_eq(report_items(report_member(path, "steps")).length(), 2)
+}
+
+///|
+test "SARIF assigns catalog indices and writes regions and related locations" {
+  let (parsed, diagnostics, trace) = report_fixture()
+  let line_only = @moon_fwcheck.Diagnostic::new(
+    "CUSTOM",
+    Info,
+    "filter",
+    "TEST",
+    2,
+    @moon_fwcheck.SourceSpan::new(2, 3, 4),
+    Some(1),
+    None,
+    "Related line only",
+  )
+  diagnostics.push(line_only)
+  let encoded = @moon_fwcheck.render_report(
+    Sarif,
+    source_uri="fixtures/rules.v4",
+    parse_diagnostics=parsed.diagnostics,
+    diagnostics~,
+    traces=[trace],
+  )
+  let root = @json.parse(encoded[:], reject_duplicate_keys=true)
+  assert_eq(report_member(root, "version"), "2.1.0")
+  let run = report_items(report_member(root, "runs"))[0]
+  assert_eq(report_member(run, "columnKind"), "unicodeCodePoints")
+  let driver = report_member(report_member(run, "tool"), "driver")
+  let rules = report_items(report_member(driver, "rules"))
+  assert_eq(rules.map(rule => report_member(rule, "id")), [
+    "PARSE001", "PARSE002", "PARSE003", "PARSE004", "PARSE005", "PARSE006", "FW001",
+    "FW002", "FW003", "FW004", "FW005", "FW006", "FW007", "FW008", "TRACE001", "CUSTOM",
+  ])
+  let results = report_items(report_member(run, "results"))
+  assert_eq(
+    results.length(),
+    parsed.diagnostics.length() + diagnostics.length() + 1,
+  )
+  assert_eq(report_member(results[0], "ruleId"), "PARSE001")
+  assert_eq(report_member(results[0], "ruleIndex"), 0)
+  let shadow = results[results
+    .search_by(r => report_member(r, "ruleId") == "FW001")
+    .unwrap()]
+  assert_eq(report_member(shadow, "ruleIndex"), 6)
+  let primary = report_items(report_member(shadow, "locations"))[0]
+  let physical = report_member(primary, "physicalLocation")
+  let artifact = report_member(physical, "artifactLocation")
+  assert_eq(report_member(artifact, "uri"), "fixtures/rules.v4")
+  let region = report_member(physical, "region")
+  assert_eq(report_member(region, "startLine"), 5)
+  assert_eq(report_member(region, "startColumn"), 1)
+  let related = report_items(report_member(shadow, "relatedLocations"))[0]
+  assert_eq(report_member(related, "id"), 1)
+  let related_region = report_member(
+    report_member(related, "physicalLocation"),
+    "region",
+  )
+  assert_eq(report_member(related_region, "startLine"), 4)
+  let custom = results[results
+    .search_by(r => report_member(r, "ruleId") == "CUSTOM")
+    .unwrap()]
+  assert_eq(report_member(custom, "ruleIndex"), 15)
+  assert_eq(report_member(custom, "level"), "note")
+  let custom_primary = report_items(report_member(custom, "locations"))[0]
+  assert_eq(
+    report_member(report_member(custom_primary, "physicalLocation"), "region"),
+    { "startLine": 2, "startColumn": 3, "endColumn": 7 },
+  )
+  let custom_related = report_items(report_member(custom, "relatedLocations"))[0]
+  assert_eq(
+    report_member(report_member(custom_related, "physicalLocation"), "region"),
+    { "startLine": 1 },
+  )
+  let trace_result = results[results.length() - 1]
+  assert_eq(report_member(trace_result, "ruleId"), "TRACE001")
+  assert_eq(report_member(trace_result, "kind"), "informational")
+  let flow = report_items(report_member(trace_result, "codeFlows"))[0]
+  let thread = report_items(report_member(flow, "threadFlows"))[0]
+  let steps = report_items(report_member(thread, "locations"))
+  assert_eq(steps.map(step => report_member(step, "executionOrder")), [1, 2])
+  let bad_ip = results[results
+    .search_by(r => report_member(r, "ruleId") == "PARSE005")
+    .unwrap()]
+  let bad_ip_location = report_items(report_member(bad_ip, "locations"))[0]
+  let bad_ip_region = report_member(
+    report_member(bad_ip_location, "physicalLocation"),
+    "region",
+  )
+  let prefix = "-A INPUT -m comment --comment \"🧱\" -s "
+  let expected_start = prefix.to_array().length() + 1
+  assert_eq(
+    report_member(bad_ip_region, "startColumn"),
+    Json::number(expected_start.to_double()),
+  )
+  assert_eq(
+    report_member(bad_ip_region, "endColumn"),
+    Json::number((expected_start + 6).to_double()),
+  )
+  let step_event = report_member(report_member(steps[0], "properties"), "event")
+  assert_eq(report_member(report_member(step_event, "action"), "kind"), "log")
+}
+
+///|
+test "structured reports retain trace uncertainty without emitting a verdict" {
+  let (parsed, _, complete) = report_fixture()
+  let packet = @moon_fwcheck.Packet::new(
+    complete.packet.src_ip,
+    complete.packet.dst_ip,
+    Tcp,
+    49152,
+    22,
+  ).unwrap()
+  let trace = @moon_fwcheck.trace_packet(
+    parsed.policy,
+    packet,
+    "filter",
+    "INPUT",
+  )
+  let missing = @moon_fwcheck.trace_packet(
+    parsed.policy,
+    packet,
+    "raw",
+    "INPUT",
+  )
+  let encoded = @moon_fwcheck.render_report(Json, traces=[trace, missing])
+  let paths = report_items(report_member(@json.parse(encoded[:]), "traces"))
+  assert_eq(report_member(paths[0], "outcome"), {
+    "kind": "uncertainMatch",
+    "message": "match is uncertain",
+  })
+  let step = report_items(report_member(paths[0], "steps"))[0]
+  assert_eq(report_member(report_member(step, "event"), "reasons"), [
+    { "kind": "missingInputInterface" },
+  ])
+  assert_eq(report_member(paths[1], "stopSpan"), Json::null())
+  let sarif = @moon_fwcheck.render_report(Sarif, traces=[trace, missing])
+  let run = report_items(report_member(@json.parse(sarif[:]), "runs"))[0]
+  let results = report_items(report_member(run, "results"))
+  assert_eq(report_member(results[0], "kind"), "review")
+  assert_eq(report_member(results[0], "level"), "none")
+  let missing_location = report_items(report_member(results[1], "locations"))[0]
+  assert_eq(report_member(missing_location, "physicalLocation"), {
+    "artifactLocation": { "uri": "rules.iptables" },
+  })
+}

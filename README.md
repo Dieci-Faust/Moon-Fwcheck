@@ -4,24 +4,52 @@
 
 ## 基本介绍
 
-`moon-fwcheck` 是一款纯 MoonBit 实现的防火墙规则离线静态安全评估与模拟工具。项目分阶段迭代交付：目前已完成 **M1–M3 核心解析、网络建模与静态安全分析库**，正在持续推进 **M4–M7（数据包路径模拟追踪、Text/JSON/SARIF 报告、完整 CLI 与离线交互工作台）**。
+`moon-fwcheck` 是一款纯 MoonBit 实现的防火墙规则离线静态安全评估与模拟工具。**M1–M4** 已交付网络建模、规则解析、静态分析、数据包路径追踪和 Text / JSON / SARIF 报告。后续里程碑包括完整 CLI、交叉验证和离线交互工作台。
 
 现在很多开发者会直接用 AI 生成服务器防火墙配置，但规则一多很容易出现隐蔽逻辑错误。本项目的核心目标包含两块：
 1. **离线规则体检（已落地 M1–M3，省 AI Token、防配炸）**：自动揪出被前面规则挡死的阴影规则（Shadowing）、冗余规则（Redundancy）、策略冲突、公网高危端口暴露以及链跳转拓扑错误，把基础排错留在本地完成，避免反复烧 Token 让 AI 盲改。
-2. **数据包路径模拟追踪与报告导出（规划于 M4–M5）**：离线模拟虚拟网络包穿过各条规则链的完整路径并导出 Text / JSON / SARIF 报告，为 AI 生成的防火墙配置提供确定性验证。
+2. **数据包路径模拟追踪与报告导出（M4）**。离线记录虚拟数据包经过的规则、裁决和不确定的停点，并导出 Text / JSON / SARIF 报告。
 
-## 当前版本状态与可用接口（v0.1 · M1–M3）
+## 当前版本状态与可用接口（v0.1 · M1–M4）
 
 - **当前已可直接调用的 MoonBit 库接口**（完整签名见 [`pkg.generated.mbti`](pkg.generated.mbti)）：
   - **网络建模与前缀树（M1）**：`Ipv4Addr` / `Ipv4Cidr` / `Ipv4Range`、`Ipv6Addr` / `Ipv6Cidr` / `Ipv6Range`、`PortRange` / `PortSet`、`Protocol`、`MatchSpace`、`Ipv4Trie[T]`、`Ipv6Trie[T]`；
   - **词法与语法解析（M2）**：`lex_iptables`、`parse_iptables_v4`、`parse_iptables_v6`（支持带 `*table`/`COMMIT` 的完整 `iptables-save` / `ip6tables-save`、`iptables-save -c` 行首计数器、`-g/--goto`、仅计数规则、`-m multiport --dports/--sports` 以及裸 `-A`/`-I` 规则片段）；
   - **链拓扑与规则静态分析（M3）**：`analyze_topology` / `analyze_table_topology`（`FW004`–`FW006`）、`analyze_rules` / `analyze_chain_rules`（`FW001`–`FW003`、`FW007`–`FW008`）、统一入口 `analyze_policy`。
+  - **路径追踪与报告（M4）**。`Packet::new` 校验虚拟数据包，`trace_packet` 返回逐步路径和停止原因，`render_report` 导出解析诊断、分析诊断和追踪结果。
 - **尚未交付的功能（见下方路线图）**：
-  - `cmd/main` CLI 当前仅作为版本占位入口输出 `moon-fwcheck 0.1.0`，完整 CLI 参数、Packet Trace 模拟追踪、Text/JSON/SARIF 报告导出与 Python 交叉验证将在 **M4–M5** 交付。
+  - `cmd/main` CLI 当前输出版本号 `moon-fwcheck 0.1.0`。完整 CLI 和 Python 交叉验证计划在 **M5** 交付。
 - **v0.1 公开接口迁移说明（供早期库调用方参考）**：
   - **端口集合读取与构造**：`MatchSpace.src_port` / `dst_port` 已由单区间 `PortRange` 升级为私有封装的 `PortSet`；读取区间请改用 `.ranges()`（浅拷贝）或 `.contains_port(p)`，单区间构造仍可使用 `MatchSpace::new(..., PortRange, PortRange)`，多端口集合请使用 `MatchSpace::from_port_sets`。
   - **动作枚举模式匹配**：`PolicyAction` 新增了 `Count`（省略 `-j`/`-g` 的仅计数规则）与 `Goto(String)`（`-g/--goto`），对 `PolicyAction` 做穷举 `match` 的调用方需补齐这两个分支（或改用辅助方法 `target_chain()`、`terminates_current_chain()`、`is_terminal_verdict()`）。
   - **表感知内置入口链与纯事实 `Rule`**：原有的单参数 `is_builtin_chain(name)` 已替换为按表判定的 `is_builtin_chain_in_table(table_name, chain_name)` 及 `Chain::is_builtin_entry(table_name)`；`Rule` 不再暴露分析器策略字段 `is_established_return`，改为保留纯语法事实 `state_clauses : Array[StateMatchClause]`，`Table` 与 `Chain` 均携带 `is_ipv6 : Bool`（因为即便链内没有规则，空链依然有明确的地址族归属，单链审计 `analyze_chain_rules` 由此不再依赖从首条规则反推 IPv4/IPv6；后续 M4 追踪器与其他库调用方应直接使用解析结果中的 `Chain`，不要自行推断地址族）；分析单张表可调用新增的 `analyze_table_rules(table)`。
+
+## 库调用示例
+
+在调用方的 `moon.pkg` 中导入 `Dieci-Faust/moon_fwcheck`。下面的例子用 RFC 5737 地址发起一次离线追踪，并将解析、分析和追踪结果写入同一份报告。
+
+```moonbit
+let parsed = @moon_fwcheck.parse_iptables_v4(
+  "-A INPUT -p tcp --dport 443 -j ACCEPT\n",
+)
+let packet = @moon_fwcheck.Packet::new(
+  @moon_fwcheck.IpAddr::parse("192.0.2.10").unwrap(),
+  @moon_fwcheck.IpAddr::parse("198.51.100.20").unwrap(),
+  @moon_fwcheck.Protocol::Tcp,
+  49152,
+  443,
+).unwrap()
+let trace = @moon_fwcheck.trace_packet(parsed.policy, packet, "filter", "INPUT")
+let report = @moon_fwcheck.render_report(
+  @moon_fwcheck.ReportFormat::Sarif,
+  source_uri="fixtures/rules.v4",
+  parse_diagnostics=parsed.diagnostics,
+  diagnostics=@moon_fwcheck.analyze_policy(parsed.policy),
+  traces=[trace],
+)
+```
+
+`trace_packet` 默认最多记录 10,000 步，可用 `max_steps` 调整。涉及缺失接口或未建模扩展时，追踪停在首条无法判定的规则并保留此前路径。`source_uri` 是报告里用于定位规则文件的 URI 引用。
 
 ## 实现流程
 
@@ -56,7 +84,7 @@ IPv4 地址本质上是一个 32 位无符号整数（`UInt`），像 `10.1.0.0/
 - [x] **M1**：IPv4/IPv6 CIDR 闭区间模型、端口集合与 Radix Trie 前缀树（[#1](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/1)）
 - [x] **M2**：带行号定位的 `iptables-save` / ACL 词法与语法解析器（[#2](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/2)）
 - [x] **M3**：五元组区间静态冲突检测与链跳转 DFS 判环引擎（[#3](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/3)）
-- [ ] **M4**：数据包路径模拟追踪（Packet Trace）与 Text / JSON / SARIF 报告输出（[#4](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/4)）
+- [x] **M4**：数据包路径模拟追踪（Packet Trace）与 Text / JSON / SARIF 报告输出（[#4](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/4)）
 - [ ] **M5**：Python 交叉验证测试集、可复现 CLI/Wasm 示例与文档完善（[#5](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/5)）
   - [ ] **M5.1**：脱敏真实靶场与典型生态防火墙场景集（UFW/Docker 多链、双栈遗漏与“AI 改炸”仿真案例，原生 `iptables-save` 格式存入 `examples/`，供 CLI 与 M6 工作台一键演练）
 - [ ] **M6**：纯浏览器离线 Wasm/JS 可视化交互工作台（规则高亮、链拓扑图与发包步进演示）（[#6](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/6)）

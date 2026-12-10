@@ -30,6 +30,10 @@ pub fn parse_iptables_v4(String) -> ParseResult
 
 pub fn parse_iptables_v6(String) -> ParseResult
 
+pub fn render_report(ReportFormat, source_uri? : String, parse_diagnostics? : Array[ParseDiagnostic], diagnostics? : Array[Diagnostic], traces? : Array[TraceResult]) -> String
+
+pub fn trace_packet(PolicyFile, Packet, String, String, max_steps? : Int32) -> TraceResult
+
 pub fn version() -> String
 
 // Errors
@@ -67,6 +71,14 @@ pub struct Diagnostic {
 }
 pub fn Diagnostic::new(String, Severity, String, String, Int32, SourceSpan, Int32?, SourceSpan?, String) -> Self
 pub fn Diagnostic::to_string(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) enum IpAddr {
+  V4(Ipv4Addr)
+  V6(Ipv6Addr)
+}
+pub fn IpAddr::parse(String) -> Self?
+pub fn IpAddr::to_string(Self) -> String
 
 #derive(Eq, @debug.Debug)
 pub(all) enum IpRange {
@@ -187,6 +199,18 @@ pub fn MatchSpace::new(IpRange, IpRange, Protocol, PortRange, PortRange) -> Self
 pub fn MatchSpace::overlaps(Self, Self) -> Bool
 
 #derive(Eq, @debug.Debug)
+pub struct Packet {
+  src_ip : IpAddr
+  dst_ip : IpAddr
+  proto : Protocol
+  src_port : Int32
+  dst_port : Int32
+  in_iface : String?
+  out_iface : String?
+}
+pub fn Packet::new(IpAddr, IpAddr, Protocol, Int32, Int32, in_iface? : String, out_iface? : String) -> Self?
+
+#derive(Eq, @debug.Debug)
 pub struct ParseDiagnostic {
   code : String
   message : String
@@ -270,6 +294,13 @@ pub fn Protocol::supports_ports(Self) -> Bool
 pub fn Protocol::to_string(Self) -> String
 
 #derive(Eq, @debug.Debug)
+pub(all) enum ReportFormat {
+  Text
+  Json
+  Sarif
+}
+
+#derive(Eq, @debug.Debug)
 pub struct Rule {
   line : Int32
   span : SourceSpan
@@ -348,6 +379,62 @@ pub(all) enum TokenKind {
   Quoted(String)
   Word(String)
   Newline
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum TraceEvent {
+  Skipped(PolicyAction)
+  Matched(PolicyAction)
+  Uncertain(PolicyAction, Array[TraceUncertainty])
+  EndOfChain
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum TraceOutcome {
+  RuleVerdict(TraceVerdict)
+  DefaultPolicy(TraceVerdict)
+  NoDefaultPolicy
+  UncertainMatch
+  MissingTable
+  MissingEntryChain
+  FamilyMismatch
+  MissingTarget(String)
+  InvalidTarget(String)
+  UnmodeledTarget(String)
+  Loop(String)
+  StepLimit
+}
+
+#derive(Eq, @debug.Debug)
+pub struct TraceResult {
+  packet : Packet
+  table : String
+  entry_chain : String
+  steps : Array[TraceStep]
+  outcome : TraceOutcome
+  stop_chain : String
+  stop_span : SourceSpan?
+}
+
+#derive(Eq, @debug.Debug)
+pub struct TraceStep {
+  chain : String
+  span : SourceSpan
+  event : TraceEvent
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum TraceUncertainty {
+  MissingInputInterface
+  MissingOutputInterface
+  UnmodeledMatch(Array[String])
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum TraceVerdict {
+  Accept
+  Drop
+  Reject
 }
 
 // Type aliases
