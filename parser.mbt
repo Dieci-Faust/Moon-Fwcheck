@@ -78,6 +78,9 @@ pub struct Table {
   span : SourceSpan
   chains : Array[Chain]
   committed : Bool
+  /// `true` when a line for this table was rejected during parsing, so `chains`
+  /// may omit rules and the table cannot support a definitive packet trace.
+  has_parse_errors : Bool
 }
 
 ///|
@@ -360,6 +363,7 @@ priv struct TableBuilder {
   chains : Array[Chain]
   explicit : Bool
   mut committed : Bool
+  mut has_parse_errors : Bool
 }
 
 ///|
@@ -381,6 +385,9 @@ fn parse_iptables_internal(input : String, is_ipv6 : Bool) -> ParseResult {
     }
     // Fail-closed: never turn lexically corrupted/truncated lines into AST rules or declarations.
     if lex_error_lines.contains(line_tokens[0].span.line) {
+      if current is Some(tb) {
+        tb.has_parse_errors = true
+      }
       continue
     }
     // Support `iptables-save -c` per-rule leading `[pkts:bytes]` counters before `-A`/`-I`.
@@ -394,6 +401,9 @@ fn parse_iptables_internal(input : String, is_ipv6 : Bool) -> ParseResult {
             message: "unexpected trailing token after '*\{tname}'",
             span: effective_tokens[1].span,
           })
+          if current is Some(tb) {
+            tb.has_parse_errors = true
+          }
           continue
         }
         if current is Some(prev) {
@@ -413,6 +423,7 @@ fn parse_iptables_internal(input : String, is_ipv6 : Bool) -> ParseResult {
           chains: [],
           explicit: true,
           committed: false,
+          has_parse_errors: false,
         })
       }
       ChainDecl(cname) => {
@@ -426,12 +437,17 @@ fn parse_iptables_internal(input : String, is_ipv6 : Bool) -> ParseResult {
               chains: [],
               explicit: false,
               committed: true,
+              has_parse_errors: false,
             }
             current = Some(implicit)
             implicit
           }
         }
+        let before = diagnostics.length()
         parse_chain_decl(tb, cname, effective_tokens, diagnostics)
+        if diagnostics.length() > before {
+          tb.has_parse_errors = true
+        }
       }
       Word("COMMIT") =>
         if effective_tokens.length() > 1 {
@@ -441,6 +457,7 @@ fn parse_iptables_internal(input : String, is_ipv6 : Bool) -> ParseResult {
             span: effective_tokens[1].span,
           })
           if current is Some(tb) {
+            tb.has_parse_errors = true
             tables.push(finalize_table(tb))
             current = None
           }
@@ -470,6 +487,7 @@ fn parse_iptables_internal(input : String, is_ipv6 : Bool) -> ParseResult {
               chains: [],
               explicit: false,
               committed: true,
+              has_parse_errors: false,
             }
             current = Some(implicit)
             implicit
@@ -479,14 +497,22 @@ fn parse_iptables_internal(input : String, is_ipv6 : Bool) -> ParseResult {
           Flag("-I") | Flag("--insert") => true
           _ => false
         }
+        let before = diagnostics.length()
         parse_rule_line(tb, effective_tokens, is_ipv6, is_insert, diagnostics)
+        if diagnostics.length() > before {
+          tb.has_parse_errors = true
+        }
       }
-      _ =>
+      _ => {
         diagnostics.push({
           code: "PARSE002",
           message: "unexpected directive at start of line",
           span: first.span,
         })
+        if current is Some(tb) {
+          tb.has_parse_errors = true
+        }
+      }
     }
   }
   if current is Some(rem) {
@@ -532,6 +558,7 @@ fn finalize_table(tb : TableBuilder) -> Table {
     span: tb.span,
     chains: tb.chains,
     committed: tb.committed,
+    has_parse_errors: tb.has_parse_errors,
   }
 }
 

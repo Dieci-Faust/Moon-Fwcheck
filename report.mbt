@@ -108,6 +108,12 @@ fn trace_outcome_info(outcome : TraceOutcome) -> (String, String) {
     RuleVerdict(verdict) => ("ruleVerdict", trace_verdict_label(verdict))
     DefaultPolicy(verdict) =>
       ("defaultPolicy", "default policy \{trace_verdict_label(verdict)}")
+    IncompletePolicy(MissingCommit) =>
+      ("incompletePolicy", "selected table is incomplete: missing COMMIT")
+    IncompletePolicy(ParseErrors) =>
+      (
+        "incompletePolicy", "selected table is incomplete: parse errors may have omitted rules",
+      )
     NoDefaultPolicy => ("noDefaultPolicy", "entry chain has no default policy")
     UncertainMatch => ("uncertainMatch", "match is uncertain")
     MissingTable => ("missingTable", "table not found")
@@ -247,6 +253,13 @@ fn report_trace_fields(trace : TraceResult) -> Map[String, Json] {
     | InvalidTarget(name)
     | UnmodeledTarget(name)
     | Loop(name) => outcome["target"] = Json::string(name)
+    IncompletePolicy(reason) =>
+      outcome["reason"] = Json::string(
+        match reason {
+          MissingCommit => "missingCommit"
+          ParseErrors => "parseErrors"
+        },
+      )
     _ => ()
   }
   Map([

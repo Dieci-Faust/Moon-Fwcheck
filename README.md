@@ -16,12 +16,13 @@
   - **网络建模与前缀树（M1）**：`Ipv4Addr` / `Ipv4Cidr` / `Ipv4Range`、`Ipv6Addr` / `Ipv6Cidr` / `Ipv6Range`、`PortRange` / `PortSet`、`Protocol`、`MatchSpace`、`Ipv4Trie[T]`、`Ipv6Trie[T]`；
   - **词法与语法解析（M2）**：`lex_iptables`、`parse_iptables_v4`、`parse_iptables_v6`（支持带 `*table`/`COMMIT` 的完整 `iptables-save` / `ip6tables-save`、`iptables-save -c` 行首计数器、`-g/--goto`、仅计数规则、`-m multiport --dports/--sports` 以及裸 `-A`/`-I` 规则片段）；
   - **链拓扑与规则静态分析（M3）**：`analyze_topology` / `analyze_table_topology`（`FW004`–`FW006`）、`analyze_rules` / `analyze_chain_rules`（`FW001`–`FW003`、`FW007`–`FW008`）、统一入口 `analyze_policy`。
-  - **路径追踪与报告（M4）**。`Packet::new` 校验虚拟数据包，`trace_packet` 返回逐步路径和停止原因，`render_report` 导出解析诊断、分析诊断和追踪结果。
+  - **路径追踪与报告（M4）**。`Packet::new` 校验虚拟数据包，`trace_packet` 返回逐步路径和停止原因，`render_report` 导出解析诊断、分析诊断和追踪结果。`trace_packet` 只对选中的表给出裁决：表缺少 `COMMIT` 或表内存在被拒绝的规则行时返回 `IncompletePolicy`，不会把可能被截断的规则集当成确定结论。
 - **尚未交付的功能（见下方路线图）**：
   - `cmd/main` CLI 当前输出版本号 `moon-fwcheck 0.1.0`。完整 CLI 和 Python 交叉验证计划在 **M5** 交付。
 - **v0.1 公开接口迁移说明（供早期库调用方参考）**：
   - **端口集合读取与构造**：`MatchSpace.src_port` / `dst_port` 已由单区间 `PortRange` 升级为私有封装的 `PortSet`；读取区间请改用 `.ranges()`（浅拷贝）或 `.contains_port(p)`，单区间构造仍可使用 `MatchSpace::new(..., PortRange, PortRange)`，多端口集合请使用 `MatchSpace::from_port_sets`。
   - **动作枚举模式匹配**：`PolicyAction` 新增了 `Count`（省略 `-j`/`-g` 的仅计数规则）与 `Goto(String)`（`-g/--goto`），对 `PolicyAction` 做穷举 `match` 的调用方需补齐这两个分支（或改用辅助方法 `target_chain()`、`terminates_current_chain()`、`is_terminal_verdict()`）。
+  - **M4 追踪完整性**：`Table` 新增 `has_parse_errors : Bool`，`TraceOutcome` 新增 `IncompletePolicy(TraceIncompleteReason)`（`MissingCommit` / `ParseErrors`）。`trace_packet` 对未 `COMMIT` 或表内存在解析错误的表返回该非裁决结果；对 `TraceOutcome` 做穷举 `match` 的调用方需补齐分支。
   - **表感知内置入口链与纯事实 `Rule`**：原有的单参数 `is_builtin_chain(name)` 已替换为按表判定的 `is_builtin_chain_in_table(table_name, chain_name)` 及 `Chain::is_builtin_entry(table_name)`；`Rule` 不再暴露分析器策略字段 `is_established_return`，改为保留纯语法事实 `state_clauses : Array[StateMatchClause]`，`Table` 与 `Chain` 均携带 `is_ipv6 : Bool`（因为即便链内没有规则，空链依然有明确的地址族归属，单链审计 `analyze_chain_rules` 由此不再依赖从首条规则反推 IPv4/IPv6；后续 M4 追踪器与其他库调用方应直接使用解析结果中的 `Chain`，不要自行推断地址族）；分析单张表可调用新增的 `analyze_table_rules(table)`。
 
 ## 库调用示例
@@ -30,7 +31,7 @@
 
 ```moonbit
 let parsed = @moon_fwcheck.parse_iptables_v4(
-  "-A INPUT -p tcp --dport 443 -j ACCEPT\n",
+  "*filter\n:INPUT DROP [0:0]\n-A INPUT -p tcp --dport 443 -j ACCEPT\nCOMMIT\n",
 )
 let packet = @moon_fwcheck.Packet::new(
   @moon_fwcheck.IpAddr::parse("192.0.2.10").unwrap(),
@@ -50,6 +51,8 @@ let report = @moon_fwcheck.render_report(
 ```
 
 `trace_packet` 默认最多记录 10,000 步，可用 `max_steps` 调整。涉及缺失接口或未建模扩展时，追踪停在首条无法判定的规则并保留此前路径。`source_uri` 是报告里用于定位规则文件的 URI 引用。
+
+`trace_packet` 只对选中的表判断完整性：该表没有 `COMMIT`，或表内某行规则因语法错误被解析器丢弃时，返回 `IncompletePolicy`，Text / JSON / SARIF 报告也不会把它写成确定裁决。需要把整个文件的解析问题（例如其他表的错误）也纳入判断时，请先检查 `parsed.diagnostics` 再采信追踪结果。
 
 ## 实现流程
 

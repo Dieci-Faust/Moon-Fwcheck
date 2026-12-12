@@ -237,6 +237,14 @@ priv struct RuleCandidateIndex {
 }
 
 ///|
+/// `FW003` only compares allow against deny, so overlap candidates are indexed
+/// by verdict polarity and each query reads only the opposite side.
+priv struct OverlapRuleIndex {
+  allow : RuleCandidateIndex
+  deny : RuleCandidateIndex
+}
+
+///|
 /// Transport-specific sensitive channel key `(port, proto)` so dual-transport services
 /// (e.g. `3389/RDP` on TCP vs UDP) never drop one transport's `FW008` due to the other's `FW007`.
 #derive(Eq)
@@ -1699,7 +1707,7 @@ fn analyze_chain_rules_internal(
   diagnostics : Array[Diagnostic],
 ) -> Unit {
   let rules = chain.rules
-  let overlap_index = new_rule_candidate_index()
+  let overlap_index = new_overlap_rule_index()
   // Incremental prefix flow state per `(ctx_idx, channel_idx)` (P1-2, P1-3, P2-1).
   let channels = sensitive_channels_catalog()
   let any_src = if chain.is_ipv6 {
@@ -1746,8 +1754,13 @@ fn analyze_chain_rules_internal(
     }
     // 2. Check partial conflicting overlap (FW003) between two live exact allow/deny verdict rules.
     if cur.action.is_terminal_verdict() && cur.is_exact_match_space() {
+      let opposite_index = if is_allow_action(cur.action) {
+        overlap_index.deny
+      } else {
+        overlap_index.allow
+      }
       let overlap_candidates = collect_overlap_candidates_from_index(
-        overlap_index, cur,
+        opposite_index, cur,
       )
       overlap_candidates.sort()
       for i in overlap_candidates {
@@ -1806,7 +1819,12 @@ fn analyze_chain_rules_internal(
     }
     // 4. Index live exact terminal-verdict rules into the protocol/port/IP overlap index once.
     if cur.action.is_terminal_verdict() && cur.is_exact_match_space() {
-      insert_rule_into_candidate_index(overlap_index, cur, j)
+      let same_polarity_index = if is_allow_action(cur.action) {
+        overlap_index.allow
+      } else {
+        overlap_index.deny
+      }
+      insert_rule_into_candidate_index(same_polarity_index, cur, j)
     }
   }
   // 5. In standalone `analyze_chain_rules`, run entry-hook default-policy + aggregate audit inline.
@@ -5076,6 +5094,12 @@ fn new_rule_candidate_index() -> RuleCandidateIndex {
 }
 
 ///|
+/// Creates an empty pair of polarity-separated overlap indexes.
+fn new_overlap_rule_index() -> OverlapRuleIndex {
+  { allow: new_rule_candidate_index(), deny: new_rule_candidate_index(), }
+}
+
+///|
 /// Maps `Protocol` to a compact deterministic integer bucket tag (`0` for `Any`).
 fn proto_bucket_tag(proto : Protocol) -> Int32 {
   match proto {
@@ -5397,7 +5421,8 @@ fn collect_cover_candidates_from_index(
 
 ///|
 /// Collects only protocol-, destination-port-, and IP-compatible earlier terminal verdict rules
-/// that could possibly overlap `cur` for `FW003` (P2-1).
+/// that could possibly overlap `cur` for `FW003` (P2-1). `index` holds only the opposite
+/// verdict polarity, so a chain of same-action rules performs no candidate traversal.
 fn collect_overlap_candidates_from_index(
   index : RuleCandidateIndex,
   cur : Rule,

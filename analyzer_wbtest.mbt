@@ -469,3 +469,43 @@ test "whitebox disjoint destination port ranges and multiport sets avoid candida
   assert_false(budget.budget_exhausted)
   assert_eq((budget.occlusion_comparisons, budget.overlap_comparisons), (0, 0))
 }
+
+///|
+test "whitebox overlap index queries only opposite-action candidates" {
+  // 1. Forty same-action rules with identical protocol and destination port but
+  // disjoint sources must not produce FW003 comparisons.
+  let sb_same = StringBuilder::StringBuilder()
+  sb_same.write_string("*filter\n:INPUT DROP [0:0]\n")
+  for k in 0..<40 {
+    sb_same.write_string(
+      "-A INPUT -p tcp --dport 443 -s 198.18.\{k}.0/24 -j ACCEPT\n",
+    )
+  }
+  sb_same.write_string("COMMIT\n")
+  let parsed_same = parse_iptables_v4(sb_same.to_string())
+  assert_eq(parsed_same.diagnostics, [])
+  let table_same = parsed_same.policy.find_table("filter").unwrap()
+  let (d_same, b_same, _) = analyze_table_rules_with_budget(
+    table_same,
+    default_table_step_budget(table_same),
+  )
+  assert_eq(d_same, [])
+  assert_eq((b_same.occlusion_comparisons, b_same.overlap_comparisons), (0, 0))
+  // 2. A genuine opposite-verdict partial overlap still emits exactly one FW003
+  // and compares only the one relevant candidate.
+  let partial =
+    #|*filter
+    #|:INPUT DROP [0:0]
+    #|-A INPUT -p tcp --dport 443 --sport 1000:2000 -j ACCEPT
+    #|-A INPUT -p tcp --dport 443 --sport 1500:2500 -j DROP
+    #|COMMIT
+  let parsed_partial = parse_iptables_v4(partial)
+  assert_eq(parsed_partial.diagnostics, [])
+  let table_partial = parsed_partial.policy.find_table("filter").unwrap()
+  let (d_partial, b_partial, _) = analyze_table_rules_with_budget(
+    table_partial,
+    default_table_step_budget(table_partial),
+  )
+  assert_eq(d_partial.map(d => d.code), ["FW003"])
+  assert_eq(b_partial.overlap_comparisons, 1)
+}

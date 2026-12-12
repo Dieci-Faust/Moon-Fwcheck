@@ -110,11 +110,20 @@ pub struct TraceStep {
 }
 
 ///|
+/// Why the selected table cannot support a definitive packet trace.
+#derive(Eq, Debug)
+pub(all) enum TraceIncompleteReason {
+  MissingCommit
+  ParseErrors
+}
+
+///|
 /// The stop reason. Only rule verdicts and default policies give a verdict.
 #derive(Eq, Debug)
 pub(all) enum TraceOutcome {
   RuleVerdict(TraceVerdict)
   DefaultPolicy(TraceVerdict)
+  IncompletePolicy(TraceIncompleteReason)
   NoDefaultPolicy
   UncertainMatch
   MissingTable
@@ -151,7 +160,9 @@ priv struct TraceFrame {
 ///|
 /// Traces a packet through one table, starting at the named chain. Each rule
 /// evaluation and chain fall-through consumes one step. Evaluation stops at
-/// the first undecidable match, leaving the preceding path available.
+/// the first undecidable match, leaving the preceding path available. A table
+/// without `COMMIT` or with rejected rule lines yields `IncompletePolicy`
+/// instead of a verdict, because its rule list may be truncated.
 pub fn trace_packet(
   policy : PolicyFile,
   packet : Packet,
@@ -174,6 +185,20 @@ pub fn trace_packet(
   let is_ipv6 = packet.src_ip is V6(_)
   if selected_table.is_ipv6 != is_ipv6 {
     return finish(FamilyMismatch, entry_chain, Some(selected_table.span))
+  }
+  if !selected_table.committed {
+    return finish(
+      IncompletePolicy(MissingCommit),
+      entry_chain,
+      Some(selected_table.span),
+    )
+  }
+  if selected_table.has_parse_errors {
+    return finish(
+      IncompletePolicy(ParseErrors),
+      entry_chain,
+      Some(selected_table.span),
+    )
   }
   let entry = match selected_table.find_chain(entry_chain) {
     Some(chain) => chain
@@ -279,14 +304,10 @@ pub fn trace_packet(
 
 ///|
 fn trace_rule_match(rule : Rule, packet : Packet) -> TraceEvent {
-  let modeled_tuple_matches = match (packet.src_ip, packet.dst_ip) {
-    (V4(src), V4(dst)) =>
-      rule.matches_v4(src, dst, packet.proto, packet.src_port, packet.dst_port)
-    (V6(src), V6(dst)) =>
-      rule.matches_v6(src, dst, packet.proto, packet.src_port, packet.dst_port)
-    _ => false
-  }
-  if !modeled_tuple_matches && !trace_has_ambiguous_tuple(rule) {
+  let tuple_status = trace_tuple_status(rule, packet)
+  // A trustworthy mismatch in any single field rules the rule out, even when
+  // another field is ambiguous.
+  if tuple_status is TupleMismatch {
     return Skipped(rule.action)
   }
   let in_match = trace_interface_matches(
@@ -311,6 +332,9 @@ fn trace_rule_match(rule : Rule, packet : Packet) -> TraceEvent {
   }
   if rule.has_unmodeled_match {
     reasons.push(UnmodeledMatch(collect_unmodeled_condition_list(rule)))
+  } else if tuple_status is TupleUnknown {
+    // Defensive: an ambiguous tuple field must never produce a definite match.
+    reasons.push(UnmodeledMatch([]))
   }
   if reasons.is_empty() {
     Matched(rule.action)
@@ -320,31 +344,153 @@ fn trace_rule_match(rule : Rule, packet : Packet) -> TraceEvent {
 }
 
 ///|
-/// Repeated tuple options recorded as unmodeled can invalidate the modeled
-/// projection, so a negative match against that projection cannot prove a skip.
-fn trace_has_ambiguous_tuple(rule : Rule) -> Bool {
+/// Per-field tuple state. `TupleMismatch` is only reported when a field is
+/// unambiguous and definitely does not match the packet.
+priv enum TraceTupleStatus {
+  TupleMatch
+  TupleMismatch
+  TupleUnknown
+}
+
+///|
+/// Which tuple fields came from repeated options and therefore have a lossy
+/// modeled projection.
+priv struct TraceTupleAmbiguity {
+  mut src_ip : Bool
+  mut dst_ip : Bool
+  mut proto : Bool
+  mut src_port : Bool
+  mut dst_port : Bool
+}
+
+///|
+fn trace_tuple_ambiguity(rule : Rule) -> TraceTupleAmbiguity {
+  let ambiguity : TraceTupleAmbiguity = {
+    src_ip: false,
+    dst_ip: false,
+    proto: false,
+    src_port: false,
+    dst_port: false,
+  }
   for flag in rule.unmodeled_flags {
     match flag {
-      "-s"
-      | "--source"
-      | "--src"
-      | "-d"
-      | "--destination"
-      | "--dst"
-      | "-p"
-      | "--protocol"
-      | "--sport"
-      | "--source-port"
-      | "--sports"
-      | "--source-ports"
-      | "--dport"
-      | "--destination-port"
-      | "--dports"
-      | "--destination-ports" => return true
+      "-s" | "--source" | "--src" => ambiguity.src_ip = true
+      "-d" | "--destination" | "--dst" => ambiguity.dst_ip = true
+      "-p" | "--protocol" => ambiguity.proto = true
+      "--sport" | "--source-port" | "--sports" | "--source-ports" =>
+        ambiguity.src_port = true
+      "--dport" | "--destination-port" | "--dports" | "--destination-ports" =>
+        ambiguity.dst_port = true
+      // `-m multiport --ports` matches either transport port, so both are lossy.
+      "--ports" => {
+        ambiguity.src_port = true
+        ambiguity.dst_port = true
+      }
       _ => ()
     }
   }
-  false
+  ambiguity
+}
+
+///|
+fn trace_merge_tuple_status(
+  left : TraceTupleStatus,
+  right : TraceTupleStatus,
+) -> TraceTupleStatus {
+  match (left, right) {
+    (TupleMismatch, _) | (_, TupleMismatch) => TupleMismatch
+    (TupleUnknown, _) | (_, TupleUnknown) => TupleUnknown
+    _ => TupleMatch
+  }
+}
+
+///|
+fn trace_ip_field_status(
+  range : IpRange,
+  negated : Bool,
+  addr : IpAddr,
+) -> TraceTupleStatus {
+  let raw = match (range, addr) {
+    (V4(r), V4(a)) => r.contains({ start: a.value, end: a.value, })
+    (V6(r), V6(a)) => r.contains({ start: a, end: a, })
+    _ => return TupleMismatch
+  }
+  if raw != negated {
+    TupleMatch
+  } else {
+    TupleMismatch
+  }
+}
+
+///|
+fn trace_bool_field_status(matches : Bool) -> TraceTupleStatus {
+  if matches {
+    TupleMatch
+  } else {
+    TupleMismatch
+  }
+}
+
+///|
+/// Evaluates each modeled tuple field independently so that an ambiguous field
+/// does not hide a definite mismatch in another field.
+fn trace_tuple_status(rule : Rule, packet : Packet) -> TraceTupleStatus {
+  let ambiguity = trace_tuple_ambiguity(rule)
+  let mut status = TupleMatch
+  let src_status = if ambiguity.src_ip {
+    TupleUnknown
+  } else {
+    trace_ip_field_status(
+      rule.match_space.src_ip,
+      rule.negate_src_ip,
+      packet.src_ip,
+    )
+  }
+  status = trace_merge_tuple_status(status, src_status)
+  let dst_status = if ambiguity.dst_ip {
+    TupleUnknown
+  } else {
+    trace_ip_field_status(
+      rule.match_space.dst_ip,
+      rule.negate_dst_ip,
+      packet.dst_ip,
+    )
+  }
+  status = trace_merge_tuple_status(status, dst_status)
+  let proto_status = if ambiguity.proto {
+    TupleUnknown
+  } else {
+    trace_bool_field_status(
+      rule.match_space.proto.contains(packet.proto) != rule.negate_proto,
+    )
+  }
+  status = trace_merge_tuple_status(status, proto_status)
+  let sport_status = if ambiguity.src_port {
+    TupleUnknown
+  } else {
+    trace_bool_field_status(
+      match_port_set(
+        rule.match_space.src_port,
+        rule.negate_src_port,
+        packet.proto,
+        packet.src_port,
+      ),
+    )
+  }
+  status = trace_merge_tuple_status(status, sport_status)
+  let dport_status = if ambiguity.dst_port {
+    TupleUnknown
+  } else {
+    trace_bool_field_status(
+      match_port_set(
+        rule.match_space.dst_port,
+        rule.negate_dst_port,
+        packet.proto,
+        packet.dst_port,
+      ),
+    )
+  }
+  trace_merge_tuple_status(status, dport_status)
 }
 
 ///|

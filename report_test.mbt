@@ -1,9 +1,16 @@
 ///|
-fn report_fixture() -> (
-  @moon_fwcheck.ParseResult,
-  Array[@moon_fwcheck.Diagnostic],
-  @moon_fwcheck.TraceResult,
-) {
+priv struct ReportFixture {
+  parsed : @moon_fwcheck.ParseResult
+  diagnostics : Array[@moon_fwcheck.Diagnostic]
+  // Trace over the intentionally incomplete fixture table (a bad rule is omitted).
+  trace : @moon_fwcheck.TraceResult
+  // Same packet and rule path, but parsed from a complete table.
+  clean_parsed : @moon_fwcheck.ParseResult
+  clean_trace : @moon_fwcheck.TraceResult
+}
+
+///|
+fn report_fixture() -> ReportFixture {
   let source =
     #|*filter
     #|:INPUT DROP [0:0]
@@ -16,6 +23,13 @@ fn report_fixture() -> (
     #|*
     #|COMMIT
   let parsed = @moon_fwcheck.parse_iptables_v4(source)
+  let clean_source =
+    #|*filter
+    #|:INPUT DROP [0:0]
+    #|-A INPUT -i lan0 -j LOG
+    #|-A INPUT -p tcp --dport 22 -j ACCEPT
+    #|COMMIT
+  let clean_parsed = @moon_fwcheck.parse_iptables_v4(clean_source)
   let packet = @moon_fwcheck.Packet::new(
     @moon_fwcheck.IpAddr::parse("192.0.2.10").unwrap(),
     @moon_fwcheck.IpAddr::parse("198.51.100.20").unwrap(),
@@ -24,11 +38,18 @@ fn report_fixture() -> (
     22,
     in_iface="lan0",
   ).unwrap()
-  (
+  {
     parsed,
-    @moon_fwcheck.analyze_policy(parsed.policy),
-    @moon_fwcheck.trace_packet(parsed.policy, packet, "filter", "INPUT"),
-  )
+    diagnostics: @moon_fwcheck.analyze_policy(parsed.policy),
+    trace: @moon_fwcheck.trace_packet(parsed.policy, packet, "filter", "INPUT"),
+    clean_parsed,
+    clean_trace: @moon_fwcheck.trace_packet(
+      clean_parsed.policy,
+      packet,
+      "filter",
+      "INPUT",
+    ),
+  }
 }
 
 ///|
@@ -49,7 +70,10 @@ fn report_items(value : Json) -> Array[Json] {
 
 ///|
 test "Text report includes parser diagnostics, related lines and the traced verdict" {
-  let (parsed, diagnostics, trace) = report_fixture()
+  let fixture = report_fixture()
+  let parsed = fixture.parsed
+  let diagnostics = fixture.diagnostics
+  let trace = fixture.clean_trace
   assert_eq(trace.outcome, RuleVerdict(Accept))
   let report = @moon_fwcheck.render_report(
     Text,
@@ -70,7 +94,10 @@ test "Text report includes parser diagnostics, related lines and the traced verd
 
 ///|
 test "JSON report round-trips every ASCII control character and preserves diagnostic and trace fields" {
-  let (parsed, diagnostics, trace) = report_fixture()
+  let fixture = report_fixture()
+  let parsed = fixture.parsed
+  let diagnostics = fixture.diagnostics
+  let trace = fixture.clean_trace
   let message = "引号 \" 反斜杠 \\ 火墙 🧱 \u{0}\u{1}\u{2}\u{3}\u{4}\u{5}\u{6}\u{7}\u{8}\u{9}\u{a}\u{b}\u{c}\u{d}\u{e}\u{f}\u{10}\u{11}\u{12}\u{13}\u{14}\u{15}\u{16}\u{17}\u{18}\u{19}\u{1a}\u{1b}\u{1c}\u{1d}\u{1e}\u{1f}"
   let synthetic = @moon_fwcheck.Diagnostic::new(
     "CUSTOM",
@@ -126,7 +153,10 @@ test "JSON report round-trips every ASCII control character and preserves diagno
 
 ///|
 test "SARIF assigns catalog indices and writes regions and related locations" {
-  let (parsed, diagnostics, trace) = report_fixture()
+  let fixture = report_fixture()
+  let parsed = fixture.parsed
+  let diagnostics = fixture.diagnostics
+  let trace = fixture.clean_trace
   let line_only = @moon_fwcheck.Diagnostic::new(
     "CUSTOM",
     Info,
@@ -227,10 +257,11 @@ test "SARIF assigns catalog indices and writes regions and related locations" {
 
 ///|
 test "structured reports retain trace uncertainty without emitting a verdict" {
-  let (parsed, _, complete) = report_fixture()
+  let fixture = report_fixture()
+  let parsed = fixture.clean_parsed
   let packet = @moon_fwcheck.Packet::new(
-    complete.packet.src_ip,
-    complete.packet.dst_ip,
+    fixture.clean_trace.packet.src_ip,
+    fixture.clean_trace.packet.dst_ip,
     Tcp,
     49152,
     22,
@@ -267,4 +298,34 @@ test "structured reports retain trace uncertainty without emitting a verdict" {
   assert_eq(report_member(missing_location, "physicalLocation"), {
     "artifactLocation": { "uri": "rules.iptables" },
   })
+}
+
+///|
+test "reports mark an incomplete policy without a verdict" {
+  let fixture = report_fixture()
+  assert_eq(fixture.trace.outcome, IncompletePolicy(ParseErrors))
+  assert_eq(fixture.trace.steps, [])
+  let text = @moon_fwcheck.render_report(Text, traces=[fixture.trace])
+  assert_true(text.contains("Result selected table is incomplete"))
+  assert_false(text.contains("Result ACCEPT"))
+  let json = @json.parse(
+    @moon_fwcheck.render_report(Json, traces=[fixture.trace])[:],
+  )
+  let trace = report_items(report_member(json, "traces"))[0]
+  assert_eq(report_member(trace, "outcome"), {
+    "kind": "incompletePolicy",
+    "message": "selected table is incomplete: parse errors may have omitted rules",
+    "reason": "parseErrors",
+  })
+  let sarif = @json.parse(
+    @moon_fwcheck.render_report(Sarif, traces=[fixture.trace])[:],
+  )
+  let run = report_items(report_member(sarif, "runs"))[0]
+  let result = report_items(report_member(run, "results"))[0]
+  assert_eq(report_member(result, "kind"), "review")
+  assert_eq(report_member(result, "level"), "none")
+  assert_eq(
+    report_member(report_member(result, "message"), "text"),
+    "Packet trace *filter/INPUT: selected table is incomplete: parse errors may have omitted rules",
+  )
 }

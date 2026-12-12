@@ -355,3 +355,179 @@ test "trace distinguishes unresolved entries, invalid chain targets and target e
     UnmodeledTarget("MARK"),
   )
 }
+
+///|
+test "trace refuses a table without COMMIT instead of returning a verdict" {
+  let source =
+    #|*filter
+    #|:INPUT DROP [0:0]
+  let parsed = @moon_fwcheck.parse_iptables_v4(source)
+  assert_eq(parsed.diagnostics.map(d => d.code), ["PARSE002"])
+  let result = @moon_fwcheck.trace_packet(
+    parsed.policy,
+    trace_test_packet(443),
+    "filter",
+    "INPUT",
+  )
+  assert_eq(result.outcome, IncompletePolicy(MissingCommit))
+  assert_eq(result.steps, [])
+  assert_eq(result.stop_span.unwrap().line, 1)
+}
+
+///|
+test "trace refuses a committed table whose invalid rule was omitted" {
+  let source =
+    #|*filter
+    #|:INPUT DROP [0:0]
+    #|-A INPUT -s broken -j ACCEPT
+    #|-A INPUT -p tcp --dport 443 -j ACCEPT
+    #|COMMIT
+  let parsed = @moon_fwcheck.parse_iptables_v4(source)
+  assert_eq(parsed.diagnostics.map(d => d.code), ["PARSE005"])
+  let table = parsed.policy.find_table("filter").unwrap()
+  assert_true(table.committed)
+  assert_true(table.has_parse_errors)
+  assert_eq(table.find_chain("INPUT").unwrap().rules.length(), 1)
+  let result = @moon_fwcheck.trace_packet(
+    parsed.policy,
+    trace_test_packet(443),
+    "filter",
+    "INPUT",
+  )
+  assert_eq(result.outcome, IncompletePolicy(ParseErrors))
+  assert_eq(result.steps, [])
+  assert_eq(result.stop_span.unwrap().line, 1)
+}
+
+///|
+test "trace ignores parse errors confined to a different table" {
+  let source =
+    #|*filter
+    #|:INPUT DROP [0:0]
+    #|-A INPUT -p tcp --dport 443 -j ACCEPT
+    #|COMMIT
+    #|*nat
+    #|:PREROUTING ACCEPT [0:0]
+    #|-A PREROUTING -s broken -j ACCEPT
+    #|COMMIT
+  let parsed = @moon_fwcheck.parse_iptables_v4(source)
+  assert_eq(parsed.diagnostics.map(d => d.code), ["PARSE005"])
+  assert_false(parsed.policy.find_table("filter").unwrap().has_parse_errors)
+  assert_true(parsed.policy.find_table("nat").unwrap().has_parse_errors)
+  let result = @moon_fwcheck.trace_packet(
+    parsed.policy,
+    trace_test_packet(443),
+    "filter",
+    "INPUT",
+  )
+  assert_eq(result.outcome, RuleVerdict(Accept))
+}
+
+///|
+test "trace skips a rule on a definite mismatch even when another field is ambiguous" {
+  let source =
+    #|*filter
+    #|:INPUT DROP [0:0]
+    #|-A INPUT -p tcp ! --dport 22 --dport 443 -d 203.0.113.0/24 -j ACCEPT
+    #|-A INPUT -p tcp --dport 443 -j REJECT
+    #|COMMIT
+  let parsed = @moon_fwcheck.parse_iptables_v4(source)
+  assert_eq(parsed.diagnostics, [])
+  let outside = @moon_fwcheck.Packet::new(
+    @moon_fwcheck.IpAddr::parse("192.0.2.10").unwrap(),
+    @moon_fwcheck.IpAddr::parse("198.51.100.1").unwrap(),
+    Tcp,
+    49152,
+    443,
+  ).unwrap()
+  let skipped = @moon_fwcheck.trace_packet(
+    parsed.policy,
+    outside,
+    "filter",
+    "INPUT",
+  )
+  assert_eq(skipped.outcome, RuleVerdict(Reject))
+  assert_eq(skipped.steps.map(step => step.event), [
+    Skipped(Accept),
+    Matched(Reject),
+  ])
+  let inside = @moon_fwcheck.Packet::new(
+    outside.src_ip,
+    @moon_fwcheck.IpAddr::parse("203.0.113.5").unwrap(),
+    Tcp,
+    49152,
+    443,
+  ).unwrap()
+  let uncertain = @moon_fwcheck.trace_packet(
+    parsed.policy,
+    inside,
+    "filter",
+    "INPUT",
+  )
+  assert_eq(uncertain.outcome, UncertainMatch)
+  assert_eq(
+    uncertain.steps[0].event,
+    Uncertain(Accept, [UnmodeledMatch(["--dport"])]),
+  )
+}
+
+///|
+test "trace applies per-field mismatch handling to IPv6" {
+  let source =
+    #|*filter
+    #|:INPUT DROP [0:0]
+    #|-A INPUT -p tcp --dport 22 --dport 443 -d 2001:db8:1::/48 -j ACCEPT
+    #|-A INPUT -p tcp --dport 443 -j REJECT
+    #|COMMIT
+  let parsed = @moon_fwcheck.parse_iptables_v6(source)
+  assert_eq(parsed.diagnostics, [])
+  let packet = fn(dst : String) {
+    @moon_fwcheck.Packet::new(
+      @moon_fwcheck.IpAddr::parse("2001:db8::10").unwrap(),
+      @moon_fwcheck.IpAddr::parse(dst).unwrap(),
+      Tcp,
+      49152,
+      443,
+    ).unwrap()
+  }
+  let skipped = @moon_fwcheck.trace_packet(
+    parsed.policy,
+    packet("2001:db8:2::1"),
+    "filter",
+    "INPUT",
+  )
+  assert_eq(skipped.outcome, RuleVerdict(Reject))
+  assert_eq(skipped.steps.map(step => step.event), [
+    Skipped(Accept),
+    Matched(Reject),
+  ])
+  let uncertain = @moon_fwcheck.trace_packet(
+    parsed.policy,
+    packet("2001:db8:1::5"),
+    "filter",
+    "INPUT",
+  )
+  assert_eq(uncertain.outcome, UncertainMatch)
+  assert_eq(
+    uncertain.steps[0].event,
+    Uncertain(Accept, [UnmodeledMatch(["--dport"])]),
+  )
+}
+
+///|
+test "trace still accepts a complete bare ACL fragment" {
+  let parsed = @moon_fwcheck.parse_iptables_v4(
+    "-A INPUT -p tcp --dport 443 -j ACCEPT\n",
+  )
+  assert_eq(parsed.diagnostics, [])
+  let table = parsed.policy.find_table("filter").unwrap()
+  assert_true(table.committed)
+  assert_false(table.has_parse_errors)
+  let result = @moon_fwcheck.trace_packet(
+    parsed.policy,
+    trace_test_packet(443),
+    "filter",
+    "INPUT",
+  )
+  assert_eq(result.outcome, RuleVerdict(Accept))
+}

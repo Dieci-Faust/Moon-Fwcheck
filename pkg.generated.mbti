@@ -360,6 +360,7 @@ pub struct Table {
   span : SourceSpan
   chains : Array[Chain]
   committed : Bool
+  has_parse_errors : Bool
 }
 pub fn Table::find_chain(Self, String) -> Chain?
 
@@ -390,9 +391,16 @@ pub(all) enum TraceEvent {
 }
 
 #derive(Eq, @debug.Debug)
+pub(all) enum TraceIncompleteReason {
+  MissingCommit
+  ParseErrors
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) enum TraceOutcome {
   RuleVerdict(TraceVerdict)
   DefaultPolicy(TraceVerdict)
+  IncompletePolicy(TraceIncompleteReason)
   NoDefaultPolicy
   UncertainMatch
   MissingTable
