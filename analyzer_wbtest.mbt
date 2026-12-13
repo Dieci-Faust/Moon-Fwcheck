@@ -509,3 +509,44 @@ test "whitebox overlap index queries only opposite-action candidates" {
   assert_eq(d_partial.map(d => d.code), ["FW003"])
   assert_eq(b_partial.overlap_comparisons, 1)
 }
+
+///|
+test "whitebox source-port-disjoint occlusion candidates avoid comparisons" {
+  // 1. Same protocol, IPs, and destination port; only the source port ranges differ.
+  // A covering rule must contain `cur`'s source ports, so all 40 candidates are pruned
+  // before `covers_match`, leaving zero occlusion comparisons.
+  let sb = StringBuilder::StringBuilder()
+  sb.write_string("*filter\n:INPUT DROP [0:0]\n")
+  for k in 0..<40 {
+    let start = 1000 + k * 2
+    sb.write_string(
+      "-A INPUT -p tcp --sport \{start}:\{start + 1} --dport 443 -j ACCEPT\n",
+    )
+  }
+  sb.write_string("COMMIT\n")
+  let parsed = parse_iptables_v4(sb.to_string())
+  assert_eq(parsed.diagnostics, [])
+  let table = parsed.policy.find_table("filter").unwrap()
+  let (diagnostics, budget, _) = analyze_table_rules_with_budget(
+    table,
+    default_table_step_budget(table),
+  )
+  assert_eq(diagnostics, [])
+  assert_eq(budget.occlusion_comparisons, 0)
+  // 2. A genuine source-port containment still produces FW001 and exactly one comparison.
+  let contained =
+    #|*filter
+    #|:INPUT DROP [0:0]
+    #|-A INPUT -p tcp --sport 1000:2000 --dport 443 -j DROP
+    #|-A INPUT -p tcp --sport 1200:1300 --dport 443 -j ACCEPT
+    #|COMMIT
+  let parsed_contained = parse_iptables_v4(contained)
+  assert_eq(parsed_contained.diagnostics, [])
+  let table_contained = parsed_contained.policy.find_table("filter").unwrap()
+  let (d_contained, b_contained, _) = analyze_table_rules_with_budget(
+    table_contained,
+    default_table_step_budget(table_contained),
+  )
+  assert_eq(d_contained.map(d => d.code), ["FW001"])
+  assert_eq(b_contained.occlusion_comparisons, 1)
+}

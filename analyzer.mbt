@@ -5394,12 +5394,14 @@ fn collect_overlap_from_exact_index(
 
 ///|
 /// Collects only protocol-, destination-port-, and IP-compatible earlier rules that could
-/// possibly cover `cur` (P2-1).
+/// possibly cover `cur`, then prunes candidates whose source-port set cannot contain
+/// `cur`'s. Candidate discovery still uses the protocol/destination-port/IP index (P2-1).
 fn collect_cover_candidates_from_index(
   index : RuleCandidateIndex,
   cur : Rule,
+  rules : Array[Rule],
 ) -> Array[Int32] {
-  let out : Array[Int32] = []
+  let raw : Array[Int32] = []
   let src_cidr = cache_src_cidr(cur.match_space.src_ip)
   let dst_cidr = cache_src_cidr(cur.match_space.dst_ip)
   let dst_is_any = cur.match_space.dst_ip.is_any()
@@ -5408,13 +5410,19 @@ fn collect_cover_candidates_from_index(
   let first = cur.match_space.dst_port.ranges()[0].start
   let query : PortRange = { start: first, end: first, }
   let collect = fn(bucket) {
-    collect_cover_from_exact_index(bucket, src_cidr, dst_cidr, dst_is_any, out)
+    collect_cover_from_exact_index(bucket, src_cidr, dst_cidr, dst_is_any, raw)
   }
   if index.by_proto.get(0) is Some(root) {
     visit_overlapping_port_buckets(root, query, collect)
   }
   if cur_tag != 0 && index.by_proto.get(cur_tag) is Some(root) {
     visit_overlapping_port_buckets(root, query, collect)
+  }
+  let out : Array[Int32] = []
+  for i in raw {
+    if rules[i].match_space.src_port.contains(cur.match_space.src_port) {
+      out.push(i)
+    }
   }
   out
 }
@@ -5469,7 +5477,7 @@ fn compute_chain_occlusion(
     let cur = rules[j]
     let mut earliest_cover : Int32? = None
     if !has_tuple_negation(cur) {
-      let candidates = collect_cover_candidates_from_index(index, cur)
+      let candidates = collect_cover_candidates_from_index(index, cur, rules)
       for i in candidates {
         budget.occlusion_comparisons += 1
         if rules[i].covers_match(cur) {

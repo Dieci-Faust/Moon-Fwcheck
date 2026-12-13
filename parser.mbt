@@ -367,6 +367,42 @@ priv struct TableBuilder {
 }
 
 ///|
+/// Marks the table active at a lexical error line as incomplete.
+fn mark_table_incomplete(current : TableBuilder?) -> Unit {
+  match current {
+    Some(tb) => tb.has_parse_errors = true
+    None => ()
+  }
+}
+
+///|
+/// Creates the implicit `filter` table used by bare `-A` / `:CHAIN` fragments.
+/// Lex errors preceding the fragment's first valid declaration belong to it;
+/// errors before an explicit `*table` are left unattributed.
+fn new_implicit_table(
+  first : Token,
+  is_ipv6 : Bool,
+  error_lines : Array[Int32],
+  mark_prior_lex_errors : Bool,
+) -> TableBuilder {
+  let implicit : TableBuilder = {
+    name: "filter",
+    is_ipv6,
+    span: first.span,
+    chains: [],
+    explicit: false,
+    committed: true,
+    has_parse_errors: false,
+  }
+  if mark_prior_lex_errors &&
+    error_lines.length() > 0 &&
+    error_lines[0] < first.span.line {
+    implicit.has_parse_errors = true
+  }
+  implicit
+}
+
+///|
 /// Shared parser core parameterized by address family (`is_ipv6`).
 fn parse_iptables_internal(input : String, is_ipv6 : Bool) -> ParseResult {
   let lex = lex_iptables(input)
@@ -379,15 +415,26 @@ fn parse_iptables_internal(input : String, is_ipv6 : Bool) -> ParseResult {
   let lines = split_token_lines(lex.tokens)
   let tables : Array[Table] = []
   let mut current : TableBuilder? = None
+  let error_lines : Array[Int32] = lex_error_lines.keys().collect()
+  error_lines.sort()
+  let mut next_error_line = 0
   for line_tokens in lines {
     if line_tokens.is_empty() {
       continue
     }
-    // Fail-closed: never turn lexically corrupted/truncated lines into AST rules or declarations.
-    if lex_error_lines.contains(line_tokens[0].span.line) {
-      if current is Some(tb) {
-        tb.has_parse_errors = true
+    let line_no = line_tokens[0].span.line
+    // Token-less physical lines (a lone broken counter or quote) never reach
+    // `lines`; flush their errors before this line, while the owning table is active.
+    while next_error_line < error_lines.length() &&
+          error_lines[next_error_line] <= line_no {
+      if error_lines[next_error_line] < line_no {
+        mark_table_incomplete(current)
       }
+      next_error_line += 1
+    }
+    // Fail-closed: never turn lexically corrupted/truncated lines into AST rules or declarations.
+    if lex_error_lines.contains(line_no) {
+      mark_table_incomplete(current)
       continue
     }
     // Support `iptables-save -c` per-rule leading `[pkts:bytes]` counters before `-A`/`-I`.
@@ -430,15 +477,12 @@ fn parse_iptables_internal(input : String, is_ipv6 : Bool) -> ParseResult {
         let tb = match current {
           Some(t) => t
           None => {
-            let implicit : TableBuilder = {
-              name: "filter",
+            let implicit = new_implicit_table(
+              first,
               is_ipv6,
-              span: first.span,
-              chains: [],
-              explicit: false,
-              committed: true,
-              has_parse_errors: false,
-            }
+              error_lines,
+              tables.is_empty(),
+            )
             current = Some(implicit)
             implicit
           }
@@ -480,15 +524,12 @@ fn parse_iptables_internal(input : String, is_ipv6 : Bool) -> ParseResult {
         let tb = match current {
           Some(t) => t
           None => {
-            let implicit : TableBuilder = {
-              name: "filter",
+            let implicit = new_implicit_table(
+              first,
               is_ipv6,
-              span: first.span,
-              chains: [],
-              explicit: false,
-              committed: true,
-              has_parse_errors: false,
-            }
+              error_lines,
+              tables.is_empty(),
+            )
             current = Some(implicit)
             implicit
           }
@@ -514,6 +555,11 @@ fn parse_iptables_internal(input : String, is_ipv6 : Bool) -> ParseResult {
         }
       }
     }
+  }
+  // Errors after the last token line have no following line to trigger a flush.
+  while next_error_line < error_lines.length() {
+    mark_table_incomplete(current)
+    next_error_line += 1
   }
   if current is Some(rem) {
     if rem.explicit && !rem.committed {

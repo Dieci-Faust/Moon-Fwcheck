@@ -531,3 +531,105 @@ test "trace still accepts a complete bare ACL fragment" {
   )
   assert_eq(result.outcome, RuleVerdict(Accept))
 }
+
+///|
+test "trace refuses a table with a token-less lexical error line" {
+  let source =
+    #|*filter
+    #|:INPUT DROP [0:0]
+    #|"
+    #|COMMIT
+  let parsed = @moon_fwcheck.parse_iptables_v4(source)
+  assert_eq(parsed.diagnostics.map(d => d.code), ["PARSE001"])
+  let table = parsed.policy.find_table("filter").unwrap()
+  assert_true(table.committed)
+  assert_true(table.has_parse_errors)
+  let result = @moon_fwcheck.trace_packet(
+    parsed.policy,
+    trace_test_packet(443),
+    "filter",
+    "INPUT",
+  )
+  assert_eq(result.outcome, IncompletePolicy(ParseErrors))
+  assert_eq(result.steps, [])
+}
+
+///|
+test "trace attributes a token-less lexical error to a bare fragment" {
+  let source =
+    #|"
+    #|-A INPUT -p tcp --dport 443 -j ACCEPT
+  let parsed = @moon_fwcheck.parse_iptables_v4(source)
+  assert_eq(parsed.diagnostics.map(d => d.code), ["PARSE001"])
+  let table = parsed.policy.find_table("filter").unwrap()
+  assert_false(table.find_chain("INPUT").unwrap().rules.is_empty())
+  assert_true(table.has_parse_errors)
+  let result = @moon_fwcheck.trace_packet(
+    parsed.policy,
+    trace_test_packet(443),
+    "filter",
+    "INPUT",
+  )
+  assert_eq(result.outcome, IncompletePolicy(ParseErrors))
+}
+
+///|
+test "trace leaves token-less lexical errors before an explicit table unattributed" {
+  let source =
+    #|"
+    #|*filter
+    #|:INPUT DROP [0:0]
+    #|-A INPUT -p tcp --dport 443 -j ACCEPT
+    #|COMMIT
+  let parsed = @moon_fwcheck.parse_iptables_v4(source)
+  assert_eq(parsed.diagnostics.map(d => d.code), ["PARSE001"])
+  assert_false(parsed.policy.find_table("filter").unwrap().has_parse_errors)
+  let result = @moon_fwcheck.trace_packet(
+    parsed.policy,
+    trace_test_packet(443),
+    "filter",
+    "INPUT",
+  )
+  assert_eq(result.outcome, RuleVerdict(Accept))
+}
+
+///|
+test "trace ignores token-less lexical errors confined to another table" {
+  let source =
+    #|*filter
+    #|:INPUT DROP [0:0]
+    #|-A INPUT -p tcp --dport 443 -j ACCEPT
+    #|COMMIT
+    #|*nat
+    #|:PREROUTING DROP [0:0]
+    #|"
+    #|COMMIT
+  let parsed = @moon_fwcheck.parse_iptables_v4(source)
+  assert_eq(parsed.diagnostics.map(d => d.code), ["PARSE001"])
+  assert_false(parsed.policy.find_table("filter").unwrap().has_parse_errors)
+  assert_true(parsed.policy.find_table("nat").unwrap().has_parse_errors)
+  let result = @moon_fwcheck.trace_packet(
+    parsed.policy,
+    trace_test_packet(443),
+    "filter",
+    "INPUT",
+  )
+  assert_eq(result.outcome, RuleVerdict(Accept))
+}
+
+///|
+test "trace refuses a table with a token-less broken counter line" {
+  let source = "*filter\n:INPUT DROP [0:0]\n[0:0\nCOMMIT\n"
+  let parsed = @moon_fwcheck.parse_iptables_v4(source)
+  assert_eq(parsed.diagnostics.map(d => d.code), ["PARSE001"])
+  let table = parsed.policy.find_table("filter").unwrap()
+  assert_true(table.committed)
+  assert_true(table.has_parse_errors)
+  let result = @moon_fwcheck.trace_packet(
+    parsed.policy,
+    trace_test_packet(443),
+    "filter",
+    "INPUT",
+  )
+  assert_eq(result.outcome, IncompletePolicy(ParseErrors))
+}
