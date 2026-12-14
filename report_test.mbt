@@ -373,3 +373,38 @@ test "token-less lexical errors suppress structured verdicts" {
   assert_eq(report_member(result, "kind"), "review")
   assert_eq(report_member(result, "level"), "none")
 }
+
+///|
+test "counter-prefixed bare rule errors suppress structured verdicts" {
+  let source =
+    #|[abc] -A INPUT -p tcp --dport 443 -j ACCEPT
+    #|-A INPUT -p tcp --dport 8443 -j ACCEPT
+  let parsed = @moon_fwcheck.parse_iptables_v4(source)
+  assert_eq(parsed.diagnostics.map(d => d.code), ["PARSE002"])
+  let packet = @moon_fwcheck.Packet::new(
+    @moon_fwcheck.IpAddr::parse("192.0.2.10").unwrap(),
+    @moon_fwcheck.IpAddr::parse("198.51.100.20").unwrap(),
+    Tcp,
+    49152,
+    8443,
+  ).unwrap()
+  let trace = @moon_fwcheck.trace_packet(
+    parsed.policy,
+    packet,
+    "filter",
+    "INPUT",
+  )
+  assert_eq(trace.outcome, IncompletePolicy(ParseErrors))
+  let json = @json.parse(@moon_fwcheck.render_report(Json, traces=[trace])[:])
+  let outcome = report_member(
+    report_items(report_member(json, "traces"))[0],
+    "outcome",
+  )
+  assert_eq(report_member(outcome, "kind"), "incompletePolicy")
+  assert_eq(report_member(outcome, "reason"), "parseErrors")
+  let sarif = @json.parse(@moon_fwcheck.render_report(Sarif, traces=[trace])[:])
+  let run = report_items(report_member(sarif, "runs"))[0]
+  let result = report_items(report_member(run, "results"))[0]
+  assert_eq(report_member(result, "kind"), "review")
+  assert_eq(report_member(result, "level"), "none")
+}

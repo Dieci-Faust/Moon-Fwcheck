@@ -194,6 +194,7 @@ priv struct FlowEvalBudget {
   step_budget : Int32
   mut steps_used : Int32
   mut cache_hits : Int32
+  mut occlusion_candidate_visits : Int32
   mut occlusion_comparisons : Int32
   mut overlap_comparisons : Int32
   mut budget_exhausted : Bool
@@ -358,6 +359,7 @@ fn new_flow_eval_budget(step_budget : Int32) -> FlowEvalBudget {
     step_budget,
     steps_used: 0,
     cache_hits: 0,
+    occlusion_candidate_visits: 0,
     occlusion_comparisons: 0,
     overlap_comparisons: 0,
     budget_exhausted: false,
@@ -519,7 +521,7 @@ fn analyze_table_rules_with_budget(
         span: anchor.span,
         related_line: None,
         related_span: None,
-        message: "flow evaluation step budget (\{budget.steps_used}/\{budget.step_budget} steps, cache_hits=\{budget.cache_hits}, occlusion_cmp=\{budget.occlusion_comparisons}, overlap_cmp=\{budget.overlap_comparisons}) exceeded in table '\{table.name}'; remaining control-flow paths were truncated and require manual review",
+        message: "flow evaluation step budget (\{budget.steps_used}/\{budget.step_budget} steps, cache_hits=\{budget.cache_hits}, candidate_visits=\{budget.occlusion_candidate_visits}, occlusion_cmp=\{budget.occlusion_comparisons}, overlap_cmp=\{budget.overlap_comparisons}) exceeded in table '\{table.name}'; remaining control-flow paths were truncated and require manual review",
       })
     }
   }
@@ -5400,6 +5402,7 @@ fn collect_cover_candidates_from_index(
   index : RuleCandidateIndex,
   cur : Rule,
   rules : Array[Rule],
+  budget : FlowEvalBudget,
 ) -> Array[Int32] {
   let raw : Array[Int32] = []
   let src_cidr = cache_src_cidr(cur.match_space.src_ip)
@@ -5418,6 +5421,7 @@ fn collect_cover_candidates_from_index(
   if cur_tag != 0 && index.by_proto.get(cur_tag) is Some(root) {
     visit_overlapping_port_buckets(root, query, collect)
   }
+  budget.occlusion_candidate_visits += raw.length()
   let out : Array[Int32] = []
   for i in raw {
     if rules[i].match_space.src_port.contains(cur.match_space.src_port) {
@@ -5465,7 +5469,8 @@ fn collect_overlap_candidates_from_index(
 
 ///|
 /// Precomputes context-independent static rule occlusion (`earliest_cover[j]`) ONCE for `chain`
-/// using the protocol/port/IP candidate index and records exact candidate comparisons in `budget` (P2-1).
+/// using the protocol/port/IP candidate index; records raw candidate visits and exact
+/// comparisons in `budget` (P2-1).
 fn compute_chain_occlusion(
   chain : Chain,
   budget : FlowEvalBudget,
@@ -5477,7 +5482,9 @@ fn compute_chain_occlusion(
     let cur = rules[j]
     let mut earliest_cover : Int32? = None
     if !has_tuple_negation(cur) {
-      let candidates = collect_cover_candidates_from_index(index, cur, rules)
+      let candidates = collect_cover_candidates_from_index(
+        index, cur, rules, budget,
+      )
       for i in candidates {
         budget.occlusion_comparisons += 1
         if rules[i].covers_match(cur) {

@@ -513,26 +513,29 @@ test "whitebox overlap index queries only opposite-action candidates" {
 ///|
 test "whitebox source-port-disjoint occlusion candidates avoid comparisons" {
   // 1. Same protocol, IPs, and destination port; only the source port ranges differ.
-  // A covering rule must contain `cur`'s source ports, so all 40 candidates are pruned
-  // before `covers_match`, leaving zero occlusion comparisons.
-  let sb = StringBuilder::StringBuilder()
-  sb.write_string("*filter\n:INPUT DROP [0:0]\n")
-  for k in 0..<40 {
-    let start = 1000 + k * 2
-    sb.write_string(
-      "-A INPUT -p tcp --sport \{start}:\{start + 1} --dport 443 -j ACCEPT\n",
+  // Raw candidates still grow quadratically (measured separately), but every one is
+  // pruned by source-port containment before `covers_match`, leaving zero comparisons.
+  for n in [10, 20, 40] {
+    let sb = StringBuilder::StringBuilder()
+    sb.write_string("*filter\n:INPUT DROP [0:0]\n")
+    for k in 0..<n {
+      let start = 1000 + k * 2
+      sb.write_string(
+        "-A INPUT -p tcp --sport \{start}:\{start + 1} --dport 443 -j ACCEPT\n",
+      )
+    }
+    sb.write_string("COMMIT\n")
+    let parsed = parse_iptables_v4(sb.to_string())
+    assert_eq(parsed.diagnostics, [])
+    let table = parsed.policy.find_table("filter").unwrap()
+    let (diagnostics, budget, _) = analyze_table_rules_with_budget(
+      table,
+      default_table_step_budget(table),
     )
+    assert_eq(diagnostics, [])
+    assert_eq(budget.occlusion_candidate_visits, n * (n - 1) / 2)
+    assert_eq(budget.occlusion_comparisons, 0)
   }
-  sb.write_string("COMMIT\n")
-  let parsed = parse_iptables_v4(sb.to_string())
-  assert_eq(parsed.diagnostics, [])
-  let table = parsed.policy.find_table("filter").unwrap()
-  let (diagnostics, budget, _) = analyze_table_rules_with_budget(
-    table,
-    default_table_step_budget(table),
-  )
-  assert_eq(diagnostics, [])
-  assert_eq(budget.occlusion_comparisons, 0)
   // 2. A genuine source-port containment still produces FW001 and exactly one comparison.
   let contained =
     #|*filter
@@ -548,5 +551,6 @@ test "whitebox source-port-disjoint occlusion candidates avoid comparisons" {
     default_table_step_budget(table_contained),
   )
   assert_eq(d_contained.map(d => d.code), ["FW001"])
+  assert_eq(b_contained.occlusion_candidate_visits, 1)
   assert_eq(b_contained.occlusion_comparisons, 1)
 }

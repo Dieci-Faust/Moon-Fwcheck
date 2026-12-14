@@ -138,11 +138,9 @@ test "parse iptables-save -c leading rule counters and reject malformed counters
   assert_eq(res.diagnostics.length(), 1)
   assert_eq(res.diagnostics[0].code, "PARSE002")
   assert_eq(res.diagnostics[0].span.line, 5)
-  let input_chain = res.policy
-    .find_table("filter")
-    .unwrap()
-    .find_chain("INPUT")
-    .unwrap()
+  let filter = res.policy.find_table("filter").unwrap()
+  assert_true(filter.has_parse_errors)
+  let input_chain = filter.find_chain("INPUT").unwrap()
   assert_eq(input_chain.rules.length(), 2)
   // `-I INPUT 1` on line 4 was inserted before `-A` on line 3
   assert_eq(input_chain.rules[0].line, 4)

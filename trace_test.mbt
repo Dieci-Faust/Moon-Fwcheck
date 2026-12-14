@@ -633,3 +633,73 @@ test "trace refuses a table with a token-less broken counter line" {
   )
   assert_eq(result.outcome, IncompletePolicy(ParseErrors))
 }
+
+///|
+test "trace attributes a rejected counter-prefixed rule before the implicit table" {
+  let source =
+    #|[abc] -A INPUT -p tcp --dport 443 -j ACCEPT
+    #|-A INPUT -p tcp --dport 8443 -j ACCEPT
+  let parsed = @moon_fwcheck.parse_iptables_v4(source)
+  assert_eq(parsed.diagnostics.map(d => d.code), ["PARSE002"])
+  let table = parsed.policy.find_table("filter").unwrap()
+  assert_true(table.has_parse_errors)
+  let result = @moon_fwcheck.trace_packet(
+    parsed.policy,
+    trace_test_packet(8443),
+    "filter",
+    "INPUT",
+  )
+  assert_eq(result.outcome, IncompletePolicy(ParseErrors))
+}
+
+///|
+test "trace attributes a rejected counter-prefixed rule after the implicit table" {
+  let source =
+    #|-A INPUT -p tcp --dport 8443 -j ACCEPT
+    #|[abc] -A INPUT -p tcp --dport 443 -j ACCEPT
+  let parsed = @moon_fwcheck.parse_iptables_v4(source)
+  assert_eq(parsed.diagnostics.map(d => d.code), ["PARSE002"])
+  assert_true(parsed.policy.find_table("filter").unwrap().has_parse_errors)
+  let result = @moon_fwcheck.trace_packet(
+    parsed.policy,
+    trace_test_packet(8443),
+    "filter",
+    "INPUT",
+  )
+  assert_eq(result.outcome, IncompletePolicy(ParseErrors))
+}
+
+///|
+test "trace accepts a valid counter-prefixed bare rule" {
+  let source = "[1:2] -A INPUT -p tcp --dport 8443 -j ACCEPT\n"
+  let parsed = @moon_fwcheck.parse_iptables_v4(source)
+  assert_eq(parsed.diagnostics, [])
+  assert_false(parsed.policy.find_table("filter").unwrap().has_parse_errors)
+  let result = @moon_fwcheck.trace_packet(
+    parsed.policy,
+    trace_test_packet(8443),
+    "filter",
+    "INPUT",
+  )
+  assert_eq(result.outcome, RuleVerdict(Accept))
+}
+
+///|
+test "trace does not transfer a rejected bare rule into a later explicit table" {
+  let source =
+    #|[abc] -A INPUT -p tcp --dport 443 -j ACCEPT
+    #|*filter
+    #|:INPUT DROP [0:0]
+    #|-A INPUT -p tcp --dport 8443 -j ACCEPT
+    #|COMMIT
+  let parsed = @moon_fwcheck.parse_iptables_v4(source)
+  assert_eq(parsed.diagnostics.map(d => d.code), ["PARSE002"])
+  assert_false(parsed.policy.find_table("filter").unwrap().has_parse_errors)
+  let result = @moon_fwcheck.trace_packet(
+    parsed.policy,
+    trace_test_packet(8443),
+    "filter",
+    "INPUT",
+  )
+  assert_eq(result.outcome, RuleVerdict(Accept))
+}

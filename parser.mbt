@@ -376,6 +376,23 @@ fn mark_table_incomplete(current : TableBuilder?) -> Unit {
 }
 
 ///|
+/// Returns true when a malformed leading counter still prefixes an append/insert
+/// rule line, so a following implicit table must inherit that rejected line.
+fn counter_prefixed_rule_line(tokens : Array[Token]) -> Bool {
+  if tokens.length() < 2 {
+    return false
+  }
+  match tokens[0].kind {
+    Counter(_) =>
+      match tokens[1].kind {
+        Flag("-A") | Flag("--append") | Flag("-I") | Flag("--insert") => true
+        _ => false
+      }
+    _ => false
+  }
+}
+
+///|
 /// Creates the implicit `filter` table used by bare `-A` / `:CHAIN` fragments.
 /// Lex errors preceding the fragment's first valid declaration belong to it;
 /// errors before an explicit `*table` are left unattributed.
@@ -418,6 +435,9 @@ fn parse_iptables_internal(input : String, is_ipv6 : Bool) -> ParseResult {
   let error_lines : Array[Int32] = lex_error_lines.keys().collect()
   error_lines.sort()
   let mut next_error_line = 0
+  // A rejected counter-prefixed rule seen before the first implicit table is still
+  // part of that bare fragment, so the implicit table must inherit it.
+  let mut pending_bare_rule_error = false
   for line_tokens in lines {
     if line_tokens.is_empty() {
       continue
@@ -472,6 +492,9 @@ fn parse_iptables_internal(input : String, is_ipv6 : Bool) -> ParseResult {
           committed: false,
           has_parse_errors: false,
         })
+        // A pre-table error belongs to no explicit table; do not leak it into
+        // a later bare fragment.
+        pending_bare_rule_error = false
       }
       ChainDecl(cname) => {
         let tb = match current {
@@ -483,6 +506,10 @@ fn parse_iptables_internal(input : String, is_ipv6 : Bool) -> ParseResult {
               error_lines,
               tables.is_empty(),
             )
+            if tables.is_empty() && pending_bare_rule_error {
+              implicit.has_parse_errors = true
+            }
+            pending_bare_rule_error = false
             current = Some(implicit)
             implicit
           }
@@ -530,6 +557,10 @@ fn parse_iptables_internal(input : String, is_ipv6 : Bool) -> ParseResult {
               error_lines,
               tables.is_empty(),
             )
+            if tables.is_empty() && pending_bare_rule_error {
+              implicit.has_parse_errors = true
+            }
+            pending_bare_rule_error = false
             current = Some(implicit)
             implicit
           }
@@ -552,6 +583,9 @@ fn parse_iptables_internal(input : String, is_ipv6 : Bool) -> ParseResult {
         })
         if current is Some(tb) {
           tb.has_parse_errors = true
+        } else if tables.is_empty() &&
+          counter_prefixed_rule_line(effective_tokens) {
+          pending_bare_rule_error = true
         }
       }
     }
