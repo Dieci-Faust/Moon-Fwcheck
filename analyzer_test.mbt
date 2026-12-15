@@ -536,7 +536,10 @@ test "analyzer never shadows downstream rules from a lex-corrupted rule line (P1
   assert_eq(parsed.diagnostics[0].code, "PARSE001")
   // Corrupted line 3 was dropped fail-closed, so line 4 must NOT get a false FW001 shadowing error!
   let diags = @moon_fwcheck.analyze_policy(parsed.policy)
-  assert_eq(diags.length(), 0)
+  assert_eq(diags.length(), 1)
+  assert_eq(diags[0].code, "FW008")
+  assert_eq(diags[0].severity, Info)
+  assert_true(diags[0].message.contains("incomplete"))
 }
 
 ///|
@@ -2157,4 +2160,91 @@ test "analyzer indexes actual range and multiport intersections once per rule pa
   assert_eq(diagnostics[1].code, "FW003")
   assert_eq(diagnostics[1].line, 5)
   assert_eq(diagnostics[1].related_line, Some(3))
+}
+
+///|
+test "incomplete table downgrades definite exposure while complete table keeps FW007" {
+  let source =
+    #|*filter
+    #|:INPUT ACCEPT [0:0]
+    #|-A INPUT -s broken -j DROP
+    #|COMMIT
+    #|*security
+    #|:INPUT DROP [0:0]
+    #|-A INPUT -p tcp --dport 22 -j ACCEPT
+    #|COMMIT
+  let parsed = @moon_fwcheck.parse_iptables_v4(source)
+  assert_eq(parsed.diagnostics.map(d => d.code), ["PARSE005"])
+  let filter = parsed.policy.find_table("filter").unwrap()
+  assert_true(filter.committed)
+  assert_true(filter.has_parse_errors)
+  let diags = @moon_fwcheck.analyze_policy(parsed.policy)
+  let filter_fw007 = diags.filter(d => d.table == "filter" && d.code == "FW007")
+  assert_eq(filter_fw007, [])
+  let filter_notices = diags.filter(d => {
+    d.table == "filter" && d.code == "FW008" && d.message.contains("incomplete")
+  })
+  assert_true(!filter_notices.is_empty())
+  let filter_downgraded = diags.filter(d => {
+    d.table == "filter" && d.code == "FW008" && d.message.contains("downgraded")
+  })
+  assert_true(!filter_downgraded.is_empty())
+  let security_fw007 = diags.filter(d => {
+    d.table == "security" && d.code == "FW007"
+  })
+  assert_eq(security_fw007.length(), 1)
+  assert_true(security_fw007[0].message.contains("22/SSH"))
+  let packet = @moon_fwcheck.Packet::new(
+    @moon_fwcheck.IpAddr::parse("192.0.2.10").unwrap(),
+    @moon_fwcheck.IpAddr::parse("198.51.100.20").unwrap(),
+    Tcp,
+    49152,
+    22,
+  ).unwrap()
+  assert_eq(
+    @moon_fwcheck.trace_packet(parsed.policy, packet, "filter", "INPUT").outcome,
+    IncompletePolicy(ParseErrors),
+  )
+  assert_eq(
+    @moon_fwcheck.trace_packet(parsed.policy, packet, "security", "INPUT").outcome,
+    RuleVerdict(Accept),
+  )
+}
+
+///|
+test "table missing COMMIT downgrades exposure and reports incomplete state" {
+  let source =
+    #|*filter
+    #|:INPUT ACCEPT [0:0]
+    #|-A INPUT -p tcp --dport 22 -j ACCEPT
+  let parsed = @moon_fwcheck.parse_iptables_v4(source)
+  assert_eq(parsed.diagnostics.map(d => d.code), ["PARSE002"])
+  let table = parsed.policy.find_table("filter").unwrap()
+  assert_false(table.committed)
+  let diags = @moon_fwcheck.analyze_policy(parsed.policy)
+  assert_eq(diags.filter(d => d.code == "FW007"), [])
+  let notices = diags.filter(d => {
+    d.code == "FW008" && d.message.contains("missing COMMIT")
+  })
+  assert_true(!notices.is_empty())
+  let downgraded = diags.filter(d => {
+    d.code == "FW008" && d.message.contains("downgraded")
+  })
+  assert_true(!downgraded.is_empty())
+  let topology = @moon_fwcheck.analyze_topology(parsed.policy)
+  let topology_notices = topology.filter(d => {
+    d.code == "FW008" && d.message.contains("missing COMMIT")
+  })
+  assert_true(!topology_notices.is_empty())
+  let packet = @moon_fwcheck.Packet::new(
+    @moon_fwcheck.IpAddr::parse("192.0.2.10").unwrap(),
+    @moon_fwcheck.IpAddr::parse("198.51.100.20").unwrap(),
+    Tcp,
+    49152,
+    22,
+  ).unwrap()
+  assert_eq(
+    @moon_fwcheck.trace_packet(parsed.policy, packet, "filter", "INPUT").outcome,
+    IncompletePolicy(MissingCommit),
+  )
 }

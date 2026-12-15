@@ -82,9 +82,10 @@ test "Text report includes parser diagnostics, related lines and the traced verd
     diagnostics~,
     traces=[trace],
   )
-  for code in ["PARSE001", "PARSE002", "PARSE003", "FW001", "FW007"] {
+  for code in ["PARSE001", "PARSE002", "PARSE003", "FW001", "FW008"] {
     assert_true(report.contains("[\{code}]"))
   }
+  assert_true(report.contains("table '*filter' is incomplete"))
   assert_true(report.contains("fixtures/rules.v4"))
   assert_true(report.contains("related: line 4"))
   assert_true(report.contains("192.0.2.10:49152 -> 198.51.100.20:22 in=lan0"))
@@ -407,4 +408,132 @@ test "counter-prefixed bare rule errors suppress structured verdicts" {
   let result = report_items(report_member(run, "results"))[0]
   assert_eq(report_member(result, "kind"), "review")
   assert_eq(report_member(result, "level"), "none")
+}
+
+///|
+test "reports render incomplete static tables as review instead of definite exposure" {
+  let source =
+    #|*filter
+    #|:INPUT ACCEPT [0:0]
+    #|-A INPUT -s broken -j DROP
+    #|COMMIT
+    #|*security
+    #|:INPUT DROP [0:0]
+    #|-A INPUT -p tcp --dport 22 -j ACCEPT
+    #|COMMIT
+  let parsed = @moon_fwcheck.parse_iptables_v4(source)
+  let diags = @moon_fwcheck.analyze_policy(parsed.policy)
+  let text = @moon_fwcheck.render_report(Text, diagnostics=diags)
+  assert_true(text.contains("[FW008]"))
+  assert_true(text.contains("table '*filter' is incomplete"))
+  assert_false(text.contains("[FW007] warning (*filter/"))
+  assert_true(text.contains("[FW007] warning (*security/"))
+  let json = @json.parse(
+    @moon_fwcheck.render_report(Json, diagnostics=diags)[:],
+  )
+  let items = report_items(report_member(json, "diagnostics"))
+  let filter_items = items.filter(item => {
+    report_member(item, "table") == "filter"
+  })
+  assert_eq(
+    filter_items.filter(item => report_member(item, "code") == "FW007").length(),
+    0,
+  )
+  let filter_fw008 = filter_items.filter(item => {
+    report_member(item, "code") == "FW008"
+  })
+  assert_true(!filter_fw008.is_empty())
+  assert_eq(report_member(filter_fw008[0], "severity"), "info")
+  let security_fw007 = items.filter(item => {
+    report_member(item, "table") == "security" &&
+    report_member(item, "code") == "FW007"
+  })
+  assert_eq(security_fw007.length(), 1)
+  assert_eq(report_member(security_fw007[0], "severity"), "warning")
+  let sarif = @json.parse(
+    @moon_fwcheck.render_report(Sarif, diagnostics=diags)[:],
+  )
+  let run = report_items(report_member(sarif, "runs"))[0]
+  let results = report_items(report_member(run, "results"))
+  let filter_results = results.filter(r => {
+    report_member(report_member(r, "properties"), "table") == "filter"
+  })
+  assert_eq(
+    filter_results.filter(r => report_member(r, "ruleId") == "FW007").length(),
+    0,
+  )
+  let filter_fw008_results = filter_results.filter(r => {
+    report_member(r, "ruleId") == "FW008"
+  })
+  assert_true(!filter_fw008_results.is_empty())
+  assert_eq(report_member(filter_fw008_results[0], "level"), "note")
+  let security_fw007_results = results.filter(r => {
+    report_member(report_member(r, "properties"), "table") == "security" &&
+    report_member(r, "ruleId") == "FW007"
+  })
+  assert_eq(security_fw007_results.length(), 1)
+  assert_eq(report_member(security_fw007_results[0], "level"), "warning")
+}
+
+///|
+test "reports mark a table missing COMMIT as incomplete without FW007" {
+  let source =
+    #|*filter
+    #|:INPUT ACCEPT [0:0]
+    #|-A INPUT -p tcp --dport 22 -j ACCEPT
+  let parsed = @moon_fwcheck.parse_iptables_v4(source)
+  let diags = @moon_fwcheck.analyze_policy(parsed.policy)
+  let text = @moon_fwcheck.render_report(Text, diagnostics=diags)
+  assert_true(text.contains("table '*filter' is incomplete (missing COMMIT)"))
+  assert_false(text.contains("[FW007]"))
+  let json = @json.parse(
+    @moon_fwcheck.render_report(Json, diagnostics=diags)[:],
+  )
+  let items = report_items(report_member(json, "diagnostics"))
+  assert_eq(
+    items.filter(item => report_member(item, "code") == "FW007").length(),
+    0,
+  )
+  assert_true(
+    !items.filter(item => report_member(item, "code") == "FW008").is_empty(),
+  )
+  let sarif = @json.parse(
+    @moon_fwcheck.render_report(Sarif, diagnostics=diags)[:],
+  )
+  let run = report_items(report_member(sarif, "runs"))[0]
+  let results = report_items(report_member(run, "results"))
+  assert_eq(
+    results.filter(r => report_member(r, "ruleId") == "FW007").length(),
+    0,
+  )
+  let fw008_results = results.filter(r => report_member(r, "ruleId") == "FW008")
+  assert_true(!fw008_results.is_empty())
+  assert_eq(report_member(fw008_results[0], "level"), "note")
+}
+
+///|
+test "structured reports preserve FW006 warning severity" {
+  let source =
+    #|*filter
+    #|:INPUT DROP [0:0]
+    #|:ORPHAN - [0:0]
+    #|COMMIT
+  let parsed = @moon_fwcheck.parse_iptables_v4(source)
+  assert_eq(parsed.diagnostics, [])
+  let diags = @moon_fwcheck.analyze_topology(parsed.policy)
+  assert_eq(diags.length(), 1)
+  assert_eq(diags[0].code, "FW006")
+  assert_eq(diags[0].severity, Warning)
+  let json = @json.parse(
+    @moon_fwcheck.render_report(Json, diagnostics=diags)[:],
+  )
+  let item = report_items(report_member(json, "diagnostics"))[0]
+  assert_eq(report_member(item, "severity"), "warning")
+  let sarif = @json.parse(
+    @moon_fwcheck.render_report(Sarif, diagnostics=diags)[:],
+  )
+  let run = report_items(report_member(sarif, "runs"))[0]
+  let result = report_items(report_member(run, "results"))[0]
+  assert_eq(report_member(result, "ruleId"), "FW006")
+  assert_eq(report_member(result, "level"), "warning")
 }

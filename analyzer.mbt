@@ -396,12 +396,96 @@ fn default_table_step_budget(table : Table) -> Int32 {
 }
 
 ///|
+/// Returns `true` when `table` may be missing rules or chain declarations.
+fn table_is_incomplete(table : Table) -> Bool {
+  !table.committed || table.has_parse_errors
+}
+
+///|
+/// Builds a table-level FW008 review notice for an incomplete table.
+fn incomplete_table_notice(table : Table) -> Diagnostic? {
+  if !table_is_incomplete(table) {
+    return None
+  }
+  let reason = if !table.committed && table.has_parse_errors {
+    "missing COMMIT and rejected parse lines"
+  } else if !table.committed {
+    "missing COMMIT"
+  } else {
+    "rejected parse lines"
+  }
+  let chain_name = if table.chains.is_empty() {
+    ""
+  } else {
+    table.chains[0].name
+  }
+  Some(
+    Diagnostic::new(
+      "FW008",
+      Info,
+      table.name,
+      chain_name,
+      table.span.line,
+      table.span,
+      None,
+      None,
+      "table '*\{table.name}' is incomplete (\{reason}); static analysis uses a partial AST, so rule-order and exposure findings require manual review on the complete policy",
+    ),
+  )
+}
+
+///|
+/// Appends the table-level incomplete-policy review notice, if applicable.
+fn append_incomplete_table_notice(
+  table : Table,
+  diagnostics : Array[Diagnostic],
+) -> Unit {
+  match incomplete_table_notice(table) {
+    Some(notice) => diagnostics.push(notice)
+    None => ()
+  }
+}
+
+///|
+/// Downgrades confirmed exposure findings on an incomplete table to Info-level
+/// FW008 review findings, preserving the original exposure description.
+fn downgrade_incomplete_table_exposures(
+  table : Table,
+  diagnostics : Array[Diagnostic],
+) -> Unit {
+  for i in 0..<diagnostics.length() {
+    let d = diagnostics[i]
+    if d.table == table.name && d.code == "FW007" {
+      diagnostics[i] = Diagnostic::new(
+        "FW008",
+        Info,
+        d.table,
+        d.chain,
+        d.line,
+        d.span,
+        d.related_line,
+        d.related_span,
+        "table '*\{table.name}' is incomplete; exposure finding downgraded to manual review: \{d.message}",
+      )
+    }
+  }
+}
+
+///|
 /// Runs the full M3 static analysis pipeline (`FW001`–`FW008`) on a parsed `PolicyFile`:
 /// 1. Chain jump/goto topology analysis (`FW004`–`FW006`)
 /// 2. Sequential 5-tuple rule conflict, call-path-aware exposure, policy-wide aggregate `ACCEPT`
-///    and default-`ACCEPT` audit, and unmodeled-extension review (`FW001`–`FW003`, `FW007`–`FW008`)
+///    and default-`ACCEPT` audit, and unmodeled-extension review (`FW001`–`FW003`, `FW007`–`FW008`).
+/// Incomplete tables keep local findings, but confirmed `FW007` exposure is downgraded to Info
+/// `FW008` and a table-level review notice is appended.
 pub fn analyze_policy(policy : PolicyFile) -> Array[Diagnostic] {
-  let diagnostics = analyze_topology(policy)
+  let diagnostics : Array[Diagnostic] = []
+  for table in policy.tables {
+    let topology_diags = analyze_table_topology_diagnostics(table)
+    for d in topology_diags {
+      diagnostics.push(d)
+    }
+  }
   let rule_diags = analyze_rules(policy)
   for d in rule_diags {
     diagnostics.push(d)
@@ -411,6 +495,7 @@ pub fn analyze_policy(policy : PolicyFile) -> Array[Diagnostic] {
 
 ///|
 /// Runs sequential 5-tuple rule analysis (`FW001`–`FW003`, `FW007`–`FW008`) across all tables and chains.
+/// Incomplete tables downgrade confirmed `FW007` exposure to Info `FW008` and append a table-level notice.
 pub fn analyze_rules(policy : PolicyFile) -> Array[Diagnostic] {
   let diagnostics : Array[Diagnostic] = []
   for table in policy.tables {
@@ -425,6 +510,7 @@ pub fn analyze_rules(policy : PolicyFile) -> Array[Diagnostic] {
 ///|
 /// Runs sequential 5-tuple rule analysis across all chains in a single `Table`, propagating
 /// caller jump/goto constraints and per-channel surviving regions from `INPUT`/`FORWARD` hooks.
+/// Incomplete tables downgrade confirmed `FW007` exposure to Info `FW008` and append a table-level notice.
 pub fn analyze_table_rules(table : Table) -> Array[Diagnostic] {
   let (diagnostics, _, _) = analyze_table_rules_with_budget(
     table,
@@ -538,6 +624,10 @@ fn analyze_table_rules_with_budget(
       })
     }
   }
+  if table_is_incomplete(table) {
+    downgrade_incomplete_table_exposures(table, diagnostics)
+    append_incomplete_table_notice(table, diagnostics)
+  }
   (diagnostics, budget, stats)
 }
 
@@ -548,7 +638,9 @@ fn analyze_table_rules_with_budget(
 /// Consistency guarantee: uses `chain.is_ipv6` directly (never guesses IPv4 on empty IPv6 chains),
 /// and gives identical results to `analyze_table_rules`/`analyze_rules` for active built-in
 /// inbound entry hooks without table-level `Jump`/`Goto` targets; custom chains require table-level
-/// caller context via `analyze_table_rules`/`analyze_rules`.
+/// caller context via `analyze_table_rules`/`analyze_rules`. Because this API receives only a
+/// `Chain`, it cannot inspect `Table.committed` or `has_parse_errors`; prefer table-level entries
+/// when analyzing parsed tables so incomplete-policy downgrade applies.
 pub fn analyze_chain_rules(
   table_name : String,
   chain : Chain,

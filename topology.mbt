@@ -57,6 +57,7 @@ priv enum VisitColor {
 /// - `FW004` (Error): chain jump/goto cycles (self-loop, mutual loop, or multi-hop cycle)
 /// - `FW005` (Error): jumps or gotos to undefined custom chains
 /// - `FW006` (Warning): unreachable/orphan custom chains not reachable from any built-in table entry hook
+/// Incomplete tables also receive a table-level FW008 review notice.
 pub fn analyze_topology(policy : PolicyFile) -> Array[Diagnostic] {
   let diagnostics : Array[Diagnostic] = []
   for table in policy.tables {
@@ -71,7 +72,16 @@ pub fn analyze_topology(policy : PolicyFile) -> Array[Diagnostic] {
 ///|
 /// Analyzes chain jump/goto topology within a single `Table` (`FW004`, `FW005`, `FW006`).
 /// Built-in entry identity is determined strictly by `(table.name, chain.name, chain.default_policy)`.
+/// Appends a table-level review notice when the table may omit rules or chains.
 pub fn analyze_table_topology(table : Table) -> Array[Diagnostic] {
+  let diagnostics = analyze_table_topology_diagnostics(table)
+  append_incomplete_table_notice(table, diagnostics)
+  diagnostics
+}
+
+///|
+/// Topology core without the incomplete-table notice (combined by `analyze_policy`).
+fn analyze_table_topology_diagnostics(table : Table) -> Array[Diagnostic] {
   let diagnostics : Array[Diagnostic] = []
   let chain_index = build_chain_index(table)
   // 1. Detect jumps/gotos to undefined custom chains (FW005) across all chains in declaration order.
