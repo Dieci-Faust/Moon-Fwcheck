@@ -342,3 +342,59 @@ test "parse preserves negated multiport on IPv4 & IPv6 and enforces strict iptab
   assert_false(filter.committed)
   assert_eq(filter.find_chain("INPUT").unwrap().rules.length(), 1)
 }
+
+///|
+test "parse accepts valid -I and --insert positions with and without counters" {
+  let cases : Array[(String, Array[Int32])] = [
+    ("-I INPUT -p tcp --dport 80 -j ACCEPT", [5, 3, 4]),
+    ("-I INPUT 1 -p tcp --dport 80 -j ACCEPT", [5, 3, 4]),
+    ("--insert INPUT 2 -p tcp --dport 80 -j ACCEPT", [3, 5, 4]),
+    ("-I INPUT 3 -p tcp --dport 80 -j ACCEPT", [3, 4, 5]),
+    ("[7:9] -I INPUT 1 -p tcp --dport 80 -j ACCEPT", [5, 3, 4]),
+    ("[7:9] --insert INPUT 3 -p tcp --dport 80 -j ACCEPT", [3, 4, 5]),
+  ]
+  for item in cases {
+    let line = item.0
+    let expected = item.1
+    let source = "*filter\n:INPUT DROP [0:0]\n-A INPUT -p tcp --dport 22 -j ACCEPT\n-A INPUT -p tcp --dport 443 -j ACCEPT\n\{line}\nCOMMIT\n"
+    let res = @moon_fwcheck.parse_iptables_v4(source)
+    assert_eq(res.diagnostics, [])
+    let rules = res.policy
+      .find_table("filter")
+      .unwrap()
+      .find_chain("INPUT")
+      .unwrap().rules
+    assert_eq(rules.map(r => r.line), expected)
+  }
+}
+
+///|
+test "parse rejects invalid and overflowing -I insert indices without changing order" {
+  let cases : Array[(String, String, String)] = [
+    ("-I INPUT ", "0", "invalid insert index"),
+    ("-I INPUT ", "abc", "invalid insert index"),
+    ("-I INPUT ", "2147483648", "invalid insert index"),
+    ("--insert INPUT ", "4294967297", "invalid insert index"),
+    ("[7:9] -I INPUT ", "4294967297", "invalid insert index"),
+    ("[7:9] --insert INPUT ", "99999999999999999999", "invalid insert index"),
+    ("-I INPUT ", "2147483647", "out of bounds"),
+    ("--insert INPUT ", "2147483647", "out of bounds"),
+  ]
+  for item in cases {
+    let prefix = item.0
+    let bad = item.1
+    let expected_message = item.2
+    let line = "\{prefix}\{bad} -p tcp --dport 80 -j ACCEPT"
+    let source = "*filter\n:INPUT DROP [0:0]\n-A INPUT -p tcp --dport 22 -j ACCEPT\n\{line}\nCOMMIT\n"
+    let res = @moon_fwcheck.parse_iptables_v4(source)
+    assert_eq(res.diagnostics.length(), 1)
+    assert_eq(res.diagnostics[0].code, "PARSE004")
+    assert_eq(res.diagnostics[0].span.line, 4)
+    assert_eq(res.diagnostics[0].span.col, prefix.length() + 1)
+    assert_true(res.diagnostics[0].message.contains(expected_message))
+    let filter = res.policy.find_table("filter").unwrap()
+    assert_true(filter.has_parse_errors)
+    let rules = filter.find_chain("INPUT").unwrap().rules
+    assert_eq(rules.map(r => r.line), [3])
+  }
+}

@@ -353,6 +353,19 @@ fn sensitive_channels_catalog() -> Array[SensitiveChannelKey] {
 }
 
 ///|
+/// Adds a non-negative delta to a diagnostic budget counter, saturating at
+/// `Int32` max instead of wrapping on very large rule sets.
+fn saturating_add_counter(current : Int32, delta : Int32) -> Int32 {
+  if delta <= 0 {
+    current
+  } else if current > 2147483647 - delta {
+    2147483647
+  } else {
+    current + delta
+  }
+}
+
+///|
 /// Creates a fresh `FlowEvalBudget` capped at `step_budget` recursive rule steps.
 fn new_flow_eval_budget(step_budget : Int32) -> FlowEvalBudget {
   {
@@ -1767,7 +1780,10 @@ fn analyze_chain_rules_internal(
       overlap_candidates.sort()
       for i in overlap_candidates {
         let prev = rules[i]
-        budget.overlap_comparisons += 1
+        budget.overlap_comparisons = saturating_add_counter(
+          budget.overlap_comparisons,
+          1,
+        )
         if prev.action.is_terminal_verdict() &&
           is_allow_action(prev.action) != is_allow_action(cur.action) &&
           prev.overlaps_match(cur) &&
@@ -5421,7 +5437,10 @@ fn collect_cover_candidates_from_index(
   if cur_tag != 0 && index.by_proto.get(cur_tag) is Some(root) {
     visit_overlapping_port_buckets(root, query, collect)
   }
-  budget.occlusion_candidate_visits += raw.length()
+  budget.occlusion_candidate_visits = saturating_add_counter(
+    budget.occlusion_candidate_visits,
+    raw.length(),
+  )
   let out : Array[Int32] = []
   for i in raw {
     if rules[i].match_space.src_port.contains(cur.match_space.src_port) {
@@ -5486,7 +5505,10 @@ fn compute_chain_occlusion(
         index, cur, rules, budget,
       )
       for i in candidates {
-        budget.occlusion_comparisons += 1
+        budget.occlusion_comparisons = saturating_add_counter(
+          budget.occlusion_comparisons,
+          1,
+        )
         if rules[i].covers_match(cur) {
           match earliest_cover {
             None => earliest_cover = Some(i)

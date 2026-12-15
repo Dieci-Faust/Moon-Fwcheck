@@ -92,11 +92,11 @@ IPv4 地址本质上是一个 32 位无符号整数（`UInt`），像 `10.1.0.0/
 - [ ] **M5**：Python 交叉验证测试集、可复现 CLI/Wasm 示例与文档完善（[#5](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/5)）
   - [ ] **M5.1**：脱敏真实靶场与典型生态防火墙场景集（UFW/Docker 多链、双栈遗漏与“AI 改炸”仿真案例，原生 `iptables-save` 格式存入 `examples/`，供 CLI 与 M6 工作台一键演练）
 - [ ] **M6**：纯浏览器离线 Wasm/JS 可视化交互工作台（规则高亮、链拓扑图与发包步进演示）（[#6](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/6)）
-- [ ] **M7**：等价算法性能优化（Radix Trie 候选剪枝与基准压测）与多 AI 交叉审计（[#7](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/7)）
+- [ ] **M7**：等价算法性能优化（Radix Trie 与源端口互斥候选的基准压测，记录用时、原始候选访问与完整比较数）与多 AI 交叉审计（[#7](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/7)）
 
 ## 开发笔记与安全设计
 
-- [开发者安全与工程学习笔记（M1–M2 篇：解析歧义、移位回绕、双栈隔离、规范化、Radix Trie 与内核语义还原）](docs/security-learning-notes.md)
+- [开发者安全与工程学习笔记（M1–M3 篇：解析歧义、移位回绕、双栈隔离、规范化、Radix Trie、内核语义还原与 M3 静态分析/链拓扑/预算安全）](docs/security-learning-notes.md)
 
 ## License
 

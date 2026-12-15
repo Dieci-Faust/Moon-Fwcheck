@@ -703,3 +703,26 @@ test "trace does not transfer a rejected bare rule into a later explicit table" 
   )
   assert_eq(result.outcome, RuleVerdict(Accept))
 }
+
+///|
+test "trace refuses a table with an overflowing insert index" {
+  let source =
+    #|*filter
+    #|:INPUT DROP [0:0]
+    #|-A INPUT -p tcp --dport 22 -j ACCEPT
+    #|-I INPUT 4294967297 -p tcp --dport 80 -j ACCEPT
+    #|COMMIT
+  let parsed = @moon_fwcheck.parse_iptables_v4(source)
+  assert_eq(parsed.diagnostics.map(d => d.code), ["PARSE004"])
+  let table = parsed.policy.find_table("filter").unwrap()
+  assert_true(table.has_parse_errors)
+  assert_eq(table.find_chain("INPUT").unwrap().rules.map(r => r.line), [3])
+  let result = @moon_fwcheck.trace_packet(
+    parsed.policy,
+    trace_test_packet(22),
+    "filter",
+    "INPUT",
+  )
+  assert_eq(result.outcome, IncompletePolicy(ParseErrors))
+  assert_eq(result.steps, [])
+}

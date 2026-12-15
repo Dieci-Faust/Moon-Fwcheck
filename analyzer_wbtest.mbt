@@ -554,3 +554,44 @@ test "whitebox source-port-disjoint occlusion candidates avoid comparisons" {
   assert_eq(b_contained.occlusion_candidate_visits, 1)
   assert_eq(b_contained.occlusion_comparisons, 1)
 }
+
+///|
+test "whitebox occlusion candidate visit counter saturates instead of wrapping" {
+  let sb = StringBuilder::StringBuilder()
+  sb.write_string("*filter\n:INPUT DROP [0:0]\n")
+  for k in 0..<5 {
+    sb.write_string(
+      "-A INPUT -p tcp --sport \{1000 + k} --dport 443 -j ACCEPT\n",
+    )
+  }
+  sb.write_string(
+    "-A INPUT -p tcp --sport 2000 --dport 443 -j ACCEPT\nCOMMIT\n",
+  )
+  let parsed = parse_iptables_v4(sb.to_string())
+  assert_eq(parsed.diagnostics, [])
+  let table = parsed.policy.find_table("filter").unwrap()
+  let rules = table.find_chain("INPUT").unwrap().rules
+  let index = new_rule_candidate_index()
+  for i in 0..<5 {
+    insert_rule_into_candidate_index(index, rules[i], i)
+  }
+  let budget = new_flow_eval_budget(64)
+  budget.occlusion_candidate_visits = 2147483645
+  let candidates = collect_cover_candidates_from_index(
+    index,
+    rules[5],
+    rules,
+    budget,
+  )
+  assert_eq(candidates, [])
+  assert_eq(budget.occlusion_candidate_visits, 2147483647)
+  // Normal increments below the cap still accumulate exactly.
+  let small_budget = new_flow_eval_budget(64)
+  let _ = collect_cover_candidates_from_index(
+    index,
+    rules[5],
+    rules,
+    small_budget,
+  )
+  assert_eq(small_budget.occlusion_candidate_visits, 5)
+}

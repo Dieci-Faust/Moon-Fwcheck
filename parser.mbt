@@ -781,7 +781,14 @@ fn parse_rule_line(
             insert_pos_span = Some(tokens[idx].span)
             idx += 1
           }
-          None => ()
+          None => {
+            diagnostics.push({
+              code: "PARSE004",
+              message: "invalid insert index '\{num_str}' (expected positive integer within Int32 range)",
+              span: tokens[idx].span,
+            })
+            return
+          }
         }
       _ => ()
     }
@@ -1387,6 +1394,7 @@ fn is_flag_or_bang(kind : TokenKind) -> Bool {
 
 ///|
 /// Parses a 1-based positive integer rule index (used by `-I <CHAIN> <num>`).
+/// Rejects decimal inputs that would overflow `Int32` before each multiply-add.
 fn parse_positive_int(s : String) -> Int32? {
   if s.length() == 0 {
     return None
@@ -1396,7 +1404,11 @@ fn parse_positive_int(s : String) -> Int32? {
     if c < '0' || c > '9' {
       return None
     }
-    n = n * 10 + (c.to_int() - '0'.to_int())
+    let digit = c.to_int() - '0'.to_int()
+    if n > 214748364 || (n == 214748364 && digit > 7) {
+      return None
+    }
+    n = n * 10 + digit
   }
   if n >= 1 {
     Some(n)
