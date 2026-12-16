@@ -2248,3 +2248,137 @@ test "table missing COMMIT downgrades exposure and reports incomplete state" {
     IncompletePolicy(MissingCommit),
   )
 }
+
+///|
+test "topology downgrades missing target when chain declaration was rejected" {
+  let source =
+    #|*filter
+    #|:INPUT DROP [0:0]
+    #|:WEB INVALID [0:0]
+    #|-A INPUT -j WEB
+    #|COMMIT
+  let parsed = @moon_fwcheck.parse_iptables_v4(source)
+  assert_eq(parsed.diagnostics.map(d => d.code), ["PARSE003"])
+  let table = parsed.policy.find_table("filter").unwrap()
+  assert_true(table.has_parse_errors)
+  let topo = @moon_fwcheck.analyze_table_topology(table)
+  let policy = @moon_fwcheck.analyze_policy(parsed.policy)
+  let topo_fw005 = topo.filter(d => d.code == "FW005")
+  let policy_fw005 = policy.filter(d => d.code == "FW005")
+  assert_eq(topo_fw005.length(), 1)
+  assert_eq(policy_fw005.length(), 1)
+  assert_eq(topo_fw005[0].severity, Info)
+  assert_eq(policy_fw005[0], topo_fw005[0])
+  assert_true(topo_fw005[0].message.contains("incomplete"))
+  assert_true(topo_fw005[0].message.contains("manual review"))
+  let is_notice = fn(d : @moon_fwcheck.Diagnostic) {
+    d.code == "FW008" &&
+    d.chain == "" &&
+    d.message.contains("static analysis uses a partial AST")
+  }
+  assert_eq(topo.filter(is_notice).length(), 1)
+  assert_eq(policy.filter(is_notice).length(), 1)
+}
+
+///|
+test "topology downgrades unreachable chain when unique inbound edge was rejected" {
+  let source =
+    #|*filter
+    #|:INPUT DROP [0:0]
+    #|:WEB - [0:0]
+    #|-A INPUT -s broken -j WEB
+    #|COMMIT
+  let parsed = @moon_fwcheck.parse_iptables_v4(source)
+  assert_eq(parsed.diagnostics.map(d => d.code), ["PARSE005"])
+  let table = parsed.policy.find_table("filter").unwrap()
+  assert_true(table.has_parse_errors)
+  let topo = @moon_fwcheck.analyze_table_topology(table)
+  let policy = @moon_fwcheck.analyze_policy(parsed.policy)
+  let topo_fw006 = topo.filter(d => d.code == "FW006")
+  let policy_fw006 = policy.filter(d => d.code == "FW006")
+  assert_eq(topo_fw006.length(), 1)
+  assert_eq(policy_fw006.length(), 1)
+  assert_eq(topo_fw006[0].severity, Info)
+  assert_eq(policy_fw006[0], topo_fw006[0])
+  assert_true(topo_fw006[0].message.contains("incomplete"))
+  assert_true(topo_fw006[0].message.contains("manual review"))
+  let is_notice = fn(d : @moon_fwcheck.Diagnostic) {
+    d.code == "FW008" &&
+    d.chain == "" &&
+    d.message.contains("static analysis uses a partial AST")
+  }
+  assert_eq(topo.filter(is_notice).length(), 1)
+  assert_eq(policy.filter(is_notice).length(), 1)
+}
+
+///|
+test "complete table keeps definite missing-target topology error" {
+  let source =
+    #|*filter
+    #|:INPUT DROP [0:0]
+    #|-A INPUT -j GHOST
+    #|COMMIT
+  let parsed = @moon_fwcheck.parse_iptables_v4(source)
+  assert_eq(parsed.diagnostics, [])
+  let table = parsed.policy.find_table("filter").unwrap()
+  assert_false(table.has_parse_errors)
+  let topo = @moon_fwcheck.analyze_table_topology(table)
+  let policy = @moon_fwcheck.analyze_policy(parsed.policy)
+  let topo_fw005 = topo.filter(d => d.code == "FW005")
+  let policy_fw005 = policy.filter(d => d.code == "FW005")
+  assert_eq(topo_fw005.length(), 1)
+  assert_eq(policy_fw005.length(), 1)
+  assert_eq(topo_fw005[0].severity, Error)
+  assert_eq(policy_fw005[0], topo_fw005[0])
+  assert_false(topo_fw005[0].message.contains("incomplete"))
+  let is_notice = fn(d : @moon_fwcheck.Diagnostic) {
+    d.code == "FW008" &&
+    d.chain == "" &&
+    d.message.contains("static analysis uses a partial AST")
+  }
+  assert_eq(topo.filter(is_notice).length(), 0)
+  assert_eq(policy.filter(is_notice).length(), 0)
+}
+
+///|
+test "table-level incomplete notice uses empty chain regardless of chain order" {
+  let source_a =
+    #|*filter
+    #|:INPUT DROP [0:0]
+    #|:EXTRA - [0:0]
+    #|-A INPUT -s broken -j DROP
+    #|COMMIT
+  let source_b =
+    #|*filter
+    #|:EXTRA - [0:0]
+    #|:INPUT DROP [0:0]
+    #|-A INPUT -s broken -j DROP
+    #|COMMIT
+  let notices_a = @moon_fwcheck.analyze_policy(
+    @moon_fwcheck.parse_iptables_v4(source_a).policy,
+  ).filter(d => {
+    d.code == "FW008" &&
+    d.message.contains("static analysis uses a partial AST")
+  })
+  let notices_b = @moon_fwcheck.analyze_policy(
+    @moon_fwcheck.parse_iptables_v4(source_b).policy,
+  ).filter(d => {
+    d.code == "FW008" &&
+    d.message.contains("static analysis uses a partial AST")
+  })
+  assert_eq(notices_a.length(), 1)
+  assert_eq(notices_b.length(), 1)
+  assert_eq(notices_a[0].chain, "")
+  assert_eq(notices_b[0].chain, "")
+  assert_eq(notices_a[0].message, notices_b[0].message)
+  let topo_a = @moon_fwcheck.analyze_table_topology(
+    @moon_fwcheck.parse_iptables_v4(source_a).policy
+    .find_table("filter")
+    .unwrap(),
+  ).filter(d => {
+    d.code == "FW008" &&
+    d.message.contains("static analysis uses a partial AST")
+  })
+  assert_eq(topo_a.length(), 1)
+  assert_eq(topo_a[0].chain, "")
+}

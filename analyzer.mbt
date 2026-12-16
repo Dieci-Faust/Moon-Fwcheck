@@ -396,35 +396,39 @@ fn default_table_step_budget(table : Table) -> Int32 {
 }
 
 ///|
-/// Returns `true` when `table` may be missing rules or chain declarations.
-fn table_is_incomplete(table : Table) -> Bool {
-  !table.committed || table.has_parse_errors
+/// Returns why `table` may be missing rules or chain declarations, or `None` if complete.
+fn table_incomplete_reason(table : Table) -> String? {
+  if !table.committed && table.has_parse_errors {
+    Some("missing COMMIT and rejected parse lines")
+  } else if !table.committed {
+    Some("missing COMMIT")
+  } else if table.has_parse_errors {
+    Some("rejected parse lines")
+  } else {
+    None
+  }
 }
 
 ///|
-/// Builds a table-level FW008 review notice for an incomplete table.
+/// Returns `true` when `table` may be missing rules or chain declarations.
+fn table_is_incomplete(table : Table) -> Bool {
+  table_incomplete_reason(table) is Some(_)
+}
+
+///|
+/// Builds a table-level FW008 review notice for an incomplete table. Its chain
+/// field is always empty to represent table-wide scope.
 fn incomplete_table_notice(table : Table) -> Diagnostic? {
-  if !table_is_incomplete(table) {
-    return None
-  }
-  let reason = if !table.committed && table.has_parse_errors {
-    "missing COMMIT and rejected parse lines"
-  } else if !table.committed {
-    "missing COMMIT"
-  } else {
-    "rejected parse lines"
-  }
-  let chain_name = if table.chains.is_empty() {
-    ""
-  } else {
-    table.chains[0].name
+  let reason = match table_incomplete_reason(table) {
+    Some(reason) => reason
+    None => return None
   }
   Some(
     Diagnostic::new(
       "FW008",
       Info,
       table.name,
-      chain_name,
+      "",
       table.span.line,
       table.span,
       None,

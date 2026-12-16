@@ -15,7 +15,7 @@
 - **当前已可直接调用的 MoonBit 库接口**（完整签名见 [`pkg.generated.mbti`](pkg.generated.mbti)）：
   - **网络建模与前缀树（M1）**：`Ipv4Addr` / `Ipv4Cidr` / `Ipv4Range`、`Ipv6Addr` / `Ipv6Cidr` / `Ipv6Range`、`PortRange` / `PortSet`、`Protocol`、`MatchSpace`、`Ipv4Trie[T]`、`Ipv6Trie[T]`；
   - **词法与语法解析（M2）**：`lex_iptables`、`parse_iptables_v4`、`parse_iptables_v6`（支持带 `*table`/`COMMIT` 的完整 `iptables-save` / `ip6tables-save`、`iptables-save -c` 行首计数器、`-g/--goto`、仅计数规则、`-m multiport --dports/--sports` 以及裸 `-A`/`-I` 规则片段）；
-  - **链拓扑与规则静态分析（M3）**：`analyze_topology` / `analyze_table_topology`（`FW004`–`FW006`）、`analyze_rules` / `analyze_chain_rules`（`FW001`–`FW003`、`FW007`–`FW008`）、统一入口 `analyze_policy`。表级静态分析入口（`analyze_policy` / `analyze_rules` / `analyze_table_rules` / `analyze_topology` / `analyze_table_topology`）会识别表级不完整状态：保留局部诊断，但把不完整表上的 `FW007` 降级为 Info 级 `FW008` 并追加表级复核提示，`FW007` 仅对完整表作为确定暴露；`analyze_chain_rules` 只接收单链，无法读取表的 `committed`/`has_parse_errors`，分析解析结果时应优先使用表级入口。
+  - **链拓扑与规则静态分析（M3）**：`analyze_topology` / `analyze_table_topology`（`FW004`–`FW006`）、`analyze_rules` / `analyze_chain_rules`（`FW001`–`FW003`、`FW007`–`FW008`）、统一入口 `analyze_policy`。表级静态分析入口（`analyze_policy` / `analyze_rules` / `analyze_table_rules` / `analyze_topology` / `analyze_table_topology`）会识别表级不完整状态：保留局部诊断，但把不完整表上的 `FW007` 降级为 Info 级 `FW008`，把依赖缺失信息的拓扑结论（目标链未找到、无可达入边）降为 Info 级人工复核并保留 `FW005`/`FW006` 代码，同时追加空链名作用域的表级 `FW008` 待复核提示；`FW007` 仅对完整表作为确定暴露，明确的非法内置链 `-g` 等不依赖缺失数据的结论保持原级别。`analyze_chain_rules` 只接收单链，无法读取表的 `committed`/`has_parse_errors`，分析解析结果时应优先使用表级入口。
   - **路径追踪与报告（M4）**。`Packet::new` 校验虚拟数据包，`trace_packet` 返回逐步路径和停止原因，`render_report` 导出解析诊断、分析诊断和追踪结果。`trace_packet` 只对选中的表给出裁决：表缺少 `COMMIT` 或表内存在被拒绝的规则行时返回 `IncompletePolicy`，不会把可能被截断的规则集当成确定结论。
 - **尚未交付的功能（见下方路线图）**：
   - `cmd/main` CLI 当前输出版本号 `moon-fwcheck 0.1.0`。完整 CLI 和 Python 交叉验证计划在 **M5** 交付。
@@ -52,7 +52,7 @@ let report = @moon_fwcheck.render_report(
 
 `trace_packet` 默认最多记录 10,000 步，可用 `max_steps` 调整。涉及缺失接口或未建模扩展时，追踪停在首条无法判定的规则并保留此前路径。`source_uri` 是报告里用于定位规则文件的 URI 引用。
 
-`trace_packet` 只对选中的表判断完整性：该表没有 `COMMIT`，或表内某行规则因语法错误被解析器丢弃时，返回 `IncompletePolicy`，Text / JSON / SARIF 报告也不会把它写成确定裁决。表级静态分析入口同样会标记不完整表：保留 `FW001`–`FW006` 等局部诊断，但把该表的确定曝光 `FW007` 降级为 Info 级 `FW008`，并追加表级待复核提示，因此只传静态诊断的报告也能明确显示不完整状态。单链入口 `analyze_chain_rules` 不携带表完整性信息。建议始终把 `parsed.diagnostics` 一并传给 `render_report`。
+`trace_packet` 只对选中的表判断完整性：该表没有 `COMMIT`，或表内某行规则因语法错误被解析器丢弃时，返回 `IncompletePolicy`，Text / JSON / SARIF 报告也不会把它写成确定裁决。表级静态分析入口同样会标记不完整表：保留局部诊断，但把该表的确定曝光 `FW007` 降级为 Info 级 `FW008`，把可能因缺行/缺链而被误判的 `FW005`/`FW006` 降为 Info 级人工复核（保留原代码并标注 incomplete），并追加空链名作用域的表级 `FW008` 待复核提示，因此只传静态诊断的报告也能明确显示不完整状态。单链入口 `analyze_chain_rules` 不携带表完整性信息。建议始终把 `parsed.diagnostics` 一并传给 `render_report`。
 
 ## 实现流程
 

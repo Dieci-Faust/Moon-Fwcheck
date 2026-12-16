@@ -80,10 +80,37 @@ pub fn analyze_table_topology(table : Table) -> Array[Diagnostic] {
 }
 
 ///|
+/// Downgrades a missing-data-dependent topology conclusion to Info on incomplete tables.
+fn topology_missing_info_severity(
+  default_severity : Severity,
+  incomplete_reason : String?,
+) -> Severity {
+  match incomplete_reason {
+    Some(_) => Info
+    None => default_severity
+  }
+}
+
+///|
+/// Prefixes a missing-data-dependent topology message with incomplete-table guidance.
+fn topology_missing_info_message(
+  table : Table,
+  incomplete_reason : String?,
+  message : String,
+) -> String {
+  match incomplete_reason {
+    Some(reason) =>
+      "table '*\{table.name}' is incomplete (\{reason}); requires manual review on the complete policy: \{message}"
+    None => message
+  }
+}
+
+///|
 /// Topology core without the incomplete-table notice (combined by `analyze_policy`).
 fn analyze_table_topology_diagnostics(table : Table) -> Array[Diagnostic] {
   let diagnostics : Array[Diagnostic] = []
   let chain_index = build_chain_index(table)
+  let incomplete_reason = table_incomplete_reason(table)
   // 1. Detect jumps/gotos to undefined custom chains (FW005) across all chains in declaration order.
   for chain in table.chains {
     for rule in chain.rules {
@@ -93,14 +120,18 @@ fn analyze_table_topology_diagnostics(table : Table) -> Array[Diagnostic] {
             !is_builtin_target_extension(target) {
             diagnostics.push({
               code: "FW005",
-              severity: Error,
+              severity: topology_missing_info_severity(Error, incomplete_reason),
               table: table.name,
               chain: chain.name,
               line: rule.line,
               span: rule.span,
               related_line: None,
               related_span: None,
-              message: "jump to undefined chain '\{target}' in table '*\{table.name}'",
+              message: topology_missing_info_message(
+                table,
+                incomplete_reason,
+                "jump to undefined chain '\{target}' in table '*\{table.name}'",
+              ),
             })
           }
         Goto(target) =>
@@ -121,14 +152,18 @@ fn analyze_table_topology_diagnostics(table : Table) -> Array[Diagnostic] {
           } else if !chain_index.contains(target) {
             diagnostics.push({
               code: "FW005",
-              severity: Error,
+              severity: topology_missing_info_severity(Error, incomplete_reason),
               table: table.name,
               chain: chain.name,
               line: rule.line,
               span: rule.span,
               related_line: None,
               related_span: None,
-              message: "goto undefined chain '\{target}' in table '*\{table.name}'",
+              message: topology_missing_info_message(
+                table,
+                incomplete_reason,
+                "goto undefined chain '\{target}' in table '*\{table.name}'",
+              ),
             })
           }
         _ => ()
@@ -171,14 +206,18 @@ fn analyze_table_topology_diagnostics(table : Table) -> Array[Diagnostic] {
     if !chain.is_builtin_entry(table.name) && !reachable[i] {
       diagnostics.push({
         code: "FW006",
-        severity: Warning,
+        severity: topology_missing_info_severity(Warning, incomplete_reason),
         table: table.name,
         chain: chain.name,
         line: chain.span.line,
         span: chain.span,
         related_line: None,
         related_span: None,
-        message: "unreachable custom chain '\{chain.name}' in table '*\{table.name}' (not reachable from any built-in entry chain)",
+        message: topology_missing_info_message(
+          table,
+          incomplete_reason,
+          "unreachable custom chain '\{chain.name}' in table '*\{table.name}' (not reachable from any built-in entry chain)",
+        ),
       })
     }
   }

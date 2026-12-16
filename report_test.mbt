@@ -537,3 +537,90 @@ test "structured reports preserve FW006 warning severity" {
   assert_eq(report_member(result, "ruleId"), "FW006")
   assert_eq(report_member(result, "level"), "warning")
 }
+
+///|
+fn report_string(value : Json) -> String {
+  match value {
+    String(text) => text
+    _ => abort("expected a JSON string")
+  }
+}
+
+///|
+test "SARIF downgrades missing-data topology findings on incomplete tables" {
+  let rejected_target =
+    #|*filter
+    #|:INPUT DROP [0:0]
+    #|:WEB INVALID [0:0]
+    #|-A INPUT -j WEB
+    #|COMMIT
+  let diags_target = @moon_fwcheck.analyze_policy(
+    @moon_fwcheck.parse_iptables_v4(rejected_target).policy,
+  )
+  let sarif_target = @json.parse(
+    @moon_fwcheck.render_report(Sarif, diagnostics=diags_target)[:],
+  )
+  let run_target = report_items(report_member(sarif_target, "runs"))[0]
+  let results_target = report_items(report_member(run_target, "results"))
+  let fw005_target = results_target.filter(r => {
+    report_member(r, "ruleId") == "FW005"
+  })
+  assert_eq(fw005_target.length(), 1)
+  assert_eq(report_member(fw005_target[0], "level"), "note")
+  let msg_target = report_string(
+    report_member(report_member(fw005_target[0], "message"), "text"),
+  )
+  assert_true(msg_target.contains("incomplete"))
+  assert_true(msg_target.contains("manual review"))
+  let notices_target = results_target.filter(r => {
+    report_member(r, "ruleId") == "FW008" &&
+    report_member(report_member(r, "properties"), "chain") == ""
+  })
+  assert_eq(notices_target.length(), 1)
+  let rejected_edge =
+    #|*filter
+    #|:INPUT DROP [0:0]
+    #|:WEB - [0:0]
+    #|-A INPUT -s broken -j WEB
+    #|COMMIT
+  let diags_edge = @moon_fwcheck.analyze_policy(
+    @moon_fwcheck.parse_iptables_v4(rejected_edge).policy,
+  )
+  let sarif_edge = @json.parse(
+    @moon_fwcheck.render_report(Sarif, diagnostics=diags_edge)[:],
+  )
+  let run_edge = report_items(report_member(sarif_edge, "runs"))[0]
+  let results_edge = report_items(report_member(run_edge, "results"))
+  let fw006_edge = results_edge.filter(r => {
+    report_member(r, "ruleId") == "FW006"
+  })
+  assert_eq(fw006_edge.length(), 1)
+  assert_eq(report_member(fw006_edge[0], "level"), "note")
+  let msg_edge = report_string(
+    report_member(report_member(fw006_edge[0], "message"), "text"),
+  )
+  assert_true(msg_edge.contains("incomplete"))
+  assert_true(msg_edge.contains("manual review"))
+  let complete_missing =
+    #|*filter
+    #|:INPUT DROP [0:0]
+    #|-A INPUT -j GHOST
+    #|COMMIT
+  let diags_complete = @moon_fwcheck.analyze_policy(
+    @moon_fwcheck.parse_iptables_v4(complete_missing).policy,
+  )
+  let sarif_complete = @json.parse(
+    @moon_fwcheck.render_report(Sarif, diagnostics=diags_complete)[:],
+  )
+  let run_complete = report_items(report_member(sarif_complete, "runs"))[0]
+  let results_complete = report_items(report_member(run_complete, "results"))
+  let fw005_complete = results_complete.filter(r => {
+    report_member(r, "ruleId") == "FW005"
+  })
+  assert_eq(fw005_complete.length(), 1)
+  assert_eq(report_member(fw005_complete[0], "level"), "error")
+  let msg_complete = report_string(
+    report_member(report_member(fw005_complete[0], "message"), "text"),
+  )
+  assert_false(msg_complete.contains("incomplete"))
+}
