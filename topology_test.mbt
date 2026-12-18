@@ -231,3 +231,83 @@ test "topology uses table-aware builtin entry hooks and follows -g/--goto edges"
   assert_eq(diags[2].chain, "PREROUTING")
   assert_eq(diags[2].line, 3)
 }
+
+///|
+test "topology Jump to built-in chain is FW005 Error on complete and incomplete tables" {
+  let cases : Array[(String, Bool)] = [
+    (
+      "*filter\n:INPUT DROP [0:0]\n:OUTPUT DROP [0:0]\n-A INPUT -j OUTPUT\nCOMMIT\n",
+      false,
+    ),
+    (
+      "*filter\n:INPUT DROP [0:0]\n:OUTPUT DROP [0:0]\n-A INPUT -j OUTPUT\n-A INPUT -s broken -j DROP\nCOMMIT\n",
+      true,
+    ),
+    ("*filter\n:INPUT DROP [0:0]\n-A INPUT -j OUTPUT\nCOMMIT\n", false),
+    (
+      "*filter\n:INPUT DROP [0:0]\n-A INPUT -j OUTPUT\n-A INPUT -s broken -j DROP\nCOMMIT\n",
+      true,
+    ),
+  ]
+  for item in cases {
+    let source = item.0
+    let incomplete = item.1
+    let parsed = @moon_fwcheck.parse_iptables_v4(source)
+    let table = parsed.policy.find_table("filter").unwrap()
+    assert_eq(table.has_parse_errors, incomplete)
+    let topo = @moon_fwcheck.analyze_table_topology(table)
+    let policy = @moon_fwcheck.analyze_policy(parsed.policy)
+    let topo_fw005 = topo.filter(d => d.code == "FW005")
+    let policy_fw005 = policy.filter(d => d.code == "FW005")
+    assert_eq(topo_fw005.length(), 1)
+    assert_eq(policy_fw005.length(), 1)
+    assert_eq(topo_fw005[0].severity, Error)
+    assert_eq(policy_fw005[0], topo_fw005[0])
+    assert_true(
+      topo_fw005[0].message.contains(
+        "jump cannot target built-in chain 'OUTPUT'",
+      ),
+    )
+    assert_false(topo_fw005[0].message.contains("incomplete"))
+    assert_eq(topo.filter(d => d.code == "FW004"), [])
+    let notices = topo.filter(d => {
+      d.code == "FW008" && d.chain == "" && d.message.contains("incomplete")
+    })
+    assert_eq(notices.length(), if incomplete { 1 } else { 0 })
+  }
+}
+
+///|
+test "topology excludes invalid built-in target edges from cycles and reachability" {
+  let cycle_source =
+    #|*filter
+    #|:INPUT DROP [0:0]
+    #|:OUTPUT DROP [0:0]
+    #|-A INPUT -j OUTPUT
+    #|-A OUTPUT -j INPUT
+    #|COMMIT
+  let cycle_parsed = @moon_fwcheck.parse_iptables_v4(cycle_source)
+  let cycle_table = cycle_parsed.policy.find_table("filter").unwrap()
+  let cycle_diags = @moon_fwcheck.analyze_table_topology(cycle_table)
+  assert_eq(cycle_diags.filter(d => d.code == "FW004"), [])
+  let fw005 = cycle_diags.filter(d => d.code == "FW005")
+  assert_eq(fw005.length(), 2)
+  assert_true(fw005.any(d => d.severity == Error))
+  let reach_source =
+    #|*filter
+    #|:INPUT DROP [0:0]
+    #|:OUTPUT ACCEPT [0:0]
+    #|:WEB - [0:0]
+    #|-A INPUT -j OUTPUT
+    #|-A OUTPUT -j WEB
+    #|COMMIT
+  let reach_parsed = @moon_fwcheck.parse_iptables_v4(reach_source)
+  let reach_table = reach_parsed.policy.find_table("filter").unwrap()
+  let reachable = @moon_fwcheck.inbound_reachable_chains(reach_table)
+  assert_eq(reachable.get("INPUT"), Some(true))
+  assert_eq(reachable.get("OUTPUT"), None)
+  assert_eq(reachable.get("WEB"), None)
+  let reach_diags = @moon_fwcheck.analyze_table_topology(reach_table)
+  assert_eq(reach_diags.filter(d => d.code == "FW004"), [])
+  assert_eq(reach_diags.filter(d => d.code == "FW005").length(), 1)
+}

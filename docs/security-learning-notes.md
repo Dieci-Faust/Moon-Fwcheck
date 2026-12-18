@@ -253,6 +253,7 @@
   - `-j` 指向不存在的自定义链；
   - `-g` 指向内置链（`INPUT`/`OUTPUT` 等）或未定义链；
   - 对 `MASQUERADE`、`SNAT`、`DNAT`、`MARK`、`NFLOG` 等内核内置 target extension 做白名单识别，避免在 `*nat` / `*mangle` / `*raw` 中把它们误报成“未定义链”。
+- **内置链目标的一致判定**：`Jump`/`Goto` 指向本表内置链（如 `*filter` 的 `OUTPUT`）统一报 `FW005/Error`，不因该内置链声明是否存在或表是否完整而改变；这类无效边必须从 DFS/BFS 图中排除，否则可能伪造 `FW004` 环或错误转移入站可达性。追踪器对同一目标返回 `InvalidTarget`，两处契约保持对齐。
 - **不可达自定义链（`FW006`）**：
   - 从本表的**内置入口链**沿 `Jump` / `Goto` 做 BFS，无法到达的自定义链报 `FW006`（僵尸链 / Orphan Chain）；
   - 内置入口必须按“表名 + 链名 + 默认策略”判定：`*filter` 的内置入口是 `INPUT`/`FORWARD`/`OUTPUT`，`*nat` 才有 `PREROUTING`/`POSTROUTING`；在 `*filter` 里写 `:PREROUTING - [0:0]` 只是普通自定义链，没人跳进去就会报 `FW006`。

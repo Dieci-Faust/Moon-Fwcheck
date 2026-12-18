@@ -595,3 +595,133 @@ test "whitebox occlusion candidate visit counter saturates instead of wrapping" 
   )
   assert_eq(small_budget.occlusion_candidate_visits, 5)
 }
+
+///|
+fn topology_wb_rule(chain : String, action : PolicyAction) -> Rule {
+  {
+    line: 1,
+    span: SourceSpan::new(1, 1, 1),
+    chain,
+    match_space: MatchSpace::any_v4(),
+    has_explicit_dst_port: false,
+    negate_src_ip: false,
+    negate_dst_ip: false,
+    negate_proto: false,
+    negate_src_port: false,
+    negate_dst_port: false,
+    in_iface: None,
+    out_iface: None,
+    negate_in_iface: false,
+    negate_out_iface: false,
+    comment: None,
+    action,
+    has_unmodeled_match: false,
+    state_clauses: [],
+    unmodeled_modules: [],
+    unmodeled_flags: [],
+  }
+}
+
+///|
+fn topology_wb_chain(
+  name : String,
+  default_policy : ChainPolicy,
+  rules : Array[Rule],
+) -> Chain {
+  {
+    name,
+    is_ipv6: false,
+    default_policy,
+    span: SourceSpan::new(1, 1, 1),
+    rules,
+  }
+}
+
+///|
+fn topology_wb_table(
+  chains : Array[Chain],
+  committed : Bool,
+  has_parse_errors : Bool,
+) -> Table {
+  {
+    name: "filter",
+    is_ipv6: false,
+    span: SourceSpan::new(1, 1, 1),
+    chains,
+    committed,
+    has_parse_errors,
+  }
+}
+
+///|
+test "whitebox topology Goto to built-in chain stays FW005 Error across completeness matrix" {
+  for declared in [true, false] {
+    for has_parse_errors in [true, false] {
+      let input_chain = topology_wb_chain("INPUT", Drop, [
+        topology_wb_rule("INPUT", Goto("OUTPUT")),
+      ])
+      let chains = if declared {
+        let output_chain = topology_wb_chain("OUTPUT", Drop, [])
+        [input_chain, output_chain]
+      } else {
+        [input_chain]
+      }
+      let table = topology_wb_table(chains, true, has_parse_errors)
+      let policy : PolicyFile = { is_ipv6: false, tables: [table], }
+      let topo = analyze_table_topology(table)
+      let policy_diags = analyze_policy(policy)
+      let topo_fw005 = topo.filter(d => d.code == "FW005")
+      let policy_fw005 = policy_diags.filter(d => d.code == "FW005")
+      assert_eq(topo_fw005.length(), 1)
+      assert_eq(policy_fw005.length(), 1)
+      assert_eq(topo_fw005[0].severity, Error)
+      assert_eq(policy_fw005[0], topo_fw005[0])
+      assert_true(
+        topo_fw005[0].message.contains(
+          "goto cannot target built-in chain 'OUTPUT'",
+        ),
+      )
+      assert_false(topo_fw005[0].message.contains("incomplete"))
+      let notices = topo.filter(d => {
+        d.code == "FW008" && d.chain == "" && d.message.contains("incomplete")
+      })
+      assert_eq(notices.length(), if has_parse_errors { 1 } else { 0 })
+    }
+  }
+}
+
+///|
+test "whitebox topology excludes invalid Goto builtin edges from cycles and inbound reachability" {
+  let cycle_table = topology_wb_table(
+    [
+      topology_wb_chain("INPUT", Drop, [
+        topology_wb_rule("INPUT", Goto("OUTPUT")),
+      ]),
+      topology_wb_chain("OUTPUT", Drop, [
+        topology_wb_rule("OUTPUT", Goto("INPUT")),
+      ]),
+    ],
+    true,
+    false,
+  )
+  let cycle_diags = analyze_table_topology(cycle_table)
+  assert_eq(cycle_diags.filter(d => d.code == "FW004"), [])
+  assert_eq(cycle_diags.filter(d => d.code == "FW005").length(), 2)
+  let reach_table = topology_wb_table(
+    [
+      topology_wb_chain("INPUT", Drop, [
+        topology_wb_rule("INPUT", Goto("OUTPUT")),
+      ]),
+      topology_wb_chain("OUTPUT", Accept, [
+        topology_wb_rule("OUTPUT", Goto("WEB")),
+      ]),
+      topology_wb_chain("WEB", None, []),
+    ],
+    true,
+    false,
+  )
+  let reachable = inbound_reachable_chains(reach_table)
+  assert_eq(reachable.get("INPUT"), Some(true))
+  assert_eq(reachable.get("OUTPUT"), None)
+  assert_eq(reachable.get("WEB"), None)
+}

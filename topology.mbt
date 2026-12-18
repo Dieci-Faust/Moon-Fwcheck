@@ -106,65 +106,120 @@ fn topology_missing_info_message(
 }
 
 ///|
+/// Table-aware classification of a jump/goto target, shared by diagnostics and graph traversal.
+priv enum TopologyTargetClass {
+  TopoValidChain(Int32)
+  TopoAllowedExtension
+  TopoInvalidBuiltin
+  TopoMissingTarget
+}
+
+///|
+/// Classifies a jump/goto target consistently for diagnostics and DFS/BFS edges.
+fn classify_topology_target(
+  table : Table,
+  chain_index : Map[String, Int32],
+  action : PolicyAction,
+  target : String,
+) -> TopologyTargetClass {
+  if is_builtin_chain_in_table(table.name, target) {
+    TopoInvalidBuiltin
+  } else {
+    match chain_index.get(target) {
+      Some(idx) => TopoValidChain(idx)
+      None =>
+        if action is Jump(_) && is_builtin_target_extension(target) {
+          TopoAllowedExtension
+        } else {
+          TopoMissingTarget
+        }
+    }
+  }
+}
+
+///|
 /// Topology core without the incomplete-table notice (combined by `analyze_policy`).
 fn analyze_table_topology_diagnostics(table : Table) -> Array[Diagnostic] {
   let diagnostics : Array[Diagnostic] = []
   let chain_index = build_chain_index(table)
   let incomplete_reason = table_incomplete_reason(table)
-  // 1. Detect jumps/gotos to undefined custom chains (FW005) across all chains in declaration order.
+  // 1. Detect invalid/undefined targets (FW005) with shared table-aware classification.
   for chain in table.chains {
     for rule in chain.rules {
       match rule.action {
         Jump(target) =>
-          if !chain_index.contains(target) &&
-            !is_builtin_target_extension(target) {
-            diagnostics.push({
-              code: "FW005",
-              severity: topology_missing_info_severity(Error, incomplete_reason),
-              table: table.name,
-              chain: chain.name,
-              line: rule.line,
-              span: rule.span,
-              related_line: None,
-              related_span: None,
-              message: topology_missing_info_message(
-                table,
-                incomplete_reason,
-                "jump to undefined chain '\{target}' in table '*\{table.name}'",
-              ),
-            })
+          match
+            classify_topology_target(table, chain_index, rule.action, target) {
+            TopoInvalidBuiltin =>
+              diagnostics.push({
+                code: "FW005",
+                severity: Error,
+                table: table.name,
+                chain: chain.name,
+                line: rule.line,
+                span: rule.span,
+                related_line: None,
+                related_span: None,
+                message: "jump cannot target built-in chain '\{target}' in table '*\{table.name}'",
+              })
+            TopoMissingTarget =>
+              diagnostics.push({
+                code: "FW005",
+                severity: topology_missing_info_severity(
+                  Error,
+                  incomplete_reason,
+                ),
+                table: table.name,
+                chain: chain.name,
+                line: rule.line,
+                span: rule.span,
+                related_line: None,
+                related_span: None,
+                message: topology_missing_info_message(
+                  table,
+                  incomplete_reason,
+                  "jump to undefined chain '\{target}' in table '*\{table.name}'",
+                ),
+              })
+            _ => ()
           }
         Goto(target) =>
           // Per `iptables(8)`, `-g/--goto` only targets user-defined chains
           // (never built-in chains or target extensions).
-          if is_builtin_chain_in_table(table.name, target) {
-            diagnostics.push({
-              code: "FW005",
-              severity: Error,
-              table: table.name,
-              chain: chain.name,
-              line: rule.line,
-              span: rule.span,
-              related_line: None,
-              related_span: None,
-              message: "goto cannot target built-in chain '\{target}' in table '*\{table.name}'",
-            })
-          } else if !chain_index.contains(target) {
-            diagnostics.push({
-              code: "FW005",
-              severity: topology_missing_info_severity(Error, incomplete_reason),
-              table: table.name,
-              chain: chain.name,
-              line: rule.line,
-              span: rule.span,
-              related_line: None,
-              related_span: None,
-              message: topology_missing_info_message(
-                table,
-                incomplete_reason,
-                "goto undefined chain '\{target}' in table '*\{table.name}'",
-              ),
-            })
+          match
+            classify_topology_target(table, chain_index, rule.action, target) {
+            TopoInvalidBuiltin =>
+              diagnostics.push({
+                code: "FW005",
+                severity: Error,
+                table: table.name,
+                chain: chain.name,
+                line: rule.line,
+                span: rule.span,
+                related_line: None,
+                related_span: None,
+                message: "goto cannot target built-in chain '\{target}' in table '*\{table.name}'",
+              })
+            TopoMissingTarget =>
+              diagnostics.push({
+                code: "FW005",
+                severity: topology_missing_info_severity(
+                  Error,
+                  incomplete_reason,
+                ),
+                table: table.name,
+                chain: chain.name,
+                line: rule.line,
+                span: rule.span,
+                related_line: None,
+                related_span: None,
+                message: topology_missing_info_message(
+                  table,
+                  incomplete_reason,
+                  "goto undefined chain '\{target}' in table '*\{table.name}'",
+                ),
+              })
+            _ => ()
           }
         _ => ()
       }
@@ -287,17 +342,18 @@ fn compute_reachable_indices(
     head += 1
     let cur_chain = table.chains[cur_idx]
     for rule in cur_chain.rules {
-      match rule.action.target_chain() {
-        Some(target) =>
-          match chain_index.get(target) {
-            Some(next_idx) =>
+      match rule.action {
+        Jump(target) | Goto(target) =>
+          match
+            classify_topology_target(table, chain_index, rule.action, target) {
+            TopoValidChain(next_idx) =>
               if !reachable[next_idx] {
                 reachable[next_idx] = true
                 queue.push(next_idx)
               }
-            None => ()
+            _ => ()
           }
-        None => ()
+        _ => ()
       }
     }
   }
@@ -318,10 +374,11 @@ fn dfs_detect_cycles(
   active_stack.push(u_idx)
   let u_chain = table.chains[u_idx]
   for rule in u_chain.rules {
-    match rule.action.target_chain() {
-      Some(target) =>
-        match chain_index.get(target) {
-          Some(v_idx) =>
+    match rule.action {
+      Jump(target) | Goto(target) =>
+        match
+          classify_topology_target(table, chain_index, rule.action, target) {
+          TopoValidChain(v_idx) =>
             match colors[v_idx] {
               White =>
                 dfs_detect_cycles(
@@ -344,9 +401,9 @@ fn dfs_detect_cycles(
               }
               Black => ()
             }
-          None => ()
+          _ => ()
         }
-      None => ()
+      _ => ()
     }
   }
   let _ = active_stack.pop()
