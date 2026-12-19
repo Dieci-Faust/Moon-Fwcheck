@@ -1,0 +1,174 @@
+///|
+fn response(req : Json) -> Json raise {
+  @json.parse(run(req.stringify()), reject_duplicate_keys=true)
+}
+
+///|
+test "graph preserves source locations and invalid targets but excludes extensions" {
+  let rules = "\u{feff}:INPUT DROP\r\n:A -\r\n-A INPUT -j A\r\n-A A -g MISSING\r\n-A A -j MASQUERADE"
+  let result = response({ "family": "ipv4", "rules": Json::string(rules) })
+  assert_true(
+    result
+    is {
+      "report": { "traces": [], "parseDiagnostics": [], .. },
+      "tables": [
+        {
+          "name": "filter",
+          "chains": [
+            {
+              "name": "INPUT",
+              "line": 1,
+              "builtin": true,
+              "policy": "DROP",
+              "count": 1,
+              ..
+            },
+            {
+              "name": "A",
+              "line": 2,
+              "builtin": false,
+              "policy": "-",
+              "count": 2,
+              ..
+            },
+          ],
+          "edges": [
+            { "from": "INPUT", "to": "A", "line": 3, "kind": "jump", .. },
+            { "from": "A", "to": "MISSING", "line": 4, "kind": "goto", .. },
+          ],
+          ..
+        },
+      ],
+      ..
+    },
+  )
+}
+
+///|
+test "IPv6 probes use the requested chain and interface, SARIF stays structured" {
+  let request : Json = {
+    "family": "ipv6",
+    "rules": ":FORWARD DROP\n-A FORWARD -i eth0 -o lan0 -p tcp --dport 443 -j ACCEPT",
+    "packet": {
+      "src": "2001:db8::1",
+      "dst": "2001:db8::2",
+      "proto": "6",
+      "sport": 65535,
+      "dport": 443,
+      "chain": "FORWARD",
+      "inIface": "eth0",
+      "outIface": "lan0",
+    },
+  }
+  assert_true(
+    response(request)
+    is {
+      "report": {
+        "traces": [{ "outcome": { "verdict": "ACCEPT", .. }, .. }],
+        ..
+      },
+      ..
+    },
+  )
+  guard request is Object(fields) else { fail("expected a request object") }
+  fields["format"] = "sarif"
+  assert_true(
+    response(request)
+    is {
+      "report": {
+        "version": "2.1.0",
+        "runs": [{ "results": [{ "ruleId": "TRACE001", .. }], .. }],
+        ..
+      },
+      ..
+    },
+  )
+}
+
+///|
+test "broken policy returns parse diagnostics and no verdict" {
+  let result = response({
+    "family": "ipv4",
+    "rules": ":INPUT DROP\n-A INPUT -s 010.0.0.1 -j DROP",
+    "packet": { "src": "192.0.2.9", "dst": "198.51.100.1", "proto": "icmp" },
+  })
+  assert_true(
+    result
+    is {
+      "report": {
+        "parseDiagnostics": [{ "code": "PARSE005", .. }],
+        "traces": [
+          {
+            "outcome": { "kind": "incompletePolicy", "verdict"? : None, .. },
+            ..
+          },
+        ],
+        ..
+      },
+      ..
+    },
+  )
+}
+
+///|
+test "bad requests never fall back to a successful analysis" {
+  for
+    request in [
+      "{", "{\"family\":\"ipv4\",\"family\":\"ipv6\",\"rules\":\":INPUT DROP\"}",
+      "{\"family\":\"ipv4\",\"rules\":\"\"}", "{\"family\":\"ipv5\",\"rules\":\":INPUT DROP\"}",
+      "{\"family\":\"ipv4\",\"rules\":\":INPUT DROP\",\"format\":\"text\"}",
+    ] {
+    assert_true(@json.parse(run(request)) is { "error": String(_), .. })
+  }
+  let packet : Map[String, Json] = {
+    "src": "192.0.2.9",
+    "dst": "198.51.100.1",
+    "proto": "tcp",
+    "sport": 0,
+    "dport": 22,
+  }
+  for
+    (name, bad) in (
+      [
+        ("src", "2001:db8::1"),
+        ("dst", "bad"),
+        ("proto", "any"),
+        ("proto", "icmp"),
+        ("dport", 65536),
+        ("sport", -1),
+        ("sport", 22.5),
+        ("dport", "80"),
+        ("inIface", ""),
+        ("outIface", "a\nb"),
+      ] : Array[(String, Json)]) {
+    let fields = packet.copy()
+    fields[name] = bad
+    let result = response({
+      "family": "ipv4",
+      "rules": ":INPUT DROP",
+      "packet": Json::object(fields),
+    })
+    assert_true(result is { "error": String(_), .. })
+  }
+}
+
+///|
+test "browser limits count CRLF once, UTF-8 bytes, and Unicode code points" {
+  let lines = ":INPUT DROP\r\n" + "#\r\n".repeat(1999)
+  let wide = "#" + "🌙".repeat(16383)
+  let full = ("#" + "🌙".repeat(4095) + "  \n").repeat(16)
+  for rules in [lines, wide, full] {
+    assert_eq(checked_rules(rules), rules)
+  }
+  for rules in [lines + "#", wide + "a", full + "#", ":INPUT DROP\n#\u0000"] {
+    assert_true((Some(checked_rules(rules)) catch { _ => None }) is None)
+  }
+  for
+    rules in [
+      "-A INPUT -j " + "N".repeat(129),
+      "-A INPUT -i bad\u{202e}name -j DROP",
+    ] {
+    let result = response({ "family": "ipv4", "rules": Json::string(rules) })
+    assert_true(result is { "error": String(_), .. })
+  }
+}

@@ -59,3 +59,10 @@ jobs:
         run: |
           python3 scripts/check_examples.py --target native --release
           python3 scripts/crosscheck.py --target native --release
+
+      - name: Build offline workbench and compare browser reports
+        if: runner.os == 'Linux'
+        run: |
+          python3 scripts/build_web.py
+          node --test web/graph.test.cjs
+          python3 scripts/check_web.py

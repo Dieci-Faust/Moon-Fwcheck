@@ -1,0 +1,141 @@
+const titles = {
+  PARSE001:"词法错误", PARSE002:"表或指令不完整", PARSE003:"链声明有误",
+  PARSE004:"规则语法有误", PARSE005:"地址格式有误", PARSE006:"协议或端口有误",
+  FW001:"规则被遮蔽", FW002:"冗余规则", FW003:"规则部分冲突", FW004:"链跳转形成环路",
+  FW005:"跳转目标无效", FW006:"孤立链", FW007:"敏感端口暴露", FW008:"需要人工复核"
+};
+const levels = { error:"错误", warning:"警告", info:"提示" };
+function explain(d) {
+  const chain = d.chain || "";
+  const ref = d.relatedLine;
+  const ports = d.message.match(/sensitive port\(s\) \[([^\]]+)\]/)?.[1];
+  if (d.severity === "info" || d.code.startsWith("PARSE")) return d.message;
+  if (d.code === "FW001") return chain + " 链的这条规则被第 " + ref + " 行完全覆盖，无法生效。";
+  if (d.code === "FW002") return "第 " + ref + " 行已经覆盖了这条规则，且动作相同。";
+  if (d.code === "FW003") return "与第 " + ref + " 行的部分匹配范围重叠，但裁决不同。";
+  if (d.code === "FW004") return d.message.split(": ").at(-1).replaceAll(" -> ", " → ");
+  if (d.code === "FW006") return "没有内置入口可以到达 " + chain + " 链。";
+  if (d.code === "FW007" && ports) return chain + " 链对大范围来源放行了 " + ports + "。";
+  return d.message;
+}
+function renderFindings(report) {
+  const container = $("findings");
+  container.replaceChildren();
+  $("totals").replaceChildren();
+  const diagnostics = [...report.parseDiagnostics, ...report.diagnostics];
+  const sorted = [];
+  for (const [severity, label] of Object.entries(levels)) {
+    const items = diagnostics.filter(d => d.severity === severity);
+    if (!items.length) continue;
+    sorted.push(...items);
+    const badge = el("span");
+    badge.dataset.severity = severity;
+    badge.append(icon(severity), el("b", items.length), label);
+    $("totals").append(badge);
+  }
+  markLines(sorted);
+  if (!sorted.length) container.append(el("div", "未发现已知规则问题", "empty"));
+  // Dense conflict reports can contain thousands of rows.
+  let start = 0;
+  function more() {
+    const group = sorted.slice(start, start + 100);
+    for (const d of group) {
+      const row = el("div", undefined, "finding");
+      row.dataset.severity = d.severity;
+      const text = el("div");
+      const heading = el("h3");
+      const title = d.severity === "info" ? titles.FW008 : titles[d.code];
+      heading.append(el("b", d.code), title);
+      const summary = el("p", explain(d));
+      text.append(heading, summary);
+      const button = el("button", "L" + d.span.line, "goto");
+      button.title = "定位第 " + d.span.line + " 行 · " + summary.textContent;
+      button.append(icon("link"));
+      button.onclick = () => {
+        pause();
+        if (d.table && $("table").value !== d.table) selectTable(d.table);
+        locate(d.span.line);
+        if (matchMedia("(max-width:980px)").matches) $("editor").scrollIntoView({block:"center"});
+      };
+      const extra = el("button", undefined, "icon");
+      extra.title = "查看详细诊断";
+      extra.setAttribute("aria-label", extra.title);
+      extra.append(icon("info"));
+      extra.onclick = () => details(d.code + " · " + title,
+        [d.table, d.chain, "第 " + d.span.line + " 行", d.relatedLine && "关联第 " + d.relatedLine + " 行"]
+          .filter(Boolean).join(" / ") + "\n\n" + d.message);
+      row.append(icon(d.severity), text, button, extra);
+      container.append(row);
+    }
+    start += group.length;
+    if (start < sorted.length) {
+      const next = el("button", "查看更多（还剩 " + (sorted.length-start) + " 条）");
+      next.onclick = () => { next.remove(); more(); };
+      container.append(next);
+    }
+  }
+  more();
+  container.scrollTop = 0;
+}
+
+function drawTable(table, incomplete) {
+  const graph = $("graph");
+  graph.replaceChildren();
+  $("graphNote").hidden = true;
+  if (!table?.chains.length) {
+    graph.append(el("div", "没有可展示的链", "empty"));
+    return;
+  }
+  const {width, height, nodes, edges, omitted} = layoutGraph(table);
+  const scene = svg("svg", {viewBox:"0 0 " + width + " " + height, "aria-label":"跳转关系"});
+  if (width <= 600) scene.classList.add("compact");
+  scene.style.minWidth = width * 0.77 + "px";
+  scene.style.minHeight = height * 0.77 + "px";
+  const defs = svg("defs");
+  scene.append(defs);
+  for (const [name,color] of [["edge","#6994b3"],["bad","#ff808b"]]) {
+    const pin = svg("marker", {id:name, markerWidth:7, markerHeight:7, refX:6, refY:3, orient:"auto"});
+    pin.append(svg("path", { d:"M0 0 L6 3 L0 6 Z", fill:color }));
+    defs.append(pin);
+    for (const edge of edges) {
+      if ((edge.cycle || edge.invalid ? "bad" : "edge") !== name) continue;
+      const line = svg("path",{d:edge.d, stroke:color, "stroke-width":1.6, fill:"none",
+        "marker-end":"url(#" + name + ")"});
+      if (edge.kind === "goto" || edge.invalid) line.setAttribute("stroke-dasharray","5 4");
+      const label = svg("title");
+      label.textContent = edge.from + " → " + edge.to + " · " + edge.kind + " · L" + edge.line;
+      line.append(label);
+      scene.append(line);
+    }
+  }
+  for (const node of nodes) {
+    const states = ["builtin","cycle","orphan","missing"].filter(k => node[k]);
+    const group = svg("g", { class:"node " + states.join(" "), transform:"translate(" + node.x + " " + node.y + ")",
+      tabindex:0, role:"button", "aria-label":node.name + " L" + node.line, "data-chain":node.name });
+    const title = svg("title");
+    title.textContent = node.name + " · L" + node.line + (node.missing ? " · 目标不存在" : " · " + node.count + " 条规则");
+    const text = svg("text", {y:4.5});
+    const name = Array.from(node.name);
+    text.textContent = name.length > 13 ? name.slice(0,12).join("") + "…" : node.name;
+    group.append(title, svg("rect", { x:-58,y:-19,rx:8,width:116,height:38 }), text);
+    group.onclick = () => {
+      pause();
+      if ($("zoom").open) $("zoom").close();
+      locate(node.line);
+      if (matchMedia("(max-width:980px)").matches) $("editor").scrollIntoView({block:"center"});
+    };
+    group.onkeydown = e => { if (["Enter"," "].includes(e.key)) { e.preventDefault(); group.onclick(); } };
+    scene.append(group);
+  }
+  graph.append(scene);
+  const notes = [];
+  if (incomplete) notes.push("存在解析错误，拓扑仅供定位");
+  if (omitted) notes.push("仅绘制前 32 个节点、64 条边以内的子图");
+  $("graphNote").textContent = notes.join(" · ");
+  $("graphNote").hidden = !notes.length;
+}
+$("expand").onclick = () => {
+  $("zoomBody").append($("plot"));
+  $("zoom").showModal();
+};
+$("zoom").onclose = () => $("topology").append($("plot"));

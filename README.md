@@ -4,13 +4,25 @@
 
 ## 基本介绍
 
-`moon-fwcheck` 用 MoonBit 离线分析 `iptables-save` 和 `ip6tables-save` 规则，支持静态检查、单包追踪和 Text / JSON / SARIF 报告。**M1–M5.1 已交付**，可以直接运行 [CLI 场景集](examples/README.md) 或查阅 [M5 审计报告](docs/m5-audit.md)。程序只读取指定的文件或标准输入，不发包、不加载规则、不改动主机防火墙。
+`moon-fwcheck` 用 MoonBit 离线分析 `iptables-save` 和 `ip6tables-save` 规则，支持静态检查、单包追踪和 Text / JSON / SARIF 报告。**M1–M6 已交付**。可以在[浏览器工作台](web/README.md)里看规则、点诊断、回放数据包路径，也可以运行 [CLI 场景集](examples/README.md)。工具不发包，不加载规则到系统，也不修改主机防火墙。
 
 现在很多开发者会直接用 AI 生成服务器防火墙配置，但规则一多很容易出现隐蔽逻辑错误。本项目的核心目标包含两块：
 1. **离线规则体检（已落地 M1–M3，省 AI Token、防配炸）**：自动揪出被前面规则挡死的阴影规则（Shadowing）、冗余规则（Redundancy）、策略冲突、公网高危端口暴露以及链跳转拓扑错误，把基础排错留在本地完成，避免反复烧 Token 让 AI 盲改。
 2. **数据包路径模拟追踪与报告导出（M4）**。离线记录虚拟数据包经过的规则、裁决和不确定的停点，并导出 Text / JSON / SARIF 报告。
 
 ## 快速开始
+
+### 用浏览器看一条规则为什么没生效
+
+有打包好的 `index.html` 就直接双击打开。自己构建时，安装 MoonBit 和 Python 3.10+，在仓库根目录运行下面的命令。Windows 可以把 `python3` 换成 `py -3`。
+
+```sh
+python3 scripts/build_web.py
+```
+
+打开 `_build/web/index.html`，点第一条 `FW001`，编辑器会定位到看起来应该拦住 SSH 的那一行。再点下方的播放按钮，看看包在哪一步已经被放行了。整个工作台只有这一个文件，可断网使用。更多示例、静态部署和验证方法见 [M6 工作台说明](web/README.md)。
+
+### 用命令行分析规则
 
 安装 [MoonBit 工具链](https://www.moonbitlang.com/download/)，在仓库根目录运行。已验证 `moon 0.1.20261126` 和 `moonc v1.0.0-rc1`，需要包含 `core/argparse` 和 `core/async/fs` 的版本。默认使用 Wasm 和随工具链提供的 `moonrun`，不需要 Python、C 编译器或管理员权限。
 
@@ -55,7 +67,9 @@ moon run cmd/main --target native -- analyze examples/dual-stack.v4
 
 CLI 每次接收最多 4 MiB、20000 行，单行最多 16384 个 Unicode 码点。策略中的表名、链名、跳转目标与接口名最多 128 个码点。SARIF 内重复引用的来源 URI 合计上限为 16 MiB，超限时可用较短的相对路径或 JSON。空输入、NUL 和无效 UTF-8 均被拒绝。
 
-## 当前版本状态与可用接口（v0.1 · M1–M5）
+## 当前版本状态与可用接口（v0.1 · M1–M6）
+
+- **浏览器接口（M6）**　[桥接包](cmd/web/bridge.mbt) 只导出 `run(String) -> String`。请求和响应使用 JSON，诊断、单包追踪和 SARIF 由同一套 MoonBit 核心生成。
 
 - **当前已可直接调用的 MoonBit 库接口**（完整签名见 [`pkg.generated.mbti`](pkg.generated.mbti)）：
   - **网络建模与前缀树（M1）**：`Ipv4Addr` / `Ipv4Cidr` / `Ipv4Range`、`Ipv6Addr` / `Ipv6Cidr` / `Ipv6Range`、`PortRange` / `PortSet`、`Protocol`、`MatchSpace`、`Ipv4Trie[T]`、`Ipv6Trie[T]`；
@@ -118,7 +132,7 @@ IPv4 地址本质上是一个 32 位无符号整数（`UInt`），像 `10.1.0.0/
 
 ## 项目边界（Scope & Non-Goals）
 
-- **纯 MoonBit 实现**：零外部 C/系统 FFI 依赖，支持编译运行于 Native 与 WebAssembly 目标。
+- **分析核心**使用纯 MoonBit 实现。浏览器工作台使用 MoonBit 的 JS 后端，界面用原生 HTML、CSS 和 JavaScript 编写，核心包不依赖浏览器。
 - **明确不做（Non-Goals）**：不调用 Linux 内核 `netfilter` 修改宿主机真实防火墙配置；v0.1 专注静态 L3/L4 规则解析、冲突检测与路径模拟，不做完整动态连接追踪（conntrack）与 NAT 状态机仿真。
 
 ## 复现测试与交叉验证
@@ -131,6 +145,9 @@ moon coverage analyze -- -f full_summary
 python3 scripts/check_examples.py
 python3 scripts/crosscheck.py --seed 20261219 --cases 4 --packets 4
 python3 scripts/crosscheck.py --target native --release
+python3 scripts/build_web.py
+python3 scripts/check_web.py
+node --test web/graph.test.cjs
 ```
 
 `--target all` 测试需要 Node.js 和本机 C 工具链。库覆盖 Wasm、Wasm GC、JS、Native，文件 CLI 支持 Wasm 和 Native。脚本使用 Python 3.10+ 标准库，Windows 可把 `python3` 替换为 `py -3`。脚本自动构建一次并直接调用产物。
@@ -145,12 +162,12 @@ python3 scripts/crosscheck.py --target native --release
 - [x] **M4**：数据包路径模拟追踪（Packet Trace）与 Text / JSON / SARIF 报告输出（[#4](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/4)）
 - [x] **M5**：Python 交叉验证测试集、可复现 CLI/Wasm 示例与文档完善（[#5](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/5)）
   - [x] **M5.1**：[场景集](examples/README.md) 包含基于公开规则导出脱敏重建的 Docker 双网桥、UFW 多链仿真、双栈遗漏和生成式修改顺序错误。
-- [ ] **M6**：纯浏览器离线 Wasm/JS 可视化交互工作台（规则高亮、链拓扑图与发包步进演示）（[#6](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/6)）
+- [x] **M6**　[离线工作台](web/README.md) 支持规则编辑与诊断定位、链拓扑、单包步进和 JSON / SARIF 导出（[#6](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/6)）
 - [ ] **M7**：等价算法性能优化（Radix Trie 与源端口互斥候选的基准压测，记录用时、原始候选访问与完整比较数）与多 AI 交叉审计（[#7](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/7)）
 
 ## 开发笔记与安全设计
 
-- [开发者安全与工程学习笔记（M1–M5）](docs/security-learning-notes.md)。可以跟着 [M4 追一次 SSH 丢包](docs/security-learning-notes.md#m4)，再看 [M5 为什么要保留一条「冗余」规则](docs/security-learning-notes.md#m5)。
+- [开发者安全与工程学习笔记（M1–M6）](docs/security-learning-notes.md)。可以跟着 [M4 追一次 SSH 丢包](docs/security-learning-notes.md#m4)，再看 [M5 为什么要保留一条「冗余」规则](docs/security-learning-notes.md#m5)，或直接在 [M6 里对照拓扑和实际路径](docs/security-learning-notes.md#m6)。
 - [M5 审计记录、验证证据和剩余风险](docs/m5-audit.md)
 
 ## License

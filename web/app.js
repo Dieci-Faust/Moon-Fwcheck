@@ -1,0 +1,208 @@
+let family = "ipv4", original = "", current, job;
+const workerURL = URL.createObjectURL(new Blob([workerSource], {type:"text/javascript"}));
+function status(message, css = "") {
+  $("state").textContent = message;
+  $("state").className = css;
+}
+function cancel() {
+  if (!job) return;
+  job.worker.terminate();
+  clearTimeout(job.timer);
+  job = null;
+  $("analyze").disabled = $("trace").disabled = false;
+  $("formats").disabled = $("copy").disabled = !current;
+  status(current ? "分析完成" : "等待分析", current ? "ready" : "");
+}
+function request(input, done) {
+  cancel();
+  const fail = message => {
+    cancel();
+    if (!current) {
+      status("分析失败", "failed");
+      $("findings").replaceChildren(el("div", message, "empty"));
+    }
+    toast(message);
+  };
+  try {
+    const worker = new Worker(workerURL);
+    job = {worker, timer:setTimeout(() => fail("计算超时，请缩小输入或使用命令行。"), 10000)};
+    status("正在分析…");
+    $("analyze").disabled = $("trace").disabled = $("formats").disabled = $("copy").disabled = true;
+    worker.onmessage = ({data}) => {
+      if (job?.worker !== worker) return;
+      if (data.error) return fail(data.error);
+      cancel();
+      done(data);
+    };
+    worker.onerror = () => {
+      if (job?.worker === worker) fail("无法运行离线引擎，请用支持 Web Worker 的浏览器打开。");
+    };
+    worker.postMessage(input);
+  } catch (error) { fail(error.message); }
+}
+function options(id, values, selected) {
+  const select = $(id);
+  select.replaceChildren(...values.map(value => new Option(value,value)));
+  if (values.includes(selected)) select.value = selected;
+}
+function displayTable(chainName) {
+  const table = current.tables[$("table").selectedIndex];
+  const names = table?.chains.map(c => c.name) || [];
+  options("chain", names, names.includes(chainName) ? chainName : "INPUT");
+  $("table").disabled = !current.tables.length;
+  $("chain").disabled = !names.length;
+  drawTable(table, current.report.parseDiagnostics.length > 0);
+}
+function selectTable(tableName) {
+  $("table").value = tableName;
+  $("table").onchange();
+}
+function analyze(withTrace, afterAnalysis) {
+  const input = { rules:editor.value, family };
+  if (withTrace) {
+    try { input.packet = readPacket(); }
+    catch (error) { toast(error.message); return; }
+  }
+  pause();
+  const table = $("table").value, chain = $("chain").value;
+  request(input, data => {
+    current = { ...data, input };
+    renderFindings(data.report);
+    const names = data.tables.map(t => t.name);
+    options("table", names, names.includes(table) ? table : "filter");
+    displayTable(chain);
+    renderTrace(data.report.traces[0]);
+    status("分析完成", "ready");
+    $("formats").disabled = $("copy").disabled = false;
+    afterAnalysis?.();
+  });
+}
+function invalidate() {
+  cancel();
+  current = null;
+  status("等待分析");
+  markLines([]);
+  $("totals").replaceChildren();
+  $("findings").replaceChildren(el("div", "请分析当前规则", "empty"));
+  $("formats").disabled = $("copy").disabled = true;
+  $("table").disabled = $("chain").disabled = true;
+  $("graph").replaceChildren(el("div","等待分析","empty"));
+  $("graphNote").hidden = true;
+  renderTrace();
+}
+function showInterfaces() {
+  const summary = [["入", "inIface"], ["出", "outIface"]]
+    .filter(([, id]) => $(id).value.trim())
+    .map(([label, id]) => label + " " + $(id).value.trim()).join(" · ");
+  $("ifaceSummary").textContent = summary || "接口设置";
+  $("advanced").title = summary ? "接口设置 · " + summary : "接口设置";
+}
+function invalidatePacket() {
+  cancel();
+  if (current) {
+    delete current.input.packet;
+    current.report.traces = [];
+  }
+  renderTrace();
+  showInterfaces();
+  $("sport").disabled = $("dport").disabled = !["TCP","UDP"].includes($("proto").value);
+}
+$("table").onchange = () => {
+  invalidatePacket();
+  if (current) displayTable("INPUT");
+};
+$("packet").oninput = invalidatePacket;
+$("packet").onkeydown = e => { if (e.key === "Enter") $("trace").click(); };
+$("analyze").onclick = () => analyze(false);
+// Refresh entry choices when an edit may have replaced the table or chain.
+$("trace").onclick = () => current ? analyze(true) : analyze(false, () => analyze(true));
+editor.oninput = () => { invalidate(); paintSource(); };
+
+function setFamily(value) {
+  family = value;
+  for (const id of ["ipv4", "ipv6"]) $(id).setAttribute("aria-pressed", String(family === id));
+  $("src").value = family === "ipv4" ? "203.0.113.9" : "2001:db8:1::9";
+  $("dst").value = family === "ipv4" ? "198.51.100.20" : "2001:db8::20";
+  if ($("proto").value.includes("ICMP")) $("proto").value = family === "ipv4" ? "ICMP" : "IPv6-ICMP";
+}
+for (const id of ["ipv4", "ipv6"]) $(id).onclick = () => {
+  if (family === id) return;
+  invalidate();
+  setFamily(id);
+  analyze(false);
+};
+
+function load(name, source, example) {
+  if (editor.value !== original && !confirm("当前规则有未保存的修改。确定替换吗？")) return;
+  invalidate();
+  $("filename").textContent = name;
+  editor.value = source;
+  original = editor.value;
+  editor.setSelectionRange(0,0);
+  editor.scrollTop = editor.scrollLeft = 0;
+  paintSource();
+  setFamily(/\.v6$/i.test(name) ? "ipv6" : /\.v4$/i.test(name) ? "ipv4" : family);
+  const [, , port = 22, incoming = "", outgoing = ""] = example || [];
+  $("proto").value = "TCP";
+  $("sport").disabled = $("dport").disabled = false;
+  $("sport").value = "42000";
+  $("dport").value = String(port);
+  $("inIface").value = incoming;
+  $("outIface").value = outgoing;
+  showInterfaces();
+  options("table", ["filter"], "filter");
+  options("chain", [outgoing ? "FORWARD" : "INPUT"]);
+  analyze(Boolean(example));
+}
+for (const example of examples) {
+  const [name,title] = example, button = el("button",title);
+  button.append(el("small",name.endsWith(".v6") ? "IPv6" : "IPv4"));
+  button.onclick = () => { closeMenus(); load(name, samples[name], example); };
+  $("samples").append(button);
+}
+async function openFile(file) {
+  if (!file) return;
+  if (file.size > 256 * 1024) return toast("规则文件不能超过 256 KiB");
+  try {
+    const source = new TextDecoder("utf-8",{fatal:true}).decode(await file.arrayBuffer());
+    if (source.includes("\0")) return toast("规则不能包含 NUL 字符");
+    load(file.name,source);
+  } catch { toast("请打开有效的 UTF-8 文本文件。"); }
+}
+$("import").onclick = () => $("file").click();
+$("file").onchange = () => { openFile($("file").files[0]); $("file").value = ""; };
+$("codebox").ondragover = e => {
+  if (!e.dataTransfer.types.includes("Files")) return;
+  e.preventDefault();
+  $("codebox").classList.add("drag");
+};
+$("codebox").ondragleave = () => $("codebox").classList.remove("drag");
+$("codebox").ondrop = e => {
+  if (!e.dataTransfer.files.length) return;
+  e.preventDefault();
+  $("codebox").classList.remove("drag");
+  openFile(e.dataTransfer.files[0]);
+};
+$("saveRules").onclick = () => download("rules." + (family === "ipv4" ? "v4" : "v6"),editor.value,"text/plain;charset=utf-8");
+
+function share(format, save) {
+  closeMenus();
+  if (!current || job) return;
+  async function deliver({report}) {
+    const content = JSON.stringify(report,null,2);
+    if (save) return download("moon-fwcheck." + format,content,"application/json");
+    try {
+      await navigator.clipboard.writeText(content);
+      toast("已复制 " + format.toUpperCase() + " 报告，分享前请确认已脱敏。");
+    } catch {
+      details("复制报告","浏览器未开放剪贴板，请按 Ctrl / ⌘ + C 复制选中的报告。",content);
+    }
+  }
+  if (format === "json") deliver(current);
+  else request({...current.input,format}, deliver);
+}
+$("copy").onclick = () => share("json",false);
+for (const button of $("exports").children)
+  button.onclick = () => share(button.dataset.format,button.hasAttribute("data-save"));
+
+load(examples[0][0], samples[examples[0][0]], examples[0]);

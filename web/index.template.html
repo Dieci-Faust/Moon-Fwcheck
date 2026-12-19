@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-__SCRIPT_HASH__'; style-src 'unsafe-inline'; worker-src blob:; img-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <link rel="icon" href="data:,">
+  <title>Moon-Fwcheck · 离线防火墙工作台</title>
+  <style>/* STYLES */</style>
+</head>
+<body spellcheck="false" autocomplete="off">
+  <header class="mast">
+    <div class="wrap">
+      <svg class="brandmark" viewBox="0 0 40 44" aria-hidden="true">
+        <path fill="#66e4cb" d="M20 1 38 8v12c0 10-8 18-18 23C10 38 2 30 2 20V8z"/>
+        <path fill="#10222a" d="M20 5 34 11v9c0 8-7 15-14 19-7-4-14-11-14-19v-9z"/>
+        <path fill="#66e4cb" d="M21 10a11 11 0 1 0 10 15c-10 3-17-7-10-15Z"/>
+        <path fill="#c3fff2" d="m27 11 1.5 4.5L33 17l-4.5 1.5L27 23l-1.5-4.5L21 17l4.5-1.5z"/>
+      </svg>
+      <h1>Moon-Fwcheck</h1>
+      <span class="subbrand">防火墙分析工作台</span>
+      <div class="spacer"></div>
+      <span class="offline"><i data-icon="shield"></i>仅在本地运行</span>
+      <button id="saveApp" class="quiet" title="保存不含当前规则的离线工作台"><i data-icon="download"></i>保存离线版</button>
+      <button id="help" class="quiet" title="使用说明"><i data-icon="help"></i><span>使用说明</span></button>
+    </div>
+  </header>
+  <main class="wrap" aria-label="规则分析">
+    <noscript>请开启 JavaScript 以运行离线分析器。</noscript>
+    <section id="editor" class="panel">
+      <header>
+        <h2><i data-icon="code"></i>规则编辑器</h2>
+        <div class="spacer"></div>
+        <button id="import" class="quiet" title="打开本地规则文件"><i data-icon="open"></i>导入</button>
+        <input id="file" type="file" hidden>
+        <div class="drop">
+          <button id="examples" aria-expanded="false" aria-controls="samples"><i data-icon="layers"></i>加载示例<i data-icon="down"></i></button>
+          <div id="samples" class="menu" hidden></div>
+        </div>
+        <button id="analyze" class="primary" title="Ctrl / ⌘ + Enter"><i data-icon="run"></i>分析规则</button>
+      </header>
+      <div class="filebar">
+        <i data-icon="file"></i><b id="filename"></b>
+        <button class="icon" id="saveRules" aria-label="保存规则" title="保存当前规则"><i data-icon="download"></i></button>
+        <span class="spacer"></span>
+        <div class="toggle" aria-label="地址族" role="group">
+          <button id="ipv4" aria-pressed="true">IPv4</button>
+          <button id="ipv6" aria-pressed="false">IPv6</button>
+        </div>
+      </div>
+      <div id="codebox">
+        <div id="paint" aria-hidden="true"></div>
+        <textarea id="rules" aria-label="防火墙规则" wrap="off" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" placeholder="在这里粘贴 iptables-save 规则，或拖入文件"></textarea>
+        <div id="gutter" aria-hidden="true"></div>
+      </div>
+      <footer><span id="state" role="status"></span><span class="spacer"></span><span id="position"></span><span id="lines"></span></footer>
+    </section>
+    <section id="diagnostics" class="panel">
+      <header>
+        <h2><i data-icon="pulse"></i>诊断结果</h2>
+        <div id="totals"></div>
+        <div class="spacer"></div>
+        <div class="split">
+          <button id="copy" title="复制当前的完整 JSON 报告"><i data-icon="copy"></i>复制 JSON</button>
+          <div class="drop">
+            <button id="formats" aria-label="更多报告操作" aria-expanded="false" aria-controls="exports"><i data-icon="down"></i></button>
+            <div id="exports" class="menu" hidden>
+              <button data-format="sarif">复制 SARIF</button>
+              <button data-format="json" data-save>下载 JSON</button>
+              <button data-format="sarif" data-save>下载 SARIF</button>
+            </div>
+          </div>
+        </div>
+      </header>
+      <div id="findings"></div>
+    </section>
+    <section id="topology" class="panel">
+      <header>
+        <h2><i data-icon="network"></i>链路拓扑</h2>
+        <select id="table" aria-label="规则表"></select>
+        <span class="spacer"></span>
+        <div class="legend"><span>内置链</span><span>自定义链</span><span>孤立链</span><span>环路</span></div>
+        <button class="icon" id="expand" title="展开拓扑图" aria-label="展开拓扑图"><i data-icon="expand"></i></button>
+      </header>
+      <div id="plot"><div id="graph"></div><span id="graphNote" hidden></span></div>
+    </section>
+    <section id="tracer" class="panel">
+      <header>
+        <h2><i data-icon="route"></i>数据包追踪</h2>
+        <span id="verdict"></span>
+        <div class="spacer"></div>
+        <button id="advanced" class="quiet" aria-label="接口设置" aria-expanded="false" aria-controls="interfaces"><i data-icon="tune"></i><span id="ifaceSummary">接口设置</span></button>
+        <button id="trace" class="primary"><i data-icon="send"></i>开始追踪</button>
+      </header>
+      <div id="packet">
+        <label>入口链<select id="chain"></select></label>
+        <label>协议<select id="proto"><option>TCP</option><option>UDP</option><option>ICMP</option><option>IPv6-ICMP</option></select></label>
+        <label class="wide">源 IP<input id="src" autocomplete="off"></label>
+        <label>源端口<input id="sport" inputmode="numeric"></label>
+        <i data-icon="arrow"></i>
+        <label class="wide">目的 IP<input id="dst" autocomplete="off"></label>
+        <label>目的端口<input id="dport" inputmode="numeric"></label>
+        <div id="interfaces" hidden>
+          <label>入接口<input id="inIface" placeholder="未指定" autocomplete="off"></label>
+          <label>出接口<input id="outIface" placeholder="未指定" autocomplete="off"></label>
+        </div>
+      </div>
+      <div id="playback">
+        <div id="controls">
+          <button class="icon" id="back" aria-label="上一步" title="上一步"><i data-icon="prev"></i></button>
+          <button class="icon" id="play" aria-label="播放路径" title="播放路径"><i data-icon="run"></i></button>
+          <button class="icon" id="next" aria-label="下一步" title="下一步"><i data-icon="next"></i></button>
+          <span id="counter"></span>
+        </div>
+        <div id="steps"></div>
+      </div>
+      <div id="reason" role="status" hidden></div>
+    </section>
+  </main>
+  <dialog id="guide">
+    <header><h2><i data-icon="help"></i>使用说明</h2><button class="icon" aria-label="关闭" data-close><i data-icon="close"></i></button></header>
+    <article>
+      <h3>01　打开规则</h3>
+      <p>拖入 UTF-8 文件，或在编辑器粘贴规则。正式表请保留链声明与 COMMIT。裸片段自动创建的内置链默认 ACCEPT。IPv6 规则请选择 IPv6。</p>
+      <h3>02　定位问题</h3>
+      <p>按 Ctrl / ⌘ + Enter 分析。点诊断可定位原文和关联行。拓扑图展示所选表内的跳转，虚线表示 GOTO 或无效目标。点击链名回到声明行。</p>
+      <h3>03　跟着包走一遍</h3>
+      <p>在拓扑区选择表，在追踪区设置入口链和五元组。追踪会重新分析当前文本。点击步骤或播放路径查看命中行。追踪只覆盖单张表，遇到未知接口或连接状态可能无法裁决。</p>
+      <h3>04　保管好报告</h3>
+      <p>所有运算都在当前页面完成。页面不会上传或自动保存规则，也不会发包。JSON 和 SARIF 可能含地址、链名和规则信息，分享前请脱敏。保存离线版只包含内置示例。</p>
+      <p>工作台接受最大 256 KiB、2000 行的规则。更大的文件请使用命令行。</p>
+    </article>
+  </dialog>
+  <dialog id="detail">
+    <header><h2 id="detailTitle"></h2><button class="icon" data-close aria-label="关闭"><i data-icon="close"></i></button></header>
+    <article><p id="detailBody"></p><textarea id="manual" aria-label="手动复制报告" readonly hidden></textarea></article>
+  </dialog>
+  <dialog id="zoom">
+    <header><h2>链路拓扑</h2><button class="icon" data-close aria-label="关闭"><i data-icon="close"></i></button></header>
+    <div id="zoomBody"></div>
+  </dialog>
+  <div id="toast" role="status" hidden></div>
+  <script>/* BUNDLE */</script>
+</body>
+</html>

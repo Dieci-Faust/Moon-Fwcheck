@@ -1,0 +1,7 @@
+*filter
+:INPUT DROP [0:0]
+:DATABASE - [0:0]
+
+-A INPUT -p tcp -j DATABASE
+-A DATABASE -p tcp --dport 3306 -j ACCEPT
+COMMIT

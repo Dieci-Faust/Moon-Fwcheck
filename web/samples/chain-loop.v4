@@ -1,0 +1,14 @@
+*filter
+:INPUT DROP [0:0]
+:FORWARD DROP [0:0]
+:OUTPUT ACCEPT [0:0]
+:GATE - [0:0]
+:AUDIT - [0:0]
+:LEGACY - [0:0]
+
+-A INPUT -p tcp -j GATE
+-A GATE -j AUDIT
+-A AUDIT -p tcp --dport 22 -j GATE
+
+-A LEGACY -j RETURN
+COMMIT
