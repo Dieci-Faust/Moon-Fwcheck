@@ -1,3 +1,7 @@
 import {
+  "Dieci-Faust/moon_fwcheck/internal/terminal",
+}
+
+import {
   "moonbitlang/core/json",
 } for "test"

@@ -372,6 +372,7 @@ test "parse accepts valid -I and --insert positions with and without counters" {
 test "parse rejects invalid and overflowing -I insert indices without changing order" {
   let cases : Array[(String, String, String)] = [
     ("-I INPUT ", "0", "invalid insert index"),
+    ("-I INPUT ", "-1", "invalid insert index"),
     ("-I INPUT ", "abc", "invalid insert index"),
     ("-I INPUT ", "2147483648", "invalid insert index"),
     ("--insert INPUT ", "4294967297", "invalid insert index"),
@@ -396,5 +397,196 @@ test "parse rejects invalid and overflowing -I insert indices without changing o
     assert_true(filter.has_parse_errors)
     let rules = filter.find_chain("INPUT").unwrap().rules
     assert_eq(rules.map(r => r.line), [3])
+  }
+}
+
+///|
+test "explicit tables cannot invent ACCEPT for an undeclared hook" {
+  let rule = "-A INPUT -p tcp --dport 443 -j DROP\n"
+  let parsed = @moon_fwcheck.parse_iptables_v4("*filter\n" + rule + "COMMIT")
+  assert_eq(parsed.diagnostics.map(d => d.code), ["PARSE003"])
+  assert_eq(parsed.diagnostics[0].span.line, 2)
+  assert_eq(
+    @moon_fwcheck.trace_packet(
+      parsed.policy,
+      trace_test_packet(22),
+      "filter",
+      "INPUT",
+    ).outcome,
+    IncompletePolicy(ParseErrors),
+  )
+  assert_false(
+    @moon_fwcheck.analyze_policy(parsed.policy).any(d => d.code == "FW007"),
+  )
+  let bare = @moon_fwcheck.parse_iptables_v4(rule)
+  assert_eq(bare.diagnostics, [])
+  assert_eq(
+    @moon_fwcheck.trace_packet(
+      bare.policy,
+      trace_test_packet(22),
+      "filter",
+      "INPUT",
+    ).outcome,
+    DefaultPolicy(Accept),
+  )
+}
+
+///|
+test "a chain cannot mask an action and syntax errors recover at the next line" {
+  for name in ["ACCEPT", "REJECT", "DROP", "LOG", "RETURN"] {
+    for text in [":\{name} -", "-A \{name} -j DROP"] {
+      let parsed = @moon_fwcheck.parse_iptables_v4(
+        ":INPUT DROP\n\{text}\n-A INPUT -j \{name}",
+      )
+      assert_eq(parsed.diagnostics.map(d => d.code), ["PARSE003"])
+      assert_true(parsed.policy.tables[0].has_parse_errors)
+    }
+  }
+  let parsed = @moon_fwcheck.parse_iptables_v4(
+    ":INPUT DROP\n-A INPUT " +
+    "! ".repeat(4000) +
+    "-j ACCEPT\n-A INPUT -j DROP\n",
+  )
+  assert_eq(parsed.diagnostics.map(d => d.code), ["PARSE004"])
+  assert_eq(parsed.policy.tables[0].chains[0].rules.map(r => r.line), [3])
+}
+
+///|
+test "duplicate table names preserve both snapshots and forbid a definitive trace" {
+  for initial in ["*filter\n:INPUT ACCEPT\nCOMMIT\n", "-A INPUT -j ACCEPT\n"] {
+    let parsed = @moon_fwcheck.parse_iptables_v4(
+      initial + "*nat\n:INPUT ACCEPT\nCOMMIT\n*filter\n:INPUT DROP\nCOMMIT\n",
+    )
+    assert_eq(parsed.diagnostics.map(d => d.code), ["PARSE002"])
+    assert_eq(parsed.policy.tables.map(t => t.has_parse_errors), [
+      true, false, true,
+    ])
+    let trace = @moon_fwcheck.trace_packet(
+      parsed.policy,
+      trace_test_packet(22),
+      "filter",
+      "INPUT",
+    )
+    assert_eq(trace.outcome, IncompletePolicy(ParseErrors))
+    assert_eq(trace.steps, [])
+  }
+}
+
+///|
+test "a rejected directive before an implicit table belongs to that fragment only" {
+  for broken in ["-P INPUT DROP", "[bad] -A INPUT -j DROP", "\""] {
+    let parsed = @moon_fwcheck.parse_iptables_v6(
+      "*nat\n:INPUT DROP\nCOMMIT\n\{broken}\n-A INPUT -j ACCEPT\n*raw\n:OUTPUT DROP\nCOMMIT\n",
+    )
+    assert_eq(parsed.diagnostics.length(), 1)
+    assert_eq(parsed.policy.tables.map(t => t.has_parse_errors), [
+      false, true, false,
+    ])
+  }
+}
+
+///|
+test "malformed chain declarations cannot replace defaults or hide trailing rules" {
+  for
+    bad in [
+      ":INPUT ACCEPT [oops]", ":INPUT ACCEPT [0:0] -A INPUT -j DROP", ":INPUT DROP garbage",
+      ":INPUT - [0:0]", ":CUSTOM ACCEPT", ":INPUT ACCEPT",
+    ] {
+    let parsed = @moon_fwcheck.parse_iptables_v4(
+      "*filter\n:INPUT DROP\n\{bad}\n-A INPUT -j DROP\nCOMMIT\n",
+    )
+    assert_eq(parsed.diagnostics.map(d => d.code), ["PARSE003"])
+    assert_eq(parsed.diagnostics[0].span.line, 3)
+    let table = parsed.policy.tables[0]
+    assert_true(table.has_parse_errors)
+    assert_eq(table.chains.length(), 1)
+    assert_eq(table.chains[0].default_policy, Drop)
+    assert_eq(table.chains[0].rules.map(r => r.line), [4])
+  }
+  let fragment = @moon_fwcheck.parse_iptables_v4(
+    "-I MISSING 2 -j DROP\n-A INPUT -j DROP\n:INPUT DROP",
+  )
+  assert_eq(fragment.diagnostics.map(d => d.code), ["PARSE004"])
+  assert_true(fragment.policy.tables[0].find_chain("MISSING") is None)
+  let chain = fragment.policy.tables[0].find_chain("INPUT").unwrap()
+  assert_eq(chain.default_policy, Drop)
+  assert_eq(chain.rules.map(r => r.line), [2])
+}
+
+///|
+test "reject ignored negations, duplicate interfaces, and contradictory transport selectors" {
+  for
+    (args, code) in [
+      ("! -j ACCEPT", "PARSE004"),
+      ("-p tcp --dport 22 -jACCEPT", "PARSE004"),
+      ("--jump=ACCEPT", "PARSE004"),
+      ("-gNEXT", "PARSE004"),
+      ("--goto=NEXT", "PARSE004"),
+      ("--goto ! NEXT", "PARSE004"),
+      ("-i eth0 ! --in-interface lo", "PARSE004"),
+      ("--out-interface wan -o eth0", "PARSE004"),
+      ("-i \"\"", "PARSE004"),
+      ("-j \"\"", "PARSE004"),
+      ("-j ACCEPT --reject-with tcp-reset", "PARSE004"),
+      ("--log-level 4 -j DROP", "PARSE004"),
+      ("-m conntrack --ctstate ESTABLISHED,,RELATED", "PARSE004"),
+      ("-m tcp -p udp", "PARSE006"),
+      ("-m udp", "PARSE006"),
+      ("-p tcp -p udp -m tcp", "PARSE006"),
+      ("-p udp -p tcp -m tcp", "PARSE006"),
+      ("! -p tcp --dport 22", "PARSE006"),
+      ("-p udp -m multiport --ports 70000", "PARSE006"),
+      (
+        "-p tcp -m multiport --dports 1:1,2:2,3:3,4:4,5:5,6:6,7:7,8:8", "PARSE006",
+      ),
+    ] {
+    let parsed = @moon_fwcheck.parse_iptables_v4(
+      ":INPUT DROP\n-A INPUT \{args}\n-A INPUT -p udp -m udp -j ACCEPT\n",
+    )
+    assert_eq(parsed.diagnostics.map(d => d.code), [code])
+    let table = parsed.policy.tables[0]
+    assert_true(table.has_parse_errors)
+    assert_eq(table.chains[0].rules.map(r => r.line), [3])
+  }
+}
+
+///|
+test "opaque switches do not consume the negation of the following selector" {
+  let parsed = @moon_fwcheck.parse_iptables_v4(
+    ":INPUT DROP\n-A INPUT -p tcp --syn ! -s 192.0.2.0/24 -j ACCEPT\n",
+  )
+  assert_eq(parsed.diagnostics, [])
+  assert_true(parsed.policy.tables[0].chains[0].rules[0].negate_src_ip)
+  let trace = @moon_fwcheck.trace_packet(
+    parsed.policy,
+    trace_test_packet(22),
+    "filter",
+    "INPUT",
+  )
+  assert_eq(trace.outcome, DefaultPolicy(Drop))
+}
+
+///|
+test "an ambiguous selector cannot silently narrow static exposure or decide the trace" {
+  for
+    args in [
+      "-s 0.0.0.0/0 --src 192.0.2.0/24 -p tcp --dport 22", "-d 192.0.2.1 ! --dst 0.0.0.0/0 -p tcp --dport 22",
+      "-p tcp --protocol icmp", "-p tcp --protocol udp --dport 22", "-p tcp ! --sport 22 --sport 80 --dport 22",
+      "-p tcp ! --dport 80 --dport 22",
+    ] {
+    let parsed = @moon_fwcheck.parse_iptables_v4(
+      ":INPUT DROP\n-A INPUT \{args} -j ACCEPT\n",
+    )
+    assert_eq(parsed.diagnostics, [])
+    assert_eq(@moon_fwcheck.analyze_policy(parsed.policy).map(d => d.code), [
+      "FW008",
+    ])
+    let trace = @moon_fwcheck.trace_packet(
+      parsed.policy,
+      trace_test_packet(22),
+      "filter",
+      "INPUT",
+    )
+    assert_eq(trace.outcome, UncertainMatch)
   }
 }

@@ -2062,6 +2062,55 @@ test "analyzer keeps conditional exposure outside complementary interface covera
 }
 
 ///|
+test "a shared leaf finding on INPUT cannot suppress aggregate evidence on FORWARD" {
+  let source =
+    #|*filter
+    #|:INPUT DROP [0:0]
+    #|:FORWARD DROP [0:0]
+    #|:LEAF - [0:0]
+    #|-A INPUT -j LEAF
+    #|-A FORWARD -s 0.0.0.0/2 -j LEAF
+    #|-A FORWARD -s 64.0.0.0/2 -p tcp --dport 22 -j ACCEPT
+    #|-A LEAF -p tcp --dport 22 -j ACCEPT
+    #|COMMIT
+  for (condition, code) in [("", "FW007"), ("-i eth0 ", "FW008")] {
+    let rules = source.replace(old="-A LEAF ", new="-A LEAF \{condition}")
+    let parsed = @moon_fwcheck.parse_iptables_v4(rules)
+    assert_eq(parsed.diagnostics, [])
+    let diags = @moon_fwcheck.analyze_policy(parsed.policy)
+    assert_eq(diags.map(d => (d.chain, d.code)), [
+      ("LEAF", code),
+      ("FORWARD", code),
+    ])
+    assert_true(diags[1].message.contains("22/SSH"))
+    assert_eq(diags[1].line, 7)
+    assert_eq(diags[1].related_line, Some(8))
+  }
+}
+
+///|
+test "a shared leaf with full INPUT coverage keeps the unknown FORWARD scope" {
+  let rules =
+    #|*filter
+    #|:INPUT DROP [0:0]
+    #|:FORWARD DROP [0:0]
+    #|:LEAF - [0:0]
+    #|-A INPUT -j LEAF
+    #|-A FORWARD -m limit --limit 4/s -j LEAF
+    #|-A LEAF -j ACCEPT
+    #|COMMIT
+  let parsed = @moon_fwcheck.parse_iptables_v4(rules)
+  assert_eq(parsed.diagnostics, [])
+  let diags = @moon_fwcheck.analyze_policy(parsed.policy)
+  assert_eq(diags.map(d => d.code), ["FW007", "FW008"])
+  assert_eq(diags[1].chain, "LEAF")
+  assert_true(diags[1].message.contains("limit"))
+  assert_true(
+    diags[1].message.contains("unknown effective destination port scope"),
+  )
+}
+
+///|
 test "analyzer keeps caller port scope across unmodeled accepts" {
   let rules =
     #|*filter
@@ -2404,8 +2453,9 @@ test "invalid built-in Jump target does not add confirmed exposure" {
     assert_eq(parsed.diagnostics, [])
     let diags = @moon_fwcheck.analyze_policy(parsed.policy)
     assert_eq(diags.filter(d => d.code == "FW005").length(), 1)
-    let fw007 = diags.filter(d => d.code == "FW007" && d.chain == "INPUT")
+    let fw007 = diags.filter(d => d.code == "FW007")
     assert_eq(fw007.length(), 1)
+    assert_eq(fw007[0].chain, "INPUT")
     assert_true(fw007[0].message.contains("3306/MySQL"))
     assert_false(fw007[0].message.contains("22/SSH"))
   }
@@ -2433,6 +2483,108 @@ test "invalid built-in target flow is isolated as an invalid-target review path"
     d.message.contains("invalid target 'OUTPUT'")
   })
   assert_true(!invalid_review.is_empty())
+}
+
+///|
+test "invalid inbound edge never reaches an OUTPUT-only helper" {
+  let source =
+    #|*filter
+    #|:INPUT DROP [0:0]
+    #|:OUTPUT ACCEPT [0:0]
+    #|:HELPER - [0:0]
+    #|-A INPUT -j OUTPUT
+    #|-A OUTPUT -j HELPER
+    #|-A HELPER -p tcp --dport 22 -j ACCEPT
+    #|COMMIT
+  let parsed = @moon_fwcheck.parse_iptables_v4(source)
+  assert_eq(parsed.diagnostics, [])
+  let diags = @moon_fwcheck.analyze_policy(parsed.policy)
+  assert_eq(diags.map(d => d.code), ["FW005"])
+}
+
+///|
+test "probe region overflow warns even if all surviving ACCEPT regions were discarded" {
+  let sb = StringBuilder::StringBuilder()
+  sb.write_string("*filter\n:INPUT DROP [0:0]\n")
+  // Each nonadjacent address cuts another hole, forcing the last region
+  // (including all of 128.0.0.0/1) beyond the 32-box evaluation limit.
+  for i in 0..<32 {
+    sb.write_string(
+      "-A INPUT -s 10.0.0.\{2 * i + 1} -p tcp --dport 22 -j DROP\n",
+    )
+  }
+  sb.write_string(
+    "-A INPUT -s 128.0.0.0/1 -p tcp --dport 22 -j ACCEPT\nCOMMIT\n",
+  )
+  let parsed = @moon_fwcheck.parse_iptables_v4(sb.to_string())
+  assert_eq(parsed.diagnostics, [])
+  let diags = @moon_fwcheck.analyze_policy(parsed.policy)
+  assert_eq(diags.map(d => d.code), ["FW008"])
+  assert_true(diags[0].message.contains("region limit"))
+  assert_true(diags[0].message.contains("22/SSH"))
+  assert_false(diags[0].message.contains("3306/MySQL"))
+}
+
+///|
+test "negated caller source is subtracted from surviving flow on Jump and Goto" {
+  for
+    (v6, excluded, dropped) in [
+      (false, "0.0.0.0/1", "128.0.0.0/2"),
+      (true, "::/1", "8000::/2"),
+    ] {
+    for call in ["-j", "-g"] {
+      let source =
+        $|*filter
+        $|:INPUT DROP [0:0]
+        $|:CHILD - [0:0]
+        $|-A INPUT -s \{dropped} -p tcp --dport 22 -j DROP
+        $|-A INPUT ! -s \{excluded} \{call} CHILD
+        $|-A CHILD -p tcp --dport 22 -j ACCEPT
+        $|-A CHILD -p tcp --dport 3306 -j ACCEPT
+        $|COMMIT
+      let parsed = if v6 {
+        @moon_fwcheck.parse_iptables_v6(source)
+      } else {
+        @moon_fwcheck.parse_iptables_v4(source)
+      }
+      assert_eq(parsed.diagnostics, [])
+      let diags = @moon_fwcheck.analyze_policy(parsed.policy)
+      // Only a quarter of the address space reaches SSH. MySQL reaches half.
+      assert_eq(diags.map(d => d.code), ["FW007"])
+      assert_true(diags[0].message.contains("3306/MySQL"))
+      assert_false(diags[0].message.contains("22/SSH"))
+    }
+  }
+}
+
+///|
+test "IPv4-mapped IPv6 selectors trigger review without conflating the address families" {
+  let parsed = @moon_fwcheck.parse_iptables_v6(
+    (
+      #|*filter
+      #|:INPUT DROP [0:0]
+      #|-A INPUT -s ::ffff:0:0/96 -p tcp --dport 22 -j ACCEPT
+      #|-A INPUT ! -d ::ffff:ffff:ffff/128 -j LOG
+      #|-A INPUT -s ::fffe:0:0/95 -j LOG
+      #|-A INPUT -s ::/0 -j LOG
+      #|COMMIT
+    ),
+  )
+  assert_eq(parsed.diagnostics, [])
+  let diags = @moon_fwcheck.analyze_policy(parsed.policy)
+  assert_eq(diags.map(d => (d.code, d.line)), [("FW008", 3), ("FW008", 4)])
+  assert_true(
+    diags.all(d => d.severity == Info && d.message.contains("::ffff:0:0/96")),
+  )
+  assert_eq(
+    @moon_fwcheck.trace_packet(
+      parsed.policy,
+      trace_test_packet(22),
+      "filter",
+      "INPUT",
+    ).outcome,
+    FamilyMismatch,
+  )
 }
 
 ///|

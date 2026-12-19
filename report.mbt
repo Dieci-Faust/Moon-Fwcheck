@@ -27,6 +27,24 @@ pub fn render_report(
 }
 
 ///|
+/// Escape untrusted fields before adding line breaks. Keep the original values
+/// for JSON and SARIF consumers.
+fn text_field(value : String) -> String {
+  if !value.any(@terminal.is_control) {
+    return value
+  }
+  let out = StringBuilder::StringBuilder()
+  for c in value {
+    if @terminal.is_control(c) {
+      out.write_string("\\u{\{c.to_int().to_string(radix=16)}}")
+    } else {
+      out.write_char(c)
+    }
+  }
+  out.to_string()
+}
+
+///|
 fn render_text_report(
   source_uri : String,
   parse_diagnostics : Array[ParseDiagnostic],
@@ -34,13 +52,16 @@ fn render_text_report(
   traces : Array[TraceResult],
 ) -> String {
   let out = StringBuilder::StringBuilder()
-  out.write_string("Moon-Fwcheck report for \{source_uri}\n")
+  out.write_string("Moon-Fwcheck report for \{text_field(source_uri)}\n")
   for d in parse_diagnostics {
     let position = d.span.to_string()
-    out.write_string("[\{d.code}] error (\{position}): \{d.message}\n")
+    out.write_string(
+      text_field("[\{d.code}] error (\{position}): \{d.message}"),
+    )
+    out.write_char('\n')
   }
   for d in diagnostics {
-    out.write_string(d.to_string())
+    out.write_string(text_field(d.to_string()))
     out.write_char('\n')
   }
   for trace in traces {
@@ -57,22 +78,26 @@ fn render_text_report(
     )
     let proto = pkt.proto.to_string()
     out.write_string(
-      "Trace *\{trace.table}/\{trace.entry_chain} \{proto} \{src} -> \{dst}",
+      "Trace *\{text_field(trace.table)}/\{text_field(trace.entry_chain)} \{proto} \{src} -> \{dst}",
     )
     if pkt.in_iface is Some(name) {
-      out.write_string(" in=\{name}")
+      out.write_string(" in=\{text_field(name)}")
     }
     if pkt.out_iface is Some(name) {
-      out.write_string(" out=\{name}")
+      out.write_string(" out=\{text_field(name)}")
     }
     out.write_char('\n')
     for step in trace.steps {
       let position = step.span.to_string()
       let message = trace_event_message(step.event)
-      out.write_string("  \{step.chain} \{position} \{message}\n")
+      out.write_string(
+        "  \{text_field(step.chain)} \{position} \{text_field(message)}\n",
+      )
     }
     let (_, message) = trace_outcome_info(trace.outcome)
-    out.write_string("  Result \{message} (\{trace.stop_chain}")
+    out.write_string(
+      "  Result \{text_field(message)} (\{text_field(trace.stop_chain)}",
+    )
     if trace.stop_span is Some(span) {
       out.write_string(" \{span.to_string()}")
     }

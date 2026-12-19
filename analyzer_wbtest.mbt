@@ -739,11 +739,138 @@ test "whitebox invalid Goto built-in target adds no confirmed exposure" {
     false,
   )
   let rule_diags = analyze_table_rules(table)
-  assert_eq(rule_diags.filter(d => d.code == "FW007" && d.chain == "INPUT"), [])
+  assert_eq(rule_diags.filter(d => d.code == "FW007"), [])
   let policy : PolicyFile = { is_ipv6: false, tables: [table], }
   let policy_diags = analyze_policy(policy)
-  assert_eq(policy_diags.filter(d => d.code == "FW007" && d.chain == "INPUT"), [])
+  assert_eq(policy_diags.filter(d => d.code == "FW007"), [])
   let fw005 = policy_diags.filter(d => d.code == "FW005")
   assert_eq(fw005.length(), 1)
   assert_eq(fw005[0].severity, Error)
+}
+
+///|
+test "scaled analysis budgets saturate at the Int32 limit" {
+  assert_eq(scaled_budget(1, 32, 4096), 4096)
+  assert_eq(scaled_budget(67108863, 32, 4096), 2147483616)
+  assert_eq(scaled_budget(67108864, 32, 4096), 2147483647)
+  assert_eq(scaled_budget(2147483647, 64, 256), 2147483647)
+}
+
+///|
+test "topology follows very deep chains and bounds cycle path rendering" {
+  let chains = [
+    topology_wb_chain("INPUT", Drop, [topology_wb_rule("INPUT", Jump("C0"))]),
+  ]
+  for i in 0..<10000 {
+    let name = "C\{i}"
+    let target = if i == 9999 { "C0" } else { "C\{i + 1}" }
+    chains.push(
+      topology_wb_chain(name, None, [topology_wb_rule(name, Goto(target))]),
+    )
+  }
+  let table = topology_wb_table(chains, true, false)
+  let diags = analyze_table_topology(table)
+  assert_eq(diags.map(d => d.code), ["FW004"])
+  assert_eq(diags[0].chain, "C9999")
+  assert_true(diags[0].message.contains("C0 -> ... -> "))
+  assert_true(diags[0].message.has_suffix("C9999 -> C0"))
+  assert_true(diags[0].message.length() < 1000)
+}
+
+///|
+test "flow depth limit returns uncertainty and never memoizes a truncated summary" {
+  for depth in [max_flow_depth, max_flow_depth + 1] {
+    let chains = [
+      topology_wb_chain("INPUT", Accept, [topology_wb_rule("INPUT", Jump("C1"))]),
+    ]
+    for i in 1..<depth {
+      let name = "C\{i}"
+      let action : PolicyAction = if i == depth - 1 {
+        Drop
+      } else {
+        Jump("C\{i + 1}")
+      }
+      chains.push(
+        topology_wb_chain(name, None, [topology_wb_rule(name, action)]),
+      )
+    }
+    let table = topology_wb_table(chains, true, false)
+    let (diags, budget, _) = analyze_table_rules_with_budget(table, 100000)
+    assert_false(budget.budget_exhausted)
+    if depth == max_flow_depth {
+      assert_eq(diags, [])
+      assert_eq(budget.depth_limit_span, None)
+    } else {
+      assert_true(budget.depth_limit_span is Some(_))
+      assert_false(budget.memo.any(e => e.result.aborted_by_budget))
+      assert_true(
+        diags.any(d => {
+          d.code == "FW008" && d.message.contains("flow evaluation depth limit")
+        }),
+      )
+      assert_false(diags.any(d => d.code == "FW007"))
+    }
+  }
+}
+
+///|
+test "flow explanation budget survives returns and memoized explanations stay immutable" {
+  let labels = Array::makei(max_flow_reasons, i => "cause \{i}")
+  let original = labels.copy()
+  assert_eq(merge_flow_reasons(labels, []).length(), max_flow_reasons)
+  assert_eq(merge_flow_reasons(labels, labels).length(), max_flow_reasons)
+  let expanded = [..labels, "one more"]
+  for
+    capped in [
+      merge_flow_reasons(labels, ["one more"]),
+      merge_flow_reasons([], expanded),
+      merge_flow_reasons(expanded, []),
+    ] {
+    assert_eq(capped.length(), max_flow_reasons + 1)
+    assert_eq(capped[max_flow_reasons], omitted_flow_reasons)
+    assert_eq(merge_flow_reasons(capped, ["again"]), capped)
+    assert_eq(merge_flow_reasons(["again"], capped), capped)
+  }
+  assert_eq(labels, original)
+  let rules = "*filter\n:INPUT ACCEPT\n:CHILD -\n-A INPUT -j CHILD\n" +
+    "-A CHILD -m limit --limit 5/min -j DROP\n".repeat(128) +
+    "COMMIT\n"
+  let diags = analyze_policy(parse_iptables_v4(rules).policy)
+  assert_true(
+    diags.any(d => d.code == "FW008" && d.message.contains(omitted_flow_reasons)),
+  )
+  assert_false(diags.any(d => d.code == "FW007"))
+}
+
+///|
+test "FW003 budget omits only excess conflicts and continues the rest of the audit" {
+  let sb = StringBuilder::StringBuilder()
+  sb.write_string("*filter\n:OUTPUT DROP [0:0]\n:INPUT DROP [0:0]\n")
+  // Independent source and destination predicates yield 64 * 64 live pairs.
+  for i in 0..<64 {
+    sb.write_string("-A OUTPUT -s 192.0.2.\{i} -j ACCEPT\n")
+  }
+  for i in 0..<64 {
+    sb.write_string("-A OUTPUT -d 198.51.100.\{i} -j DROP\n")
+  }
+  let base = sb.to_string()
+  let within = parse_iptables_v4(base + "COMMIT\n")
+  assert_eq(within.diagnostics, [])
+  let complete = analyze_policy(within.policy)
+  assert_eq(complete.length(), max_overlap_reports)
+  assert_true(complete.all(d => d.code == "FW003"))
+  let extra = parse_iptables_v4(
+    base +
+    "-A OUTPUT -d 198.51.100.65 -j DROP\n-A OUTPUT -d 198.51.100.65 -j ACCEPT\n-A INPUT -p tcp --dport 22 -j ACCEPT\nCOMMIT\n",
+  )
+  assert_eq(extra.diagnostics, [])
+  let diags = analyze_policy(extra.policy)
+  assert_eq(diags.filter(d => d.code == "FW003"), complete)
+  let notices = diags.filter(d => d.code == "FW008")
+  assert_eq(notices.length(), 1)
+  assert_true(notices[0].message.contains("FW003 report limit"))
+  assert_eq(notices[0].line, 132)
+  assert_eq(notices[0].related_line, Some(4))
+  assert_true(diags.any(d => d.code == "FW001" && d.chain == "OUTPUT"))
+  assert_true(diags.any(d => d.code == "FW007" && d.chain == "INPUT"))
 }

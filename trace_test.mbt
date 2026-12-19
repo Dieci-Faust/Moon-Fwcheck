@@ -253,6 +253,24 @@ test "trace does not assume a lossy tuple projection proves a skip" {
 }
 
 ///|
+test "an opaque either-port test preserves independent transport constraints" {
+  let parsed = @moon_fwcheck.parse_iptables_v4(
+    ":INPUT DROP\n-A INPUT -p tcp --dport 443 -m multiport --ports 80,443 -j ACCEPT\n",
+  )
+  assert_eq(parsed.diagnostics, [])
+  let trace = fn(port) {
+    @moon_fwcheck.trace_packet(
+      parsed.policy,
+      trace_test_packet(port),
+      "filter",
+      "INPUT",
+    )
+  }
+  assert_eq(trace(22).outcome, DefaultPolicy(Drop))
+  assert_eq(trace(443).outcome, UncertainMatch)
+}
+
+///|
 test "trace detects mixed Jump and Goto cycles and enforces the step budget" {
   let source =
     #|*filter

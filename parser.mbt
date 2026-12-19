@@ -78,8 +78,8 @@ pub struct Table {
   span : SourceSpan
   chains : Array[Chain]
   committed : Bool
-  /// `true` when a line for this table was rejected during parsing, so `chains`
-  /// may omit rules and the table cannot support a definitive packet trace.
+  /// `true` when a line was rejected or the table name is ambiguous.
+  /// The table cannot then support a definitive packet trace.
   has_parse_errors : Bool
 }
 
@@ -306,18 +306,10 @@ fn match_port_set(
   proto : Protocol,
   port : Int32,
 ) -> Bool {
-  if ports.is_any() && !negated {
-    return true
-  }
   if !proto.supports_ports() {
-    return false
+    return ports.is_any() && !negated
   }
-  let raw = ports.contains_port(port)
-  if negated {
-    !raw
-  } else {
-    raw
-  }
+  PortRange::any().contains_port(port) && ports.contains_port(port) != negated
 }
 
 ///|
@@ -361,62 +353,11 @@ priv struct TableBuilder {
   is_ipv6 : Bool
   span : SourceSpan
   chains : Array[Chain]
+  // Chain array index and whether a ':CHAIN' declaration has been seen.
+  chain_index : Map[String, (Int32, Bool)]
   explicit : Bool
   mut committed : Bool
   mut has_parse_errors : Bool
-}
-
-///|
-/// Marks the table active at a lexical error line as incomplete.
-fn mark_table_incomplete(current : TableBuilder?) -> Unit {
-  match current {
-    Some(tb) => tb.has_parse_errors = true
-    None => ()
-  }
-}
-
-///|
-/// Returns true when a malformed leading counter still prefixes an append/insert
-/// rule line, so a following implicit table must inherit that rejected line.
-fn counter_prefixed_rule_line(tokens : Array[Token]) -> Bool {
-  if tokens.length() < 2 {
-    return false
-  }
-  match tokens[0].kind {
-    Counter(_) =>
-      match tokens[1].kind {
-        Flag("-A") | Flag("--append") | Flag("-I") | Flag("--insert") => true
-        _ => false
-      }
-    _ => false
-  }
-}
-
-///|
-/// Creates the implicit `filter` table used by bare `-A` / `:CHAIN` fragments.
-/// Lex errors preceding the fragment's first valid declaration belong to it;
-/// errors before an explicit `*table` are left unattributed.
-fn new_implicit_table(
-  first : Token,
-  is_ipv6 : Bool,
-  error_lines : Array[Int32],
-  mark_prior_lex_errors : Bool,
-) -> TableBuilder {
-  let implicit : TableBuilder = {
-    name: "filter",
-    is_ipv6,
-    span: first.span,
-    chains: [],
-    explicit: false,
-    committed: true,
-    has_parse_errors: false,
-  }
-  if mark_prior_lex_errors &&
-    error_lines.length() > 0 &&
-    error_lines[0] < first.span.line {
-    implicit.has_parse_errors = true
-  }
-  implicit
 }
 
 ///|
@@ -435,9 +376,9 @@ fn parse_iptables_internal(input : String, is_ipv6 : Bool) -> ParseResult {
   let error_lines : Array[Int32] = lex_error_lines.keys().collect()
   error_lines.sort()
   let mut next_error_line = 0
-  // A rejected counter-prefixed rule seen before the first implicit table is still
-  // part of that bare fragment, so the implicit table must inherit it.
-  let mut pending_bare_rule_error = false
+  // Errors between tables belong to a following bare fragment. An explicit
+  // header starts a new scope and never inherits errors from outside it.
+  let mut pending_bare_error = false
   for line_tokens in lines {
     if line_tokens.is_empty() {
       continue
@@ -447,14 +388,15 @@ fn parse_iptables_internal(input : String, is_ipv6 : Bool) -> ParseResult {
     // `lines`; flush their errors before this line, while the owning table is active.
     while next_error_line < error_lines.length() &&
           error_lines[next_error_line] <= line_no {
-      if error_lines[next_error_line] < line_no {
-        mark_table_incomplete(current)
+      if current is Some(tb) {
+        tb.has_parse_errors = true
+      } else {
+        pending_bare_error = true
       }
       next_error_line += 1
     }
     // Fail-closed: never turn lexically corrupted/truncated lines into AST rules or declarations.
     if lex_error_lines.contains(line_no) {
-      mark_table_incomplete(current)
       continue
     }
     // Support `iptables-save -c` per-rule leading `[pkts:bytes]` counters before `-A`/`-I`.
@@ -470,6 +412,8 @@ fn parse_iptables_internal(input : String, is_ipv6 : Bool) -> ParseResult {
           })
           if current is Some(tb) {
             tb.has_parse_errors = true
+          } else {
+            pending_bare_error = true
           }
           continue
         }
@@ -481,44 +425,19 @@ fn parse_iptables_internal(input : String, is_ipv6 : Bool) -> ParseResult {
               span: prev.span,
             })
           }
-          tables.push(finalize_table(prev))
+          tables.push(finalize_table(prev, diagnostics))
         }
         current = Some({
           name: tname,
           is_ipv6,
           span: first.span,
           chains: [],
+          chain_index: Map([]),
           explicit: true,
           committed: false,
           has_parse_errors: false,
         })
-        // A pre-table error belongs to no explicit table; do not leak it into
-        // a later bare fragment.
-        pending_bare_rule_error = false
-      }
-      ChainDecl(cname) => {
-        let tb = match current {
-          Some(t) => t
-          None => {
-            let implicit = new_implicit_table(
-              first,
-              is_ipv6,
-              error_lines,
-              tables.is_empty(),
-            )
-            if tables.is_empty() && pending_bare_rule_error {
-              implicit.has_parse_errors = true
-            }
-            pending_bare_rule_error = false
-            current = Some(implicit)
-            implicit
-          }
-        }
-        let before = diagnostics.length()
-        parse_chain_decl(tb, cname, effective_tokens, diagnostics)
-        if diagnostics.length() > before {
-          tb.has_parse_errors = true
-        }
+        pending_bare_error = false
       }
       Word("COMMIT") =>
         if effective_tokens.length() > 1 {
@@ -529,48 +448,58 @@ fn parse_iptables_internal(input : String, is_ipv6 : Bool) -> ParseResult {
           })
           if current is Some(tb) {
             tb.has_parse_errors = true
-            tables.push(finalize_table(tb))
+            tables.push(finalize_table(tb, diagnostics))
             current = None
+          } else {
+            pending_bare_error = true
           }
         } else {
           match current {
             Some(tb) => {
               tb.committed = true
-              tables.push(finalize_table(tb))
+              tables.push(finalize_table(tb, diagnostics))
               current = None
             }
-            None =>
+            None => {
+              pending_bare_error = true
               diagnostics.push({
                 code: "PARSE002",
                 message: "'COMMIT' without an active '*table' declaration",
                 span: first.span,
               })
+            }
           }
         }
-      Flag("-A") | Flag("--append") | Flag("-I") | Flag("--insert") => {
+      ChainDecl(_)
+      | Flag("-A")
+      | Flag("--append")
+      | Flag("-I")
+      | Flag("--insert") => {
         let tb = match current {
           Some(t) => t
           None => {
-            let implicit = new_implicit_table(
-              first,
+            let implicit : TableBuilder = {
+              name: "filter",
               is_ipv6,
-              error_lines,
-              tables.is_empty(),
-            )
-            if tables.is_empty() && pending_bare_rule_error {
-              implicit.has_parse_errors = true
+              span: first.span,
+              chains: [],
+              chain_index: Map([]),
+              explicit: false,
+              committed: true,
+              has_parse_errors: pending_bare_error,
             }
-            pending_bare_rule_error = false
+            pending_bare_error = false
             current = Some(implicit)
             implicit
           }
         }
-        let is_insert = match first.kind {
-          Flag("-I") | Flag("--insert") => true
-          _ => false
-        }
         let before = diagnostics.length()
-        parse_rule_line(tb, effective_tokens, is_ipv6, is_insert, diagnostics)
+        if first.kind is ChainDecl(cname) {
+          parse_chain_decl(tb, cname, effective_tokens, diagnostics)
+        } else {
+          let is_insert = first.kind is (Flag("-I") | Flag("--insert"))
+          parse_rule_line(tb, effective_tokens, is_ipv6, is_insert, diagnostics)
+        }
         if diagnostics.length() > before {
           tb.has_parse_errors = true
         }
@@ -583,19 +512,17 @@ fn parse_iptables_internal(input : String, is_ipv6 : Bool) -> ParseResult {
         })
         if current is Some(tb) {
           tb.has_parse_errors = true
-        } else if tables.is_empty() &&
-          counter_prefixed_rule_line(effective_tokens) {
-          pending_bare_rule_error = true
+        } else {
+          pending_bare_error = true
         }
       }
     }
   }
-  // Errors after the last token line have no following line to trigger a flush.
-  while next_error_line < error_lines.length() {
-    mark_table_incomplete(current)
-    next_error_line += 1
-  }
   if current is Some(rem) {
+    // Trailing token-less lexical errors have no next line to trigger a flush.
+    if next_error_line < error_lines.length() {
+      rem.has_parse_errors = true
+    }
     if rem.explicit && !rem.committed {
       diagnostics.push({
         code: "PARSE002",
@@ -603,7 +530,24 @@ fn parse_iptables_internal(input : String, is_ipv6 : Bool) -> ParseResult {
         span: rem.span,
       })
     }
-    tables.push(finalize_table(rem))
+    tables.push(finalize_table(rem, diagnostics))
+  }
+  // A name-based lookup cannot distinguish two snapshots of the same table.
+  // Preserve both for analysis, but prevent a verdict based on either one.
+  let first_table : Map[String, Int32] = Map([])
+  for idx, table in tables {
+    if first_table.get(table.name) is Some(first_idx) {
+      let first = tables[first_idx]
+      diagnostics.push({
+        code: "PARSE002",
+        message: "ambiguous table '*\{table.name}' (first defined on line \{first.span.line})",
+        span: table.span,
+      })
+      tables[first_idx] = { ..first, has_parse_errors: true, }
+      tables[idx] = { ..table, has_parse_errors: true, }
+    } else {
+      first_table[table.name] = idx
+    }
   }
   { policy: { is_ipv6, tables, }, diagnostics, }
 }
@@ -631,7 +575,24 @@ fn split_token_lines(tokens : Array[Token]) -> Array[Array[Token]] {
 
 ///|
 /// Converts a `TableBuilder` into an immutable `Table` AST node.
-fn finalize_table(tb : TableBuilder) -> Table {
+fn finalize_table(
+  tb : TableBuilder,
+  diagnostics : Array[ParseDiagnostic],
+) -> Table {
+  // A saved policy needs an explicit default for each used built-in hook.
+  // Do not cascade a prior malformed declaration into a second error.
+  if tb.explicit && tb.committed && !tb.has_parse_errors {
+    for chain in tb.chains {
+      if !tb.chain_index[chain.name].1 {
+        diagnostics.push({
+          code: "PARSE003",
+          message: "missing default policy declaration for chain '\{chain.name}' in table '*\{tb.name}'",
+          span: chain.span,
+        })
+        tb.has_parse_errors = true
+      }
+    }
+  }
   {
     name: tb.name,
     is_ipv6: tb.is_ipv6,
@@ -651,6 +612,14 @@ fn parse_chain_decl(
   diagnostics : Array[ParseDiagnostic],
 ) -> Unit {
   let span = line_tokens[0].span
+  if is_builtin_verdict_target(cname) {
+    diagnostics.push({
+      code: "PARSE003",
+      message: "chain name '\{cname}' conflicts with a built-in action",
+      span,
+    })
+    return
+  }
   if line_tokens.length() < 2 {
     diagnostics.push({
       code: "PARSE003",
@@ -672,36 +641,57 @@ fn parse_chain_decl(
       return
     }
   }
-  upsert_chain(tb, cname, policy, span)
-}
-
-///|
-/// Registers a chain if absent, or keeps existing rules while updating its policy.
-fn upsert_chain(
-  tb : TableBuilder,
-  name : String,
-  policy : ChainPolicy,
-  span : SourceSpan,
-) -> Unit {
-  for i in 0..<tb.chains.length() {
-    if tb.chains[i].name == name {
-      tb.chains[i] = {
-        name,
-        is_ipv6: tb.is_ipv6,
-        default_policy: policy,
-        span,
-        rules: tb.chains[i].rules,
-      }
+  if line_tokens.length() > 2 {
+    if !(line_tokens[2].kind is Counter(raw) && is_valid_counter_text(raw)) {
+      diagnostics.push({
+        code: "PARSE003",
+        message: "invalid counter for chain ':\{cname}' (expected [packets:bytes])",
+        span: line_tokens[2].span,
+      })
+      return
+    }
+    if line_tokens.length() > 3 {
+      diagnostics.push({
+        code: "PARSE003",
+        message: "unexpected trailing token after chain ':\{cname}'",
+        span: line_tokens[3].span,
+      })
       return
     }
   }
-  tb.chains.push({
-    name,
-    is_ipv6: tb.is_ipv6,
-    default_policy: policy,
-    span,
-    rules: [],
-  })
+  if tb.name is ("filter" | "security" | "nat" | "mangle" | "raw") &&
+    is_builtin_chain_in_table(tb.name, cname) == (policy == ChainPolicy::None) {
+    diagnostics.push({
+      code: "PARSE003",
+      message: "chain ':\{cname}' requires ACCEPT or DROP for a built-in hook and '-' for a user-defined chain",
+      span: line_tokens[1].span,
+    })
+    return
+  }
+  match tb.chain_index.get(cname) {
+    Some((_, true)) =>
+      diagnostics.push({
+        code: "PARSE003",
+        message: "duplicate declaration for chain ':\{cname}'",
+        span,
+      })
+    Some((i, false)) => {
+      // A bare rule may have created this chain before its declaration.
+      let chain = tb.chains[i]
+      tb.chains[i] = { ..chain, default_policy: policy, span, }
+      tb.chain_index[cname] = (i, true)
+    }
+    None => {
+      tb.chain_index[cname] = (tb.chains.length(), true)
+      tb.chains.push({
+        name: cname,
+        is_ipv6: tb.is_ipv6,
+        default_policy: policy,
+        span,
+        rules: [],
+      })
+    }
+  }
 }
 
 ///|
@@ -716,12 +706,18 @@ fn resolve_rule_chain_index(
   span : SourceSpan,
   diagnostics : Array[ParseDiagnostic],
 ) -> Int32? {
-  for i in 0..<tb.chains.length() {
-    if tb.chains[i].name == name {
-      return Some(i)
-    }
+  if tb.chain_index.get(name) is Some((i, _)) {
+    return Some(i)
   }
   let is_builtin = is_builtin_chain_in_table(tb.name, name)
+  if is_builtin_verdict_target(name) {
+    diagnostics.push({
+      code: "PARSE003",
+      message: "chain name '\{name}' conflicts with a built-in action",
+      span,
+    })
+    return None
+  }
   if tb.explicit && !is_builtin {
     diagnostics.push({
       code: "PARSE003",
@@ -736,6 +732,7 @@ fn resolve_rule_chain_index(
     ChainPolicy::None
   }
   let idx = tb.chains.length()
+  tb.chain_index[name] = (idx, false)
   tb.chains.push({ name, is_ipv6: tb.is_ipv6, default_policy, span, rules: [], })
   Some(idx)
 }
@@ -770,15 +767,37 @@ fn parse_rule_line(
     }
   }
   let mut idx = 2
-  let mut insert_pos : Int32? = None
-  let mut insert_pos_span : SourceSpan? = None
+  let mut insert_pos = 1
   if is_insert && idx < tokens.length() {
     match tokens[idx].kind {
+      // A leading minus makes a negative index lex as a flag. It must not
+      // become an opaque extension and silently insert at position one.
+      Flag(s) if is_nonempty_digits(s[1:]) => {
+        diagnostics.push({
+          code: "PARSE004",
+          message: "invalid insert index '\{s}' (expected positive integer within Int32 range)",
+          span: tokens[idx].span,
+        })
+        return
+      }
       Word(num_str) =>
         match parse_positive_int(num_str) {
           Some(pos) => {
-            insert_pos = Some(pos)
-            insert_pos_span = Some(tokens[idx].span)
+            // Validate before resolving the chain: a rejected insertion must
+            // not create an empty chain in a bare fragment.
+            let limit = match tb.chain_index.get(chain_name) {
+              Some((i, _)) => tb.chains[i].rules.length() + 1
+              None => 1
+            }
+            if pos > limit {
+              diagnostics.push({
+                code: "PARSE004",
+                message: "insert index \{pos} out of bounds for chain '\{chain_name}' (valid range: 1..\{limit})",
+                span: tokens[idx].span,
+              })
+              return
+            }
+            insert_pos = pos
             idx += 1
           }
           None => {
@@ -793,14 +812,17 @@ fn parse_rule_line(
       _ => ()
     }
   }
-  let mut src_ip = if is_ipv6 { IpRange::any_v6() } else { IpRange::any_v4() }
-  let mut dst_ip = if is_ipv6 { IpRange::any_v6() } else { IpRange::any_v4() }
+  let any_ip = if is_ipv6 { IpRange::any_v6() } else { IpRange::any_v4() }
+  let mut src_ip = any_ip
+  let mut dst_ip = any_ip
   let mut proto = Protocol::Any
   let mut src_ports = PortSet::any()
   let mut dst_ports = PortSet::any()
   let mut has_src_ip = false
   let mut has_dst_ip = false
   let mut has_proto = false
+  let mut has_ambiguous_proto = false
+  let mut has_non_transport_proto = false
   let mut has_src_port = false
   let mut has_dst_port = false
   let mut has_single_sport = false
@@ -809,6 +831,8 @@ fn parse_rule_line(
   let mut has_multiport_dports = false
   let mut has_ambiguous_src_port = false
   let mut has_ambiguous_dst_port = false
+  let mut has_tcp_module = false
+  let mut has_udp_module = false
   let mut saw_multiport_module = false
   let mut used_modeled_multiport = false
   let mut multiport_had_unmodeled = false
@@ -823,11 +847,14 @@ fn parse_rule_line(
   let mut negate_out_iface = false
   let mut comment : String? = None
   let mut action : PolicyAction? = None
+  let mut requires_reject = false
+  let mut requires_log = false
   let mut has_unmodeled_match = false
   let unmodeled_modules : Array[String] = []
   let unmodeled_flags : Array[String] = []
   let state_clauses : Array[StateMatchClause] = []
-  let mut has_error = false
+  // Recover at the next physical line. A malformed rule cannot enter the
+  // policy, and repeated invalid tokens must not amplify diagnostics.
   let mut pending_neg = false
   while idx < tokens.length() {
     let tok = tokens[idx]
@@ -839,7 +866,7 @@ fn parse_rule_line(
             message: "duplicate negation '!' in rule",
             span: tok.span,
           })
-          has_error = true
+          return
         }
         pending_neg = true
         idx += 1
@@ -847,72 +874,101 @@ fn parse_rule_line(
       Flag(flag) => {
         idx += 1
         // Allow legacy post-flag negation syntax: `-s ! 10.0.0.0/8`
-        if idx < tokens.length() && tokens[idx].kind == Bang {
+        // After a flag with no argument (e.g. --syn), a following '! -s'
+        // belongs to the source selector.
+        if idx + 1 < tokens.length() &&
+          tokens[idx].kind == Bang &&
+          !is_flag_or_bang(tokens[idx + 1].kind) {
           if pending_neg {
             diagnostics.push({
               code: "PARSE004",
               message: "double negation around flag '\{flag}'",
               span: tokens[idx].span,
             })
-            has_error = true
+            return
           }
           pending_neg = true
           idx += 1
         }
         let neg = pending_neg
         pending_neg = false
+        if neg &&
+          flag
+          is ("-j"
+          | "--jump"
+          | "-g"
+          | "--goto"
+          | "-m"
+          | "--match"
+          | "--comment"
+          | "--reject-with"
+          | "--log-prefix"
+          | "--log-level") {
+          diagnostics.push({
+            code: "PARSE004",
+            message: "negation is not supported for '\{flag}'",
+            span: tok.span,
+          })
+          return
+        }
         match flag {
           "-s" | "--source" | "--src" =>
             match consume_text_arg(tokens, idx, flag, tok.span, diagnostics) {
               Some((val, val_span, next_idx)) => {
                 idx = next_idx
                 match parse_family_cidr(val, is_ipv6) {
-                  Some(r) => {
+                  Some(r) =>
                     if has_src_ip {
+                      // Repeated selectors have no single reliable bound.
+                      // Keep the field unknown even for static flow analysis.
                       has_unmodeled_match = true
                       push_unique_string(unmodeled_flags, flag)
+                      src_ip = any_ip
+                      negate_src_ip = false
+                    } else {
+                      src_ip = r
+                      has_src_ip = true
+                      negate_src_ip = neg
                     }
-                    src_ip = r
-                    has_src_ip = true
-                    negate_src_ip = negate_src_ip || neg
-                  }
                   None => {
                     diagnostics.push({
                       code: "PARSE005",
                       message: "invalid \{family_label(is_ipv6)} source CIDR '\{val}'",
                       span: val_span,
                     })
-                    has_error = true
+                    return
                   }
                 }
               }
-              None => has_error = true
+              None => return
             }
           "-d" | "--destination" | "--dst" =>
             match consume_text_arg(tokens, idx, flag, tok.span, diagnostics) {
               Some((val, val_span, next_idx)) => {
                 idx = next_idx
                 match parse_family_cidr(val, is_ipv6) {
-                  Some(r) => {
+                  Some(r) =>
                     if has_dst_ip {
                       has_unmodeled_match = true
                       push_unique_string(unmodeled_flags, flag)
+                      dst_ip = any_ip
+                      negate_dst_ip = false
+                    } else {
+                      dst_ip = r
+                      has_dst_ip = true
+                      negate_dst_ip = neg
                     }
-                    dst_ip = r
-                    has_dst_ip = true
-                    negate_dst_ip = negate_dst_ip || neg
-                  }
                   None => {
                     diagnostics.push({
                       code: "PARSE005",
                       message: "invalid \{family_label(is_ipv6)} destination CIDR '\{val}'",
                       span: val_span,
                     })
-                    has_error = true
+                    return
                   }
                 }
               }
-              None => has_error = true
+              None => return
             }
           "-p" | "--protocol" =>
             match consume_text_arg(tokens, idx, flag, tok.span, diagnostics) {
@@ -922,10 +978,20 @@ fn parse_rule_line(
                   Some(p) => {
                     if has_proto {
                       has_unmodeled_match = true
+                      has_ambiguous_proto = true
                       push_unique_string(unmodeled_flags, flag)
+                      // A transport module requires agreement across all
+                      // protocol selectors, independent of their order.
+                      if p != proto {
+                        proto = Any
+                      }
+                    } else {
+                      proto = p
+                      has_proto = true
                     }
-                    proto = p
-                    has_proto = true
+                    if !(p is (Tcp | Udp)) {
+                      has_non_transport_proto = true
+                    }
                     negate_proto = negate_proto || neg
                   }
                   None => {
@@ -934,11 +1000,11 @@ fn parse_rule_line(
                       message: "invalid protocol '\{val}'",
                       span: val_span,
                     })
-                    has_error = true
+                    return
                   }
                 }
               }
-              None => has_error = true
+              None => return
             }
           "--sport" | "--source-port" =>
             match consume_text_arg(tokens, idx, flag, tok.span, diagnostics) {
@@ -962,11 +1028,11 @@ fn parse_rule_line(
                       message: "invalid source port range '\{val}'",
                       span: val_span,
                     })
-                    has_error = true
+                    return
                   }
                 }
               }
-              None => has_error = true
+              None => return
             }
           "--sports" | "--source-ports" =>
             // Enforce `iptables-extensions(8)` 15-port slot limit before merging intervals,
@@ -995,11 +1061,11 @@ fn parse_rule_line(
                       message: "invalid multiport source port list '\{val}': \{reason}",
                       span: val_span,
                     })
-                    has_error = true
+                    return
                   }
                 }
               }
-              None => has_error = true
+              None => return
             }
           "--dport" | "--destination-port" =>
             match consume_text_arg(tokens, idx, flag, tok.span, diagnostics) {
@@ -1023,11 +1089,11 @@ fn parse_rule_line(
                       message: "invalid destination port range '\{val}'",
                       span: val_span,
                     })
-                    has_error = true
+                    return
                   }
                 }
               }
-              None => has_error = true
+              None => return
             }
           "--dports" | "--destination-ports" =>
             // Parse `-m multiport --dports` directly into `MatchSpace.dst_port` (`PortSet`),
@@ -1057,29 +1123,55 @@ fn parse_rule_line(
                       message: "invalid multiport destination port list '\{val}': \{reason}",
                       span: val_span,
                     })
-                    has_error = true
+                    return
                   }
                 }
               }
-              None => has_error = true
+              None => return
             }
-          "-i" | "--in-interface" =>
+          "--ports" =>
+            // Either source OR destination can match. Validate the syntax but
+            // keep this disjunction opaque in the product-shaped match space.
+            match consume_text_arg(tokens, idx, flag, tok.span, diagnostics) {
+              Some((val, val_span, next_idx)) => {
+                idx = next_idx
+                if parse_iptables_multiport_list(val) is Err(reason) {
+                  diagnostics.push({
+                    code: "PARSE006",
+                    message: "invalid multiport port list '\{val}': \{reason}",
+                    span: val_span,
+                  })
+                  return
+                }
+                has_unmodeled_match = true
+                multiport_had_unmodeled = true
+                push_unique_string(unmodeled_flags, flag)
+              }
+              None => return
+            }
+          "-i" | "--in-interface" | "-o" | "--out-interface" =>
             match consume_text_arg(tokens, idx, flag, tok.span, diagnostics) {
               Some((val, _, next_idx)) => {
                 idx = next_idx
-                in_iface = Some(val)
-                negate_in_iface = negate_in_iface || neg
+                let inbound = flag is ("-i" | "--in-interface")
+                if (inbound && in_iface is Some(_)) ||
+                  (!inbound && out_iface is Some(_)) {
+                  diagnostics.push({
+                    code: "PARSE004",
+                    message: "duplicate interface selector '\{flag}'",
+                    span: tok.span,
+                  })
+                  return
+                }
+                if inbound {
+                  in_iface = Some(val)
+                  negate_in_iface = neg
+                } else {
+                  out_iface = Some(val)
+                  negate_out_iface = neg
+                }
               }
-              None => has_error = true
-            }
-          "-o" | "--out-interface" =>
-            match consume_text_arg(tokens, idx, flag, tok.span, diagnostics) {
-              Some((val, _, next_idx)) => {
-                idx = next_idx
-                out_iface = Some(val)
-                negate_out_iface = negate_out_iface || neg
-              }
-              None => has_error = true
+              None => return
             }
           "-m" | "--match" =>
             match consume_text_arg(tokens, idx, flag, tok.span, diagnostics) {
@@ -1087,7 +1179,9 @@ fn parse_rule_line(
                 idx = next_idx
                 let lower = mod_name.to_lower()
                 match lower {
-                  "tcp" | "udp" | "comment" => ()
+                  "tcp" => has_tcp_module = true
+                  "udp" => has_udp_module = true
+                  "comment" => ()
                   "multiport" => saw_multiport_module = true
                   _ => {
                     has_unmodeled_match = true
@@ -1095,24 +1189,29 @@ fn parse_rule_line(
                   }
                 }
               }
-              None => has_error = true
+              None => return
             }
           "--ctstate" | "--state" =>
             // Record raw connection-tracking state facts without embedding analyzer heuristics.
             match consume_text_arg(tokens, idx, flag, tok.span, diagnostics) {
-              Some((val, _, next_idx)) => {
+              Some((val, val_span, next_idx)) => {
                 idx = next_idx
                 has_unmodeled_match = true
                 let states : Array[String] = []
                 for part in val.split(",") {
-                  let st = part.to_owned().to_upper()
-                  if st.length() > 0 {
-                    states.push(st)
+                  if part.length() == 0 {
+                    diagnostics.push({
+                      code: "PARSE004",
+                      message: "empty state in '\{flag}' list",
+                      span: val_span,
+                    })
+                    return
                   }
+                  states.push(part.to_owned().to_upper())
                 }
                 state_clauses.push({ flag, states, negated: neg, })
               }
-              None => has_error = true
+              None => return
             }
           "--comment" =>
             match consume_text_arg(tokens, idx, flag, tok.span, diagnostics) {
@@ -1120,7 +1219,7 @@ fn parse_rule_line(
                 idx = next_idx
                 comment = Some(val)
               }
-              None => has_error = true
+              None => return
             }
           "-j" | "--jump" =>
             match consume_text_arg(tokens, idx, flag, tok.span, diagnostics) {
@@ -1132,12 +1231,12 @@ fn parse_rule_line(
                     message: "duplicate '-j'/'-g' action in rule",
                     span: target_span,
                   })
-                  has_error = true
+                  return
                 } else {
                   action = Some(parse_action(target))
                 }
               }
-              None => has_error = true
+              None => return
             }
           "-g" | "--goto" =>
             match consume_text_arg(tokens, idx, flag, tok.span, diagnostics) {
@@ -1149,7 +1248,7 @@ fn parse_rule_line(
                     message: "duplicate '-j'/'-g' action in rule",
                     span: target_span,
                   })
-                  has_error = true
+                  return
                 } else if is_builtin_verdict_target(target) ||
                   is_builtin_chain_in_table(tb.name, target) {
                   diagnostics.push({
@@ -1157,25 +1256,42 @@ fn parse_rule_line(
                     message: "'-g'/'--goto' requires a user-defined chain target, not built-in target '\{target}'",
                     span: target_span,
                   })
-                  has_error = true
+                  return
                 } else {
                   action = Some(Goto(target))
                 }
               }
-              None => has_error = true
+              None => return
             }
           "--reject-with" | "--log-prefix" | "--log-level" =>
             match consume_text_arg(tokens, idx, flag, tok.span, diagnostics) {
-              Some((_, _, next_idx)) => idx = next_idx
-              None => has_error = true
+              Some((_, _, next_idx)) => {
+                idx = next_idx
+                if flag == "--reject-with" {
+                  requires_reject = true
+                } else {
+                  requires_log = true
+                }
+              }
+              None => return
             }
           _ => {
-            // Gracefully preserve all unknown module flags (e.g. --limit, --match-set, --syn,
-            // --tcp-flags, --ports) without dropping subsequent flags.
-            has_unmodeled_match = true
-            if flag == "--ports" {
-              multiport_had_unmodeled = true
+            // In save format a target is a separate argument. Treating an
+            // attached -jACCEPT as an extension would turn it into Count.
+            if flag.has_prefix("-j") ||
+              flag.has_prefix("-g") ||
+              flag.has_prefix("--jump=") ||
+              flag.has_prefix("--goto=") {
+              diagnostics.push({
+                code: "PARSE004",
+                message: "separate the jump or goto option from its target with whitespace",
+                span: tok.span,
+              })
+              return
             }
+            // Gracefully preserve all unknown module flags (e.g. --limit, --match-set, --syn,
+            // --tcp-flags) without dropping subsequent flags.
+            has_unmodeled_match = true
             push_unique_string(unmodeled_flags, flag)
             while idx < tokens.length() && !is_flag_or_bang(tokens[idx].kind) {
               idx += 1
@@ -1189,8 +1305,7 @@ fn parse_rule_line(
           message: "unexpected token in rule",
           span: tok.span,
         })
-        has_error = true
-        idx += 1
+        return
       }
     }
   }
@@ -1200,28 +1315,47 @@ fn parse_rule_line(
       message: "dangling negation '!' at end of rule",
       span: line_span,
     })
-    has_error = true
+    return
   }
-  if (has_src_port || has_dst_port) && !(proto == Tcp || proto == Udp) {
+  if (has_src_port || has_dst_port || multiport_had_unmodeled) &&
+    (negate_proto || !has_proto || has_non_transport_proto) {
     diagnostics.push({
       code: "PARSE006",
-      message: "port match (--sport/--dport) requires explicit '-p tcp' or '-p udp'",
+      message: "port match requires explicit '-p tcp' or '-p udp'",
       span: line_span,
     })
-    has_error = true
+    return
+  } else if (has_tcp_module && (negate_proto || proto != Tcp)) ||
+    (has_udp_module && (negate_proto || proto != Udp)) {
+    diagnostics.push({
+      code: "PARSE006",
+      message: "tcp/udp match module requires a matching positive protocol selector",
+      span: line_span,
+    })
+    return
   }
   // Per `iptables(8)`, omitting `-j` and `-g` is a valid counter-only rule.
   let resolved_action = match action {
     Some(a) => a
     None => Count
   }
-  if has_error {
+  if (requires_reject && resolved_action != Reject) ||
+    (requires_log && resolved_action != Log) {
+    diagnostics.push({
+      code: "PARSE004",
+      message: "target-specific option requires its corresponding REJECT or LOG action",
+      span: line_span,
+    })
     return
   }
   if saw_multiport_module &&
     (!used_modeled_multiport || multiport_had_unmodeled) {
     has_unmodeled_match = true
     push_unique_string(unmodeled_modules, "multiport")
+  }
+  if has_ambiguous_proto {
+    proto = Any
+    negate_proto = false
   }
   let effective_src_ports = if has_ambiguous_src_port {
     PortSet::any()
@@ -1260,8 +1394,8 @@ fn parse_rule_line(
     negate_src_ip,
     negate_dst_ip,
     negate_proto,
-    negate_src_port,
-    negate_dst_port,
+    negate_src_port: !has_ambiguous_src_port && negate_src_port,
+    negate_dst_port: !has_ambiguous_dst_port && negate_dst_port,
     in_iface,
     out_iface,
     negate_in_iface,
@@ -1280,25 +1414,7 @@ fn parse_rule_line(
   }
   let rules = tb.chains[chain_idx].rules
   if is_insert {
-    let pos_1based = match insert_pos {
-      Some(p) => p
-      None => 1
-    }
-    // Per `libiptc` (`iptc_insert_entry`), valid 1-based insertion indices are `1..=len + 1`.
-    // Out-of-bounds indices fail closed with `PARSE004` rather than silently appending.
-    if pos_1based > rules.length() + 1 {
-      let err_span = match insert_pos_span {
-        Some(s) => s
-        None => line_span
-      }
-      diagnostics.push({
-        code: "PARSE004",
-        message: "insert index \{pos_1based} out of bounds for chain '\{chain_name}' (valid range: 1..\{rules.length() + 1})",
-        span: err_span,
-      })
-      return
-    }
-    rules.insert(pos_1based - 1, rule)
+    rules.insert(insert_pos - 1, rule)
   } else {
     rules.push(rule)
   }
@@ -1323,7 +1439,8 @@ fn consume_text_arg(
   }
   let tok = tokens[idx]
   match tok.kind {
-    Word(s) | Quoted(s) => Some((s, tok.span, idx + 1))
+    Word(s) | Quoted(s) if s.length() > 0 ||
+      flag is ("--comment" | "--log-prefix") => Some((s, tok.span, idx + 1))
     _ => {
       diagnostics.push({
         code: "PARSE004",
@@ -1481,27 +1598,24 @@ fn push_unique_string(arr : Array[String], value : String) -> Unit {
 /// `xt_multiport` kernel limit of at most 15 port slots **before** interval coalescing
 /// (each single port consumes 1 slot; each `start:end` range consumes 2 slots).
 fn parse_iptables_multiport_list(raw : String) -> Result[PortSet, String] {
-  let parts = raw.split(",").collect()
-  if parts.is_empty() {
-    return Err("empty port list")
-  }
   let ranges : Array[PortRange] = []
   let mut slots = 0
-  for part in parts {
+  for part in raw.split(",") {
     let item = part.to_owned()
     if item.length() == 0 {
       return Err("empty entry in port list")
     }
     match PortRange::parse(item) {
       Some(pr) => {
-        slots += if pr.start == pr.end { 1 } else { 2 }
+        // Count the original syntax even when the endpoints coincide.
+        slots += if item.contains(":") || item.contains("-") { 2 } else { 1 }
+        if slots > 15 {
+          return Err("exceeds iptables multiport 15-port slot limit")
+        }
         ranges.push(pr)
       }
       None => return Err("malformed port or range '\{item}'")
     }
-  }
-  if slots > 15 {
-    return Err("exceeds iptables multiport 15-port slot limit (\{slots} slots)")
   }
   match PortSet::from_ranges(ranges) {
     Some(ps) => Ok(ps)

@@ -381,11 +381,8 @@ fn trace_tuple_ambiguity(rule : Rule) -> TraceTupleAmbiguity {
         ambiguity.src_port = true
       "--dport" | "--destination-port" | "--dports" | "--destination-ports" =>
         ambiguity.dst_port = true
-      // `-m multiport --ports` matches either transport port, so both are lossy.
-      "--ports" => {
-        ambiguity.src_port = true
-        ambiguity.dst_port = true
-      }
+      // --ports is a separate opaque disjunction. It does not overwrite a
+      // modeled --sport or --dport, which can still prove a mismatch.
       _ => ()
     }
   }

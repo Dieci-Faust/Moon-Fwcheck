@@ -75,6 +75,50 @@ test "ipv4 radix trie covering and covered prefix queries" {
 }
 
 ///|
+test "every IPv4 and IPv6 prefix length round-trips and agrees with trie coverage" {
+  let v4 : @moon_fwcheck.Ipv4Trie[Int32] = @moon_fwcheck.Ipv4Trie::new()
+  let v6 : @moon_fwcheck.Ipv6Trie[Int32] = @moon_fwcheck.Ipv6Trie::new()
+  // Insert even lengths before odd lengths, with nonzero host bits.
+  for i in 0..<33 {
+    let n = 2 * i % 33
+    v4.insert(@moon_fwcheck.Ipv4Cidr::parse("192.0.2.171/\{n}").unwrap(), n)
+  }
+  for i in 0..<129 {
+    let n = 2 * i % 129
+    v6.insert(
+      @moon_fwcheck.Ipv6Cidr::parse(
+        "2001:db8:5a5a:aaaa:5555:bbbb:ffff:abcd/\{n}",
+      ).unwrap(),
+      n,
+    )
+  }
+  for n in 0..<33 {
+    let cidr = @moon_fwcheck.Ipv4Cidr::parse("192.0.2.171/\{n}").unwrap()
+    let range = cidr.to_range()
+    let canonical = range.to_cidr().unwrap()
+    assert_eq(canonical.prefix_len, n)
+    assert_eq(canonical.to_range(), range)
+    assert_eq(v4.covering_prefixes(canonical).length(), n + 1)
+    assert_eq(v4.covered_prefixes(canonical).length(), 33 - n)
+  }
+  for n in 0..<129 {
+    let cidr = @moon_fwcheck.Ipv6Cidr::parse(
+      "2001:db8:5a5a:aaaa:5555:bbbb:ffff:abcd/\{n}",
+    ).unwrap()
+    let range = cidr.to_range()
+    let canonical = range.to_cidr().unwrap()
+    assert_eq(canonical.prefix_len, n)
+    assert_eq(canonical.to_range(), range)
+    assert_eq(v6.covering_prefixes(canonical).length(), n + 1)
+    assert_eq(v6.covered_prefixes(canonical).length(), 129 - n)
+  }
+  let mapped = @moon_fwcheck.IpRange::parse_cidr("::ffff:0:0/96").unwrap()
+  assert_true(mapped.is_v6())
+  assert_false(mapped.overlaps(@moon_fwcheck.IpRange::any_v4()))
+  assert_true(@moon_fwcheck.IpRange::parse_cidr("::ffff:192.0.2.1") is None)
+}
+
+///|
 test "ipv6 radix trie path compression, LPM, and coverage across 64-bit boundary" {
   let trie : @moon_fwcheck.Ipv6Trie[String] = @moon_fwcheck.Ipv6Trie::new()
   // Inserting 2 sparse /128 host routes uses only 3 compressed nodes instead of ~256!

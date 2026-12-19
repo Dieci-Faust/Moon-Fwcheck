@@ -197,7 +197,11 @@ priv struct FlowEvalBudget {
   mut occlusion_candidate_visits : Int32
   mut occlusion_comparisons : Int32
   mut overlap_comparisons : Int32
+  mut overlap_reports : Int32
+  mut overlap_truncated : Bool
+  mut depth_limit_span : SourceSpan?
   mut budget_exhausted : Bool
+  mut target_indices : Map[String, Int32]?
   memo : Array[SubchainMemoEntry]
 }
 
@@ -255,13 +259,17 @@ priv struct SensitiveChannelKey {
 }
 
 ///|
-/// Records a rule-level exposure diagnostic already emitted on a specific `(line, port, proto)`
-/// so policy-wide aggregate `ACCEPT` coverage never duplicates an already-reported rule (P1-1).
-#derive(Eq)
-priv struct ReportedRuleChannel {
-  line : Int32
-  port : Int32
-  proto : Protocol
+/// Deduplicate findings by (entry hook, source line). A shared leaf can be
+/// fully exposed on INPUT yet contribute only one fragment on FORWARD.
+priv struct ReportedFindings {
+  direct : Map[(String, Int32), Array[SensitiveChannelKey]]
+  gated : Map[(String, Int32), Array[SensitiveChannelKey]]
+  unknown : Map[(String, Int32), Unit]
+}
+
+///|
+fn ReportedFindings::new() -> ReportedFindings {
+  { direct: Map([]), gated: Map([]), unknown: Map([]), }
 }
 
 ///|
@@ -311,6 +319,23 @@ let max_total_inbound_expansions_floor : Int32 = 256
 ///|
 /// Minimum shared recursive rule-step budget for control-flow evaluation across a table (P2-1).
 let min_flow_step_budget : Int32 = 4096
+
+///|
+/// Pairwise partial overlaps can produce quadratic output. Bound FW003
+/// independently from flow evaluation so the rest of the audit can finish.
+let max_overlap_reports : Int32 = 4096
+
+///|
+/// A linear step budget alone cannot bound the call stack of a long chain.
+let max_flow_depth : Int32 = 64
+
+///|
+/// Per-path explanation budget. Each opaque rule contributes a distinct
+/// source line even when all of its options are identical.
+let max_flow_reasons : Int32 = 64
+
+///|
+let omitted_flow_reasons : String = "... additional flow reasons omitted"
 
 ///|
 /// Maximum memoized subchain summaries retained per table analysis pass (P2-1).
@@ -375,8 +400,26 @@ fn new_flow_eval_budget(step_budget : Int32) -> FlowEvalBudget {
     occlusion_candidate_visits: 0,
     occlusion_comparisons: 0,
     overlap_comparisons: 0,
+    overlap_reports: 0,
+    overlap_truncated: false,
+    depth_limit_span: None,
     budget_exhausted: false,
+    target_indices: None,
     memo: [],
+  }
+}
+
+///|
+/// Multiply a non-negative count by a positive scaling factor without wrapping.
+fn scaled_budget(count : Int32, scale : Int32, floor : Int32) -> Int32 {
+  if count > 2147483647 / scale {
+    return 2147483647
+  }
+  let scaled = count * scale
+  if scaled > floor {
+    scaled
+  } else {
+    floor
   }
 }
 
@@ -385,14 +428,9 @@ fn new_flow_eval_budget(step_budget : Int32) -> FlowEvalBudget {
 fn default_table_step_budget(table : Table) -> Int32 {
   let mut rule_count = 0
   for chain in table.chains {
-    rule_count += chain.rules.length()
+    rule_count = saturating_add_counter(rule_count, chain.rules.length())
   }
-  let scaled = rule_count * 32
-  if scaled > min_flow_step_budget {
-    scaled
-  } else {
-    min_flow_step_budget
-  }
+  scaled_budget(rule_count, 32, min_flow_step_budget)
 }
 
 ///|
@@ -535,9 +573,7 @@ fn analyze_table_rules_with_budget(
   // Precompute context-independent static rule occlusion ONCE per chain and reuse across
   // both context propagation and chain rule analysis (P2-1).
   let stats = compute_inbound_contexts_with_budget(table, budget)
-  let reported_direct : Array[ReportedRuleChannel] = []
-  let reported_gated : Array[ReportedRuleChannel] = []
-  let reported_unknown_lines : Array[Int32] = []
+  let reported = ReportedFindings::new()
   let emitted_gated : Array[EmittedGatedDiag] = []
   let promoted_direct : Array[ConfirmedExposure] = []
   let entry_chains : Array[Chain] = []
@@ -553,9 +589,7 @@ fn analyze_table_rules_with_budget(
       stats.occlusion_per_chain[i],
       stats.contexts_per_chain[i],
       budget,
-      reported_direct,
-      reported_gated,
-      reported_unknown_lines,
+      reported,
       emitted_gated,
       promoted_direct,
       false,
@@ -589,9 +623,7 @@ fn analyze_table_rules_with_budget(
       Some(table),
       entry_chain,
       budget,
-      reported_direct,
-      reported_gated,
-      reported_unknown_lines,
+      reported,
       promoted_direct,
       diagnostics,
     )
@@ -628,6 +660,19 @@ fn analyze_table_rules_with_budget(
       })
     }
   }
+  if budget.depth_limit_span is Some(span) {
+    diagnostics.push({
+      code: "FW008",
+      severity: Info,
+      table: table.name,
+      chain: "",
+      line: span.line,
+      span,
+      related_line: None,
+      related_span: None,
+      message: "flow evaluation depth limit (\{max_flow_depth} active chains) exceeded in table '\{table.name}'. Review truncated call paths manually.",
+    })
+  }
   if table_is_incomplete(table) {
     downgrade_incomplete_table_exposures(table, diagnostics)
     append_incomplete_table_notice(table, diagnostics)
@@ -656,17 +701,14 @@ pub fn analyze_chain_rules(
   } else {
     []
   }
-  let scaled = chain.rules.length() * 32
-  let step_budget = if scaled > min_flow_step_budget {
-    scaled
-  } else {
-    min_flow_step_budget
-  }
+  let step_budget = scaled_budget(
+    chain.rules.length(),
+    32,
+    min_flow_step_budget,
+  )
   let budget = new_flow_eval_budget(step_budget)
   let chain_occlusion = compute_chain_occlusion(chain, budget)
-  let reported_direct : Array[ReportedRuleChannel] = []
-  let reported_gated : Array[ReportedRuleChannel] = []
-  let reported_unknown_lines : Array[Int32] = []
+  let reported = ReportedFindings::new()
   let emitted_gated : Array[EmittedGatedDiag] = []
   let promoted_direct : Array[ConfirmedExposure] = []
   let diagnostics : Array[Diagnostic] = []
@@ -677,9 +719,7 @@ pub fn analyze_chain_rules(
     chain_occlusion,
     inbound_contexts,
     budget,
-    reported_direct,
-    reported_gated,
-    reported_unknown_lines,
+    reported,
     emitted_gated,
     promoted_direct,
     true,
@@ -733,6 +773,27 @@ fn compute_inbound_contexts_with_budget(
 }
 
 ///|
+/// Build the callable chain index once for this table. Excluding built-in
+/// targets here keeps propagation, downstream truncation and recursive flow
+/// evaluation consistent with topology and packet tracing.
+fn FlowEvalBudget::call_targets(
+  self : FlowEvalBudget,
+  table : Table,
+) -> Map[String, Int32] {
+  if self.target_indices is Some(index) {
+    return index
+  }
+  let index : Map[String, Int32] = Map([])
+  for i, chain in table.chains {
+    if !is_builtin_chain_in_table(table.name, chain.name) {
+      index[chain.name] = i
+    }
+  }
+  self.target_indices = Some(index)
+  index
+}
+
+///|
 /// Context-propagation core reusing precomputed context-independent per-chain occlusion
 /// (`table_occlusion[chain_idx][rule_idx]`, P2-1).
 fn compute_inbound_contexts_with_occlusion(
@@ -766,10 +827,7 @@ fn compute_inbound_contexts_with_occlusion(
       max_total_expansions: max_total_inbound_expansions_floor,
     }
   }
-  let chain_index : Map[String, Int32] = Map([])
-  for i in 0..<n {
-    chain_index[table.chains[i].name] = i
-  }
+  let chain_index = budget.call_targets(table)
   // Precompute the index of the last live in-table Jump/Goto rule per chain so expansions
   // never step flow states past trailing rules with no downstream edges.
   let last_edge_per_chain : Array[Int32] = []
@@ -794,12 +852,9 @@ fn compute_inbound_contexts_with_occlusion(
       queue.push((i, root))
     }
   }
-  let scaled_cap = n * max_inbound_expansions_per_chain
-  let max_total_expansions = if scaled_cap > max_total_inbound_expansions_floor {
-    scaled_cap
-  } else {
-    max_total_inbound_expansions_floor
-  }
+  let max_total_expansions = scaled_budget(
+    n, max_inbound_expansions_per_chain, max_total_inbound_expansions_floor,
+  )
   let channels = sensitive_channels_catalog()
   let any_src = if table.is_ipv6 {
     IpRange::any_v6()
@@ -1600,36 +1655,31 @@ fn merge_iface_constraints(
 }
 
 ///|
-/// Intersects `boxes` against a narrowed `(dst_ip, src_port, extra_ifaces)` target region,
-/// returning `(intersected_boxes, overflow)` bounded by `max_probe_boxes` (P1-2, P1-3).
+/// Intersects the surviving boxes with a target region. Subtract a caller's
+/// negated source CIDR here so excluded addresses stay excluded in child chains.
 fn intersect_boxes_with_target(
   boxes : Array[ProbeBox],
   dst_ip : IpRange,
   src_port : PortSet,
   extra_ifaces : Array[IfaceConstraint],
+  exclude_src? : IpRange,
 ) -> (Array[ProbeBox], Bool) {
   let out : Array[ProbeBox] = []
   let mut overflow = false
   for b in boxes {
-    match merge_iface_constraints(b.ifaces, extra_ifaces) {
-      None => ()
-      Some(merged_ifaces) =>
-        match b.dst_ip.intersect(dst_ip) {
-          None => ()
-          Some(di) =>
-            match b.src_port.intersect(src_port) {
-              None => ()
-              Some(sp) =>
-                if push_bounded_box(out, {
-                    src_ip: b.src_ip,
-                    dst_ip: di,
-                    src_port: sp,
-                    ifaces: merged_ifaces,
-                  }) {
-                  overflow = true
-                }
-            }
-        }
+    guard merge_iface_constraints(b.ifaces, extra_ifaces) is Some(ifaces) else {
+      continue
+    }
+    guard b.dst_ip.intersect(dst_ip) is Some(di) else { continue }
+    guard b.src_port.intersect(src_port) is Some(sp) else { continue }
+    let sources = match exclude_src {
+      Some(excluded) => subtract_ip_range(b.src_ip, excluded)
+      None => [b.src_ip]
+    }
+    for src_ip in sources {
+      if push_bounded_box(out, { src_ip, dst_ip: di, src_port: sp, ifaces, }) {
+        overflow = true
+      }
     }
   }
   (out, overflow)
@@ -1660,12 +1710,15 @@ fn narrow_context_by_rule(
     Some(cs) => cs
     None => return []
   }
-  if rule.negate_src_ip {
+  let exclude_src = if rule.negate_src_ip {
     if rule.match_space.src_ip.is_any() {
       return []
     }
+    Some(rule.match_space.src_ip)
   } else if !rule.match_space.src_ip.is_any() {
     return []
+  } else {
+    None
   }
   let next_dst_ips = narrow_ip_range(
     ctx.dst_ip,
@@ -1725,12 +1778,14 @@ fn narrow_context_by_rule(
         dst_ip,
         next_src_port,
         next_iface_constraints,
+        exclude_src?,
       )
       let (next_may, ov2) = intersect_boxes_with_target(
         st.rem_may,
         dst_ip,
         next_src_port,
         next_iface_constraints,
+        exclude_src?,
       )
       let overflow = st.overflow_may_return || ov1 || ov2
       let is_full = next_def == [full_box] && next_may.is_empty() && !overflow
@@ -1795,6 +1850,13 @@ fn subtract_port_set(a : PortSet, b : PortSet) -> PortSet? {
 }
 
 ///|
+/// A specific IPv4-mapped prefix merits a dual-stack review. A broader IPv6
+/// range (including the implicit wildcard) is not evidence of such intent.
+let mapped_v6_block : IpRange = V6(
+  Ipv6Cidr::parse("::ffff:0:0/96").unwrap().to_range(),
+)
+
+///|
 /// Internal chain analyzer parameterized by optional parent `Table`, precomputed chain occlusion
 /// (`chain_occlusion[j]`, P2-1), satisfiable inbound contexts, shared `FlowEvalBudget`, and
 /// exposure deduplication/promotion tables.
@@ -1809,9 +1871,7 @@ fn analyze_chain_rules_internal(
   chain_occlusion : Array[Int32?],
   inbound_contexts : Array[InboundContext],
   budget : FlowEvalBudget,
-  reported_direct : Array[ReportedRuleChannel],
-  reported_gated : Array[ReportedRuleChannel],
-  reported_unknown_lines : Array[Int32],
+  reported : ReportedFindings,
   emitted_gated : Array[EmittedGatedDiag],
   promoted_direct : Array[ConfirmedExposure],
   audit_entry_inline : Bool,
@@ -1833,6 +1893,23 @@ fn analyze_chain_rules_internal(
   let visited : Array[String] = [chain.name]
   for j in 0..<rules.length() {
     let cur = rules[j]
+    if chain.is_ipv6 &&
+      (
+        mapped_v6_block.contains(cur.match_space.src_ip) ||
+        mapped_v6_block.contains(cur.match_space.dst_ip)
+      ) {
+      diagnostics.push({
+        code: "FW008",
+        severity: Info,
+        table: table_name,
+        chain: chain.name,
+        line: cur.line,
+        span: cur.span,
+        related_line: None,
+        related_span: None,
+        message: "IPv4-mapped IPv6 selector within ::ffff:0:0/96. This rule only models IPv6. Review the corresponding IPv4 policy separately.",
+      })
+    }
     // 1. Reuse precomputed context-independent occlusion (FW001 / FW002, P2-1).
     if chain_occlusion[j] is Some(i) {
       let prev = rules[i]
@@ -1864,7 +1941,9 @@ fn analyze_chain_rules_internal(
       continue
     }
     // 2. Check partial conflicting overlap (FW003) between two live exact allow/deny verdict rules.
-    if cur.action.is_terminal_verdict() && cur.is_exact_match_space() {
+    if !budget.overlap_truncated &&
+      cur.action.is_terminal_verdict() &&
+      cur.is_exact_match_space() {
       let opposite_index = if is_allow_action(cur.action) {
         overlap_index.deny
       } else {
@@ -1885,6 +1964,22 @@ fn analyze_chain_rules_internal(
           prev.overlaps_match(cur) &&
           !prev.covers_match(cur) &&
           !cur.covers_match(prev) {
+          if budget.overlap_reports >= max_overlap_reports {
+            budget.overlap_truncated = true
+            diagnostics.push({
+              code: "FW008",
+              severity: Info,
+              table: table_name,
+              chain: chain.name,
+              line: cur.line,
+              span: cur.span,
+              related_line: Some(prev.line),
+              related_span: Some(prev.span),
+              message: "FW003 report limit (\{max_overlap_reports}) reached. Further conflicting pairs in this analysis were omitted. Review remaining rules manually.",
+            })
+            break
+          }
+          budget.overlap_reports += 1
           diagnostics.push({
             code: "FW003",
             severity: Warning,
@@ -1908,9 +2003,7 @@ fn analyze_chain_rules_internal(
         inbound_contexts,
         channels,
         prefix_states,
-        reported_direct,
-        reported_gated,
-        reported_unknown_lines,
+        reported,
         emitted_gated,
         diagnostics,
       )
@@ -1932,7 +2025,9 @@ fn analyze_chain_rules_internal(
       }
     }
     // 4. Index live exact terminal-verdict rules into the protocol/port/IP overlap index once.
-    if cur.action.is_terminal_verdict() && cur.is_exact_match_space() {
+    if !budget.overlap_truncated &&
+      cur.action.is_terminal_verdict() &&
+      cur.is_exact_match_space() {
       let same_polarity_index = if is_allow_action(cur.action) {
         overlap_index.allow
       } else {
@@ -1944,8 +2039,7 @@ fn analyze_chain_rules_internal(
   // 5. In standalone `analyze_chain_rules`, run entry-hook default-policy + aggregate audit inline.
   if audit_entry_inline && is_inbound_entry_hook(table_name, chain) {
     audit_entry_hook_policy(
-      table_name, table_opt, chain, budget, reported_direct, reported_gated, reported_unknown_lines,
-      promoted_direct, diagnostics,
+      table_name, table_opt, chain, budget, reported, promoted_direct, diagnostics,
     )
   }
 }
@@ -1962,9 +2056,7 @@ fn audit_entry_hook_policy(
   table_opt : Table?,
   chain : Chain,
   budget : FlowEvalBudget,
-  reported_direct : Array[ReportedRuleChannel],
-  reported_gated : Array[ReportedRuleChannel],
-  reported_unknown_lines : Array[Int32],
+  reported : ReportedFindings,
   promoted_direct : Array[ConfirmedExposure],
   diagnostics : Array[Diagnostic],
 ) -> Unit {
@@ -1992,6 +2084,8 @@ fn audit_entry_hook_policy(
   let mut agg_uncertain_reasons : Array[String] = []
   let budget_truncated_channels : Array[SensitiveChannelKey] = []
   let mut budget_truncated_span : SourceSpan? = None
+  let region_truncated_channels : Array[SensitiveChannelKey] = []
+  let mut region_truncated_span : SourceSpan? = None
   let agg_unk_spans : Array[SourceSpan] = []
   let mut agg_unk_reasons : Array[String] = []
   let mut has_agg_unk = false
@@ -2007,6 +2101,21 @@ fn audit_entry_hook_policy(
       visited,
       budget,
     )
+    // A dropped region may contain the only traffic reaching a later ACCEPT.
+    // Report truncation even for default DROP and no retained ACCEPT spans.
+    if !res.aborted_by_budget &&
+      (
+        res.overflow_may_return ||
+        res.overflow_may_accept_explicit ||
+        res.overflow_may_accept_any ||
+        res.overflow_may_accept_unk
+      ) {
+      region_truncated_channels.push(ch)
+      region_truncated_span = merge_min_opt_span(
+        region_truncated_span,
+        merge_min_opt_span(res.may_span, res.acc_may_span),
+      )
+    }
     let collapsed_ret_def = collapse_complementary_iface_boxes(res.ret_def)
     let uncond_ret_def = filter_unconditional_boxes(collapsed_ret_def)
     let iface_ret_def = filter_conditional_boxes(collapsed_ret_def)
@@ -2076,7 +2185,7 @@ fn audit_entry_hook_policy(
       accepted_to_boxes(res.acc_may)
     }
     let already_direct = def_confirmed ||
-      any_span_reported(acc_def_all_spans, ch, reported_direct)
+      any_span_reported(chain.name, acc_def_all_spans, ch, reported.direct)
     let mut agg_confirmed = false
     if !already_direct &&
       reaches_broad_internet(uncond_acc_def_boxes, chain.is_ipv6) {
@@ -2097,7 +2206,7 @@ fn audit_entry_hook_policy(
         push_unique_span(all_spans, sp)
       }
       let already_gated = def_uncertain ||
-        any_span_reported(all_spans, ch, reported_gated)
+        any_span_reported(chain.name, all_spans, ch, reported.gated)
       let accept_overflow = res.overflow_may_accept_explicit ||
         res.overflow_may_accept_any
       let has_concrete_accept = !all_spans.is_empty() ||
@@ -2151,7 +2260,9 @@ fn audit_entry_hook_policy(
             )
           }
         }
-      } else if !already_gated && res.aborted_by_budget {
+      } else if !already_gated &&
+        res.aborted_by_budget &&
+        budget.budget_exhausted {
         push_unique_channel(budget_truncated_channels, ch)
         budget_truncated_span = merge_min_opt_span(
           budget_truncated_span,
@@ -2164,7 +2275,7 @@ fn audit_entry_hook_policy(
     } else if !res.acc_unk.is_empty() || res.overflow_may_accept_unk {
       let unk_boxes = accepted_to_boxes(res.acc_unk)
       let unk_spans = collect_accepted_spans(res.acc_unk)
-      if !any_span_line_reported(unk_spans, reported_unknown_lines) &&
+      if !unk_spans.any(sp => reported.unknown.contains((chain.name, sp.line))) &&
         (
           res.overflow_may_accept_unk ||
           reaches_broad_internet(unk_boxes, chain.is_ipv6)
@@ -2302,6 +2413,20 @@ fn audit_entry_hook_policy(
       related_line,
       related_span,
       message: "combined ACCEPT rules at lines [\{lines_str}] with unmodeled condition(s) [\{reasons_str}] have unknown effective destination port scope; manual review required to rule out sensitive-port exposure",
+    })
+  }
+  if !region_truncated_channels.is_empty() {
+    let ports_str = format_channel_list(region_truncated_channels)
+    diagnostics.push({
+      code: "FW008",
+      severity: Info,
+      table: table_name,
+      chain: chain.name,
+      line: chain.span.line,
+      span: chain.span,
+      related_line: region_truncated_span.map(span => span.line),
+      related_span: region_truncated_span,
+      message: "flow region limit (\{max_probe_boxes} per bucket) exceeded while auditing chain '\{chain.name}' on sensitive port(s) [\{ports_str}]. Review truncated paths manually.",
     })
   }
   if !budget_truncated_channels.is_empty() {
@@ -2491,7 +2616,7 @@ fn eval_chain_for_flow(
       st.overflow_may_return = true
     }
     if has_conditional_iface_boxes(st.rem_def) {
-      st.ret_iface_reasons = merge_sorted_strings(
+      st.ret_iface_reasons = merge_flow_reasons(
         st.ret_iface_reasons,
         st.rem_iface_reasons,
       )
@@ -2507,7 +2632,7 @@ fn eval_chain_for_flow(
     if ov {
       st.overflow_may_return = true
     }
-    st.ret_may_reasons = merge_sorted_strings(
+    st.ret_may_reasons = merge_flow_reasons(
       st.ret_may_reasons,
       st.rem_may_reasons,
     )
@@ -2554,11 +2679,11 @@ fn demote_remaining_on_budget_exhaustion(
     st.rem_iface_reasons = []
     st.rem_iface_span = None
   }
-  st.rem_may_reasons = merge_sorted_strings(st.rem_may_reasons, [budget_reason])
+  st.rem_may_reasons = merge_flow_reasons(st.rem_may_reasons, [budget_reason])
   st.rem_may_span = pick_min_span(st.rem_may_span, span)
-  st.ret_may_reasons = merge_sorted_strings(st.ret_may_reasons, [budget_reason])
+  st.ret_may_reasons = merge_flow_reasons(st.ret_may_reasons, [budget_reason])
   st.ret_may_span = pick_min_span(st.ret_may_span, span)
-  st.acc_may_reasons = merge_sorted_strings(st.acc_may_reasons, [budget_reason])
+  st.acc_may_reasons = merge_flow_reasons(st.acc_may_reasons, [budget_reason])
   st.acc_may_span = pick_min_span(st.acc_may_span, span)
 }
 
@@ -2605,21 +2730,21 @@ fn step_chain_flow_by_rule(
   )
   if ov_def || ov_may {
     st.overflow_may_return = true
-    st.ret_may_reasons = merge_sorted_strings(st.ret_may_reasons, [reason])
+    st.ret_may_reasons = merge_flow_reasons(st.ret_may_reasons, [reason])
     st.ret_may_span = pick_min_span(st.ret_may_span, rule.span)
-    st.rem_may_reasons = merge_sorted_strings(st.rem_may_reasons, [reason])
+    st.rem_may_reasons = merge_flow_reasons(st.rem_may_reasons, [reason])
     st.rem_may_span = pick_min_span(st.rem_may_span, rule.span)
     if rule.action == Accept {
       if !known_dst_scope {
         st.overflow_may_accept_unk = true
-        st.acc_unk_reasons = merge_sorted_strings(st.acc_unk_reasons, [reason])
+        st.acc_unk_reasons = merge_flow_reasons(st.acc_unk_reasons, [reason])
       } else if rule.has_explicit_dst_port {
         st.overflow_may_accept_explicit = true
-        st.acc_may_reasons = merge_sorted_strings(st.acc_may_reasons, [reason])
+        st.acc_may_reasons = merge_flow_reasons(st.acc_may_reasons, [reason])
         st.acc_may_span = pick_min_span(st.acc_may_span, rule.span)
       } else {
         st.overflow_may_accept_any = true
-        st.acc_may_reasons = merge_sorted_strings(st.acc_may_reasons, [reason])
+        st.acc_may_reasons = merge_flow_reasons(st.acc_may_reasons, [reason])
         st.acc_may_span = pick_min_span(st.acc_may_span, rule.span)
       }
     }
@@ -2637,7 +2762,7 @@ fn step_chain_flow_by_rule(
   let (u_may_all, ov_um) = append_probe_boxes(u_may_ex, u_may_sp)
   if ov_md || ov_ud || ov_mm || ov_um {
     st.overflow_may_return = true
-    st.ret_may_reasons = merge_sorted_strings(st.ret_may_reasons, [reason])
+    st.ret_may_reasons = merge_flow_reasons(st.ret_may_reasons, [reason])
     st.ret_may_span = pick_min_span(st.ret_may_span, rule.span)
   }
   let mut m_def_iface_reasons : Array[String] = if has_conditional_iface_boxes(
@@ -2655,7 +2780,7 @@ fn step_chain_flow_by_rule(
     None
   }
   if !m_def_sp.is_empty() {
-    m_def_iface_reasons = merge_sorted_strings(m_def_iface_reasons, [reason])
+    m_def_iface_reasons = merge_flow_reasons(m_def_iface_reasons, [reason])
     m_def_iface_span = pick_min_span(m_def_iface_span, rule.span)
   }
   let mut u_def_iface_reasons : Array[String] = if has_conditional_iface_boxes(
@@ -2673,13 +2798,13 @@ fn step_chain_flow_by_rule(
     None
   }
   if !u_def_sp.is_empty() {
-    u_def_iface_reasons = merge_sorted_strings(u_def_iface_reasons, [reason])
+    u_def_iface_reasons = merge_flow_reasons(u_def_iface_reasons, [reason])
     u_def_iface_span = pick_min_span(u_def_iface_span, rule.span)
   }
   let u_may_reasons = if u_may_all.is_empty() {
     []
   } else if !u_may_sp.is_empty() {
-    merge_sorted_strings(st.rem_may_reasons, [reason])
+    merge_flow_reasons(st.rem_may_reasons, [reason])
   } else {
     st.rem_may_reasons
   }
@@ -2693,7 +2818,7 @@ fn step_chain_flow_by_rule(
   let m_may_reasons = if m_may_all.is_empty() {
     []
   } else if !m_may_sp.is_empty() {
-    merge_sorted_strings(st.rem_may_reasons, [reason])
+    merge_flow_reasons(st.rem_may_reasons, [reason])
   } else {
     st.rem_may_reasons
   }
@@ -2733,7 +2858,7 @@ fn step_chain_flow_by_rule(
             }
           }
           if has_conditional_iface_boxes(m_def_all) {
-            st.acc_iface_reasons = merge_sorted_strings(
+            st.acc_iface_reasons = merge_flow_reasons(
               st.acc_iface_reasons,
               m_def_iface_reasons,
             )
@@ -2758,7 +2883,7 @@ fn step_chain_flow_by_rule(
               st.overflow_may_accept_any = true
             }
           }
-          st.acc_may_reasons = merge_sorted_strings(
+          st.acc_may_reasons = merge_flow_reasons(
             st.acc_may_reasons,
             m_may_reasons,
           )
@@ -2777,13 +2902,11 @@ fn step_chain_flow_by_rule(
           st.ret_def = next_ret_def
           if ov1 {
             st.overflow_may_return = true
-            st.ret_may_reasons = merge_sorted_strings(st.ret_may_reasons, [
-              reason,
-            ])
+            st.ret_may_reasons = merge_flow_reasons(st.ret_may_reasons, [reason])
             st.ret_may_span = pick_min_span(st.ret_may_span, rule.span)
           }
           if has_conditional_iface_boxes(m_def_all) {
-            st.ret_iface_reasons = merge_sorted_strings(
+            st.ret_iface_reasons = merge_flow_reasons(
               st.ret_iface_reasons,
               m_def_iface_reasons,
             )
@@ -2799,7 +2922,7 @@ fn step_chain_flow_by_rule(
           if ov2 {
             st.overflow_may_return = true
           }
-          st.ret_may_reasons = merge_sorted_strings(
+          st.ret_may_reasons = merge_flow_reasons(
             st.ret_may_reasons,
             m_may_reasons,
           )
@@ -2840,9 +2963,9 @@ fn step_chain_flow_by_rule(
           let (next_ret_def, ov1) = append_probe_boxes(st.ret_def, sub.ret_def)
           st.ret_def = next_ret_def
           if has_conditional_iface_boxes(sub.ret_def) {
-            st.ret_iface_reasons = merge_sorted_strings(
+            st.ret_iface_reasons = merge_flow_reasons(
               st.ret_iface_reasons,
-              merge_sorted_strings(m_def_iface_reasons, sub.ret_iface_reasons),
+              merge_flow_reasons(m_def_iface_reasons, sub.ret_iface_reasons),
             )
             st.ret_iface_span = merge_min_opt_span(
               st.ret_iface_span,
@@ -2855,7 +2978,7 @@ fn step_chain_flow_by_rule(
             st.overflow_may_return = true
           }
           if !sub.ret_may.is_empty() || sub.overflow_may_return {
-            st.ret_may_reasons = merge_sorted_strings(
+            st.ret_may_reasons = merge_flow_reasons(
               st.ret_may_reasons,
               sub.may_reasons,
             )
@@ -2895,14 +3018,14 @@ fn step_chain_flow_by_rule(
           if !sub.ret_def.is_empty() ||
             !sub.ret_may.is_empty() ||
             sub.overflow_may_return {
-            let sub_rs = merge_sorted_strings(
+            let sub_rs = merge_flow_reasons(
               sub.may_reasons,
               sub.ret_iface_reasons,
             )
             let sub_sp = merge_min_opt_span(sub.may_span, sub.ret_iface_span)
-            st.ret_may_reasons = merge_sorted_strings(
+            st.ret_may_reasons = merge_flow_reasons(
               st.ret_may_reasons,
-              merge_sorted_strings(m_may_reasons, sub_rs),
+              merge_flow_reasons(m_may_reasons, sub_rs),
             )
             st.ret_may_span = merge_min_opt_span(
               st.ret_may_span,
@@ -2952,9 +3075,9 @@ fn step_chain_flow_by_rule(
           next_rem_def = collapse_complementary_iface_boxes(d1)
           if has_conditional_iface_boxes(next_rem_def) {
             if has_conditional_iface_boxes(sub.ret_def) {
-              next_iface_reasons = merge_sorted_strings(
+              next_iface_reasons = merge_flow_reasons(
                 next_iface_reasons,
-                merge_sorted_strings(m_def_iface_reasons, sub.ret_iface_reasons),
+                merge_flow_reasons(m_def_iface_reasons, sub.ret_iface_reasons),
               )
               next_iface_span = merge_min_opt_span(
                 next_iface_span,
@@ -2969,14 +3092,14 @@ fn step_chain_flow_by_rule(
           next_rem_may = m1
           if ov1 || ov2 || sub.overflow_may_return {
             st.overflow_may_return = true
-            st.ret_may_reasons = merge_sorted_strings(
+            st.ret_may_reasons = merge_flow_reasons(
               st.ret_may_reasons,
               sub.may_reasons,
             )
             st.ret_may_span = merge_min_opt_span(st.ret_may_span, sub.may_span)
           }
           if !sub.ret_may.is_empty() || sub.overflow_may_return {
-            next_may_reasons = merge_sorted_strings(
+            next_may_reasons = merge_flow_reasons(
               next_may_reasons,
               sub.may_reasons,
             )
@@ -3012,14 +3135,14 @@ fn step_chain_flow_by_rule(
           next_rem_may = m2
           if ov1 || ov2 || sub.overflow_may_return {
             st.overflow_may_return = true
-            let sub_rs = merge_sorted_strings(
+            let sub_rs = merge_flow_reasons(
               sub.may_reasons,
               sub.ret_iface_reasons,
             )
             let sub_sp = merge_min_opt_span(sub.may_span, sub.ret_iface_span)
-            st.ret_may_reasons = merge_sorted_strings(
+            st.ret_may_reasons = merge_flow_reasons(
               st.ret_may_reasons,
-              merge_sorted_strings(m_may_reasons, sub_rs),
+              merge_flow_reasons(m_may_reasons, sub_rs),
             )
             st.ret_may_span = merge_min_opt_span(
               st.ret_may_span,
@@ -3029,14 +3152,14 @@ fn step_chain_flow_by_rule(
           if !sub.ret_def.is_empty() ||
             !sub.ret_may.is_empty() ||
             sub.overflow_may_return {
-            let sub_rs = merge_sorted_strings(
+            let sub_rs = merge_flow_reasons(
               sub.may_reasons,
               sub.ret_iface_reasons,
             )
             let sub_sp = merge_min_opt_span(sub.may_span, sub.ret_iface_span)
-            next_may_reasons = merge_sorted_strings(
+            next_may_reasons = merge_flow_reasons(
               next_may_reasons,
-              merge_sorted_strings(m_may_reasons, sub_rs),
+              merge_flow_reasons(m_may_reasons, sub_rs),
             )
             next_may_span = merge_min_opt_span(
               next_may_span,
@@ -3063,8 +3186,8 @@ fn step_chain_flow_by_rule(
       st.overflow_may_return = true
     }
     let rm_all_reasons = if !m_def_all.is_empty() || !m_may_all.is_empty() {
-      merge_sorted_strings(
-        merge_sorted_strings(u_may_reasons, st.rem_may_reasons),
+      merge_flow_reasons(
+        merge_flow_reasons(u_may_reasons, st.rem_may_reasons),
         [reason],
       )
     } else {
@@ -3096,9 +3219,9 @@ fn step_chain_flow_by_rule(
             if ov1 {
               st.overflow_may_accept_explicit = true
             }
-            st.acc_may_reasons = merge_sorted_strings(
+            st.acc_may_reasons = merge_flow_reasons(
               st.acc_may_reasons,
-              merge_sorted_strings(m_def_iface_reasons, [reason]),
+              merge_flow_reasons(m_def_iface_reasons, [reason]),
             )
             st.acc_may_span = pick_min_span(st.acc_may_span, rule.span)
           }
@@ -3109,9 +3232,9 @@ fn step_chain_flow_by_rule(
             if ov2 {
               st.overflow_may_accept_explicit = true
             }
-            st.acc_may_reasons = merge_sorted_strings(
+            st.acc_may_reasons = merge_flow_reasons(
               st.acc_may_reasons,
-              merge_sorted_strings(m_may_reasons, [reason]),
+              merge_flow_reasons(m_may_reasons, [reason]),
             )
             st.acc_may_span = merge_min_opt_span(
               st.acc_may_span,
@@ -3128,11 +3251,11 @@ fn step_chain_flow_by_rule(
           if ov_m || ov_u {
             st.overflow_may_accept_unk = true
           }
-          st.acc_unk_reasons = merge_sorted_strings(
+          st.acc_unk_reasons = merge_flow_reasons(
             st.acc_unk_reasons,
-            merge_sorted_strings(
+            merge_flow_reasons(
               [reason],
-              merge_sorted_strings(m_def_iface_reasons, m_may_reasons),
+              merge_flow_reasons(m_def_iface_reasons, m_may_reasons),
             ),
           )
         }
@@ -3147,9 +3270,9 @@ fn step_chain_flow_by_rule(
         if !m_def_all.is_empty() {
           let (next_ret_may, ov1) = append_probe_boxes(st.ret_may, m_def_all)
           st.ret_may = next_ret_may
-          st.ret_may_reasons = merge_sorted_strings(
+          st.ret_may_reasons = merge_flow_reasons(
             st.ret_may_reasons,
-            merge_sorted_strings(m_def_iface_reasons, [reason]),
+            merge_flow_reasons(m_def_iface_reasons, [reason]),
           )
           st.ret_may_span = pick_min_span(st.ret_may_span, rule.span)
           if ov1 {
@@ -3162,9 +3285,9 @@ fn step_chain_flow_by_rule(
           if ov2 {
             st.overflow_may_return = true
           }
-          st.ret_may_reasons = merge_sorted_strings(
+          st.ret_may_reasons = merge_flow_reasons(
             st.ret_may_reasons,
-            merge_sorted_strings(m_may_reasons, [reason]),
+            merge_flow_reasons(m_may_reasons, [reason]),
           )
           st.ret_may_span = merge_min_opt_span(
             st.ret_may_span,
@@ -3196,7 +3319,7 @@ fn step_chain_flow_by_rule(
           if sub.aborted_by_budget {
             st.aborted_by_budget = true
           }
-          let edge_rs = merge_sorted_strings(m_def_iface_reasons, [reason])
+          let edge_rs = merge_flow_reasons(m_def_iface_reasons, [reason])
           if known_dst_scope {
             merge_sub_accept_may(st, sub, edge_rs, Some(rule.span), true)
           } else {
@@ -3216,14 +3339,14 @@ fn step_chain_flow_by_rule(
           if !sub.ret_def.is_empty() ||
             !sub.ret_may.is_empty() ||
             sub.overflow_may_return {
-            let sub_rs = merge_sorted_strings(
+            let sub_rs = merge_flow_reasons(
               sub.may_reasons,
               sub.ret_iface_reasons,
             )
             let sub_sp = merge_min_opt_span(sub.may_span, sub.ret_iface_span)
-            st.ret_may_reasons = merge_sorted_strings(
+            st.ret_may_reasons = merge_flow_reasons(
               st.ret_may_reasons,
-              merge_sorted_strings(edge_rs, sub_rs),
+              merge_flow_reasons(edge_rs, sub_rs),
             )
             st.ret_may_span = merge_min_opt_span(
               st.ret_may_span,
@@ -3248,7 +3371,7 @@ fn step_chain_flow_by_rule(
           if sub.aborted_by_budget {
             st.aborted_by_budget = true
           }
-          let edge_rs = merge_sorted_strings(m_may_reasons, [reason])
+          let edge_rs = merge_flow_reasons(m_may_reasons, [reason])
           let edge_sp = pick_min_span(m_may_span, rule.span)
           if known_dst_scope {
             merge_sub_accept_may(st, sub, edge_rs, edge_sp, true)
@@ -3264,14 +3387,14 @@ fn step_chain_flow_by_rule(
           if !sub.ret_def.is_empty() ||
             !sub.ret_may.is_empty() ||
             sub.overflow_may_return {
-            let sub_rs = merge_sorted_strings(
+            let sub_rs = merge_flow_reasons(
               sub.may_reasons,
               sub.ret_iface_reasons,
             )
             let sub_sp = merge_min_opt_span(sub.may_span, sub.ret_iface_span)
-            st.ret_may_reasons = merge_sorted_strings(
+            st.ret_may_reasons = merge_flow_reasons(
               st.ret_may_reasons,
-              merge_sorted_strings(edge_rs, sub_rs),
+              merge_flow_reasons(edge_rs, sub_rs),
             )
             st.ret_may_span = merge_min_opt_span(
               st.ret_may_span,
@@ -3310,7 +3433,7 @@ fn step_chain_flow_by_rule(
           if sub.aborted_by_budget {
             st.aborted_by_budget = true
           }
-          let edge_rs = merge_sorted_strings(m_def_iface_reasons, [reason])
+          let edge_rs = merge_flow_reasons(m_def_iface_reasons, [reason])
           if known_dst_scope {
             merge_sub_accept_may(st, sub, edge_rs, Some(rule.span), true)
           } else {
@@ -3331,7 +3454,7 @@ fn step_chain_flow_by_rule(
             next_rem_def = collapse_complementary_iface_boxes(d1)
             if has_conditional_iface_boxes(next_rem_def) {
               if has_conditional_iface_boxes(m_def_all) {
-                next_iface_reasons = merge_sorted_strings(
+                next_iface_reasons = merge_flow_reasons(
                   next_iface_reasons, m_def_iface_reasons,
                 )
                 next_iface_span = merge_min_opt_span(
@@ -3351,9 +3474,9 @@ fn step_chain_flow_by_rule(
             if ov || sub.overflow_may_return {
               st.overflow_may_return = true
             }
-            next_may_reasons = merge_sorted_strings(
+            next_may_reasons = merge_flow_reasons(
               next_may_reasons,
-              merge_sorted_strings(edge_rs, sub.may_reasons),
+              merge_flow_reasons(edge_rs, sub.may_reasons),
             )
             next_may_span = merge_min_opt_span(
               next_may_span,
@@ -3378,7 +3501,7 @@ fn step_chain_flow_by_rule(
           if sub.aborted_by_budget {
             st.aborted_by_budget = true
           }
-          let edge_rs = merge_sorted_strings(m_may_reasons, [reason])
+          let edge_rs = merge_flow_reasons(m_may_reasons, [reason])
           let edge_sp = pick_min_span(m_may_span, rule.span)
           if known_dst_scope {
             merge_sub_accept_may(st, sub, edge_rs, edge_sp, true)
@@ -3390,9 +3513,9 @@ fn step_chain_flow_by_rule(
           if ov || sub.overflow_may_return {
             st.overflow_may_return = true
           }
-          next_may_reasons = merge_sorted_strings(
+          next_may_reasons = merge_flow_reasons(
             next_may_reasons,
-            merge_sorted_strings(edge_rs, sub.may_reasons),
+            merge_flow_reasons(edge_rs, sub.may_reasons),
           )
           next_may_span = merge_min_opt_span(
             next_may_span,
@@ -3438,9 +3561,9 @@ fn merge_sub_accept_exact(
       }
     }
     if has_conditional_iface_accepted(entries) {
-      st.acc_iface_reasons = merge_sorted_strings(
+      st.acc_iface_reasons = merge_flow_reasons(
         st.acc_iface_reasons,
-        merge_sorted_strings(edge_iface_reasons, sub.acc_iface_reasons),
+        merge_flow_reasons(edge_iface_reasons, sub.acc_iface_reasons),
       )
       st.acc_iface_span = merge_min_opt_span(
         st.acc_iface_span,
@@ -3467,7 +3590,7 @@ fn merge_sub_accept_exact(
       (ov && !promote_explicit && !has_explicit_accepted(entries)) {
       st.overflow_may_accept_any = true
     }
-    st.acc_may_reasons = merge_sorted_strings(
+    st.acc_may_reasons = merge_flow_reasons(
       st.acc_may_reasons,
       sub.acc_may_reasons,
     )
@@ -3513,14 +3636,11 @@ fn merge_sub_accept_may(
     if !promote_explicit && sub.overflow_may_accept_any {
       st.overflow_may_accept_any = true
     }
-    let sub_rs = merge_sorted_strings(
-      sub.acc_may_reasons,
-      sub.acc_iface_reasons,
-    )
+    let sub_rs = merge_flow_reasons(sub.acc_may_reasons, sub.acc_iface_reasons)
     let sub_sp = merge_min_opt_span(sub.acc_may_span, sub.acc_iface_span)
-    st.acc_may_reasons = merge_sorted_strings(
+    st.acc_may_reasons = merge_flow_reasons(
       st.acc_may_reasons,
-      merge_sorted_strings(extra_reasons, sub_rs),
+      merge_flow_reasons(extra_reasons, sub_rs),
     )
     st.acc_may_span = merge_min_opt_span(
       st.acc_may_span,
@@ -3544,7 +3664,7 @@ fn merge_sub_accept_unknown(
   if sub.acc_unk.is_empty() && !sub.overflow_may_accept_unk {
     return
   }
-  let reasons = merge_sorted_strings(edge_reasons, sub.acc_unk_reasons)
+  let reasons = merge_flow_reasons(edge_reasons, sub.acc_unk_reasons)
   if explicit_dst {
     let entries = mark_accepted_explicit(sub.acc_unk)
     let (next, overflow) = append_accepted_boxes(st.acc_may, entries)
@@ -3552,7 +3672,7 @@ fn merge_sub_accept_unknown(
     st.overflow_may_accept_explicit = st.overflow_may_accept_explicit ||
       overflow ||
       sub.overflow_may_accept_unk
-    st.acc_may_reasons = merge_sorted_strings(st.acc_may_reasons, reasons)
+    st.acc_may_reasons = merge_flow_reasons(st.acc_may_reasons, reasons)
     st.acc_may_span = merge_min_opt_span(st.acc_may_span, edge_span)
   } else {
     let (next, overflow) = append_accepted_boxes(st.acc_unk, sub.acc_unk)
@@ -3560,7 +3680,7 @@ fn merge_sub_accept_unknown(
     st.overflow_may_accept_unk = st.overflow_may_accept_unk ||
       overflow ||
       sub.overflow_may_accept_unk
-    st.acc_unk_reasons = merge_sorted_strings(st.acc_unk_reasons, reasons)
+    st.acc_unk_reasons = merge_flow_reasons(st.acc_unk_reasons, reasons)
   }
 }
 
@@ -3599,14 +3719,11 @@ fn merge_sub_accept_opaque_unknown_dst(
     if ov || sub.overflow_may_accept_explicit {
       st.overflow_may_accept_explicit = true
     }
-    let sub_rs = merge_sorted_strings(
-      sub.acc_may_reasons,
-      sub.acc_iface_reasons,
-    )
+    let sub_rs = merge_flow_reasons(sub.acc_may_reasons, sub.acc_iface_reasons)
     let sub_sp = merge_min_opt_span(sub.acc_may_span, sub.acc_iface_span)
-    st.acc_may_reasons = merge_sorted_strings(
+    st.acc_may_reasons = merge_flow_reasons(
       st.acc_may_reasons,
-      merge_sorted_strings(extra_reasons, sub_rs),
+      merge_flow_reasons(extra_reasons, sub_rs),
     )
     st.acc_may_span = merge_min_opt_span(
       st.acc_may_span,
@@ -3626,13 +3743,13 @@ fn merge_sub_accept_opaque_unknown_dst(
       sub.overflow_may_accept_unk {
       st.overflow_may_accept_unk = true
     }
-    st.acc_unk_reasons = merge_sorted_strings(
+    st.acc_unk_reasons = merge_flow_reasons(
       st.acc_unk_reasons,
-      merge_sorted_strings(
+      merge_flow_reasons(
         extra_reasons,
-        merge_sorted_strings(
+        merge_flow_reasons(
           sub.acc_unk_reasons,
-          merge_sorted_strings(sub.acc_iface_reasons, sub.acc_may_reasons),
+          merge_flow_reasons(sub.acc_iface_reasons, sub.acc_may_reasons),
         ),
       ),
     )
@@ -3655,100 +3772,46 @@ fn eval_named_chain_for_flow(
   if incoming.is_empty() {
     return empty_chain_flow_result()
   }
-  // Built-in chains of the current table cannot be child-chain targets. Block
-  // them before cycle detection, chain lookup, or memoization so they contribute
-  // neither definite acceptance nor definite return/drop.
-  let invalid_builtin_target = match table_opt {
-    Some(table) => is_builtin_chain_in_table(table.name, target)
-    None => false
+  guard table_opt is Some(table) else {
+    return uncertain_target_flow(incoming, call_span, target)
   }
-  if invalid_builtin_target {
-    return invalid_target_flow_result(incoming, call_span, target)
+  if is_builtin_chain_in_table(table.name, target) {
+    return uncertain_target_flow(
+      incoming,
+      call_span,
+      "invalid target '\{target}' (built-in chain)",
+    )
   }
   if contains_string(visited, target) {
     return {
-      ret_def: [],
-      ret_iface_reasons: [],
-      ret_iface_span: None,
-      ret_may: copy_probe_boxes(incoming),
-      may_reasons: [target],
-      may_span: Some(call_span),
-      acc_def: [],
-      acc_iface_reasons: [],
-      acc_iface_span: None,
-      acc_may: [],
-      acc_may_reasons: [],
-      acc_may_span: None,
-      acc_unk: [],
-      acc_unk_reasons: [],
-      overflow_may_return: false,
-      overflow_may_accept_explicit: false,
-      overflow_may_accept_any: false,
-      overflow_may_accept_unk: false,
-      aborted_by_budget: false,
+      ..uncertain_target_flow(incoming, call_span, target),
       hit_cycle: true,
     }
   }
-  let table = match table_opt {
-    Some(t) => t
-    None =>
-      return {
-        ret_def: [],
-        ret_iface_reasons: [],
-        ret_iface_span: None,
-        ret_may: copy_probe_boxes(incoming),
-        may_reasons: [target],
-        may_span: Some(call_span),
-        acc_def: [],
-        acc_iface_reasons: [],
-        acc_iface_span: None,
-        acc_may: [],
-        acc_may_reasons: [],
-        acc_may_span: None,
-        acc_unk: [],
-        acc_unk_reasons: [],
-        overflow_may_return: false,
-        overflow_may_accept_explicit: false,
-        overflow_may_accept_any: false,
-        overflow_may_accept_unk: false,
-        aborted_by_budget: false,
-        hit_cycle: false,
-      }
+  guard budget.call_targets(table).get(target) is Some(idx) else {
+    return uncertain_target_flow(incoming, call_span, target)
   }
-  let sub_chain = match table.find_chain(target) {
-    Some(c) => c
-    None =>
-      return {
-        ret_def: [],
-        ret_iface_reasons: [],
-        ret_iface_span: None,
-        ret_may: copy_probe_boxes(incoming),
-        may_reasons: [target],
-        may_span: Some(call_span),
-        acc_def: [],
-        acc_iface_reasons: [],
-        acc_iface_span: None,
-        acc_may: [],
-        acc_may_reasons: [],
-        acc_may_span: None,
-        acc_unk: [],
-        acc_unk_reasons: [],
-        overflow_may_return: false,
-        overflow_may_accept_explicit: false,
-        overflow_may_accept_any: false,
-        overflow_may_accept_unk: false,
-        aborted_by_budget: false,
-        hit_cycle: false,
-      }
-  }
+  let sub_chain = table.chains[idx]
   // Check memoized pure subchain summary before recursing (P2-1).
   for entry in budget.memo {
     if entry.target == target &&
       entry.proto == target_proto &&
       entry.port == port &&
       entry.incoming == incoming {
-      budget.cache_hits += 1
+      budget.cache_hits = saturating_add_counter(budget.cache_hits, 1)
       return entry.result
+    }
+  }
+  // A cached summary costs no stack. Never cache a truncated traversal.
+  if visited.length() >= max_flow_depth {
+    if budget.depth_limit_span is None {
+      budget.depth_limit_span = Some(call_span)
+    }
+    return {
+      ..uncertain_target_flow(
+        incoming, call_span, "flow evaluation depth limit",
+      ),
+      aborted_by_budget: true,
     }
   }
   let next_visited : Array[String] = []
@@ -3803,34 +3866,17 @@ fn empty_chain_flow_result() -> ChainFlowResult {
 }
 
 ///|
-/// Synthetic uncertain result for a Jump/Goto to a table built-in chain target.
-/// Keeps the flow on a review-only `ret_may` path with an explicit invalid-target reason.
-fn invalid_target_flow_result(
+/// An unresolved target cannot prove acceptance, denial or certain return.
+fn uncertain_target_flow(
   incoming : Array[ProbeBox],
   call_span : SourceSpan,
-  target : String,
+  reason : String,
 ) -> ChainFlowResult {
   {
-    ret_def: [],
-    ret_iface_reasons: [],
-    ret_iface_span: None,
+    ..empty_chain_flow_result(),
     ret_may: copy_probe_boxes(incoming),
-    may_reasons: ["invalid target '\{target}' (built-in chain)"],
+    may_reasons: [reason],
     may_span: Some(call_span),
-    acc_def: [],
-    acc_iface_reasons: [],
-    acc_iface_span: None,
-    acc_may: [],
-    acc_may_reasons: [],
-    acc_may_span: None,
-    acc_unk: [],
-    acc_unk_reasons: [],
-    overflow_may_return: false,
-    overflow_may_accept_explicit: false,
-    overflow_may_accept_any: false,
-    overflow_may_accept_unk: false,
-    aborted_by_budget: false,
-    hit_cycle: false,
   }
 }
 
@@ -4281,7 +4327,7 @@ fn has_tuple_negation(rule : Rule) -> Bool {
 /// - Reuses incremental per-`(ctx, channel)` surviving prefix states strictly in `O(1)` (P1-2, P2-1);
 /// - Intersects surviving regions with `rule`'s `(dst_ip, src_port, eff_ifaces)` BEFORE coverage checks (P1-2, P1-3);
 /// - Collapses complementary interface partitions before separating unconditional (`FW007`) from conditional (`FW008`);
-/// - Records emitted `(line, port, proto)` alerts and unknown-scope lines so policy-wide aggregation avoids duplicates.
+/// - Records emitted alerts per entry hook so policy-wide aggregation avoids duplicates.
 fn check_sensitive_port_exposure(
   table_name : String,
   chain_name : String,
@@ -4289,9 +4335,7 @@ fn check_sensitive_port_exposure(
   inbound_contexts : Array[InboundContext],
   channels : Array[SensitiveChannelKey],
   prefix_states : Array[Array[ChainFlowState]],
-  reported_direct : Array[ReportedRuleChannel],
-  reported_gated : Array[ReportedRuleChannel],
-  reported_unknown_lines : Array[Int32],
+  reported : ReportedFindings,
   emitted_gated : Array[EmittedGatedDiag],
   diagnostics : Array[Diagnostic],
 ) -> Unit {
@@ -4317,8 +4361,7 @@ fn check_sensitive_port_exposure(
   let direct_channels : Array[SensitiveChannelKey] = []
   let direct_coverage : Array[ConfirmedExposure] = []
   let gated_findings : Array[GatedChannelFinding] = []
-  let mut unknown_scope = false
-  let mut unknown_conds : Array[String] = []
+  let unknown_entries : Map[String, Array[String]] = Map([])
   for ctx_idx in 0..<inbound_contexts.length() {
     let ctx = inbound_contexts[ctx_idx]
     let eff_ifaces = match
@@ -4374,8 +4417,10 @@ fn check_sensitive_port_exposure(
           is_ipv6,
         )
         if caller_allows_sensitive {
-          unknown_scope = true
-          unknown_conds = merge_sorted_strings(unknown_conds, combined_conds)
+          let prior = unknown_entries.get(ctx.entry_chain).unwrap_or([])
+          unknown_entries[ctx.entry_chain] = merge_sorted_strings(
+            prior, combined_conds,
+          )
         }
         continue
       }
@@ -4431,12 +4476,8 @@ fn check_sensitive_port_exposure(
   // Emit confirmed FW007 findings, plus any distinct `(port, proto)` gated or unknown-scope
   // FW008 findings without dropping another transport of the same service.
   if !direct_channels.is_empty() {
-    for ch in direct_channels {
-      push_unique_reported(reported_direct, {
-        line: rule.line,
-        port: ch.port,
-        proto: ch.proto,
-      })
+    for proof in direct_coverage {
+      mark_reported(reported.direct, proof.entry_chain, rule.line, proof.key)
     }
     let ports_str = format_channel_list(direct_channels)
     diagnostics.push({
@@ -4465,12 +4506,8 @@ fn check_sensitive_port_exposure(
     }
   }
   if !remaining_gated_channels.is_empty() {
-    for ch in remaining_gated_channels {
-      push_unique_reported(reported_gated, {
-        line: rule.line,
-        port: ch.port,
-        proto: ch.proto,
-      })
+    for gf in remaining_gated_findings {
+      mark_reported(reported.gated, gf.entry_chain, rule.line, gf.key)
     }
     let ports_str = format_channel_list(remaining_gated_channels)
     let conds_str = join_comma(remaining_gated_conds)
@@ -4491,8 +4528,18 @@ fn check_sensitive_port_exposure(
       message: "worldwide ACCEPT (\{any_cidr}) touching sensitive port(s) [\{ports_str}] is gated by unmodeled condition(s) [\{conds_str}]; manual review required to rule out bypass",
     })
   }
-  if unknown_scope && direct_channels.length() < total_sensitive_channel_count {
-    reported_unknown_lines.push(rule.line)
+  let mut unknown_scope = false
+  let mut unknown_conds : Array[String] = []
+  for entry_chain, conditions in unknown_entries {
+    let key = (entry_chain, rule.line)
+    if reported.direct.get(key).unwrap_or([]).length() <
+      total_sensitive_channel_count {
+      reported.unknown[key] = ()
+      unknown_scope = true
+      unknown_conds = merge_sorted_strings(unknown_conds, conditions)
+    }
+  }
+  if unknown_scope {
     let conds_str = join_comma(unknown_conds)
     diagnostics.push({
       code: "FW008",
@@ -4588,31 +4635,32 @@ fn push_unique_channel(
 }
 
 ///|
-/// Appends `entry` to `xs` only if absent.
-fn push_unique_reported(
-  xs : Array[ReportedRuleChannel],
-  entry : ReportedRuleChannel,
+/// Records each channel at most once per hook and line.
+fn mark_reported(
+  reported : Map[(String, Int32), Array[SensitiveChannelKey]],
+  entry_chain : String,
+  line : Int32,
+  channel : SensitiveChannelKey,
 ) -> Unit {
-  for x in xs {
-    if x == entry {
-      return
-    }
+  let key = (entry_chain, line)
+  match reported.get(key) {
+    Some(channels) => push_unique_channel(channels, channel)
+    None => reported[key] = [channel]
   }
-  xs.push(entry)
 }
 
 ///|
 /// Returns `true` if any span in `spans` already emitted a rule-level alert for channel `ch`.
 fn any_span_reported(
+  entry_chain : String,
   spans : Array[SourceSpan],
   ch : SensitiveChannelKey,
-  reported : Array[ReportedRuleChannel],
+  reported : Map[(String, Int32), Array[SensitiveChannelKey]],
 ) -> Bool {
   for sp in spans {
-    for r in reported {
-      if r.line == sp.line && r.port == ch.port && r.proto == ch.proto {
-        return true
-      }
+    if reported.get((entry_chain, sp.line)) is Some(channels) &&
+      channels.contains(ch) {
+      return true
     }
   }
   false
@@ -4744,34 +4792,61 @@ fn collect_unmodeled_condition_list(rule : Rule) -> Array[String] {
 }
 
 ///|
+/// Bound only the display labels carried by a flow. Never truncate its
+/// packet regions, module names, flags, or source locations here. Summaries
+/// are shared with the memo table, so only modify a newly built array.
+fn merge_flow_reasons(a : Array[String], b : Array[String]) -> Array[String] {
+  if a.length() == max_flow_reasons + 1 &&
+    a[max_flow_reasons] == omitted_flow_reasons {
+    return a
+  }
+  if b.length() == max_flow_reasons + 1 &&
+    b[max_flow_reasons] == omitted_flow_reasons {
+    return b
+  }
+  if a.is_empty() && b.length() <= max_flow_reasons {
+    return b
+  }
+  if b.is_empty() && a.length() <= max_flow_reasons {
+    return a
+  }
+  let out = merge_sorted_strings(a, b)
+  let marker = out.search_by(s => s == omitted_flow_reasons)
+  if marker is Some(i) {
+    let _ = out.remove(i)
+  }
+  if out.length() > max_flow_reasons || marker is Some(_) {
+    out.truncate(max_flow_reasons)
+    out.push(omitted_flow_reasons)
+  }
+  out
+}
+
+///|
 /// Merges two condition arrays preserving module-before-flag canonical order without duplicates.
 fn merge_sorted_strings(a : Array[String], b : Array[String]) -> Array[String] {
+  let seen : Map[String, Unit] = Map([])
   let mods : Array[String] = []
   let flags : Array[String] = []
-  for s in a {
-    if s.has_prefix("-") || s.has_prefix("! -") {
-      push_unique_string(flags, s)
-    } else {
-      push_unique_string(mods, s)
-    }
-  }
-  for s in b {
-    if s.has_prefix("-") || s.has_prefix("! -") {
-      push_unique_string(flags, s)
-    } else {
-      push_unique_string(mods, s)
+  for items in [a, b] {
+    for s in items {
+      if seen.contains(s) {
+        continue
+      }
+      seen[s] = ()
+      if s.has_prefix("-") || s.has_prefix("! -") {
+        flags.push(s)
+      } else {
+        mods.push(s)
+      }
     }
   }
   mods.sort()
   flags.sort()
-  let out : Array[String] = []
-  for m in mods {
-    out.push(m)
-  }
   for f in flags {
-    out.push(f)
+    mods.push(f)
   }
-  out
+  mods
 }
 
 ///|
@@ -5002,22 +5077,6 @@ fn collect_box_iface_labels(boxes : Array[ProbeBox]) -> Array[String] {
     out = merge_sorted_strings(out, format_iface_constraint_list(b.ifaces))
   }
   out
-}
-
-///|
-/// Returns `true` if any span in `spans` matches a line already reported in `lines`.
-fn any_span_line_reported(
-  spans : Array[SourceSpan],
-  lines : Array[Int32],
-) -> Bool {
-  for sp in spans {
-    for ln in lines {
-      if sp.line == ln {
-        return true
-      }
-    }
-  }
-  false
 }
 
 ///|

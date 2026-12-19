@@ -4,21 +4,64 @@
 
 ## 基本介绍
 
-`moon-fwcheck` 是一款纯 MoonBit 实现的防火墙规则离线静态安全评估与模拟工具。**M1–M4** 已交付网络建模、规则解析、静态分析、数据包路径追踪和 Text / JSON / SARIF 报告。后续里程碑包括完整 CLI、交叉验证和离线交互工作台。
+`moon-fwcheck` 用 MoonBit 离线分析 `iptables-save` 和 `ip6tables-save` 规则，支持静态检查、单包追踪和 Text / JSON / SARIF 报告。**M1–M5.1 已交付**，可以直接运行 [CLI 场景集](examples/README.md) 或查阅 [M5 审计报告](docs/m5-audit.md)。程序只读取指定的文件或标准输入，不发包、不加载规则、不改动主机防火墙。
 
 现在很多开发者会直接用 AI 生成服务器防火墙配置，但规则一多很容易出现隐蔽逻辑错误。本项目的核心目标包含两块：
 1. **离线规则体检（已落地 M1–M3，省 AI Token、防配炸）**：自动揪出被前面规则挡死的阴影规则（Shadowing）、冗余规则（Redundancy）、策略冲突、公网高危端口暴露以及链跳转拓扑错误，把基础排错留在本地完成，避免反复烧 Token 让 AI 盲改。
 2. **数据包路径模拟追踪与报告导出（M4）**。离线记录虚拟数据包经过的规则、裁决和不确定的停点，并导出 Text / JSON / SARIF 报告。
 
-## 当前版本状态与可用接口（v0.1 · M1–M4）
+## 快速开始
+
+安装 [MoonBit 工具链](https://www.moonbitlang.com/download/)，在仓库根目录运行。已验证 `moon 0.1.20261126` 和 `moonc v1.0.0-rc1`，需要包含 `core/argparse` 和 `core/async/fs` 的版本。默认使用 Wasm 和随工具链提供的 `moonrun`，不需要 Python、C 编译器或管理员权限。
+
+```sh
+moon version --all
+moon test
+moon run cmd/main -- --help
+moon run cmd/main -- analyze examples/ai-order.v4
+moon run cmd/main -- trace examples/ai-order.v4 --src 203.0.113.9 --dst 198.51.100.20 --proto tcp --sport 42000 --dport 6379
+```
+
+预期第 6 行先放行 22 和 6379，触发 `FW007`。第 7 行的拒绝被遮蔽（`FW001`），第 8 行的放行冗余（`FW002`）。追踪在第 6 行返回 `ACCEPT`。这是刻意写错顺序的教学案例。
+
+### 报告、标准输入和构建产物
+
+```sh
+moon run cmd/main -- analyze examples/dual-stack.v6 --family ipv6 --format json
+moon run cmd/main -- analyze examples/ai-order.v4 --format sarif > report.sarif
+echo "-A INPUT -p tcp --dport 443 -j ACCEPT" | moon run cmd/main -- analyze -
+moon build cmd/main --target wasm --release
+moonrun _build/wasm/release/build/cmd/main/main.wasm -- analyze examples/ufw.v4
+moon run cmd/main --target native -- analyze examples/dual-stack.v4
+```
+
+`moonrun` 后面第一个 `--` 把参数交给程序。Wasm 示例使用 MoonBit 的文件与标准流运行时。Native 需要本机 C 工具链，Windows 需要 MSVC 环境。重定向机器报告时使用能保留 UTF-8 的终端，例如 PowerShell 7.4+ 或 Bash。
+
+| 参数 | 用法 |
+|---|---|
+| `analyze FILE` | 分析文件里的所有表。`-` 读取标准输入。接受 UTF-8 和可选 BOM。 |
+| `trace FILE` | 同时输出静态诊断和一条追踪。必须提供 `--src IP --dst IP --proto PROTO`。 |
+| `--family` | 默认 `ipv4`。IPv6 规则需显式选择 `ipv6`，不会根据扩展名推断。 |
+| `--format` | 默认 `text`，也可选 `json` 或 `sarif`。报告写入 stdout，参数和读写错误写入 stderr。 |
+| `--sport`、`--dport` | TCP 和 UDP 都必须提供两个十进制端口，范围 0–65535。其他协议省略端口。协议可用名称或数字，不能用通配符。 |
+| `--table`、`--chain` | 追踪默认从 `filter` 表的 `INPUT` 链开始。 |
+| `--in-iface`、`--out-iface` | 可选的实际接口名。命中依赖未知接口的规则时可能无法继续裁决。 |
+| `--max-steps` | 默认 10000，CLI 接受 1–100000。每次判断一条规则或到达链尾都算一步。 |
+| `--fail-on` | 默认 `none`，可设 `error`、`warning` 或 `info`，达到该级别或更严重就返回 1。 |
+
+**退出码按优先级判定**。参数、读取、输入限制或解析错误返回 `2`。有解析诊断时仍输出报告。追踪没有确定裁决时返回 `3`。静态发现达到阈值时返回 `1`。其他情况返回 `0`，包括确定的 `DROP` 或 `REJECT`。CI 可用 `moon run cmd/main -- analyze examples/ai-order.v4 --fail-on warning` 验证非零退出。
+
+**输入约定**。正式表要有 `COMMIT`，被规则使用的内置链要声明默认策略。裸片段自动建立的内置链默认 `ACCEPT`，请勿将这一假设当成主机的实际策略。跳转参数使用空格分隔，如 `-j ACCEPT`。不完整表、同名表、缺省策略与未建模条件的处理见 [审计报告](docs/m5-audit.md)。
+
+CLI 每次接收最多 4 MiB、20000 行，单行最多 16384 个 Unicode 码点。策略中的表名、链名、跳转目标与接口名最多 128 个码点。SARIF 内重复引用的来源 URI 合计上限为 16 MiB，超限时可用较短的相对路径或 JSON。空输入、NUL 和无效 UTF-8 均被拒绝。
+
+## 当前版本状态与可用接口（v0.1 · M1–M5）
 
 - **当前已可直接调用的 MoonBit 库接口**（完整签名见 [`pkg.generated.mbti`](pkg.generated.mbti)）：
   - **网络建模与前缀树（M1）**：`Ipv4Addr` / `Ipv4Cidr` / `Ipv4Range`、`Ipv6Addr` / `Ipv6Cidr` / `Ipv6Range`、`PortRange` / `PortSet`、`Protocol`、`MatchSpace`、`Ipv4Trie[T]`、`Ipv6Trie[T]`；
   - **词法与语法解析（M2）**：`lex_iptables`、`parse_iptables_v4`、`parse_iptables_v6`（支持带 `*table`/`COMMIT` 的完整 `iptables-save` / `ip6tables-save`、`iptables-save -c` 行首计数器、`-g/--goto`、仅计数规则、`-m multiport --dports/--sports` 以及裸 `-A`/`-I` 规则片段）；
   - **链拓扑与规则静态分析（M3）**：`analyze_topology` / `analyze_table_topology`（`FW004`–`FW006`）、`analyze_rules` / `analyze_chain_rules`（`FW001`–`FW003`、`FW007`–`FW008`）、统一入口 `analyze_policy`。表级静态分析入口（`analyze_policy` / `analyze_rules` / `analyze_table_rules` / `analyze_topology` / `analyze_table_topology`）会识别表级不完整状态：保留局部诊断，但把不完整表上的 `FW007` 降级为 Info 级 `FW008`，把依赖缺失信息的拓扑结论（目标链未找到、无可达入边）降为 Info 级人工复核并保留 `FW005`/`FW006` 代码，同时追加空链名作用域的表级 `FW008` 待复核提示；`FW007` 仅对完整表作为确定暴露，明确的非法内置链 `-g` 等不依赖缺失数据的结论保持原级别。`analyze_chain_rules` 只接收单链，无法读取表的 `committed`/`has_parse_errors`，分析解析结果时应优先使用表级入口。拓扑分析中 Jump/Goto 指向本表内置链统一报 `FW005/Error`（与追踪器 `InvalidTarget` 对齐），无效边不参与 DFS/BFS；暴露求值器同样在访问链/查环/查缓存前拦截该目标，只保留带 `invalid target` 原因的待复核路径，不贡献确定暴露。
   - **路径追踪与报告（M4）**。`Packet::new` 校验虚拟数据包，`trace_packet` 返回逐步路径和停止原因，`render_report` 导出解析诊断、分析诊断和追踪结果。`trace_packet` 只对选中的表给出裁决：表缺少 `COMMIT` 或表内存在被拒绝的规则行时返回 `IncompletePolicy`，不会把可能被截断的规则集当成确定结论。
-- **尚未交付的功能（见下方路线图）**：
-  - `cmd/main` CLI 当前输出版本号 `moon-fwcheck 0.1.0`。完整 CLI 和 Python 交叉验证计划在 **M5** 交付。
 - **v0.1 公开接口迁移说明（供早期库调用方参考）**：
   - **端口集合读取与构造**：`MatchSpace.src_port` / `dst_port` 已由单区间 `PortRange` 升级为私有封装的 `PortSet`；读取区间请改用 `.ranges()`（浅拷贝）或 `.contains_port(p)`，单区间构造仍可使用 `MatchSpace::new(..., PortRange, PortRange)`，多端口集合请使用 `MatchSpace::from_port_sets`。
   - **动作枚举模式匹配**：`PolicyAction` 新增了 `Count`（省略 `-j`/`-g` 的仅计数规则）与 `Goto(String)`（`-g/--goto`），对 `PolicyAction` 做穷举 `match` 的调用方需补齐这两个分支（或改用辅助方法 `target_chain()`、`terminates_current_chain()`、`is_terminal_verdict()`）。
@@ -78,10 +121,21 @@ IPv4 地址本质上是一个 32 位无符号整数（`UInt`），像 `10.1.0.0/
 - **纯 MoonBit 实现**：零外部 C/系统 FFI 依赖，支持编译运行于 Native 与 WebAssembly 目标。
 - **明确不做（Non-Goals）**：不调用 Linux 内核 `netfilter` 修改宿主机真实防火墙配置；v0.1 专注静态 L3/L4 规则解析、冲突检测与路径模拟，不做完整动态连接追踪（conntrack）与 NAT 状态机仿真。
 
-## 测试与验证计划
+## 复现测试与交叉验证
 
-- **单元测试（`moon test`）**：覆盖 IPv4/IPv6 CIDR 边界（`/0`、`/32`、`/128`）、前缀树查找、语法报错定位、各类异常检测规则与包追踪场景。
-- **Python 交叉验证**：编写 Python 脚本生成多链随机规则集与数据包查询，与 `moon-fwcheck` 的静态检测和追踪结果做交叉校验，确保核心逻辑正确。
+```sh
+moon check --target all --deny-warn
+moon test
+moon test --target all --release
+moon coverage analyze -- -f full_summary
+python3 scripts/check_examples.py
+python3 scripts/crosscheck.py --seed 20261219 --cases 4 --packets 4
+python3 scripts/crosscheck.py --target native --release
+```
+
+`--target all` 测试需要 Node.js 和本机 C 工具链。库覆盖 Wasm、Wasm GC、JS、Native，文件 CLI 支持 Wasm 和 Native。脚本使用 Python 3.10+ 标准库，Windows 可把 `python3` 替换为 `py -3`。脚本自动构建一次并直接调用产物。
+
+[场景回放](scripts/check_examples.py) 检查五份文件、七条路径、三种报告和进程退出码。[交叉验证](scripts/crosscheck.py) 先生成规则模型，再分别交给 Python 参考实现与 MoonBit CLI。`--cases` 是每个地址族的策略数，`--packets` 是每套策略附加的随机查询数，另有定向查询。默认种子覆盖 8 套策略、52 条追踪和 `FW001`–`FW008`。失败时输出种子、地址族、序号、数据包和规则文本。参考模型只覆盖生成子集，详细边界见 [审计报告](docs/m5-audit.md)。
 
 ## 开发里程碑（Roadmap）
 
@@ -89,14 +143,15 @@ IPv4 地址本质上是一个 32 位无符号整数（`UInt`），像 `10.1.0.0/
 - [x] **M2**：带行号定位的 `iptables-save` / ACL 词法与语法解析器（[#2](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/2)）
 - [x] **M3**：五元组区间静态冲突检测与链跳转 DFS 判环引擎（[#3](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/3)）
 - [x] **M4**：数据包路径模拟追踪（Packet Trace）与 Text / JSON / SARIF 报告输出（[#4](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/4)）
-- [ ] **M5**：Python 交叉验证测试集、可复现 CLI/Wasm 示例与文档完善（[#5](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/5)）
-  - [ ] **M5.1**：脱敏真实靶场与典型生态防火墙场景集（UFW/Docker 多链、双栈遗漏与“AI 改炸”仿真案例，原生 `iptables-save` 格式存入 `examples/`，供 CLI 与 M6 工作台一键演练）
+- [x] **M5**：Python 交叉验证测试集、可复现 CLI/Wasm 示例与文档完善（[#5](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/5)）
+  - [x] **M5.1**：[场景集](examples/README.md) 包含基于公开规则导出脱敏重建的 Docker 双网桥、UFW 多链仿真、双栈遗漏和生成式修改顺序错误。
 - [ ] **M6**：纯浏览器离线 Wasm/JS 可视化交互工作台（规则高亮、链拓扑图与发包步进演示）（[#6](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/6)）
 - [ ] **M7**：等价算法性能优化（Radix Trie 与源端口互斥候选的基准压测，记录用时、原始候选访问与完整比较数）与多 AI 交叉审计（[#7](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/7)）
 
 ## 开发笔记与安全设计
 
-- [开发者安全与工程学习笔记（M1–M3 篇：解析歧义、移位回绕、双栈隔离、规范化、Radix Trie、内核语义还原与 M3 静态分析/链拓扑/预算安全）](docs/security-learning-notes.md)
+- [开发者安全与工程学习笔记（M1–M5）](docs/security-learning-notes.md)
+- [M5 审计记录、验证证据和剩余风险](docs/m5-audit.md)
 
 ## License
 

@@ -1,0 +1,27 @@
+# Reduced and anonymized two-bridge lab. See examples/README.md for provenance.
+*filter
+:INPUT DROP [0:0]
+:FORWARD DROP [0:0]
+:OUTPUT ACCEPT [0:0]
+:DOCKER-USER - [0:0]
+:LAB-ISOLATE - [0:0]
+:LAB-PEER - [0:0]
+:DOCKER - [0:0]
+-A FORWARD -j DOCKER-USER
+-A FORWARD -j LAB-ISOLATE
+-A FORWARD -o br-app -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
+-A FORWARD -o br-app -j DOCKER
+-A FORWARD -i br-app ! -o br-app -j ACCEPT
+-A FORWARD -o br-db -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
+-A FORWARD -o br-db -j DOCKER
+-A FORWARD -i br-db ! -o br-db -j ACCEPT
+-A DOCKER-USER -s 192.0.2.0/24 -o br-db -p tcp -m tcp --dport 5432 -j DROP
+-A DOCKER-USER -j RETURN
+-A LAB-ISOLATE -i br-app ! -o br-app -j LAB-PEER
+-A LAB-ISOLATE -i br-db ! -o br-db -j LAB-PEER
+-A LAB-ISOLATE -j RETURN
+-A LAB-PEER -o br-app -j DROP
+-A LAB-PEER -o br-db -j DROP
+-A LAB-PEER -j RETURN
+-A DOCKER -d 198.51.100.20/32 ! -i br-app -o br-app -p tcp -m tcp --dport 8080 -j ACCEPT
+COMMIT

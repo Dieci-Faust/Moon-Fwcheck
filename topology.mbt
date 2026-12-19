@@ -231,7 +231,7 @@ fn analyze_table_topology_diagnostics(table : Table) -> Array[Diagnostic] {
   for _ in 0..<n {
     colors.push(White)
   }
-  let active_stack : Array[Int32] = []
+  let active_stack : Array[(Int32, Int32)] = []
   // Visit active built-in table entry hooks first so cycle paths start from natural entry points.
   for i in 0..<n {
     if table.chains[i].is_builtin_entry(table.name) && colors[i] is White {
@@ -361,76 +361,82 @@ fn compute_reachable_indices(
 }
 
 ///|
-/// Recursive three-color DFS helper that reports `FW004` whenever an edge hits a `Gray` ancestor.
+/// Each frame holds a chain and its next rule index. Keep the path on the heap
+/// so a deeply nested policy cannot exhaust the host's execution stack.
 fn dfs_detect_cycles(
   table : Table,
   chain_index : Map[String, Int32],
   colors : Array[VisitColor],
-  active_stack : Array[Int32],
-  u_idx : Int32,
+  active_stack : Array[(Int32, Int32)],
+  root : Int32,
   diagnostics : Array[Diagnostic],
 ) -> Unit {
-  colors[u_idx] = Gray
-  active_stack.push(u_idx)
-  let u_chain = table.chains[u_idx]
-  for rule in u_chain.rules {
-    match rule.action {
-      Jump(target) | Goto(target) =>
-        match
-          classify_topology_target(table, chain_index, rule.action, target) {
-          TopoValidChain(v_idx) =>
-            match colors[v_idx] {
-              White =>
-                dfs_detect_cycles(
-                  table, chain_index, colors, active_stack, v_idx, diagnostics,
-                )
-              Gray => {
-                let cycle_path = format_cycle_path(table, active_stack, v_idx)
-                let target_chain = table.chains[v_idx]
-                diagnostics.push({
-                  code: "FW004",
-                  severity: Error,
-                  table: table.name,
-                  chain: u_chain.name,
-                  line: rule.line,
-                  span: rule.span,
-                  related_line: Some(target_chain.span.line),
-                  related_span: Some(target_chain.span),
-                  message: "chain jump cycle detected: \{cycle_path}",
-                })
-              }
-              Black => ()
-            }
-          _ => ()
-        }
-      _ => ()
+  colors[root] = Gray
+  active_stack.push((root, 0))
+  while !active_stack.is_empty() {
+    let top = active_stack.length() - 1
+    let (u_idx, next_rule) = active_stack[top]
+    let chain = table.chains[u_idx]
+    if next_rule == chain.rules.length() {
+      colors[u_idx] = Black
+      let _ = active_stack.pop()
+      continue
+    }
+    let rule = chain.rules[next_rule]
+    active_stack[top] = (u_idx, next_rule + 1)
+    guard rule.action.target_chain() is Some(target) else { continue }
+    guard classify_topology_target(table, chain_index, rule.action, target)
+      is TopoValidChain(v_idx) else {
+      continue
+    }
+    match colors[v_idx] {
+      White => {
+        colors[v_idx] = Gray
+        active_stack.push((v_idx, 0))
+      }
+      Gray => {
+        let cycle_path = format_cycle_path(table, active_stack, v_idx)
+        let target_chain = table.chains[v_idx]
+        diagnostics.push({
+          code: "FW004",
+          severity: Error,
+          table: table.name,
+          chain: chain.name,
+          line: rule.line,
+          span: rule.span,
+          related_line: Some(target_chain.span.line),
+          related_span: Some(target_chain.span),
+          message: "chain jump cycle detected: \{cycle_path}",
+        })
+      }
+      Black => ()
     }
   }
-  let _ = active_stack.pop()
-  colors[u_idx] = Black
 }
 
 ///|
-/// Formats the closed cycle slice from `target_idx` along `active_stack` back to `target_idx`
-/// (e.g. `"A -> B -> C -> A"` or `"SELF -> SELF"`).
+/// Bound the work and output for each back edge, retaining both endpoints.
 fn format_cycle_path(
   table : Table,
-  active_stack : Array[Int32],
+  active_stack : Array[(Int32, Int32)],
   target_idx : Int32,
 ) -> String {
-  let mut start_pos = 0
-  for i in 0..<active_stack.length() {
-    if active_stack[i] == target_idx {
-      start_pos = i
-      break
-    }
+  let mut start_pos = active_stack.length() - 1
+  while start_pos > 0 &&
+        active_stack[start_pos].0 != target_idx &&
+        active_stack.length() - start_pos < 64 {
+    start_pos -= 1
   }
   let sb = StringBuilder::StringBuilder()
+  if active_stack[start_pos].0 != target_idx {
+    sb.write_string(table.chains[target_idx].name)
+    sb.write_string(" -> ... -> ")
+  }
   for i in start_pos..<active_stack.length() {
     if i > start_pos {
       sb.write_string(" -> ")
     }
-    sb.write_string(table.chains[active_stack[i]].name)
+    sb.write_string(table.chains[active_stack[i].0].name)
   }
   sb.write_string(" -> ")
   sb.write_string(table.chains[target_idx].name)

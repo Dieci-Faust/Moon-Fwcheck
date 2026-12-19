@@ -94,6 +94,40 @@ test "Text report includes parser diagnostics, related lines and the traced verd
 }
 
 ///|
+test "Text escapes terminal controls and forged newlines without changing JSON fields" {
+  let raw = "bad\u{1b}\u{9b}\r\n[FW001]\u{202e}\u{2066}\u{2028}中文"
+  let parsed = @moon_fwcheck.parse_iptables_v4(
+    ":INPUT DROP\n-A INPUT -j bad\u{1b}\u{202e}\n",
+  )
+  let trace = @moon_fwcheck.trace_packet(
+    parsed.policy,
+    trace_test_packet(22),
+    "filter",
+    "INPUT",
+  )
+  let report = fn(format) {
+    @moon_fwcheck.render_report(
+      format,
+      source_uri=raw,
+      diagnostics=@moon_fwcheck.analyze_policy(parsed.policy),
+      traces=[trace],
+    )
+  }
+  let text = report(Text)
+  assert_true(
+    text.contains(
+      "bad\\u{1b}\\u{9b}\\u{d}\\u{a}[FW001]\\u{202e}\\u{2066}\\u{2028}中文",
+    ),
+  )
+  assert_false(text.contains("\u{1b}"))
+  assert_false(text.contains("\u{202e}"))
+  assert_eq(
+    report_member(@json.parse(report(Json)), "sourceUri"),
+    Json::string(raw),
+  )
+}
+
+///|
 test "JSON report round-trips every ASCII control character and preserves diagnostic and trace fields" {
   let fixture = report_fixture()
   let parsed = fixture.parsed

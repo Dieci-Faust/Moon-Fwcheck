@@ -246,15 +246,12 @@ pub fn PortSet::contains_port(self : PortSet, port : Int32) -> Bool {
 /// Because overlapping and adjacent intervals in `self` are merged, each interval of `other`
 /// is covered iff a single merged interval of `self` completely contains it.
 pub fn PortSet::contains(self : PortSet, other : PortSet) -> Bool {
+  let mut i = 0
   for b in other.ranges {
-    let mut covered = false
-    for a in self.ranges {
-      if a.contains(b) {
-        covered = true
-        break
-      }
+    while i < self.ranges.length() && self.ranges[i].end < b.start {
+      i += 1
     }
-    if !covered {
+    if i == self.ranges.length() || !self.ranges[i].contains(b) {
       return false
     }
   }
@@ -264,11 +261,16 @@ pub fn PortSet::contains(self : PortSet, other : PortSet) -> Bool {
 ///|
 /// Returns `true` if `self` and `other` share at least one port.
 pub fn PortSet::overlaps(self : PortSet, other : PortSet) -> Bool {
+  let mut i = 0
   for a in self.ranges {
-    for b in other.ranges {
-      if a.overlaps(b) {
-        return true
-      }
+    while i < other.ranges.length() && other.ranges[i].end < a.start {
+      i += 1
+    }
+    if i == other.ranges.length() {
+      return false
+    }
+    if other.ranges[i].start <= a.end {
+      return true
     }
   }
   false
@@ -287,17 +289,31 @@ pub fn PortSet::ranges(self : PortSet) -> Array[PortRange] {
 ///|
 /// Returns the exact set intersection of `self` and `other`, or `None` if disjoint.
 pub fn PortSet::intersect(self : PortSet, other : PortSet) -> PortSet? {
-  let raw : Array[PortRange] = []
-  for a in self.ranges {
-    for b in other.ranges {
-      let lo = if a.start > b.start { a.start } else { b.start }
-      let hi = if a.end < b.end { a.end } else { b.end }
-      if lo <= hi {
-        raw.push({ start: lo, end: hi, })
-      }
+  // Both inputs are sorted with gaps, so intersections also arrive in
+  // canonical order and require no post-sort or coalescing.
+  let ranges : Array[PortRange] = []
+  let mut i = 0
+  let mut j = 0
+  while i < self.ranges.length() && j < other.ranges.length() {
+    let a = self.ranges[i]
+    let b = other.ranges[j]
+    let lo = if a.start > b.start { a.start } else { b.start }
+    let hi = if a.end < b.end { a.end } else { b.end }
+    if lo <= hi {
+      ranges.push({ start: lo, end: hi, })
+    }
+    if a.end <= b.end {
+      i += 1
+    }
+    if b.end <= a.end {
+      j += 1
     }
   }
-  PortSet::from_ranges(raw)
+  if ranges.is_empty() {
+    None
+  } else {
+    Some({ ranges, })
+  }
 }
 
 ///|
@@ -565,9 +581,20 @@ pub fn MatchSpace::contains(self : MatchSpace, other : MatchSpace) -> Bool {
 ///|
 /// Returns `true` if there exists at least one 5-tuple packet matched by both `self` and `other`.
 pub fn MatchSpace::overlaps(self : MatchSpace, other : MatchSpace) -> Bool {
+  // Any with constrained ports matches only port-bearing protocols.
+  let common_proto = match self.proto.intersect(other.proto) {
+    Some(p) => p
+    None => return false
+  }
+  if !common_proto.supports_ports() &&
+    !(self.src_port.is_any() &&
+    self.dst_port.is_any() &&
+    other.src_port.is_any() &&
+    other.dst_port.is_any()) {
+    return false
+  }
   self.src_ip.overlaps(other.src_ip) &&
   self.dst_ip.overlaps(other.dst_ip) &&
-  self.proto.overlaps(other.proto) &&
   self.src_port.overlaps(other.src_port) &&
   self.dst_port.overlaps(other.dst_port)
 }

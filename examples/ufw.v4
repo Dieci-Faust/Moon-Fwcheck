@@ -1,0 +1,16 @@
+# UFW-style host. Synthetic filter table, with per-rule counters.
+*filter
+:INPUT DROP [0:0]
+:FORWARD DROP [0:0]
+:OUTPUT ACCEPT [0:0]
+:ufw-before-input - [0:0]
+:ufw-user-input - [0:0]
+:ufw-after-input - [0:0]
+[42:4200] -A INPUT -j ufw-before-input
+[3:180] -A INPUT -j ufw-after-input
+[12:1200] -A ufw-before-input -i lo -j ACCEPT
+[30:3000] -A ufw-before-input -j ufw-user-input
+[4:240] -A ufw-user-input -s 192.0.2.0/24 -p tcp -m tcp --dport 22 -j ACCEPT
+[23:2580] -A ufw-user-input -p tcp -m multiport --dports 80,443 -j ACCEPT
+[3:180] -A ufw-after-input -p tcp -m tcp --dport 22 -j LOG --log-prefix "lab ssh "
+COMMIT

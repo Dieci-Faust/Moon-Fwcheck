@@ -181,3 +181,57 @@ test "port set canonicalization, discrete containment, and overlap algebra" {
     web.intersect(@moon_fwcheck.PortSet::parse_list("22,3306").unwrap()) is None,
   )
 }
+
+///|
+test "port set algebra agrees with every pair of nonempty six-port bitsets" {
+  let sets : Array[@moon_fwcheck.PortSet?] = [None]
+  for bits in 1..<64 {
+    let ranges : Array[@moon_fwcheck.PortRange] = []
+    for i in 0..<6 {
+      if (bits & (1 << i)) != 0 {
+        ranges.push(@moon_fwcheck.PortRange::single(i).unwrap())
+      }
+    }
+    sets.push(@moon_fwcheck.PortSet::from_ranges(ranges))
+  }
+  for i in 1..<64 {
+    let left = sets[i].unwrap()
+    for j in 1..<64 {
+      let right = sets[j].unwrap()
+      assert_eq(left.contains(right), (i & j) == j)
+      assert_eq(left.overlaps(right), (i & j) != 0)
+      assert_eq(left.intersect(right), sets[i & j])
+    }
+  }
+}
+
+///|
+test "port-constrained wildcard cannot overlap a protocol without modeled ports" {
+  for
+    (any_ip, proto) in [
+      (@moon_fwcheck.IpRange::any_v4(), @moon_fwcheck.Protocol::Icmp),
+      (@moon_fwcheck.IpRange::any_v6(), @moon_fwcheck.Protocol::Icmpv6),
+    ] {
+    let any = @moon_fwcheck.PortRange::any()
+    let ssh = @moon_fwcheck.PortRange::single(22).unwrap()
+    let control = @moon_fwcheck.MatchSpace::new(any_ip, any_ip, proto, any, any).unwrap()
+    let all = @moon_fwcheck.MatchSpace::new(any_ip, any_ip, Any, any, any).unwrap()
+    assert_true(all.overlaps(control))
+    for (src, dst) in [(any, ssh), (ssh, any)] {
+      let bounded = @moon_fwcheck.MatchSpace::new(any_ip, any_ip, Any, src, dst).unwrap()
+      assert_true(all.overlaps(bounded))
+      assert_false(bounded.overlaps(control))
+      assert_false(control.overlaps(bounded))
+    }
+  }
+}
+
+///|
+test "Rule and MatchSpace reject out-of-range transport port inputs" {
+  let rule = @moon_fwcheck.parse_iptables_v4("-A INPUT -j ACCEPT").policy.tables[0].chains[0].rules[0]
+  let addr = @moon_fwcheck.Ipv4Addr::parse("192.0.2.10").unwrap()
+  for invalid in [-1, 65536] {
+    assert_false(rule.matches_v4(addr, addr, Tcp, invalid, 22))
+    assert_false(rule.match_space.matches_v4(addr, addr, Tcp, invalid, 22))
+  }
+}
