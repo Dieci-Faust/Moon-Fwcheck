@@ -164,6 +164,7 @@ node --test web/graph.test.cjs
   - [x] **M5.1**：[场景集](examples/README.md) 包含基于公开规则导出脱敏重建的 Docker 双网桥、UFW 多链仿真、双栈遗漏和生成式修改顺序错误。
 - [x] **M6**　[离线工作台](web/README.md) 支持规则编辑与诊断定位、链拓扑、单包步进和 JSON / SARIF 导出（[#6](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/6)）
 - [ ] **M7**：等价算法性能优化（Radix Trie 与源端口互斥候选的基准压测，记录用时、原始候选访问与完整比较数）与多 AI 交叉审计（[#7](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/7)）
+  - [M7 初审报告与优化前基线](benchmarks/m7/README.md) 记录了 1,000、5,000、10,000 条规则下的耗时、节点数和候选访问次数，附复现脚本及原始数据。
 
 ## 开发笔记与安全设计
 
