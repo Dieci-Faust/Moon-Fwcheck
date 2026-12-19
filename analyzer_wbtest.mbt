@@ -725,3 +725,25 @@ test "whitebox topology excludes invalid Goto builtin edges from cycles and inbo
   assert_eq(reachable.get("OUTPUT"), None)
   assert_eq(reachable.get("WEB"), None)
 }
+
+///|
+test "whitebox invalid Goto built-in target adds no confirmed exposure" {
+  let table = topology_wb_table(
+    [
+      topology_wb_chain("INPUT", Drop, [
+        topology_wb_rule("INPUT", Goto("OUTPUT")),
+      ]),
+      topology_wb_chain("OUTPUT", Drop, [topology_wb_rule("OUTPUT", Accept)]),
+    ],
+    true,
+    false,
+  )
+  let rule_diags = analyze_table_rules(table)
+  assert_eq(rule_diags.filter(d => d.code == "FW007" && d.chain == "INPUT"), [])
+  let policy : PolicyFile = { is_ipv6: false, tables: [table], }
+  let policy_diags = analyze_policy(policy)
+  assert_eq(policy_diags.filter(d => d.code == "FW007" && d.chain == "INPUT"), [])
+  let fw005 = policy_diags.filter(d => d.code == "FW005")
+  assert_eq(fw005.length(), 1)
+  assert_eq(fw005[0].severity, Error)
+}

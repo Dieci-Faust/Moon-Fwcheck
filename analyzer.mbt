@@ -3655,6 +3655,16 @@ fn eval_named_chain_for_flow(
   if incoming.is_empty() {
     return empty_chain_flow_result()
   }
+  // Built-in chains of the current table cannot be child-chain targets. Block
+  // them before cycle detection, chain lookup, or memoization so they contribute
+  // neither definite acceptance nor definite return/drop.
+  let invalid_builtin_target = match table_opt {
+    Some(table) => is_builtin_chain_in_table(table.name, target)
+    None => false
+  }
+  if invalid_builtin_target {
+    return invalid_target_flow_result(incoming, call_span, target)
+  }
   if contains_string(visited, target) {
     return {
       ret_def: [],
@@ -3775,6 +3785,38 @@ fn empty_chain_flow_result() -> ChainFlowResult {
     ret_may: [],
     may_reasons: [],
     may_span: None,
+    acc_def: [],
+    acc_iface_reasons: [],
+    acc_iface_span: None,
+    acc_may: [],
+    acc_may_reasons: [],
+    acc_may_span: None,
+    acc_unk: [],
+    acc_unk_reasons: [],
+    overflow_may_return: false,
+    overflow_may_accept_explicit: false,
+    overflow_may_accept_any: false,
+    overflow_may_accept_unk: false,
+    aborted_by_budget: false,
+    hit_cycle: false,
+  }
+}
+
+///|
+/// Synthetic uncertain result for a Jump/Goto to a table built-in chain target.
+/// Keeps the flow on a review-only `ret_may` path with an explicit invalid-target reason.
+fn invalid_target_flow_result(
+  incoming : Array[ProbeBox],
+  call_span : SourceSpan,
+  target : String,
+) -> ChainFlowResult {
+  {
+    ret_def: [],
+    ret_iface_reasons: [],
+    ret_iface_span: None,
+    ret_may: copy_probe_boxes(incoming),
+    may_reasons: ["invalid target '\{target}' (built-in chain)"],
+    may_span: Some(call_span),
     acc_def: [],
     acc_iface_reasons: [],
     acc_iface_span: None,

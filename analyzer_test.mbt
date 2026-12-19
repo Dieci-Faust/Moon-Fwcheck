@@ -2382,3 +2382,82 @@ test "table-level incomplete notice uses empty chain regardless of chain order" 
   assert_eq(topo_a.length(), 1)
   assert_eq(topo_a[0].chain, "")
 }
+
+///|
+test "invalid built-in Jump target does not add confirmed exposure" {
+  let declared =
+    #|*filter
+    #|:INPUT DROP [0:0]
+    #|:OUTPUT ACCEPT [0:0]
+    #|-A INPUT -p tcp --dport 22 -j OUTPUT
+    #|-A INPUT -p tcp --dport 3306 -j ACCEPT
+    #|-A OUTPUT -p tcp --dport 22 -j ACCEPT
+    #|COMMIT
+  let undeclared =
+    #|*filter
+    #|:INPUT DROP [0:0]
+    #|-A INPUT -p tcp --dport 22 -j OUTPUT
+    #|-A INPUT -p tcp --dport 3306 -j ACCEPT
+    #|COMMIT
+  for source in [declared, undeclared] {
+    let parsed = @moon_fwcheck.parse_iptables_v4(source)
+    assert_eq(parsed.diagnostics, [])
+    let diags = @moon_fwcheck.analyze_policy(parsed.policy)
+    assert_eq(diags.filter(d => d.code == "FW005").length(), 1)
+    let fw007 = diags.filter(d => d.code == "FW007" && d.chain == "INPUT")
+    assert_eq(fw007.length(), 1)
+    assert_true(fw007[0].message.contains("3306/MySQL"))
+    assert_false(fw007[0].message.contains("22/SSH"))
+  }
+}
+
+///|
+test "invalid built-in target flow is isolated as an invalid-target review path" {
+  let source =
+    #|*filter
+    #|:INPUT ACCEPT [0:0]
+    #|:OUTPUT ACCEPT [0:0]
+    #|-A INPUT -p tcp --dport 22 -j OUTPUT
+    #|-A OUTPUT -p tcp --dport 22 -j ACCEPT
+    #|COMMIT
+  let parsed = @moon_fwcheck.parse_iptables_v4(source)
+  let diags = @moon_fwcheck.analyze_policy(parsed.policy)
+  assert_eq(diags.filter(d => d.code == "FW005").length(), 1)
+  let fw007_22 = diags.filter(d => {
+    d.code == "FW007" && d.chain == "INPUT" && d.message.contains("22/SSH")
+  })
+  assert_eq(fw007_22, [])
+  let invalid_review = diags.filter(d => {
+    d.code == "FW008" &&
+    d.message.contains("22/SSH") &&
+    d.message.contains("invalid target 'OUTPUT'")
+  })
+  assert_true(!invalid_review.is_empty())
+}
+
+///|
+test "parser rejects illegal Goto built-in target as PARSE004 and incomplete policy" {
+  let source =
+    #|*filter
+    #|:INPUT DROP [0:0]
+    #|-A INPUT -g OUTPUT
+    #|COMMIT
+  let parsed = @moon_fwcheck.parse_iptables_v4(source)
+  assert_eq(parsed.diagnostics.map(d => d.code), ["PARSE004"])
+  let table = parsed.policy.find_table("filter").unwrap()
+  assert_true(table.has_parse_errors)
+  let packet = @moon_fwcheck.Packet::new(
+    @moon_fwcheck.IpAddr::parse("192.0.2.10").unwrap(),
+    @moon_fwcheck.IpAddr::parse("198.51.100.20").unwrap(),
+    Tcp,
+    49152,
+    22,
+  ).unwrap()
+  assert_eq(
+    @moon_fwcheck.trace_packet(parsed.policy, packet, "filter", "INPUT").outcome,
+    IncompletePolicy(ParseErrors),
+  )
+  let diags = @moon_fwcheck.analyze_policy(parsed.policy)
+  assert_eq(diags.filter(d => d.code == "FW005"), [])
+  assert_eq(diags.filter(d => d.code == "FW007"), [])
+}
