@@ -150,7 +150,7 @@ python3 scripts/crosscheck.py --target native --release
 
 ## 开发笔记与安全设计
 
-- [开发者安全与工程学习笔记（M1–M5）](docs/security-learning-notes.md)
+- [开发者安全与工程学习笔记（M1–M5）](docs/security-learning-notes.md)。可以跟着 [M4 追一次 SSH 丢包](docs/security-learning-notes.md#m4)，再看 [M5 为什么要保留一条「冗余」规则](docs/security-learning-notes.md#m5)。
 - [M5 审计记录、验证证据和剩余风险](docs/m5-audit.md)
 
 ## License
