@@ -32,6 +32,8 @@ function highlight(line) {
 function paintSource() {
   const lines = editor.value.split("\n");
   $("lines").textContent = lines.length + " 行";
+  position();
+  activeLine = 0;
   $("paint").replaceChildren();
   $("gutter").replaceChildren();
   if (lines.length > 2001 || editor.value.length > 262144) {
@@ -53,9 +55,7 @@ function paintSource() {
   }
   $("paint").innerHTML = markup.join("");
   $("gutter").innerHTML = gutter.join("");
-  activeLine = 0;
   syncScroll();
-  position();
 }
 function markLines(findings) {
   for (const layer of [$("paint"), $("gutter")]) {

@@ -22,7 +22,7 @@
       <span class="subbrand">防火墙分析工作台</span>
       <div class="spacer"></div>
       <span class="offline"><i data-icon="shield"></i>仅在本地运行</span>
-      <button id="saveApp" class="quiet" title="保存不含当前规则的离线工作台"><i data-icon="download"></i>保存离线版</button>
+      <button id="saveApp" class="quiet" aria-label="保存离线版" title="保存不含当前规则的离线工作台"><i data-icon="download"></i><span>保存离线版</span></button>
       <button id="help" class="quiet" title="使用说明"><i data-icon="help"></i><span>使用说明</span></button>
     </div>
   </header>
@@ -88,7 +88,7 @@
     <section id="tracer" class="panel">
       <header>
         <h2><i data-icon="route"></i>数据包追踪</h2>
-        <span id="verdict"></span>
+        <span id="verdict" role="status"></span>
         <div class="spacer"></div>
         <button id="advanced" class="quiet" aria-label="接口设置" aria-expanded="false" aria-controls="interfaces"><i data-icon="tune"></i><span id="ifaceSummary">接口设置</span></button>
         <button id="trace" class="primary"><i data-icon="send"></i>开始追踪</button>
@@ -118,8 +118,8 @@
       <div id="reason" role="status" hidden></div>
     </section>
   </main>
-  <dialog id="guide">
-    <header><h2><i data-icon="help"></i>使用说明</h2><button class="icon" aria-label="关闭" data-close><i data-icon="close"></i></button></header>
+  <dialog id="guide" aria-labelledby="guideTitle">
+    <header><h2 id="guideTitle"><i data-icon="help"></i>使用说明</h2><button class="icon" aria-label="关闭" data-close><i data-icon="close"></i></button></header>
     <article>
       <h3>01　打开规则</h3>
       <p>拖入 UTF-8 文件，或在编辑器粘贴规则。正式表请保留链声明与 COMMIT。裸片段自动创建的内置链默认 ACCEPT。IPv6 规则请选择 IPv6。</p>
@@ -132,12 +132,12 @@
       <p>工作台接受最大 256 KiB、2000 行的规则。更大的文件请使用命令行。</p>
     </article>
   </dialog>
-  <dialog id="detail">
+  <dialog id="detail" aria-labelledby="detailTitle">
     <header><h2 id="detailTitle"></h2><button class="icon" data-close aria-label="关闭"><i data-icon="close"></i></button></header>
     <article><p id="detailBody"></p><textarea id="manual" aria-label="手动复制报告" readonly hidden></textarea></article>
   </dialog>
-  <dialog id="zoom">
-    <header><h2>链路拓扑</h2><button class="icon" data-close aria-label="关闭"><i data-icon="close"></i></button></header>
+  <dialog id="zoom" aria-labelledby="zoomTitle">
+    <header><h2 id="zoomTitle">链路拓扑</h2><button class="icon" data-close aria-label="关闭"><i data-icon="close"></i></button></header>
     <div id="zoomBody"></div>
   </dialog>
   <div id="toast" role="status" hidden></div>

@@ -370,7 +370,7 @@ fn parse_iptables_internal(input : String, is_ipv6 : Bool) -> ParseResult {
     diagnostics.push({ code: "PARSE001", message: err.message, span: err.span, })
     lex_error_lines[err.span.line] = true
   }
-  let lines = split_token_lines(lex.tokens)
+  let tokens = lex.tokens
   let tables : Array[Table] = []
   let mut current : TableBuilder? = None
   let error_lines : Array[Int32] = lex_error_lines.keys().collect()
@@ -379,13 +379,23 @@ fn parse_iptables_internal(input : String, is_ipv6 : Bool) -> ParseResult {
   // Errors between tables belong to a following bare fragment. An explicit
   // header starts a new scope and never inherits errors from outside it.
   let mut pending_bare_error = false
-  for line_tokens in lines {
+  // Slice one logical line at a time. Advance before handling any error so
+  // recovery never reprocesses a rejected directive.
+  let mut cursor = 0
+  while cursor < tokens.length() {
+    let start = cursor
+    while cursor < tokens.length() && !(tokens[cursor].kind is Newline) {
+      cursor += 1
+    }
+    let line_tokens = tokens[start:cursor]
+    if cursor < tokens.length() {
+      cursor += 1
+    }
     if line_tokens.is_empty() {
       continue
     }
     let line_no = line_tokens[0].span.line
-    // Token-less physical lines (a lone broken counter or quote) never reach
-    // `lines`; flush their errors before this line, while the owning table is active.
+    // Flush token-less errors before this line while the owning table is active.
     while next_error_line < error_lines.length() &&
           error_lines[next_error_line] <= line_no {
       if current is Some(tb) {
@@ -553,27 +563,6 @@ fn parse_iptables_internal(input : String, is_ipv6 : Bool) -> ParseResult {
 }
 
 ///|
-/// Splits flat token stream into non-empty logical lines delimited by `Newline`.
-fn split_token_lines(tokens : Array[Token]) -> Array[Array[Token]] {
-  let lines : Array[Array[Token]] = []
-  let mut cur : Array[Token] = []
-  for tok in tokens {
-    match tok.kind {
-      Newline =>
-        if !cur.is_empty() {
-          lines.push(cur)
-          cur = []
-        }
-      _ => cur.push(tok)
-    }
-  }
-  if !cur.is_empty() {
-    lines.push(cur)
-  }
-  lines
-}
-
-///|
 /// Converts a `TableBuilder` into an immutable `Table` AST node.
 fn finalize_table(
   tb : TableBuilder,
@@ -608,7 +597,7 @@ fn finalize_table(
 fn parse_chain_decl(
   tb : TableBuilder,
   cname : String,
-  line_tokens : Array[Token],
+  line_tokens : ArrayView[Token],
   diagnostics : Array[ParseDiagnostic],
 ) -> Unit {
   let span = line_tokens[0].span
@@ -741,7 +730,7 @@ fn resolve_rule_chain_index(
 /// Parses a single `-A` / `-I` firewall rule line into a validated `Rule` AST node.
 fn parse_rule_line(
   tb : TableBuilder,
-  tokens : Array[Token],
+  tokens : ArrayView[Token],
   is_ipv6 : Bool,
   is_insert : Bool,
   diagnostics : Array[ParseDiagnostic],
@@ -1423,7 +1412,7 @@ fn parse_rule_line(
 ///|
 /// Consumes one `Word` or `Quoted` argument token following a flag.
 fn consume_text_arg(
-  tokens : Array[Token],
+  tokens : ArrayView[Token],
   idx : Int32,
   flag : String,
   flag_span : SourceSpan,
@@ -1538,22 +1527,15 @@ fn parse_positive_int(s : String) -> Int32? {
 /// Strips an optional `iptables-save -c` leading `[pkts:bytes]` counter token before `-A`/`-I`.
 /// Fails closed (returns original tokens unchanged) if the counter format is malformed or not
 /// followed by a rule directive.
-fn strip_leading_rule_counter(line_tokens : Array[Token]) -> Array[Token] {
+fn strip_leading_rule_counter(
+  line_tokens : ArrayView[Token],
+) -> ArrayView[Token] {
   if line_tokens.length() < 2 {
     return line_tokens
   }
   match (line_tokens[0].kind, line_tokens[1].kind) {
     (Counter(raw), Flag("-A") | Flag("--append") | Flag("-I") | Flag("--insert")
-    ) =>
-      if is_valid_counter_text(raw) {
-        let out : Array[Token] = []
-        for k in 1..<line_tokens.length() {
-          out.push(line_tokens[k])
-        }
-        out
-      } else {
-        line_tokens
-      }
+    ) => if is_valid_counter_text(raw) { line_tokens[1:] } else { line_tokens }
     _ => line_tokens
   }
 }

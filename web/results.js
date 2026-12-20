@@ -18,6 +18,17 @@ function explain(d) {
   if (d.code === "FW007" && ports) return chain + " 链对大范围来源放行了 " + ports + "。";
   return d.message;
 }
+function navigateToLine(line, event) {
+  locate(line);
+  // Keyboard and assistive activations transfer focus to the selected line.
+  // Pointer taps shouldn't pop up the on-screen keyboard during inspection.
+  if (event.detail === 0) editor.focus({preventScroll:true});
+  if (matchMedia("(max-width:980px)").matches) $("editor").scrollIntoView({block:"center"});
+  // The editor itself can be taller than a landscape viewport.
+  const row = $("gutter").children[line - 1]?.getBoundingClientRect();
+  if (row && (row.top < 0 || row.bottom > innerHeight))
+    window.scrollBy(0, (row.top + row.bottom - innerHeight) / 2);
+}
 function renderFindings(report) {
   const container = $("findings");
   container.replaceChildren();
@@ -51,11 +62,10 @@ function renderFindings(report) {
       const button = el("button", "L" + d.span.line, "goto");
       button.title = "定位第 " + d.span.line + " 行 · " + summary.textContent;
       button.append(icon("link"));
-      button.onclick = () => {
+      button.onclick = event => {
         pause();
         if (d.table && $("table").value !== d.table) selectTable(d.table);
-        locate(d.span.line);
-        if (matchMedia("(max-width:980px)").matches) $("editor").scrollIntoView({block:"center"});
+        navigateToLine(d.span.line, event);
       };
       const extra = el("button", undefined, "icon");
       extra.title = "查看详细诊断";
@@ -82,6 +92,7 @@ function drawTable(table, incomplete) {
   const graph = $("graph");
   graph.replaceChildren();
   $("graphNote").hidden = true;
+  $("expand").disabled = !table?.chains.length;
   if (!table?.chains.length) {
     graph.append(el("div", "没有可展示的链", "empty"));
     return;
@@ -89,8 +100,8 @@ function drawTable(table, incomplete) {
   const {width, height, nodes, edges, omitted} = layoutGraph(table);
   const scene = svg("svg", {viewBox:"0 0 " + width + " " + height, "aria-label":"跳转关系"});
   if (width <= 600) scene.classList.add("compact");
-  scene.style.minWidth = width * 0.77 + "px";
-  scene.style.minHeight = height * 0.77 + "px";
+  scene.style.setProperty("--scene-width", width + "px");
+  scene.style.setProperty("--scene-height", height + "px");
   const defs = svg("defs");
   scene.append(defs);
   for (const [name,color] of [["edge","#6994b3"],["bad","#ff808b"]]) {
@@ -118,24 +129,40 @@ function drawTable(table, incomplete) {
     const name = Array.from(node.name);
     text.textContent = name.length > 13 ? name.slice(0,12).join("") + "…" : node.name;
     group.append(title, svg("rect", { x:-58,y:-19,rx:8,width:116,height:38 }), text);
-    group.onclick = () => {
+    group.onclick = event => {
       pause();
       if ($("zoom").open) $("zoom").close();
-      locate(node.line);
-      if (matchMedia("(max-width:980px)").matches) $("editor").scrollIntoView({block:"center"});
+      navigateToLine(node.line, event);
     };
-    group.onkeydown = e => { if (["Enter"," "].includes(e.key)) { e.preventDefault(); group.onclick(); } };
+    group.onkeydown = e => { if (["Enter"," "].includes(e.key)) { e.preventDefault(); group.onclick(e); } };
     scene.append(group);
   }
   graph.append(scene);
+  centerGraph();
   const notes = [];
   if (incomplete) notes.push("存在解析错误，拓扑仅供定位");
   if (omitted) notes.push("仅绘制前 32 个节点、64 条边以内的子图");
   $("graphNote").textContent = notes.join(" · ");
   $("graphNote").hidden = !notes.length;
 }
+// Moving the plot into or out of the dialog resets its scroll position.
+// Keep the active chain (or first entry) visible without scrolling the page.
+function centerGraph() {
+  const graph = $("graph");
+  const target = graph.querySelector(".node.active") || graph.querySelector(".node");
+  if (!target) return;
+  const frame = graph.getBoundingClientRect();
+  const node = target.getBoundingClientRect();
+  graph.scrollTop += node.top - frame.top + (node.height - frame.height)/2;
+  graph.scrollLeft += node.left - frame.left + (node.width - frame.width)/2;
+}
+new ResizeObserver(centerGraph).observe($("graph"));
 $("expand").onclick = () => {
   $("zoomBody").append($("plot"));
   $("zoom").showModal();
+  centerGraph();
 };
-$("zoom").onclose = () => $("topology").append($("plot"));
+$("zoom").onclose = () => {
+  $("topology").append($("plot"));
+  centerGraph();
+};

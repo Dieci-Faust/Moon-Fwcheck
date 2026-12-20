@@ -1,5 +1,11 @@
 let family = "ipv4", original = "", current, job;
+let sourceVersion = 0, feedbackVersion = 0;
 const workerURL = URL.createObjectURL(new Blob([workerSource], {type:"text/javascript"}));
+function clearFeedback() {
+  // A clipboard permission prompt can outlive the report it was opened for.
+  feedbackVersion++;
+  $("toast").hidden = true;
+}
 function status(message, css = "") {
   $("state").textContent = message;
   $("state").className = css;
@@ -14,12 +20,14 @@ function cancel() {
   status(current ? "分析完成" : "等待分析", current ? "ready" : "");
 }
 function request(input, done) {
+  clearFeedback();
   cancel();
   const fail = message => {
     cancel();
     if (!current) {
       status("分析失败", "failed");
       $("findings").replaceChildren(el("div", message, "empty"));
+      $("graph").replaceChildren(el("div", "分析失败，暂无拓扑", "empty"));
     }
     toast(message);
   };
@@ -65,11 +73,19 @@ function analyze(withTrace, afterAnalysis) {
   }
   pause();
   const table = $("table").value, chain = $("chain").value;
+  const tableIndex = $("table").selectedIndex;
   request(input, data => {
     current = { ...data, input };
     renderFindings(data.report);
     const names = data.tables.map(t => t.name);
     options("table", names, names.includes(table) ? table : "filter");
+    // Incomplete input may declare a table twice. Preserve the inspected
+    // occurrence without changing the actual table name sent to the engine.
+    if (new Set(names).size < names.length) {
+      for (const [i, option] of Array.from($("table").options).entries())
+        option.text = (i + 1) + " · " + names[i];
+      if (names[tableIndex] === table) $("table").selectedIndex = tableIndex;
+    }
     displayTable(chain);
     renderTrace(data.report.traces[0]);
     status("分析完成", "ready");
@@ -78,6 +94,8 @@ function analyze(withTrace, afterAnalysis) {
   });
 }
 function invalidate() {
+  sourceVersion++;
+  clearFeedback();
   cancel();
   current = null;
   status("等待分析");
@@ -85,7 +103,7 @@ function invalidate() {
   $("totals").replaceChildren();
   $("findings").replaceChildren(el("div", "请分析当前规则", "empty"));
   $("formats").disabled = $("copy").disabled = true;
-  $("table").disabled = $("chain").disabled = true;
+  $("table").disabled = $("chain").disabled = $("expand").disabled = true;
   $("graph").replaceChildren(el("div","等待分析","empty"));
   $("graphNote").hidden = true;
   renderTrace();
@@ -98,6 +116,7 @@ function showInterfaces() {
   $("advanced").title = summary ? "接口设置 · " + summary : "接口设置";
 }
 function invalidatePacket() {
+  clearFeedback();
   cancel();
   if (current) {
     delete current.input.packet;
@@ -112,7 +131,9 @@ $("table").onchange = () => {
   if (current) displayTable("INPUT");
 };
 $("packet").oninput = invalidatePacket;
-$("packet").onkeydown = e => { if (e.key === "Enter") $("trace").click(); };
+$("packet").onkeydown = e => {
+  if (e.key === "Enter" && !e.isComposing && e.target.matches("input")) $("trace").click();
+};
 $("analyze").onclick = () => analyze(false);
 // Refresh entry choices when an edit may have replaced the table or chain.
 $("trace").onclick = () => current ? analyze(true) : analyze(false, () => analyze(true));
@@ -162,12 +183,18 @@ for (const example of examples) {
 }
 async function openFile(file) {
   if (!file) return;
+  clearFeedback();
+  const version = ++sourceVersion;
   if (file.size > 256 * 1024) return toast("规则文件不能超过 256 KiB");
   try {
-    const source = new TextDecoder("utf-8",{fatal:true}).decode(await file.arrayBuffer());
+    const bytes = await file.arrayBuffer();
+    if (version !== sourceVersion) return;
+    const source = new TextDecoder("utf-8",{fatal:true}).decode(bytes);
     if (source.includes("\0")) return toast("规则不能包含 NUL 字符");
     load(file.name,source);
-  } catch { toast("请打开有效的 UTF-8 文本文件。"); }
+  } catch {
+    if (version === sourceVersion) toast("请打开有效的 UTF-8 文本文件。");
+  }
 }
 $("import").onclick = () => $("file").click();
 $("file").onchange = () => { openFile($("file").files[0]); $("file").value = ""; };
@@ -188,13 +215,17 @@ $("saveRules").onclick = () => download("rules." + (family === "ipv4" ? "v4" : "
 function share(format, save) {
   closeMenus();
   if (!current || job) return;
+  clearFeedback();
   async function deliver({report}) {
+    const version = feedbackVersion;
     const content = JSON.stringify(report,null,2);
     if (save) return download("moon-fwcheck." + format,content,"application/json");
     try {
       await navigator.clipboard.writeText(content);
+      if (version !== feedbackVersion) return;
       toast("已复制 " + format.toUpperCase() + " 报告，分享前请确认已脱敏。");
     } catch {
+      if (version !== feedbackVersion) return;
       details("复制报告","浏览器未开放剪贴板，请按 Ctrl / ⌘ + C 复制选中的报告。",content);
     }
   }

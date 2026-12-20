@@ -191,6 +191,8 @@ priv struct SubchainMemoEntry {
 ///|
 /// Shared work-budget, memoization, and candidate-comparison metrics for table analysis (P2-1).
 priv struct FlowEvalBudget {
+  adaptive : Bool
+  mut switched_axes : Bool
   step_budget : Int32
   mut steps_used : Int32
   mut cache_hits : Int32
@@ -225,7 +227,7 @@ priv struct ExactRuleIndex {
 }
 
 ///|
-/// Sparse destination-port tree. Each rule is stored under disjoint segments
+/// Sparse port tree. Each rule is stored under disjoint segments
 /// fully covered by its port set, with an IP index at each occupied segment.
 priv struct PortCandidateIndex {
   start : Int32
@@ -236,8 +238,22 @@ priv struct PortCandidateIndex {
 }
 
 ///|
-/// Protocol, destination-port, and IP candidate index for occlusion and overlap.
+/// The same port axis must be used for every insertion and query in an index.
+priv struct CandidateAxes {
+  source_ports : Bool
+  destination_ip : Bool
+}
+
+///|
+let default_axes : CandidateAxes = {
+  source_ports: false,
+  destination_ip: false,
+}
+
+///|
+/// Protocol, port, and IP candidate index for occlusion and overlap.
 priv struct RuleCandidateIndex {
+  axes : CandidateAxes
   by_proto : Map[Int32, PortCandidateIndex]
 }
 
@@ -392,8 +408,13 @@ fn saturating_add_counter(current : Int32, delta : Int32) -> Int32 {
 
 ///|
 /// Creates a fresh `FlowEvalBudget` capped at `step_budget` recursive rule steps.
-fn new_flow_eval_budget(step_budget : Int32) -> FlowEvalBudget {
+fn new_flow_eval_budget(
+  step_budget : Int32,
+  adaptive~ : Bool = true,
+) -> FlowEvalBudget {
   {
+    adaptive,
+    switched_axes: false,
     step_budget,
     steps_used: 0,
     cache_hits: 0,
@@ -567,9 +588,10 @@ pub fn analyze_table_rules(table : Table) -> Array[Diagnostic] {
 fn analyze_table_rules_with_budget(
   table : Table,
   step_budget : Int32,
+  adaptive~ : Bool = true,
 ) -> (Array[Diagnostic], FlowEvalBudget, InboundContextStats) {
   let diagnostics : Array[Diagnostic] = []
-  let budget = new_flow_eval_budget(step_budget)
+  let budget = new_flow_eval_budget(step_budget, adaptive~)
   // Precompute context-independent static rule occlusion ONCE per chain and reuse across
   // both context propagation and chain rule analysis (P2-1).
   let stats = compute_inbound_contexts_with_budget(table, budget)
@@ -642,6 +664,16 @@ fn analyze_table_rules_with_budget(
       }
     }
     if !already_noted && !table.chains.is_empty() {
+      // This fallback alone prints index-dependent counters in FW008. Replay
+      // once with the original axes so even its public message stays identical.
+      // The replay cannot select alternate axes or recurse again.
+      if budget.switched_axes {
+        return analyze_table_rules_with_budget(
+          table,
+          step_budget,
+          adaptive=false,
+        )
+      }
       let anchor = if !entry_chains.is_empty() {
         entry_chains[0]
       } else {
@@ -1878,7 +1910,7 @@ fn analyze_chain_rules_internal(
   diagnostics : Array[Diagnostic],
 ) -> Unit {
   let rules = chain.rules
-  let overlap_index = new_overlap_rule_index()
+  let overlap_index = new_overlap_rule_index(budget.candidate_axes(rules))
   // Incremental prefix flow state per `(ctx_idx, channel_idx)` (P1-2, P1-3, P2-1).
   let channels = sensitive_channels_catalog()
   let any_src = if chain.is_ipv6 {
@@ -5303,15 +5335,94 @@ fn new_exact_rule_index() -> ExactRuleIndex {
 }
 
 ///|
+/// Keep the existing indexes for small or heterogeneous chains. If a primary
+/// key is constant (apart from wildcards), count disjoint neighbours on the
+/// other axis. This is a cost heuristic only: queries still use exact sets.
+fn FlowEvalBudget::candidate_axes(
+  self : FlowEvalBudget,
+  rules : Array[Rule],
+) -> CandidateAxes {
+  if !self.adaptive || rules.length() < 64 {
+    return default_axes
+  }
+  let mut common_ports : PortSet? = None
+  let mut common_src : IpRange? = None
+  let mut consider_ports = true
+  let mut consider_ip = true
+  let mut port_splits = 0
+  let mut ip_splits = 0
+  for i, rule in rules {
+    let m = rule.match_space
+    if consider_ports {
+      if !m.dst_port.is_any() {
+        if common_ports is Some(ports) {
+          if ports != m.dst_port {
+            consider_ports = false
+          }
+        } else {
+          common_ports = Some(m.dst_port)
+        }
+      }
+      if i > 0 {
+        let prev = rules[i - 1].match_space
+        // Credit a source-port split only when the original IP index groups
+        // this pair together. Wide ranges can replicate an IP trie many times.
+        if m.src_ip == prev.src_ip &&
+          (!m.src_ip.is_any() || m.dst_ip == prev.dst_ip) &&
+          !m.src_port.overlaps(prev.src_port) {
+          port_splits += 1
+        }
+      }
+    }
+    if consider_ip && !m.src_ip.is_any() {
+      if common_src is Some(src) {
+        if src != m.src_ip {
+          consider_ip = false
+        }
+      } else {
+        common_src = Some(m.src_ip)
+      }
+      if i > 0 && !m.dst_ip.overlaps(rules[i - 1].match_space.dst_ip) {
+        ip_splits += 1
+      }
+    }
+    if !consider_ports && !consider_ip {
+      return default_axes
+    }
+  }
+  let source_ports = consider_ports && port_splits > rules.length() / 2
+  let destination_ip = consider_ip && ip_splits > rules.length() / 2
+  if source_ports || destination_ip {
+    self.switched_axes = true
+  }
+  { source_ports, destination_ip, }
+}
+
+///|
+/// Read the canonical ranges in place. Never mutate or expose the backing array.
+fn RuleCandidateIndex::ports(self : RuleCandidateIndex, rule : Rule) -> PortSet {
+  if self.axes.source_ports {
+    rule.match_space.src_port
+  } else {
+    rule.match_space.dst_port
+  }
+}
+
+///|
 /// Creates an empty candidate index.
-fn new_rule_candidate_index() -> RuleCandidateIndex {
-  { by_proto: Map([]), }
+fn new_rule_candidate_index(
+  axes~ : CandidateAxes = default_axes,
+) -> RuleCandidateIndex {
+  { axes, by_proto: Map([]), }
 }
 
 ///|
 /// Creates an empty pair of polarity-separated overlap indexes.
-fn new_overlap_rule_index() -> OverlapRuleIndex {
-  { allow: new_rule_candidate_index(), deny: new_rule_candidate_index(), }
+fn new_overlap_rule_index(axes : CandidateAxes) -> OverlapRuleIndex {
+  {
+    allow: new_rule_candidate_index(axes~),
+    deny: new_rule_candidate_index(axes~),
+  }
 }
 
 ///|
@@ -5333,14 +5444,16 @@ fn new_port_candidate_index(start : Int32, end : Int32) -> PortCandidateIndex {
 }
 
 ///|
-/// Inserts rule index `rule_idx` into `idx`, indexing `src_ip.is_any() && !dst_ip.is_any()`
-/// rules into the `dst_ip` trie so same-source/distinct-destination chains avoid root crowding.
+/// Queries search both IP tries. Only index constrained destinations in the
+/// destination trie, since a wildcard destination query skips it for coverage.
 fn insert_into_exact_index(
   idx : ExactRuleIndex,
   rule : Rule,
   rule_idx : Int32,
+  prefer_dst : Bool,
 ) -> Unit {
-  if rule.match_space.src_ip.is_any() && !rule.match_space.dst_ip.is_any() {
+  if (prefer_dst || rule.match_space.src_ip.is_any()) &&
+    !rule.match_space.dst_ip.is_any() {
     match cache_src_cidr(rule.match_space.dst_ip) {
       V4Cidr(cidr) => {
         idx.dst_v4_all.push(rule_idx)
@@ -5398,8 +5511,8 @@ fn insert_rule_into_candidate_index(
       root
     }
   }
-  for range in rule.match_space.dst_port.ranges() {
-    insert_port_range(root, range, rule, rule_idx)
+  for range in index.ports(rule).ranges {
+    insert_port_range(root, range, rule, rule_idx, index.axes.destination_ip)
   }
 }
 
@@ -5409,6 +5522,7 @@ fn insert_port_range(
   range : PortRange,
   rule : Rule,
   rule_idx : Int32,
+  prefer_dst : Bool,
 ) -> Unit {
   if range.start <= node.start && range.end >= node.end {
     let rules = match node.rules {
@@ -5419,7 +5533,7 @@ fn insert_port_range(
         rules
       }
     }
-    insert_into_exact_index(rules, rule, rule_idx)
+    insert_into_exact_index(rules, rule, rule_idx, prefer_dst)
     return
   }
   let mid = (node.start + node.end) / 2
@@ -5432,7 +5546,7 @@ fn insert_port_range(
         child
       }
     }
-    insert_port_range(child, range, rule, rule_idx)
+    insert_port_range(child, range, rule, rule_idx, prefer_dst)
   }
   if range.end > mid {
     let child = match node.right {
@@ -5443,7 +5557,7 @@ fn insert_port_range(
         child
       }
     }
-    insert_port_range(child, range, rule, rule_idx)
+    insert_port_range(child, range, rule, rule_idx, prefer_dst)
   }
 }
 
@@ -5608,9 +5722,7 @@ fn collect_overlap_from_exact_index(
 }
 
 ///|
-/// Collects only protocol-, destination-port-, and IP-compatible earlier rules that could
-/// possibly cover `cur`, then prunes candidates whose source-port set cannot contain
-/// `cur`'s. Candidate discovery still uses the protocol/destination-port/IP index (P2-1).
+/// Collect on one port axis, then check the other before full containment.
 fn collect_cover_candidates_from_index(
   index : RuleCandidateIndex,
   cur : Rule,
@@ -5623,7 +5735,7 @@ fn collect_cover_candidates_from_index(
   let dst_is_any = cur.match_space.dst_ip.is_any()
   let cur_tag = proto_bucket_tag(cur.match_space.proto)
   // A candidate that covers the complete port set must contain its first port.
-  let first = cur.match_space.dst_port.ranges()[0].start
+  let first = index.ports(cur).ranges[0].start
   let query : PortRange = { start: first, end: first, }
   let collect = fn(bucket) {
     collect_cover_from_exact_index(bucket, src_cidr, dst_cidr, dst_is_any, raw)
@@ -5640,7 +5752,11 @@ fn collect_cover_candidates_from_index(
   )
   let out : Array[Int32] = []
   for i in raw {
-    if rules[i].match_space.src_port.contains(cur.match_space.src_port) {
+    if rules[i].match_space.src_port.contains(cur.match_space.src_port) &&
+      (
+        !index.axes.source_ports ||
+        rules[i].match_space.dst_port.contains(cur.match_space.dst_port)
+      ) {
       out.push(i)
     }
   }
@@ -5659,7 +5775,7 @@ fn collect_overlap_candidates_from_index(
   let src_cidr = cache_src_cidr(cur.match_space.src_ip)
   let dst_cidr = cache_src_cidr(cur.match_space.dst_ip)
   let cur_tag = proto_bucket_tag(cur.match_space.proto)
-  let ranges = cur.match_space.dst_port.ranges()
+  let ranges = index.ports(cur).ranges
   let collect = fn(bucket) {
     collect_overlap_from_exact_index(bucket, src_cidr, dst_cidr, out)
   }
@@ -5693,7 +5809,7 @@ fn compute_chain_occlusion(
 ) -> Array[Int32?] {
   let rules = chain.rules
   let result : Array[Int32?] = []
-  let index = new_rule_candidate_index()
+  let index = new_rule_candidate_index(axes=budget.candidate_axes(rules))
   for j in 0..<rules.length() {
     let cur = rules[j]
     let mut earliest_cover : Int32? = None

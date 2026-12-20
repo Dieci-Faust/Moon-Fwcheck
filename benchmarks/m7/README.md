@@ -1,5 +1,7 @@
 # Moon-Fwcheck M7 初审
 
+这份记录保留了优化前的判断和原始测量。后续实现、前后对照和复现步骤见[本轮等价性审查](review.md)。
+
 基线为 [d73a0ac](https://github.com/Dieci-Faust/Moon-Fwcheck/commit/d73a0acc2625b15c606409efc77947e7b31ac8d5)，对照 [#7](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/7)。本次只测现有实现，未改变分析器和公开接口。三个独立审查任务分别检查了剪枝、双栈边界、解析与追踪。尚未开展优化前后等价验收或不同模型的交叉验收。
 
 ## 初步判断

@@ -1,0 +1,7 @@
+{"kind":"dport","n":10000,"peaksKiB":[148708,148668,149020],"medianKiB":148708}
+{"kind":"any-src","n":10000,"peaksKiB":[153720,153188,154360],"medianKiB":153720}
+{"kind":"src-v6","n":10000,"peaksKiB":[155828,156224,150104],"medianKiB":155828}
+{"kind":"sport","n":10000,"peaksKiB":[199268,198840,201552],"medianKiB":199268}
+{"kind":"fixed-src","n":10000,"peaksKiB":[196588,195244,199908],"medianKiB":196588}
+{"kind":"sport-mix","n":10000,"peaksKiB":[197896,200844,200776],"medianKiB":200776}
+{"kind":"wide-src","n":10000,"peaksKiB":[153956,156312,156044],"medianKiB":156044}

@@ -125,10 +125,11 @@ footer { height:32px; flex:none; border-top:1px solid var(--line); border-radius
 .legend span:nth-child(2):before { background:var(--accent) }
 .legend span:nth-child(3):before { background:#707f94 }
 .legend span:nth-child(4):before { background:var(--error) }
-#plot { flex:1; min-height:0; position:relative }
+#plot { flex:1; min-height:0; min-width:0; position:relative }
 #graph { overflow:auto; width:100%; height:100%; display:flex; align-items:safe center; justify-content:safe center; background:radial-gradient(#2a3645 .85px,transparent 1px) 0 0/17px 17px,#101823; border-radius:0 0 12px 12px }
-#graphNote { position:absolute; bottom:3px; left:6px; background:#121b26; padding:2px 5px; font-size:11px; color:var(--warning) }
-#graph svg { width:100%; height:100%; flex:none }
+#graphNote { position:absolute; bottom:3px; left:6px; background:#121b26; padding:2px 5px; font-size:11px; color:var(--warning); pointer-events:none }
+#graph svg { width:100%; height:100%; flex:none; min-width:calc(var(--scene-width)*.77); min-height:calc(var(--scene-height)*.77) }
+#zoom #graph svg { min-width:var(--scene-width); min-height:var(--scene-height) }
 .node { color:var(--accent); fill:#153337; cursor:pointer }
 .node.builtin { color:var(--blue); fill:#182e48 }
 .node.orphan { color:#919db0; fill:#202936 }
@@ -211,9 +212,12 @@ dialog p+p,dialog p+h3 { margin-top:12px }
   .brandmark { width:26px }
   h1 { font-size:18px }
   .offline { font-size:11px; margin:0; gap:4px }
-  #help span,#saveApp { display:none }
+  #help span,#saveApp span { display:none }
+  #saveApp,#help { padding-inline:4px }
   main.wrap { margin-block:12px; grid-template-rows:494px 278px 220px auto }
-  #graph svg.compact { min-width:100% !important }
+  /* Size tall previews from their actual width so the first row stays visible. */
+  #topology #graph svg.compact { min-width:100%; height:auto; min-height:100% }
+  #table { max-width:48% }
   #codebox { --lh:19px }
   button,.primary { padding-inline:8px; font-size:12px; gap:4px }
   #editor header button>.ico:not([data-name=down]),.legend,#advanced .ico { display:none }
@@ -224,9 +228,11 @@ dialog p+p,dialog p+h3 { margin-top:12px }
   #totals {font-size:11px; margin-left:2px}
   #totals span { gap:3px }
   #totals span .ico, .split>button .ico {display:none}
-  #packet { grid-template-columns:minmax(0,2fr) minmax(80px,1fr); padding:0 12px 12px }
+  #packet { grid-template-columns:minmax(0,2fr) minmax(108px,1fr); padding:0 12px 12px }
   #packet label:nth-child(6) {grid-column:auto}
-  #codebox { --pad:40px }
+  #codebox { --pad:46px }
+  #gutter div { padding-right:5px }
+  #gutter [data-severity]::before { left:4px }
   #rules,#paint { font-size:12px }
   #samples { right:-65px }
   #playback { padding:9px }
@@ -237,6 +243,7 @@ dialog p+p,dialog p+h3 { margin-top:12px }
   #verdict { padding:3px; font-size:10px }
 }
 @media(max-width:400px) {
+  .mast .wrap { gap:4px }
   section header h2 .ico,#tracer header button .ico,.offline .ico { display:none }
   #totals span { font-size:0 }
   #totals span .ico {display:inline}

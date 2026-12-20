@@ -61,22 +61,31 @@ function details(title, body, report) {
   $("detail").showModal();
   if (report) $("manual").select();
 }
-function closeMenus() {
-  for (const menu of document.querySelectorAll(".menu")) {
+function closeMenus(restoreFocus = true) {
+  for (const menu of document.querySelectorAll(".menu:not([hidden])")) {
+    const trigger = menu.previousElementSibling;
+    const hadFocus = menu.contains(document.activeElement);
     menu.hidden = true;
-    menu.previousElementSibling.setAttribute("aria-expanded", "false");
+    trigger.setAttribute("aria-expanded", "false");
+    if (restoreFocus && hadFocus) trigger.focus({preventScroll:true});
   }
 }
 for (const menu of document.querySelectorAll(".menu")) {
   const button = menu.previousElementSibling;
+  const drop = menu.parentElement;
+  drop.addEventListener("focusout", e => {
+    // Keep the menu open while tabbing through its items. An empty related
+    // target can be a pointer press before click, so let click handle it.
+    if (e.relatedTarget && !drop.contains(e.relatedTarget)) closeMenus(false);
+  });
   button.onclick = () => {
     const open = menu.hidden;
-    closeMenus();
+    closeMenus(false);
     menu.hidden = !open;
     button.setAttribute("aria-expanded", String(open));
   };
 }
-document.addEventListener("click", e => { if (!e.target.closest(".drop")) closeMenus(); });
+document.addEventListener("click", e => { if (!e.target.closest(".drop")) closeMenus(false); });
 document.addEventListener("keydown", e => { if (e.key === "Escape") closeMenus(); });
 $("help").onclick = () => $("guide").showModal();
 for (const button of document.querySelectorAll("[data-close]")) button.onclick = () => button.closest("dialog").close();

@@ -6,6 +6,16 @@ function pause() {
   $("play").title = "播放路径";
   $("play").setAttribute("aria-label", "播放路径");
 }
+function revealStep() {
+  const list = $("steps");
+  const selected = list.querySelector(".current");
+  if (!selected) return;
+  const offset = selected.getBoundingClientRect().left - list.getBoundingClientRect().left;
+  if (offset < 0 || offset + selected.offsetWidth > list.clientWidth)
+    list.scrollLeft += offset - Math.max(0, (list.clientWidth - selected.offsetWidth)/2);
+}
+// Resizing or changing orientation can hide the selected step without a click.
+new ResizeObserver(revealStep).observe($("steps"));
 function jumpTo(index, focusLine = true) {
   const current = pathSteps[index];
   if (!current) return;
@@ -29,14 +39,15 @@ function jumpTo(index, focusLine = true) {
     });
   }
   const selected = list.querySelector('[data-index="' + index + '"]');
-  list.querySelector(".current")?.classList.remove("current");
+  const previous = list.querySelector(".current");
+  previous?.classList.remove("current");
+  previous?.removeAttribute("aria-current");
   selected.classList.add("current");
-  const offset = selected.getBoundingClientRect().left - list.getBoundingClientRect().left;
-  if (offset < 0 || offset + selected.offsetWidth > list.clientWidth)
-    list.scrollLeft += offset - (list.clientWidth - selected.offsetWidth)/2;
+  selected.setAttribute("aria-current", "step");
   $("back").disabled = !index;
   $("next").disabled = index === pathSteps.length-1;
   $("counter").textContent = (index + 1) + " / " + pathSteps.length;
+  revealStep();
   for (const node of document.querySelectorAll(".node"))
     node.classList.toggle("active", node.dataset.chain === current.chain);
   if (focusLine) locate(current.span.line);

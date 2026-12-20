@@ -323,6 +323,12 @@ fn trace_rule_match(rule : Rule, packet : Packet) -> TraceEvent {
   if in_match == Some(false) || out_match == Some(false) {
     return Skipped(rule.action)
   }
+  if in_match is Some(true) &&
+    out_match is Some(true) &&
+    !rule.has_unmodeled_match &&
+    tuple_status is TupleMatch {
+    return Matched(rule.action)
+  }
   let reasons : Array[TraceUncertainty] = []
   if in_match is None {
     reasons.push(MissingInputInterface)
@@ -336,11 +342,7 @@ fn trace_rule_match(rule : Rule, packet : Packet) -> TraceEvent {
     // Defensive: an ambiguous tuple field must never produce a definite match.
     reasons.push(UnmodeledMatch([]))
   }
-  if reasons.is_empty() {
-    Matched(rule.action)
-  } else {
-    Uncertain(rule.action, reasons)
-  }
+  Uncertain(rule.action, reasons)
 }
 
 ///|
@@ -353,141 +355,77 @@ priv enum TraceTupleStatus {
 }
 
 ///|
-/// Which tuple fields came from repeated options and therefore have a lossy
-/// modeled projection.
-priv struct TraceTupleAmbiguity {
-  mut src_ip : Bool
-  mut dst_ip : Bool
-  mut proto : Bool
-  mut src_port : Bool
-  mut dst_port : Bool
+/// An address-family mismatch never becomes a match under negation.
+fn trace_ip_matches(range : IpRange, negated : Bool, addr : IpAddr) -> Bool {
+  let raw = match (range, addr) {
+    (V4(r), V4(a)) => r.start <= a.value && a.value <= r.end
+    (V6(r), V6(a)) => r.start <= a && a <= r.end
+    _ => return false
+  }
+  raw != negated
 }
 
 ///|
-fn trace_tuple_ambiguity(rule : Rule) -> TraceTupleAmbiguity {
-  let ambiguity : TraceTupleAmbiguity = {
-    src_ip: false,
-    dst_ip: false,
-    proto: false,
-    src_port: false,
-    dst_port: false,
-  }
+/// An unknown field cannot prove anything, but a definite mismatch on any
+/// other field rules out the whole rule. Avoid allocating a record per step.
+fn trace_tuple_status(rule : Rule, packet : Packet) -> TraceTupleStatus {
+  let mut unknown_src = false
+  let mut unknown_dst = false
+  let mut unknown_proto = false
+  let mut unknown_sport = false
+  let mut unknown_dport = false
   for flag in rule.unmodeled_flags {
     match flag {
-      "-s" | "--source" | "--src" => ambiguity.src_ip = true
-      "-d" | "--destination" | "--dst" => ambiguity.dst_ip = true
-      "-p" | "--protocol" => ambiguity.proto = true
+      "-s" | "--source" | "--src" => unknown_src = true
+      "-d" | "--destination" | "--dst" => unknown_dst = true
+      "-p" | "--protocol" => unknown_proto = true
       "--sport" | "--source-port" | "--sports" | "--source-ports" =>
-        ambiguity.src_port = true
+        unknown_sport = true
       "--dport" | "--destination-port" | "--dports" | "--destination-ports" =>
-        ambiguity.dst_port = true
-      // --ports is a separate opaque disjunction. It does not overwrite a
-      // modeled --sport or --dport, which can still prove a mismatch.
+        unknown_dport = true
+      // --ports is an independent disjunction, not a repeated field.
       _ => ()
     }
   }
-  ambiguity
-}
-
-///|
-fn trace_merge_tuple_status(
-  left : TraceTupleStatus,
-  right : TraceTupleStatus,
-) -> TraceTupleStatus {
-  match (left, right) {
-    (TupleMismatch, _) | (_, TupleMismatch) => TupleMismatch
-    (TupleUnknown, _) | (_, TupleUnknown) => TupleUnknown
-    _ => TupleMatch
+  let m = rule.match_space
+  if !unknown_src &&
+    !trace_ip_matches(m.src_ip, rule.negate_src_ip, packet.src_ip) {
+    return TupleMismatch
   }
-}
-
-///|
-fn trace_ip_field_status(
-  range : IpRange,
-  negated : Bool,
-  addr : IpAddr,
-) -> TraceTupleStatus {
-  let raw = match (range, addr) {
-    (V4(r), V4(a)) => r.contains({ start: a.value, end: a.value, })
-    (V6(r), V6(a)) => r.contains({ start: a, end: a, })
-    _ => return TupleMismatch
+  if !unknown_dst &&
+    !trace_ip_matches(m.dst_ip, rule.negate_dst_ip, packet.dst_ip) {
+    return TupleMismatch
   }
-  if raw != negated {
+  if !unknown_proto && m.proto.contains(packet.proto) == rule.negate_proto {
+    return TupleMismatch
+  }
+  if !unknown_sport &&
+    !match_port_set(
+      m.src_port,
+      rule.negate_src_port,
+      packet.proto,
+      packet.src_port,
+    ) {
+    return TupleMismatch
+  }
+  if !unknown_dport &&
+    !match_port_set(
+      m.dst_port,
+      rule.negate_dst_port,
+      packet.proto,
+      packet.dst_port,
+    ) {
+    return TupleMismatch
+  }
+  if unknown_src ||
+    unknown_dst ||
+    unknown_proto ||
+    unknown_sport ||
+    unknown_dport {
+    TupleUnknown
+  } else {
     TupleMatch
-  } else {
-    TupleMismatch
   }
-}
-
-///|
-fn trace_bool_field_status(matches : Bool) -> TraceTupleStatus {
-  if matches {
-    TupleMatch
-  } else {
-    TupleMismatch
-  }
-}
-
-///|
-/// Evaluates each modeled tuple field independently so that an ambiguous field
-/// does not hide a definite mismatch in another field.
-fn trace_tuple_status(rule : Rule, packet : Packet) -> TraceTupleStatus {
-  let ambiguity = trace_tuple_ambiguity(rule)
-  let mut status = TupleMatch
-  let src_status = if ambiguity.src_ip {
-    TupleUnknown
-  } else {
-    trace_ip_field_status(
-      rule.match_space.src_ip,
-      rule.negate_src_ip,
-      packet.src_ip,
-    )
-  }
-  status = trace_merge_tuple_status(status, src_status)
-  let dst_status = if ambiguity.dst_ip {
-    TupleUnknown
-  } else {
-    trace_ip_field_status(
-      rule.match_space.dst_ip,
-      rule.negate_dst_ip,
-      packet.dst_ip,
-    )
-  }
-  status = trace_merge_tuple_status(status, dst_status)
-  let proto_status = if ambiguity.proto {
-    TupleUnknown
-  } else {
-    trace_bool_field_status(
-      rule.match_space.proto.contains(packet.proto) != rule.negate_proto,
-    )
-  }
-  status = trace_merge_tuple_status(status, proto_status)
-  let sport_status = if ambiguity.src_port {
-    TupleUnknown
-  } else {
-    trace_bool_field_status(
-      match_port_set(
-        rule.match_space.src_port,
-        rule.negate_src_port,
-        packet.proto,
-        packet.src_port,
-      ),
-    )
-  }
-  status = trace_merge_tuple_status(status, sport_status)
-  let dport_status = if ambiguity.dst_port {
-    TupleUnknown
-  } else {
-    trace_bool_field_status(
-      match_port_set(
-        rule.match_space.dst_port,
-        rule.negate_dst_port,
-        packet.proto,
-        packet.dst_port,
-      ),
-    )
-  }
-  trace_merge_tuple_status(status, dport_status)
 }
 
 ///|

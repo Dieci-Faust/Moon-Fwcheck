@@ -7,6 +7,166 @@ const { createServer } = require("node:http");
 const { once } = require("node:events");
 const { chromium } = require("playwright");
 
+// Continue with the SSH example after the normal browser smoke test.
+async function checkInteractions(page) {
+  const ready = () => page.waitForSelector("#state.ready");
+  const press = key => page.keyboard.press(key);
+  const click = selector => page.locator(selector).click();
+  const focused = selector => page.locator(selector).evaluate(el => el === document.activeElement);
+  const viewport = (width, height) => page.setViewportSize({width, height});
+  const stepVisible = () => page.waitForFunction(() => {
+    const list = document.querySelector("#steps").getBoundingClientRect();
+    const step = document.querySelector('#steps [aria-current="step"]')?.getBoundingClientRect();
+    return step && step.left >= list.left - 1 && step.right <= list.right + 1;
+  });
+  const visibleNode = async () => {
+    await page.locator("#graph").scrollIntoViewIfNeeded();
+    await page.waitForFunction(() => {
+      const node = document.querySelector("#graph .node.active") || document.querySelector("#graph .node");
+      const r = node.getBoundingClientRect();
+      return document.elementFromPoint(r.left + r.width/2, r.top + r.height/2)?.closest(".node") === node;
+    });
+  };
+  await viewport(1280, 720);
+  await viewport(320, 568);
+  await stepVisible();
+  assert(await page.isVisible("#saveApp"));
+  await click("#expand");
+  await visibleNode();
+  await page.locator('#zoom .node[data-chain="ADMIN"]').press("Enter");
+  assert(await focused("#rules"));
+  assert.equal(await page.textContent("#gutter .current"), "6");
+  await viewport(1280, 390);
+  await page.press("#formats", "Enter");
+  await press("Tab");
+  assert(await focused("#exports button:first-child"));
+  await press("Escape");
+  assert(await focused("#formats"));
+  await press("Enter");
+  for (let i = 0; i < 4; i++) await press("Tab");
+  assert(await page.isHidden("#exports"));
+  assert(await focused(".finding:first-child .goto"));
+  await press("Enter");
+  assert(await focused("#rules"));
+  const row = await page.locator("#gutter .current").boundingBox();
+  assert(row.y >= 0 && row.y + row.height <= 390);
+
+  // Only text inputs submit the packet. Clearing a bad packet clears its error.
+  await viewport(1280, 820);
+  await page.fill("#src", "bad");
+  await page.press("#src", "Enter");
+  await page.waitForSelector("#toast:not([hidden])");
+  await page.fill("#src", "203.0.113.9");
+  await page.press("#proto", "Enter");
+  await press("Escape");
+  await ready();
+  assert.equal(await page.textContent("#verdict"), "");
+  await page.press("#src", "Enter");
+  await ready();
+  assert.equal(await page.textContent("#verdict"), "ACCEPT");
+  assert(await page.isHidden("#toast"));
+
+  // Hold only the permission response, then change the packet before rejecting.
+  await page.evaluate(() => {
+    navigator.clipboard.writeText = () => new Promise((_, reject) => { window.deny = reject; });
+  });
+  await click("#copy");
+  await page.fill("#dport", "80");
+  await click("#trace");
+  await ready();
+  assert.equal(await page.textContent("#verdict"), "DROP");
+  await page.evaluate(() => window.deny(new Error("blocked")));
+  assert(await page.isHidden("#detail"));
+  await click("#copy");
+  await page.evaluate(() => window.deny(new Error("blocked")));
+  await page.waitForSelector("#manual");
+  assert.equal(JSON.parse(await page.inputValue("#manual")).traces[0].outcome.verdict, "DROP");
+  await press("Escape");
+
+  // A delayed read must not replace a newer import, example or manual edit.
+  const file = (name, rules) => page.setInputFiles("#file", {
+    name, mimeType:"text/plain", buffer:Buffer.from(rules)
+  });
+  await page.evaluate(() => {
+    const read = File.prototype.arrayBuffer;
+    File.prototype.arrayBuffer = function() {
+      if (this.name !== "slow.v4") return read.call(this);
+      return read.call(this).then(bytes => new Promise(resolve => {
+        window.finishRead = () => { delete window.finishRead; resolve(bytes); };
+      }));
+    };
+  });
+  const delay = async () => {
+    await file("slow.v4", "*filter\n:INPUT ACCEPT [0:0]\nCOMMIT");
+    await page.waitForFunction(() => !!window.finishRead);
+  };
+  await delay();
+  await file("new.v4", "*filter\n:INPUT DROP [0:0]\nCOMMIT");
+  await page.waitForFunction(() => document.querySelector("#filename").textContent === "new.v4");
+  await ready();
+  await click("#trace");
+  await ready();
+  await page.evaluate(() => window.finishRead());
+  assert.equal(await page.textContent("#filename"), "new.v4");
+  assert.equal(await page.textContent("#verdict"), "DROP");
+  await delay();
+  await click("#examples");
+  await click("#samples button:first-child");
+  await ready();
+  await page.evaluate(() => window.finishRead());
+  assert.equal(await page.textContent("#filename"), "ssh-shadow.v4");
+
+  await delay();
+  const repeated = "*filter\n:INPUT DROP [0:0]\nCOMMIT\n*filter\n:OUTPUT ACCEPT [0:0]\nCOMMIT";
+  await page.fill("#rules", repeated);
+  await page.evaluate(() => window.finishRead());
+  assert.equal(await page.inputValue("#rules"), repeated);
+  await click("#analyze");
+  await ready();
+  assert.equal(new Set(await page.locator("#table option").allTextContents()).size, 2);
+  await page.selectOption("#table", {index:1});
+  await click("#trace");
+  await ready();
+  assert.equal(await page.inputValue("#chain"), "OUTPUT");
+  assert.equal(await page.textContent("#verdict"), "未裁决");
+
+  // Crossing the line limit switches to plain text and invalidates the report.
+  // Correcting it should restore syntax, navigation and the final trace step.
+  const long = "*filter\n:INPUT DROP [0:0]\n" + "-A INPUT -j LOG\n".repeat(120) + "COMMIT\n";
+  await page.fill("#rules", long + "#\n".repeat(1878));
+  assert.equal(await page.textContent("#position"), "行 2002，列 1");
+  await click("#analyze");
+  await page.waitForSelector("#state.failed");
+  assert(await page.isDisabled("#copy"));
+  assert(await page.isDisabled("#expand"));
+  assert.match(await page.textContent("#graph"), /分析失败/);
+  await page.fill("#rules", long);
+  await click("#trace");
+  await page.waitForSelector("#verdict[data-result=DROP]");
+  assert(await page.isEnabled("#expand"));
+  assert.equal(await page.textContent("#counter"), "121 / 121");
+  await stepVisible();
+  assert(await page.isHidden("#toast"));
+
+  // A tall, truncated graph must open on a reachable node at phone widths.
+  const chains = Array.from({length:36}, (_, i) => ":C" + i + " - [0:0]");
+  await viewport(320, 700);
+  await page.fill("#rules", ["*filter", ":INPUT ACCEPT [0:0]", ...chains, "-A INPUT -j C1", "COMMIT"].join("\n"));
+  await click("#analyze");
+  await ready();
+  assert.equal(await page.locator("#graph .node").count(), 32);
+  for (const width of [320, 375]) {
+    await viewport(width, 700);
+    await visibleNode();
+    await click("#expand");
+    await visibleNode();
+    await press("Escape");
+    await page.waitForSelector("#topology #plot");
+    await visibleNode();
+  }
+  console.log("PASS keyboard navigation, delayed imports and clipboard, error recovery, duplicate tables, mobile graph and steps");
+}
+
 async function test() {
   const browser = await chromium.launch({executablePath:process.env.CHROME_PATH, headless:true});
   const folder = path.resolve(__dirname, "../_build");
@@ -141,6 +301,7 @@ async function test() {
     await page.setViewportSize({width:375,height:810});
     await example("SSH","ACCEPT");
     assert(await page.evaluate(() => document.body.scrollWidth <= innerWidth));
+    await checkInteractions(page);
     assert.deepEqual(errors,[]);
     assert.deepEqual(requests,[]);
     console.log("PASS offline Chromium: 10 scenarios, navigation, trace playback, exports, portable copy, mobile, no network requests");

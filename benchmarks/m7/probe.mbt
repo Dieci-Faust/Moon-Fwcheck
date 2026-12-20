@@ -2,6 +2,34 @@
 let bench_tables : Array[Table] = []
 
 ///|
+let bench_packet : Packet = Packet::new(
+  IpAddr::parse("192.0.2.1").unwrap(),
+  IpAddr::parse("198.51.100.20").unwrap(),
+  Tcp,
+  42000,
+  443,
+).unwrap()
+
+///|
+#export_name("traceSteps")
+pub fn bench_trace() -> Int32 {
+  let policy : PolicyFile = { is_ipv6: false, tables: bench_tables, }
+  // An end-of-chain event is an additional step after the final rule.
+  let trace = trace_packet(
+    policy,
+    bench_packet,
+    "filter",
+    "INPUT",
+    max_steps=10001,
+  )
+  if trace.outcome is DefaultPolicy(Drop) {
+    trace.steps.length()
+  } else {
+    -1
+  }
+}
+
+///|
 #export_name("prepare")
 pub fn bench_prepare(rules : String, v6 : Bool) -> Int32 {
   let result = if v6 {
@@ -53,7 +81,7 @@ fn node_pair(node : PortCandidateIndex) -> (Int32, Int32) {
 #export_name("countNodes")
 pub fn bench_nodes() -> String {
   let chain = bench_tables[0].chains[0]
-  let idx = new_rule_candidate_index()
+  let idx = bench_index(chain)
   // All datasets are pairwise disjoint exact terminal rules.
   for i, rule in chain.rules {
     if !rule.is_exact_match_space() || !rule.action.terminates_current_chain() {

@@ -60,3 +60,5 @@ python3 scripts/check_web.py
 拓扑测试和桥接对照使用 Node.js 18+。对照脚本将 14 组输入的 JSON 和 SARIF 与 Wasm 命令行输出逐项比较，忽略不同输入方式产生的来源 URI。
 
 另有可选的[断网浏览器测试](../scripts/test_web.cjs)。在能加载 `playwright` 的 Node 环境中执行 `node scripts/test_web.cjs`，默认使用 Playwright 的 Chromium，也可用环境变量 `CHROME_PATH` 指定已安装的 Chrome。测试会打开生成的本地文件，禁用网络，检查示例、编辑、定位、轨迹、导入、导出和移动布局。测试替换了剪贴板写入函数，避免改动系统剪贴板。
+
+[UI 探索性测试记录](../docs/ui-exploration.md)列出了延迟导入、复制授权、键盘定位、窄屏长图和追踪回放的复现步骤与检查结果。

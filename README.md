@@ -148,6 +148,8 @@ python3 scripts/crosscheck.py --target native --release
 python3 scripts/build_web.py
 python3 scripts/check_web.py
 node --test web/graph.test.cjs
+python3 benchmarks/m7/check_equivalence.py
+python3 benchmarks/m7/check_dense.py
 ```
 
 `--target all` 测试需要 Node.js 和本机 C 工具链。库覆盖 Wasm、Wasm GC、JS、Native，文件 CLI 支持 Wasm 和 Native。脚本使用 Python 3.10+ 标准库，Windows 可把 `python3` 替换为 `py -3`。脚本自动构建一次并直接调用产物。
@@ -164,11 +166,11 @@ node --test web/graph.test.cjs
   - [x] **M5.1**：[场景集](examples/README.md) 包含基于公开规则导出脱敏重建的 Docker 双网桥、UFW 多链仿真、双栈遗漏和生成式修改顺序错误。
 - [x] **M6**　[离线工作台](web/README.md) 支持规则编辑与诊断定位、链拓扑、单包步进和 JSON / SARIF 导出（[#6](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/6)）
 - [ ] **M7**：等价算法性能优化（Radix Trie 与源端口互斥候选的基准压测，记录用时、原始候选访问与完整比较数）与多 AI 交叉审计（[#7](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/7)）
-  - [M7 初审报告与优化前基线](benchmarks/m7/README.md) 记录了 1,000、5,000、10,000 条规则下的耗时、节点数和候选访问次数，附复现脚本及原始数据。
+  - [M7 初审与基线](benchmarks/m7/README.md) 和 [本轮等价性审查](benchmarks/m7/review.md) 记录了 1,000、5,000、10,000 条规则的性能、索引节点和报告对照结果。复现等价性检查时，本地 Git 历史需包含 `d73a0ac`。
 
 ## 开发笔记与安全设计
 
-- [开发者安全与工程学习笔记（M1–M6）](docs/security-learning-notes.md)。可以跟着 [M4 追一次 SSH 丢包](docs/security-learning-notes.md#m4)，再看 [M5 为什么要保留一条「冗余」规则](docs/security-learning-notes.md#m5)，或直接在 [M6 里对照拓扑和实际路径](docs/security-learning-notes.md#m6)。
+- [开发者安全与工程学习笔记](docs/security-learning-notes.md)。可以跟着 [M4 追一次 SSH 丢包](docs/security-learning-notes.md#m4)，再看 [M5 为什么要保留一条「冗余」规则](docs/security-learning-notes.md#m5)，或在 [M6 里对照拓扑和实际路径](docs/security-learning-notes.md#m6)。[M7 审查笔记](docs/security-learning-notes.md#m7) 还原了“比较次数为零，为什么还这么慢”的排查过程。
 - [M5 审计记录、验证证据和剩余风险](docs/m5-audit.md)
 
 ## License
