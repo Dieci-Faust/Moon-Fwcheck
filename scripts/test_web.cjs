@@ -170,6 +170,7 @@ async function checkInteractions(page) {
 async function test() {
   const browser = await chromium.launch({executablePath:process.env.CHROME_PATH, headless:true});
   const folder = path.resolve(__dirname, "../_build");
+  const workbench = process.argv[2] ? path.resolve(process.argv[2]) : path.join(folder,"web","index.html");
   try {
     const context = await browser.newContext({
       offline:true, viewport:{width:1280,height:820}
@@ -208,7 +209,7 @@ async function test() {
       const file = await future;
       return fs.readFile(await file.path(),"utf8");
     };
-    await open(path.join(folder,"web","index.html"));
+    await open(workbench);
     await click(".finding:first-child .goto");
     assert.equal(await text("#gutter .current"), "16");
     assert.match(await text("#paint .current"),/DROP/);
@@ -264,6 +265,12 @@ async function test() {
     assert.match(await text("#reason"),/未建模/);
     assert.match(await text("#ifaceSummary"),/br-app/);
     await example("Redis","ACCEPT");
+    const redis = await page.inputValue("#rules");
+    await page.fill("#rules",redis.replace("-m multiport --dports 22,443,6379","--dport 443"));
+    await click("#trace");
+    await page.waitForSelector("#verdict[data-result=DROP]");
+    assert.equal(await text("#steps .current small"),"L7");
+    assert.equal(await page.locator(".finding").count(),0);
 
     // New rules invalidate both report buttons and the old trace immediately.
     const input = "*filter\n:INPUT DROP [0:0]\n# local-only-月 <b>text</b>\n-A INPUT -p tcp --dport 80 -j ACCEPT\nCOMMIT";
@@ -307,7 +314,7 @@ async function test() {
     console.log("PASS offline Chromium: 10 scenarios, navigation, trace playback, exports, portable copy, mobile, no network requests");
 
     // Serve only the built page, under a project subpath like GitHub Pages.
-    const html = await fs.readFile(path.join(folder,"web","index.html"));
+    const html = await fs.readFile(workbench);
     const site = createServer((req,res) => {
       if (req.method !== "GET" || req.url !== "/Moon-Fwcheck/") return res.writeHead(404).end();
       res.writeHead(200,{"Content-Type":"text/html; charset=utf-8"}).end(html);

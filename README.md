@@ -1,20 +1,29 @@
-# moon-fwcheck
+# Moon-Fwcheck
 
-欢迎大家使用喵~ 本项目将在 12 月黑客松期间持续开发，并在后续长期维护。
+[![三平台检查](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/workflows/stable_check.yml/badge.svg?branch=main)](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/workflows/stable_check.yml)
+[![v0.1.0](https://img.shields.io/badge/release-v0.1.0-286bba)](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/tag/v0.1.0)
 
-## 基本介绍
+**[打开在线工作台](https://dieci-faust.github.io/Moon-Fwcheck/)** · [下载离线 HTML](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/download/v0.1.0/index.html) · [Wasm 命令行与校验值](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/tag/v0.1.0) · [Mooncakes 库文档](https://mooncakes.io/docs/Dieci-Faust/moon_fwcheck)
 
-`moon-fwcheck` 用 MoonBit 离线分析 `iptables-save` 和 `ip6tables-save` 规则，支持静态检查、单包追踪和 Text / JSON / SARIF 报告。**M1–M6 已交付**。可以在[浏览器工作台](web/README.md)里看规则、点诊断、回放数据包路径，也可以运行 [CLI 场景集](examples/README.md)。工具不发包，不加载规则到系统，也不修改主机防火墙。
+Moon-Fwcheck 用 MoonBit 检查 `iptables-save` 和 `ip6tables-save` 规则。它会标出被遮蔽、冗余或冲突的规则，也能跟着一个模拟数据包走过每条链。规则在本地处理，不发包，不修改主机防火墙。支持 Text、JSON 和 SARIF 报告。
 
-现在很多开发者会直接用 AI 生成服务器防火墙配置，但规则一多很容易出现隐蔽逻辑错误。本项目的核心目标包含两块：
-1. **离线规则体检（已落地 M1–M3，省 AI Token、防配炸）**：自动揪出被前面规则挡死的阴影规则（Shadowing）、冗余规则（Redundancy）、策略冲突、公网高危端口暴露以及链跳转拓扑错误，把基础排错留在本地完成，避免反复烧 Token 让 AI 盲改。
-2. **数据包路径模拟追踪与报告导出（M4）**。离线记录虚拟数据包经过的规则、裁决和不确定的停点，并导出 Text / JSON / SARIF 报告。
+## 第 7 行明明写了 DROP，Redis 怎么还通？
+
+打开工作台，选择「加载示例 → Redis 规则顺序错误」。[示例文件](examples/ai-order.v4#L6-L8)第 6 行已经把 6379 和 22、443 一起放行。把这行改成 `-A INPUT -p tcp --dport 443 -j ACCEPT`，再点「开始追踪」。
+
+| 修改前 · 第 6 行放行 TCP 6379 | 修改后 · 第 7 行丢弃同一个包 |
+|---|---|
+| [![工作台标出遮蔽、冗余与敏感端口暴露](docs/images/workbench.png)](docs/images/workbench.png) | [![同一个包跳过第 6 行，在第 7 行被丢弃](docs/images/workbench-fixed.png)](docs/images/workbench-fixed.png) |
+
+接着把目的端口改成 443，确认 HTTPS 仍能通过。换成 22，分别用 `203.0.113.9` 和 `192.0.2.10` 追踪，只有管理网段能命中第 8 行。[三种修改、十二条路径的对照结果](examples/README.md)可以用脚本复跑。
+
+追踪每次只走一张表。遇到缺失的接口、连接状态或未建模的条件，页面可能显示「未裁决」。实际服务是否可达还取决于路由、地址改写和服务监听等因素。
 
 ## 快速开始
 
 ### 用浏览器看一条规则为什么没生效
 
-有打包好的 `index.html` 就直接双击打开。自己构建时，安装 MoonBit 和 Python 3.10+，在仓库根目录运行下面的命令。Windows 可以把 `python3` 换成 `py -3`。
+从 [v0.1.0](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/tag/v0.1.0) 下载 `index.html`，双击即可断网使用。自己构建时，安装 MoonBit 和 Python 3.10+，在仓库根目录运行下面的命令。Windows 可以把 `python3` 换成 `py -3`。
 
 ```sh
 python3 scripts/build_web.py
@@ -23,6 +32,8 @@ python3 scripts/build_web.py
 打开 `_build/web/index.html`，点第一条 `FW001`，编辑器会定位到看起来应该拦住 SSH 的那一行。再点下方的播放按钮，看看包在哪一步已经被放行了。整个工作台只有这一个文件，可断网使用。更多示例、静态部署和验证方法见 [M6 工作台说明](web/README.md)。
 
 ### 用命令行分析规则
+
+如果已经下载 [main.wasm](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/download/v0.1.0/main.wasm)，安装 [MoonBit 工具链](https://www.moonbitlang.com/download/) 后运行 `moonrun main.wasm -- analyze rules.v4`。把 `rules.v4` 换成你的规则文件路径。校验值和构建步骤见[发布说明](docs/release.md)。
 
 安装 [MoonBit 工具链](https://www.moonbitlang.com/download/)，在仓库根目录运行。已验证 `moon 0.1.20261126` 和 `moonc v1.0.0-rc1`，需要包含 `core/argparse` 和 `core/async/fs` 的版本。默认使用 Wasm 和随工具链提供的 `moonrun`，不需要 Python、C 编译器或管理员权限。
 
@@ -84,7 +95,7 @@ CLI 每次接收最多 4 MiB、20000 行，单行最多 16384 个 Unicode 码点
 
 ## 库调用示例
 
-在调用方的 `moon.pkg` 中导入 `Dieci-Faust/moon_fwcheck`。下面的例子用 RFC 5737 地址发起一次离线追踪，并将解析、分析和追踪结果写入同一份报告。
+在调用方的 MoonBit 模块目录运行 `moon add Dieci-Faust/moon_fwcheck@0.1.0`，并在 `moon.pkg` 中导入 `Dieci-Faust/moon_fwcheck`。下面的例子用 RFC 5737 地址发起一次离线追踪，并将解析、分析和追踪结果写入同一份报告。
 
 ```moonbit
 let parsed = @moon_fwcheck.parse_iptables_v4(
@@ -123,7 +134,7 @@ IPv4 地址本质上是一个 32 位无符号整数（`UInt`），像 `10.1.0.0/
 
 ### Third Step：顺序扫描 + 图搜索（DFS），查出规则弊病
 - **顺序区间比对**：防火墙规则严格从上到下匹配。如果前面规则的五元组范围完全压住后面规则，后面那条就永远不会触发（动作不同报**阴影规则 Shadowing**，动作相同报**冗余规则 Redundancy**）；如果范围部分重叠且放行/拦截相反，则发出**策略冲突警告**；同时对高危端口对全网（`0.0.0.0/0`）开放给出风险提示。
-- **候选索引边界**：`FW003` 的重叠查询按 allow/deny 极性分索引，只访问相反裁决；`FW001`/`FW002` 的遮蔽候选仍按协议、目的端口和 IP 检索，并在精确 `covers_match` 比较前用源端口包含关系剪枝。源端口本身尚未进入索引，因此候选发现仍可能遍历同目的端口桶，但不会对源端口互斥的候选逐对执行遮蔽比较。白盒预算把 `occlusion_candidate_visits`（原始候选访问）与 `occlusion_comparisons`（完整遮蔽比较）分开计量，避免只看后者误判增长趋势。
+- **候选索引边界**。`FW003` 的相交查询只访问相反裁决。`FW001` 和 `FW002` 使用完整的遮蔽索引。部分长链会根据地址和端口分布改用源端口或目的地址索引。索引只缩小候选范围，最终仍按完整匹配条件和链内执行顺序判断。[基准报告](benchmarks/m7/review.md)分别记录原始候选访问和完整比较次数。
 - **有向图搜索（DFS）**：规则可通过 `-j` 跳转到自定义链，天然构成一张有向图。用 DFS 进行拓扑核查，揪出跳往不存在的链、无用孤立链以及链间死循环（Cycle）等结构性弊病。
 
 ### Fourth Step：离线模拟发包 + 报告导出（便于人工排查与 AI 修复）
@@ -154,7 +165,7 @@ python3 benchmarks/m7/check_dense.py
 
 `--target all` 测试需要 Node.js 和本机 C 工具链。库覆盖 Wasm、Wasm GC、JS、Native，文件 CLI 支持 Wasm 和 Native。脚本使用 Python 3.10+ 标准库，Windows 可把 `python3` 替换为 `py -3`。脚本自动构建一次并直接调用产物。
 
-[场景回放](scripts/check_examples.py) 检查五份文件、七条路径、三种报告和进程退出码。[交叉验证](scripts/crosscheck.py) 先生成规则模型，再分别交给 Python 参考实现与 MoonBit CLI。`--cases` 是每个地址族的策略数，`--packets` 是每套策略附加的随机查询数，另有定向查询。默认种子覆盖 8 套策略、52 条追踪和 `FW001`–`FW008`。失败时输出种子、地址族、序号、数据包和规则文本。参考模型只覆盖生成子集，详细边界见 [审计报告](docs/m5-audit.md)。
+[场景回放](scripts/check_examples.py) 检查五份文件、七条示例路径、12 次规则修改对照、三种报告和进程退出码。[交叉验证](scripts/crosscheck.py) 先生成规则模型，再分别交给 Python 参考实现与 MoonBit CLI。`--cases` 是每个地址族的策略数，`--packets` 是每套策略附加的随机查询数，另有定向查询。默认种子覆盖 8 套策略、52 条追踪和 `FW001`–`FW008`。失败时输出种子、地址族、序号、数据包和规则文本。参考模型只覆盖生成子集，详细边界见 [审计报告](docs/m5-audit.md)。
 
 ## 开发里程碑（Roadmap）
 
@@ -165,6 +176,7 @@ python3 benchmarks/m7/check_dense.py
 - [x] **M5**：Python 交叉验证测试集、可复现 CLI/Wasm 示例与文档完善（[#5](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/5)）
   - [x] **M5.1**：[场景集](examples/README.md) 包含基于公开规则导出脱敏重建的 Docker 双网桥、UFW 多链仿真、双栈遗漏和生成式修改顺序错误。
 - [x] **M6**　[离线工作台](web/README.md) 支持规则编辑与诊断定位、链拓扑、单包步进和 JSON / SARIF 导出（[#6](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/6)）
+- [x] **M6.1**　[v0.1.0 发布与验收](docs/release.md) 覆盖 M1–M6 的交付范围，包含已落地的索引优化和 [UI 修复](docs/ui-exploration.md)。M7 的剩余审查单独跟踪。
 - [ ] **M7**：等价算法性能优化（Radix Trie 与源端口互斥候选的基准压测，记录用时、原始候选访问与完整比较数）与多 AI 交叉审计（[#7](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/7)）
   - [M7 初审与基线](benchmarks/m7/README.md) 和 [本轮等价性审查](benchmarks/m7/review.md) 记录了 1,000、5,000、10,000 条规则的性能、索引节点和报告对照结果。复现等价性检查时，本地 Git 历史需包含 `d73a0ac`。
 
@@ -172,6 +184,10 @@ python3 benchmarks/m7/check_dense.py
 
 - [开发者安全与工程学习笔记](docs/security-learning-notes.md)。可以跟着 [M4 追一次 SSH 丢包](docs/security-learning-notes.md#m4)，再看 [M5 为什么要保留一条「冗余」规则](docs/security-learning-notes.md#m5)，或在 [M6 里对照拓扑和实际路径](docs/security-learning-notes.md#m6)。[M7 审查笔记](docs/security-learning-notes.md#m7) 还原了“比较次数为零，为什么还这么慢”的排查过程。
 - [M5 审计记录、验证证据和剩余风险](docs/m5-audit.md)
+
+## 开发与复核
+
+项目使用 AI 辅助编写代码、构造测试和整理审查记录。提交前可复跑单测、独立 Python 对照、浏览器验收和历史版本报告比较。涉及真实网络的变更仍需由管理员结合环境人工复核。已验证的边界和未覆盖的情况见 [M5 审计记录](docs/m5-audit.md) 与 [M7 审查报告](benchmarks/m7/review.md)。
 
 ## License
 

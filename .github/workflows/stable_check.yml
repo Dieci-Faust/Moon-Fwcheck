@@ -5,6 +5,7 @@ on:
     branches:
       - main
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -75,3 +76,32 @@ jobs:
           python3 scripts/build_web.py
           node --test web/graph.test.cjs
           python3 scripts/check_web.py
+
+      - name: Test the built HTML offline and under a project subpath
+        if: runner.os == 'Linux'
+        run: |
+          npm install --prefix "$RUNNER_TEMP/web-test" --no-audit --no-fund --ignore-scripts playwright@1.62.1
+          export NODE_PATH="$RUNNER_TEMP/web-test/node_modules"
+          export CHROME_PATH="$(command -v google-chrome)"
+          node scripts/test_web.cjs
+
+      - name: Stage only the tested offline workbench
+        if: runner.os == 'Linux' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        run: |
+          mkdir "$RUNNER_TEMP/site"
+          cp _build/web/index.html "$RUNNER_TEMP/site/index.html"
+
+      - name: Upload Pages artifact
+        if: runner.os == 'Linux' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        uses: actions/upload-pages-artifact@7b1f4a764d45c48632c6b24a0339c27f5614fb0b # v4
+        with:
+          path: ${{ runner.temp }}/site
+
+  pages:
+    needs: check
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/pages.yml

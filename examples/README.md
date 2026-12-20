@@ -1,6 +1,6 @@
 # 离线防火墙场景
 
-在仓库根目录执行 `python3 scripts/check_examples.py`，一次回放全部七条路径。可加 `--target native` 或 `--release`。只想查看单条路径时，下面的 `moon run` 命令无需 Python。所有文件均供离线测试，其中包含刻意保留的配置错误，请勿将其加载至主机。
+在仓库根目录执行 `python3 scripts/check_examples.py`，一次回放七条示例路径，另做 12 次规则修改对照。可加 `--target native` 或 `--release`。只想查看单条路径时，下面的 `moon run` 命令无需 Python。所有文件均供离线测试，其中包含刻意保留的配置错误，请勿将其加载至主机。
 
 | 规则文件 | 追踪条件 | 预期结果 | 检查重点 |
 |---|---|---|---|
@@ -11,6 +11,12 @@
 | [ufw.v4](ufw.v4) | INPUT，eth0，TCP/443 | 第 14 行 ACCEPT | 行首计数器与 multiport。 |
 | [docker-bridges.v4](docker-bridges.v4) | FORWARD，br-app → br-db，TCP/5432 | 第 24 行 DROP | 用户链返回，后续隔离链拒绝跨桥流量。 |
 | [docker-bridges.v4](docker-bridges.v4) | FORWARD，eth0 → br-app，TCP/8080 | 第 12 行 uncertainMatch | 缺少连接状态，退出 3，报告无 verdict。 |
+
+## 只改第 6 行，哪些包会受影响？
+
+脚本在内存里生成 [ai-order.v4](ai-order.v4) 的三个版本，原文件保持不变。A 保留原来的 `22,443,6379`，B 改成 `22,443`，C 只保留 `--dport 443`。每版都从管理网段外的 `203.0.113.9` 测试 Redis、HTTPS 和 SSH，再从管理网段内的 `192.0.2.10` 测一次 SSH。
+
+B 已经挡住 Redis，但网段外的 SSH 仍会放行。C 才让第 8 行的管理网段限制生效。三版的 HTTPS 都应放行。确定的 `DROP` 和 `ACCEPT` 默认都返回退出码 0，所以脚本还会核对裁决、命中行和静态诊断的关联行。
 
 ## 复现命令
 
