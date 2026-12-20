@@ -23,7 +23,9 @@ Moon-Fwcheck 用 MoonBit 检查 `iptables-save` 和 `ip6tables-save` 规则。�
 
 ### 用浏览器看一条规则为什么没生效
 
-从 [v0.1.0](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/tag/v0.1.0) 下载 `index.html`，双击即可断网使用。自己构建时，安装 MoonBit 和 Python 3.10+，在仓库根目录运行下面的命令。Windows 可以把 `python3` 换成 `py -3`。
+[在线工作台](https://dieci-faust.github.io/Moon-Fwcheck/)随通过检查的 `main` 更新。要和同事复现同一次分析，可以都下载 [v0.1.0 的 index.html](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/download/v0.1.0/index.html)，双击即可断网使用。
+
+想从源码构建，先安装 MoonBit 和 Python 3.10+，在仓库根目录运行下面的命令。Windows 可以把 `python3` 换成 `py -3`。
 
 ```sh
 python3 scripts/build_web.py
@@ -35,7 +37,7 @@ python3 scripts/build_web.py
 
 如果已经下载 [main.wasm](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/download/v0.1.0/main.wasm)，安装 [MoonBit 工具链](https://www.moonbitlang.com/download/) 后运行 `moonrun main.wasm -- analyze rules.v4`。把 `rules.v4` 换成你的规则文件路径。校验值和构建步骤见[发布说明](docs/release.md)。
 
-安装 [MoonBit 工具链](https://www.moonbitlang.com/download/)，在仓库根目录运行。已验证 `moon 0.1.20261126` 和 `moonc v1.0.0-rc1`，需要包含 `core/argparse` 和 `core/async/fs` 的版本。默认使用 Wasm 和随工具链提供的 `moonrun`，不需要 Python、C 编译器或管理员权限。
+从源码运行时，在仓库根目录执行以下命令。已验证 `moon 0.1.20261126` 和 `moonc v1.0.0-rc1`，需要包含 `core/argparse` 和 `core/async/fs` 的版本。默认使用 Wasm 和随工具链提供的 `moonrun`，不需要 Python、C 编译器或管理员权限。
 
 ```sh
 moon version --all
@@ -169,16 +171,36 @@ python3 benchmarks/m7/check_dense.py
 
 ## 开发里程碑（Roadmap）
 
+**当前发布版为 [v0.1.0](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/tag/v0.1.0)，下一步是 [M6.5 核心重构](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/9)。** 重构后再跑开头的 Redis 示例，结果应该一样。改规则前，第 6 行放行 6379。改完后，第 7 行丢弃 6379，HTTPS 仍能通过。自动化测试还会逐项比对公开接口、诊断位置、完整报告和退出码。
+
+### 已交付
+
 - [x] **M1**：IPv4/IPv6 CIDR 闭区间模型、端口集合与 Radix Trie 前缀树（[#1](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/1)）
 - [x] **M2**：带行号定位的 `iptables-save` / ACL 词法与语法解析器（[#2](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/2)）
 - [x] **M3**：五元组区间静态冲突检测与链跳转 DFS 判环引擎（[#3](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/3)）
 - [x] **M4**：数据包路径模拟追踪（Packet Trace）与 Text / JSON / SARIF 报告输出（[#4](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/4)）
 - [x] **M5**：Python 交叉验证测试集、可复现 CLI/Wasm 示例与文档完善（[#5](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/5)）
-  - [x] **M5.1**：[场景集](examples/README.md) 包含基于公开规则导出脱敏重建的 Docker 双网桥、UFW 多链仿真、双栈遗漏和生成式修改顺序错误。
+  - [x] **M5.1**　[场景集](examples/README.md) 包含基于公开规则导出脱敏重建的 Docker 双网桥、UFW 多链仿真、双栈遗漏和生成式修改顺序错误（[#8](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/8)）。
 - [x] **M6**　[离线工作台](web/README.md) 支持规则编辑与诊断定位、链拓扑、单包步进和 JSON / SARIF 导出（[#6](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/6)）
-- [x] **M6.1**　[v0.1.0 发布与验收](docs/release.md) 覆盖 M1–M6 的交付范围，包含已落地的索引优化和 [UI 修复](docs/ui-exploration.md)。M7 的剩余审查单独跟踪。
-- [ ] **M7**：等价算法性能优化（Radix Trie 与源端口互斥候选的基准压测，记录用时、原始候选访问与完整比较数）与多 AI 交叉审计（[#7](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/7)）
-  - [M7 初审与基线](benchmarks/m7/README.md) 和 [本轮等价性审查](benchmarks/m7/review.md) 记录了 1,000、5,000、10,000 条规则的性能、索引节点和报告对照结果。复现等价性检查时，本地 Git 历史需包含 `d73a0ac`。
+- [x] **M6.1**　[发布与验收](docs/release.md) 包括在线部署、离线 HTML、Wasm 命令行、[工作台修复](docs/ui-exploration.md)和独立项目安装验证。v0.1.0 覆盖 M1–M6，也包含已完成的索引优化。
+
+### M6.5 · 拆分分析器和解析器
+
+这一轮先在同一个 MoonBit 包内按职责拆文件。固定基线后，索引和解析器可以并行拆分。跨链分析先补测试，等索引边界稳定后再迁移共享预算。进度见[总任务 #9](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/9)。
+
+| 任务 | 要保住的行为 |
+|---|---|
+| [#10 固定基线与模块边界](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/10) | 同一份规则能与发布版逐项对照，调用方示例和基准程序都能编译。 |
+| [#11 候选索引与链内冲突](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/11) | 用 `-I INPUT 1` 插到链首的规则先执行。遮蔽提示仍指向实际先命中的那一行。 |
+| [#12 跨链状态与分析预算](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/12) | 从子链返回时保留接口条件和来源位置。预算耗尽时，报告仍能说明哪些路径需要复核。 |
+| [#13 规则行解析](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/13) | 一行写错，下一行仍能解析。追踪会标出表不完整，避免给出错误裁决。 |
+
+### 并行跟进
+
+- [ ] **工作台 [#14](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/14)**　计划折叠重复的 `FW008` 提示。[Docker 示例](examples/docker-bridges.v4#L14-L17)中两条提示列出相同服务，涉及的网桥却不同。展开后要能分别跳到第 14、17 行，导出报告仍保留两条记录。
+- [ ] **M7 [#7](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/7)**　已完成索引优化和 1,000、5,000、10,000 条规则的[基准测量](benchmarks/m7/README.md)。[等价性审查](benchmarks/m7/review.md)记录了报告对照和剩余风险，独立模型交叉复核仍待完成。
+
+复现 M7 优化前后的对照需要本地 Git 历史包含 `d73a0ac`。M6.5 以已发布的 [`a91052c`](https://github.com/Dieci-Faust/Moon-Fwcheck/commit/a91052c93dd3eb0881a28e608c5b683d1f0d1899) 为重构前的基线。
 
 ## 开发笔记与安全设计
 
