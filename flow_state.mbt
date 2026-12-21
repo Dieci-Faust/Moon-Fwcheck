@@ -54,7 +54,7 @@ fn AcceptedFlow::new() -> AcceptedFlow {
 ///|
 /// One mutable state per (chain, protocol, port) evaluation.
 priv struct ChainFlowState {
-  remaining : ProbeFlow
+  mut remaining : ProbeFlow
   returned : ProbeFlow
   accepted : AcceptedFlow
   mut overflow_may_return : Bool

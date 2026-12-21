@@ -138,3 +138,24 @@ test "a cached child keeps exact, conditional and opaque destination evidence se
     assert_eq(result.returned.possible.span.unwrap().line, 6)
   }
 }
+
+///|
+test "a gated rule and the entry default combine evidence in source order" {
+  let rules =
+    #|*filter
+    #|:INPUT ACCEPT [0:0]
+    #|-A INPUT -s 0.0.0.0/2 -p tcp --dport 22 -i eth0 -j ACCEPT
+    #|-A INPUT -s 0.0.0.0/2 -j DROP
+    #|-A INPUT -s 128.0.0.0/1 -j DROP
+    #|COMMIT
+  let parsed = parse_iptables_v4(rules)
+  let diags = analyze_policy(parsed.policy)
+  assert_eq(diags.map(d => (d.code, d.line, d.related_line, d.message)), [
+    (
+      "FW008",
+      2,
+      Some(3),
+      "combined ACCEPT rules at lines [2, 3] may expose sensitive port(s) [22/SSH] to broad worldwide traffic (0.0.0.0/0) under condition(s) [INPUT:line 3 (ACCEPT)]; manual review required",
+    ),
+  ])
+}
