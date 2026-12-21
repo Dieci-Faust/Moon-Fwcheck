@@ -76,7 +76,7 @@ function analyze(withTrace, afterAnalysis) {
   const tableIndex = $("table").selectedIndex;
   request(input, data => {
     current = { ...data, input };
-    renderFindings(data.report);
+    renderFindings(data.report, data.tables);
     const names = data.tables.map(t => t.name);
     options("table", names, names.includes(table) ? table : "filter");
     // Incomplete input may declare a table twice. Preserve the inspected

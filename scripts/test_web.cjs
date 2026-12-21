@@ -173,6 +173,205 @@ async function checkInteractions(page) {
   console.log("PASS keyboard navigation, delayed imports and clipboard, error recovery, duplicate tables, mobile graph and steps");
 }
 
+async function checkFw008Grouping(page, download) {
+  const ready = () => page.waitForSelector("#state.ready");
+  const text = sel => page.locator(sel).textContent();
+  const click = sel => page.locator(sel).click();
+  const focused = sel => page.locator(sel).evaluate(el => el === document.activeElement);
+  const example = async (title, verdict) => {
+    await click("#examples");
+    await page.locator("#samples button").filter({hasText:title}).click();
+    await ready();
+    assert.equal(await text("#verdict"), verdict, title);
+  };
+
+  const accept = dialog => dialog.accept();
+  page.on("dialog", accept);
+  try {
+    // Positive case: Docker dual-bridge folds matching FW008s while preserving raw totals,
+  // per-rule interface conditions, navigation, keyboard access, and untouched exports.
+  await page.setViewportSize({width:1280, height:820});
+  await example("跨桥", "DROP");
+  assert.equal(await text("#totals"), "2提示");
+  assert.equal(await page.locator('#gutter [data-severity="info"]').count(), 2);
+  assert.equal(await page.locator(".finding-group").count(), 1);
+  assert.equal(await page.locator(".finding-group").evaluate(el => el.open), false);
+  const summary = await text(".finding-summary");
+  assert.match(summary, /FW008/);
+  assert.match(summary, /2 条/);
+  assert.match(summary, /22\/SSH/);
+  assert.equal(await page.locator(".finding.child").first().isVisible(), false);
+
+  // Expand with keyboard, inspect both children, jump with click and Enter.
+  await page.locator(".finding-summary").focus();
+  await page.keyboard.press("Enter");
+  assert.equal(await page.locator(".finding-group").evaluate(el => el.open), true);
+  assert.equal(await page.locator(".finding.child").count(), 2);
+  assert.equal(await page.locator(".finding.child").nth(0).isVisible(), true);
+  assert.equal(await page.locator(".finding.child").nth(1).isVisible(), true);
+  assert.match(await page.locator(".finding.child").nth(0).textContent(), /br-app/);
+  assert.match(await page.locator(".finding.child").nth(1).textContent(), /br-db/);
+  await click(".finding.child:nth-child(1) .goto");
+  assert.equal(await text("#gutter .current"), "14");
+  assert.match(await text("#paint .current"), /br-app/);
+  await click(".finding.child:nth-child(2) .icon");
+  await page.waitForSelector("#detail[open]");
+  assert.match(await text("#detailBody"), /br-db/);
+  assert.match(await text("#detailBody"), /manual review required to rule out bypass/);
+  await page.keyboard.press("Escape");
+  await page.locator(".finding.child:nth-child(2) .goto").press("Enter");
+  assert(await focused("#rules"));
+  assert.equal(await text("#gutter .current"), "17");
+  assert.match(await text("#paint .current"), /br-db/);
+
+  // Exports remain completely ungrouped.
+  await page.evaluate(() => {
+    delete window.copiedReport;
+    navigator.clipboard.writeText = async value => { window.copiedReport = value; };
+  });
+  await click("#copy");
+  await page.waitForFunction(() => typeof window.copiedReport === "string");
+  const json = JSON.parse(await page.evaluate(() => window.copiedReport));
+  assert.equal(json.diagnostics.length, 2);
+  assert.deepEqual(json.diagnostics.map(d => d.line), [14, 17]);
+  assert.match(json.diagnostics[0].message, /br-app/);
+  assert.match(json.diagnostics[1].message, /br-db/);
+  await click("#formats");
+  const sarif = JSON.parse(await download("[data-format=sarif][data-save]"));
+  const fw008Results = sarif.runs[0].results.filter(r => r.ruleId === "FW008");
+  assert.equal(fw008Results.length, 2);
+  assert.deepEqual(fw008Results.map(r => r.locations[0].physicalLocation.region.startLine), [14, 17]);
+
+  // Narrow screen: expand, collapse, jump back to editor, no horizontal overflow.
+  await page.setViewportSize({width:320, height:568});
+  assert(await page.evaluate(() => document.body.scrollWidth <= innerWidth));
+  await click(".finding-summary");
+  assert.equal(await page.locator(".finding-group").evaluate(el => el.open), false);
+  await click(".finding-summary");
+  assert.equal(await page.locator(".finding-group").evaluate(el => el.open), true);
+  await click(".finding.child:nth-child(1) .goto");
+  assert.equal(await text("#gutter .current"), "14");
+  assert(await page.locator("#editor").isVisible());
+  assert(await page.evaluate(() => document.body.scrollWidth <= innerWidth));
+
+  // Negative case 1: different chains stay in separate groups.
+  await page.setViewportSize({width:1280, height:820});
+  await page.fill("#rules", [
+    "*filter",
+    ":INPUT DROP [0:0]",
+    ":FORWARD DROP [0:0]",
+    "-A INPUT -i br-a ! -o br-a -j ACCEPT",
+    "-A INPUT -i br-b ! -o br-b -j ACCEPT",
+    "-A FORWARD -i br-c ! -o br-c -j ACCEPT",
+    "-A FORWARD -i br-d ! -o br-d -j ACCEPT",
+    "COMMIT",
+  ].join("\n"));
+  await click("#analyze");
+  await ready();
+  assert.equal(await page.locator(".finding-group").count(), 2);
+  assert.deepEqual(await page.locator(".group-count").allTextContents(), ["2 条", "2 条"]);
+
+  // Negative case 2: different service set and unknown dst-port reason stay outside.
+  await page.fill("#rules", [
+    "*filter",
+    ":FORWARD DROP [0:0]",
+    "-A FORWARD -i br-a ! -o br-a -j ACCEPT",
+    "-A FORWARD -i br-b ! -o br-b -j ACCEPT",
+    "-A FORWARD -i br-ssh -p tcp --dport 22 -j ACCEPT",
+    "-A FORWARD -p tcp -m multiport --ports 8000 -j ACCEPT",
+    "COMMIT",
+  ].join("\n"));
+  await click("#analyze");
+  await ready();
+  assert.equal(await page.locator(".finding-group").count(), 1);
+  assert.equal(await page.locator(".group-count").textContent(), "2 条");
+  assert.equal(await page.locator("#findings > .finding").count(), 2);
+  assert.equal(await text("#totals"), "4提示");
+
+  // Negative case 3: incomplete table and other Info diagnostics (FW006) are never grouped.
+  await page.fill("#rules", [
+    "*filter",
+    ":FORWARD DROP [0:0]",
+    ":ORPHAN - [0:0]",
+    "-A FORWARD -i br-a ! -o br-a -j ACCEPT",
+    "-A FORWARD -i br-b ! -o br-b -j ACCEPT",
+  ].join("\n"));
+  await click("#analyze");
+  await ready();
+  assert.equal(await page.locator(".finding-group").count(), 0);
+  assert(await page.locator('#findings > .finding[data-severity="info"]').filter({hasText:"FW006"}).count() >= 1);
+  assert(await page.locator('#findings > .finding[data-severity="info"]').filter({hasText:"is incomplete"}).count() >= 1);
+
+  // Negative case 4: duplicate table names are never grouped across ambiguous table instances.
+  await page.fill("#rules", [
+    "*filter",
+    ":FORWARD DROP [0:0]",
+    "-A FORWARD -i br-a ! -o br-a -j ACCEPT",
+    "-A FORWARD -i br-b ! -o br-b -j ACCEPT",
+    "COMMIT",
+    "*filter",
+    ":FORWARD DROP [0:0]",
+    "-A FORWARD -i br-c ! -o br-c -j ACCEPT",
+    "-A FORWARD -i br-d ! -o br-d -j ACCEPT",
+    "COMMIT",
+  ].join("\n"));
+  await click("#analyze");
+  await ready();
+  assert.equal(await page.locator(".finding-group").count(), 0);
+  assert.equal(await page.locator('#findings > .finding[data-severity="info"]').count(), 6);
+  assert.equal(await text("#totals"), "1错误6提示");
+
+  // Also test duplicate table names without any incomplete-table notice, isolating tableCounts.
+  await page.evaluate(() => {
+    const gated = (line, cond) => ({
+      code:"FW008", severity:"info", table:"filter", chain:"FORWARD",
+      line, span:{line, column:1, length:2}, relatedLine:null,
+      message:"worldwide ACCEPT (0.0.0.0/0) touching sensitive port(s) [22/SSH, 3306/MySQL] is gated by unmodeled condition(s) [" + cond + "]; manual review required to rule out bypass",
+    });
+    renderFindings({ parseDiagnostics:[], diagnostics:[gated(3, "-i br-a"), gated(4, "-i br-b")] },
+      [{name:"filter", chains:[]}, {name:"filter", chains:[]}]);
+  });
+  assert.equal(await page.locator(".finding-group").count(), 0);
+  assert.equal(await page.locator('#findings > .finding[data-severity="info"]').count(), 2);
+
+  // Negative case 5: budget notice, FW005 Info (same title), and bad service syntax stay separate;
+  // grouped children keep relatedLine.
+  await page.evaluate(() => {
+    const gated = (line, cond, relatedLine = null) => ({
+      code:"FW008", severity:"info", table:"filter", chain:"FORWARD",
+      line, span:{line, column:1, length:2}, relatedLine,
+      message:"worldwide ACCEPT (0.0.0.0/0) touching sensitive port(s) [22/SSH, 3306/MySQL] is gated by unmodeled condition(s) [" + cond + "]; manual review required to rule out bypass",
+    });
+    renderFindings({
+      parseDiagnostics:[],
+      diagnostics:[
+        gated(10, "-i br-x", 5),
+        gated(12, "-i br-y"),
+        { code:"FW008", severity:"info", table:"filter", chain:"FORWARD", line:1, span:{line:1, column:1, length:2}, relatedLine:null,
+          message:"flow evaluation step budget (10/10 steps, cache_hits=0, candidate_visits=0, occlusion_cmp=0, overlap_cmp=0) exceeded in table 'filter'; remaining control-flow paths were truncated and require manual review" },
+        { code:"FW005", severity:"info", table:"filter", chain:"FORWARD", line:14, span:{line:14, column:1, length:2}, relatedLine:null,
+          message:"table '*filter' is incomplete (missing COMMIT); requires manual review on the complete policy: target chain 'MISS' not found" },
+        { code:"FW008", severity:"info", table:"filter", chain:"FORWARD", line:15, span:{line:15, column:1, length:2}, relatedLine:null,
+          message:"worldwide ACCEPT (0.0.0.0/0) touching sensitive port(s) [not-a-service] is gated by unmodeled condition(s) [-i br-z]; manual review required to rule out bypass" },
+      ],
+    }, [{name:"filter", chains:[]}]);
+  });
+  assert.equal(await page.locator(".finding-group").count(), 1);
+  assert.equal(await page.locator(".group-count").textContent(), "2 条");
+  assert.equal(await page.locator("#findings > .finding").count(), 3);
+  assert.match(await page.locator(".finding.child").first().textContent(), /关联 L5/);
+  assert.equal(await text("#totals"), "5提示");
+
+    // Clean reset when switching back to examples without FW008 groups.
+    await example("SSH", "ACCEPT");
+    assert.equal(await page.locator(".finding-group").count(), 0);
+    assert.equal(await page.locator(".finding").count(), 3);
+    console.log("PASS FW008 grouping: docker dual-bridge fold/expand/goto/export/mobile, chain/service/reason/incomplete/duplicate/budget/FW005 negative cases, clean reset");
+  } finally {
+    page.off("dialog", accept);
+  }
+}
+
 async function test() {
   const browser = await chromium.launch({executablePath:process.env.CHROME_PATH, headless:true});
   const folder = path.resolve(__dirname, "../_build");
@@ -315,6 +514,7 @@ async function test() {
     await example("SSH","ACCEPT");
     assert(await page.evaluate(() => document.body.scrollWidth <= innerWidth));
     await checkInteractions(page);
+    await checkFw008Grouping(page, download);
     assert.deepEqual(errors,[]);
     assert.deepEqual(requests,[]);
     console.log("PASS offline Chromium: 10 scenarios, navigation, trace playback, exports, portable copy, mobile, no network requests");
