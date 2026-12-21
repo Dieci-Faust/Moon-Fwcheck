@@ -17,6 +17,7 @@ pub fn is_builtin_target_extension(target : String) -> Bool {
     | "NOTRACK"
     | "CT"
     | "SYNPROXY"
+    | "CLUSTERIP"
     | "TTL"
     | "HL"
     | "DSCP"
@@ -400,19 +401,33 @@ fn dfs_detect_cycles(
         let edge_key = (u_idx, v_idx)
         if !reported_back_edges.contains(edge_key) {
           reported_back_edges[edge_key] = true
-          let cycle_path = format_cycle_path(table, active_stack, v_idx)
-          let target_chain = table.chains[v_idx]
-          diagnostics.push({
-            code: "FW004",
-            severity: Error,
-            table: table.name,
-            chain: chain.name,
-            line: rule.line,
-            span: rule.span,
-            related_line: Some(target_chain.span.line),
-            related_span: Some(target_chain.span),
-            message: "chain jump cycle detected: \{cycle_path}",
-          })
+          if reported_back_edges.length() <= max_cycle_reports {
+            let cycle_path = format_cycle_path(table, active_stack, v_idx)
+            let target_chain = table.chains[v_idx]
+            diagnostics.push({
+              code: "FW004",
+              severity: Error,
+              table: table.name,
+              chain: chain.name,
+              line: rule.line,
+              span: rule.span,
+              related_line: Some(target_chain.span.line),
+              related_span: Some(target_chain.span),
+              message: "chain jump cycle detected: \{cycle_path}",
+            })
+          } else if reported_back_edges.length() == max_cycle_reports + 1 {
+            diagnostics.push({
+              code: "FW008",
+              severity: Info,
+              table: table.name,
+              chain: chain.name,
+              line: rule.line,
+              span: rule.span,
+              related_line: None,
+              related_span: None,
+              message: "cycle reporting limit (\{max_cycle_reports}) exceeded in table '*\{table.name}'; additional FW004 cycle edges omitted",
+            })
+          }
         }
       }
       Black => ()
@@ -421,21 +436,35 @@ fn dfs_detect_cycles(
 }
 
 ///|
+let max_cycle_reports : Int32 = 256
+
+///|
+let max_cycle_path_chars : Int32 = 1024
+
+///|
 /// Bound the work and output for each back edge, retaining both endpoints.
 fn format_cycle_path(
   table : Table,
   active_stack : Array[(Int32, Int32)],
   target_idx : Int32,
 ) -> String {
+  let target_name = table.chains[target_idx].name
   let mut start_pos = active_stack.length() - 1
+  let mut est_chars = target_name.char_length() * 2 + 16
   while start_pos > 0 &&
         active_stack[start_pos].0 != target_idx &&
         active_stack.length() - start_pos < 64 {
+    let next_len = table.chains[active_stack[start_pos].0].name.char_length() +
+      4
+    if est_chars + next_len > max_cycle_path_chars {
+      break
+    }
+    est_chars += next_len
     start_pos -= 1
   }
   let sb = StringBuilder::StringBuilder()
   if active_stack[start_pos].0 != target_idx {
-    sb.write_string(table.chains[target_idx].name)
+    sb.write_string(target_name)
     sb.write_string(" -> ... -> ")
   }
   for i in start_pos..<active_stack.length() {
@@ -445,6 +474,6 @@ fn format_cycle_path(
     sb.write_string(table.chains[active_stack[i].0].name)
   }
   sb.write_string(" -> ")
-  sb.write_string(table.chains[target_idx].name)
+  sb.write_string(target_name)
   sb.to_string()
 }

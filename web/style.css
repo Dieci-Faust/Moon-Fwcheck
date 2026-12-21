@@ -146,9 +146,9 @@ footer { height:32px; flex:none; border-top:1px solid var(--line); border-radius
 .legend span:nth-child(2):before { background:var(--accent) }
 .legend span:nth-child(3):before { background:#707f94 }
 .legend span:nth-child(4):before { background:var(--error) }
-#plot { flex:1; min-height:0; min-width:0; position:relative }
-#graph { overflow:auto; width:100%; height:100%; display:flex; align-items:safe center; justify-content:safe center; background:radial-gradient(#2a3645 .85px,transparent 1px) 0 0/17px 17px,#101823; border-radius:0 0 12px 12px }
-#graphNote { position:absolute; bottom:3px; left:6px; background:#121b26; padding:2px 5px; font-size:11px; color:var(--warning); pointer-events:none }
+#plot { flex:1; min-height:0; min-width:0; display:flex; flex-direction:column }
+#graph { overflow:auto; flex:1; min-height:0; width:100%; display:flex; align-items:safe center; justify-content:safe center; background:radial-gradient(#2a3645 .85px,transparent 1px) 0 0/17px 17px,#101823; border-radius:0 0 12px 12px }
+#graphNote { background:#121b26; border-top:1px solid var(--line); border-radius:0 0 12px 12px; padding:3px 8px; font-size:11px; color:var(--warning) }
 #graph svg { width:100%; height:100%; flex:none; min-width:calc(var(--scene-width)*.77); min-height:calc(var(--scene-height)*.77) }
 #zoom #graph svg { min-width:var(--scene-width); min-height:var(--scene-height) }
 .node { color:var(--accent); fill:#153337; cursor:pointer }

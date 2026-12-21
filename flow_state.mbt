@@ -142,6 +142,22 @@ fn eval_chain_for_flow(
     st.returned.exact.boxes = next_ret_def
     if ov {
       st.overflow_may_return = true
+      let ov_span = merge_min_opt_span(
+        st.remaining.exact.span,
+        Some(chain.span),
+      )
+      st.returned.possible.add_evidence(
+        st.remaining.exact.reasons,
+        st.remaining.exact.span,
+      )
+      st.returned.possible.add_evidence(
+        ["flow region limit (\{max_probe_boxes} per bucket) exceeded"],
+        ov_span,
+      )
+      st.remaining.possible.add_evidence(
+        ["flow region limit (\{max_probe_boxes} per bucket) exceeded"],
+        ov_span,
+      )
     }
     if has_conditional_iface_boxes(st.remaining.exact.boxes) {
       st.returned.exact.reasons = merge_flow_reasons(
@@ -162,6 +178,18 @@ fn eval_chain_for_flow(
     st.returned.possible.boxes = next_ret_may
     if ov {
       st.overflow_may_return = true
+      let ov_span = merge_min_opt_span(
+        st.remaining.possible.span,
+        Some(chain.span),
+      )
+      st.returned.possible.add_evidence(
+        ["flow region limit (\{max_probe_boxes} per bucket) exceeded"],
+        ov_span,
+      )
+      st.remaining.possible.add_evidence(
+        ["flow region limit (\{max_probe_boxes} per bucket) exceeded"],
+        ov_span,
+      )
     }
     st.returned.possible.reasons = merge_flow_reasons(
       st.returned.possible.reasons,
@@ -230,6 +258,7 @@ fn eval_named_chain_for_flow(
   visited : Array[String],
   call_span : SourceSpan,
   budget : FlowEvalBudget,
+  is_jump~ : Bool = true,
 ) -> ChainFlowResult {
   if incoming.is_empty() {
     return empty_chain_flow_result()
@@ -251,7 +280,7 @@ fn eval_named_chain_for_flow(
     }
   }
   guard budget.call_targets(table).get(target) is Some(idx) else {
-    if is_verdict_capable_extension(target) {
+    if is_jump && is_verdict_capable_extension(target) {
       return uncertain_verdict_extension_flow(incoming, call_span, target)
     }
     return uncertain_target_flow(incoming, call_span, target)
@@ -286,7 +315,7 @@ fn eval_named_chain_for_flow(
 
 ///|
 fn is_verdict_capable_extension(target : String) -> Bool {
-  target is ("NFQUEUE" | "QUEUE" | "SYNPROXY")
+  target is ("NFQUEUE" | "QUEUE" | "SYNPROXY" | "CLUSTERIP")
 }
 
 ///|

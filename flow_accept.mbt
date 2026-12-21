@@ -7,6 +7,7 @@ fn merge_sub_accept_exact(
   promote_explicit : Bool,
   edge_iface_reasons : Array[String],
   edge_iface_span : SourceSpan?,
+  call_span : SourceSpan,
 ) -> Unit {
   if !sub.accepted.exact.boxes.is_empty() {
     let entries = if promote_explicit {
@@ -24,6 +25,12 @@ fn merge_sub_accept_exact(
     }
     if ov_any {
       st.accepted.overflow_any = true
+    }
+    if ov_exp || ov_any {
+      st.accepted.possible.note_rule(
+        ["flow region limit (\{max_probe_boxes} per bucket) exceeded"],
+        call_span,
+      )
     }
     if has_conditional_iface_accepted(entries) {
       st.accepted.exact.reasons = merge_flow_reasons(
@@ -66,7 +73,7 @@ fn merge_sub_accept_exact(
     )
   }
   merge_sub_accept_unknown(
-    st, sub, promote_explicit, edge_iface_reasons, edge_iface_span,
+    st, sub, promote_explicit, edge_iface_reasons, edge_iface_span, call_span,
   )
 }
 
@@ -79,6 +86,7 @@ fn merge_sub_accept_may(
   extra_reasons : Array[String],
   extra_span : SourceSpan?,
   promote_explicit : Bool,
+  call_span : SourceSpan,
 ) -> Unit {
   let sub_acc_ov = sub.accepted.overflow_explicit || sub.accepted.overflow_any
   if !sub.accepted.exact.boxes.is_empty() ||
@@ -126,7 +134,9 @@ fn merge_sub_accept_may(
       merge_min_opt_span(extra_span, sub_sp),
     )
   }
-  merge_sub_accept_unknown(st, sub, promote_explicit, extra_reasons, extra_span)
+  merge_sub_accept_unknown(
+    st, sub, promote_explicit, extra_reasons, extra_span, call_span,
+  )
 }
 
 ///|
@@ -139,6 +149,7 @@ fn merge_sub_accept_unknown(
   explicit_dst : Bool,
   edge_reasons : Array[String],
   edge_span : SourceSpan?,
+  call_span : SourceSpan,
 ) -> Unit {
   if sub.accepted.unknown.is_empty() && !sub.accepted.overflow_unknown {
     return
@@ -151,17 +162,23 @@ fn merge_sub_accept_unknown(
       entries,
     )
     st.accepted.possible.boxes = next
-    st.accepted.overflow_explicit = st.accepted.overflow_explicit ||
-      ov_exp ||
-      ov_any ||
-      sub.accepted.overflow_unknown
+    let overflow = ov_exp || ov_any || sub.accepted.overflow_unknown
+    st.accepted.overflow_explicit = st.accepted.overflow_explicit || overflow
     st.accepted.possible.reasons = merge_flow_reasons(
       st.accepted.possible.reasons,
       reasons,
     )
+    let span = merge_min_opt_span(
+      edge_span,
+      if overflow {
+        Some(call_span)
+      } else {
+        None
+      },
+    )
     st.accepted.possible.span = merge_min_opt_span(
       st.accepted.possible.span,
-      edge_span,
+      span,
     )
   } else {
     let (next, ov_exp, ov_any) = append_accepted_boxes(

@@ -1,14 +1,16 @@
 let family = "ipv4", original = "", current, job;
 let sourceVersion = 0, feedbackVersion = 0;
+let lastState = ["等待分析", ""];
 const workerURL = URL.createObjectURL(new Blob([workerSource], {type:"text/javascript"}));
 function clearFeedback() {
   // A clipboard permission prompt can outlive the report it was opened for.
   feedbackVersion++;
   $("toast").hidden = true;
 }
-function status(message, css = "") {
+function status(message, css = "", persist = true) {
   $("state").textContent = message;
   $("state").className = css;
+  if (persist) lastState = [message, css];
 }
 function cancel() {
   if (!job) return;
@@ -17,14 +19,13 @@ function cancel() {
   job = null;
   $("analyze").disabled = $("trace").disabled = false;
   $("formats").disabled = $("copy").disabled = !current;
-  status(current ? "分析完成" : "等待分析", current ? "ready" : "");
+  status(lastState[0], lastState[1], false);
 }
-function request(input, done) {
+function request(input, done, isTrace = false) {
   clearFeedback();
   cancel();
   const fail = message => {
     const hadCurrent = Boolean(current);
-    const isTrace = Boolean(input.packet);
     cancel();
     if (!hadCurrent) {
       status("分析失败", "failed");
@@ -38,10 +39,11 @@ function request(input, done) {
   try {
     const worker = new Worker(workerURL);
     job = {worker, timer:setTimeout(() => fail("计算超时，请缩小输入或使用命令行。"), 10000)};
-    status("正在分析…");
+    status("正在分析…", "", false);
     $("analyze").disabled = $("trace").disabled = $("formats").disabled = $("copy").disabled = true;
     worker.onmessage = ({data}) => {
       if (job?.worker !== worker) return;
+      if (!data || typeof data !== "object") return fail("请求或报告格式无效，请检查规则格式。");
       if (data.error) return fail(data.error);
       cancel();
       done(data);
@@ -50,7 +52,7 @@ function request(input, done) {
       if (job?.worker === worker) fail("无法运行离线引擎，请用支持 Web Worker 的浏览器打开。");
     };
     worker.postMessage(input);
-  } catch (error) { fail(error.message); }
+  } catch { fail("无法运行离线引擎，请用支持 Web Worker 的浏览器打开。"); }
 }
 function options(id, values, selected) {
   const select = $(id);
@@ -65,6 +67,14 @@ function displayTable(chainName) {
   $("chain").disabled = !names.length;
   drawTable(table, current.report.parseDiagnostics.length > 0);
 }
+function tableStartLine(table) {
+  if (typeof table?.line === "number") return table.line;
+  let min = Infinity;
+  for (const c of table?.chains || []) {
+    if (typeof c?.line === "number" && c.line < min) min = c.line;
+  }
+  return min === Infinity ? null : Math.max(1, min - 1);
+}
 function selectTable(tableName, targetLine) {
   const select = $("table");
   const tables = current?.tables || [];
@@ -72,12 +82,11 @@ function selectTable(tableName, targetLine) {
   if (typeof targetLine === "number" && tables.length) {
     for (let i = 0; i < tables.length; i++) {
       if (tables[i].name !== tableName) continue;
-      const lines = tables[i].chains.map(c => c.line).filter(n => typeof n === "number");
-      const start = lines.length ? Math.max(1, Math.min(...lines) - 1) : 1;
+      const start = tableStartLine(tables[i]) ?? 1;
       let nextStart = Infinity;
       for (let j = i + 1; j < tables.length; j++) {
-        const nextLines = tables[j].chains.map(c => c.line).filter(n => typeof n === "number");
-        if (nextLines.length) { nextStart = Math.max(1, Math.min(...nextLines) - 1); break; }
+        const candidate = tableStartLine(tables[j]);
+        if (candidate !== null) { nextStart = candidate; break; }
       }
       if (targetLine >= start && targetLine < nextStart) { chosen = i; break; }
       if (chosen < 0) chosen = i;
@@ -85,7 +94,7 @@ function selectTable(tableName, targetLine) {
   } else {
     chosen = tables.findIndex(t => t.name === tableName);
   }
-  if (chosen < 0) return;
+  if (chosen < 0 || chosen === select.selectedIndex) return;
   select.selectedIndex = chosen;
   select.onchange();
 }
@@ -115,7 +124,7 @@ function analyze(withTrace, afterAnalysis) {
     status("分析完成", "ready");
     $("formats").disabled = $("copy").disabled = false;
     afterAnalysis?.();
-  });
+  }, withTrace);
 }
 function invalidate() {
   sourceVersion++;
@@ -255,7 +264,7 @@ function share(format, save) {
     }
   }
   if (format === "json") deliver(current);
-  else request({...current.input,format}, deliver);
+  else request({...current.input,format}, deliver, false);
 }
 $("copy").onclick = () => share("json",false);
 for (const button of $("exports").children)

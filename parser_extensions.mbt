@@ -71,7 +71,7 @@ fn parse_action(target : String) -> PolicyAction {
 /// Returns `true` if `target` is a built-in verdict/non-chain target forbidden after `-g`/`--goto`.
 fn is_builtin_verdict_target(target : String) -> Bool {
   match target {
-    "ACCEPT" | "DROP" | "REJECT" | "RETURN" | "LOG" => true
+    "ACCEPT" | "DROP" | "REJECT" | "RETURN" | "LOG" | "QUEUE" => true
     _ => false
   }
 }

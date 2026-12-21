@@ -35,7 +35,9 @@ fn split_branch(
   let (boxes, overflow) = append_probe_boxes(whole, split)
   if overflow {
     st.overflow_may_return = true
-    st.returned.possible.note_rule([reason], span)
+    let ov_reason = "flow region limit (\{max_probe_boxes} per bucket) exceeded"
+    st.returned.possible.note_rule([reason, ov_reason], span)
+    st.remaining.possible.note_rule([reason, ov_reason], span)
   }
   let keep_evidence = if exact {
     has_conditional_iface_boxes(whole)
@@ -137,7 +139,8 @@ fn step_chain_flow_by_rule(
     demote_remaining_on_budget_exhaustion(st, rule.span)
     return false
   }
-  if !rule_can_match_probe_l4(rule, target_proto, port) ||
+  let entry_chain = if visited.length() == 1 { chain_name } else { "" }
+  if !rule_can_match_probe_l4(rule, target_proto, port, entry_chain~) ||
     rule.action is (Log | Count) {
     return true
   }
@@ -145,10 +148,12 @@ fn step_chain_flow_by_rule(
   let (hit, split_hit, miss, split_miss, ov1) = split_probe_boxes_full(
     incoming.exact.boxes,
     rule,
+    entry_chain~,
   )
   let (maybe, split_maybe, rest, split_rest, ov2) = split_probe_boxes_full(
     incoming.possible.boxes,
     rule,
+    entry_chain~,
   )
   if ov1 || ov2 {
     note_split_overflow(st, rule, reason)
@@ -349,9 +354,11 @@ fn return_matched(
     dst.boxes = all
     if overflow {
       st.overflow_may_return = true
+      let ov_reason = "flow region limit (\{max_probe_boxes} per bucket) exceeded"
       if !uncertain {
-        st.returned.possible.note_rule([reason], rule.span)
+        st.returned.possible.note_rule([reason, ov_reason], rule.span)
       }
+      st.remaining.possible.note_rule([reason, ov_reason], rule.span)
     }
     dst.record_match(branch, possible, rule, reason)
   }

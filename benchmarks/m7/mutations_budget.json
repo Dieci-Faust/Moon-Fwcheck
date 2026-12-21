@@ -68,7 +68,7 @@
   {
     "id": "budget-default-reasons",
     "file": "entry_audit.mbt",
-    "before": "default_reasons = merge_sorted_strings(default_reasons, entry.1)",
+    "before": "default_reasons = merge_flow_reasons(default_reasons, entry.1)",
     "after": "default_reasons = entry.1"
   },
   {

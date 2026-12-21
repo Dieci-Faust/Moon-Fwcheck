@@ -111,7 +111,7 @@ fn return_evidence(
   let mut reasons : Array[String] = []
   let mut span : SourceSpan? = None
   if !res.returned.possible.boxes.is_empty() || res.overflow_may_return {
-    reasons = merge_sorted_strings(
+    reasons = merge_flow_reasons(
       res.returned.possible.reasons,
       collect_box_iface_labels(res.returned.possible.boxes),
     )
@@ -124,7 +124,7 @@ fn return_evidence(
     } else {
       res.returned.exact.reasons
     }
-    reasons = merge_sorted_strings(reasons, labels)
+    reasons = merge_flow_reasons(reasons, labels)
     span = merge_min_opt_span(span, res.returned.exact.span)
   }
   (reasons, span)
@@ -165,7 +165,7 @@ fn EntryAudit::record_channel(
   // A dropped region may contain the only traffic reaching a later ACCEPT,
   // even under default DROP with no surviving ACCEPT spans.
   let accepted = res.accepted
-  if !res.aborted_by_budget &&
+  if !(res.aborted_by_budget && budget_exhausted) &&
     (
       res.overflow_may_return ||
       accepted.overflow_explicit ||
@@ -182,8 +182,17 @@ fn EntryAudit::record_channel(
   let returns = collapse_complementary_iface_boxes(res.returned.exact.boxes)
   let policy = self.audit_default(ch, res, returns)
   let spans = collect_accepted_spans(accepted.exact.boxes)
-  if policy is Confirmed ||
-    any_span_reported(chain.name, spans, ch, self.reported.direct) {
+  let rule_direct = any_span_reported(
+    chain.name,
+    spans,
+    ch,
+    self.reported.direct,
+  )
+  if policy is Confirmed || rule_direct {
+    if rule_direct {
+      self.default_uncertain = self.default_uncertain.filter(c => c != ch)
+      self.default_evidence = self.default_evidence.filter(e => e.0 != ch)
+    }
     self.confirmed_count += 1
     return
   }
@@ -237,7 +246,7 @@ fn EntryAudit::record_channel(
         )
       ) {
       self.unknown.record(ch, unknown_spans)
-      self.unknown.reasons = merge_sorted_strings(
+      self.unknown.reasons = merge_flow_reasons(
         self.unknown.reasons,
         accepted.unknown_reasons,
       )
@@ -281,7 +290,7 @@ fn EntryAudit::record_possible(
       push_unique_span(evidence.spans, self.chain.span)
     }
     if !accepted.possible.boxes.is_empty() || overflow {
-      evidence.reasons = merge_sorted_strings(
+      evidence.reasons = merge_flow_reasons(
         evidence.reasons,
         accepted.possible.reasons,
       )
@@ -293,11 +302,11 @@ fn EntryAudit::record_possible(
       } else {
         accepted.exact.reasons
       }
-      evidence.reasons = merge_sorted_strings(evidence.reasons, labels)
+      evidence.reasons = merge_flow_reasons(evidence.reasons, labels)
     }
     if default_accept {
       let (reasons, _) = return_evidence(res, returns)
-      evidence.reasons = merge_sorted_strings(evidence.reasons, reasons)
+      evidence.reasons = merge_flow_reasons(evidence.reasons, reasons)
     }
   } else if res.aborted_by_budget && budget_exhausted {
     self.budget_truncated.push(ch)
@@ -369,7 +378,7 @@ fn EntryAudit::emit(
     let mut default_reasons : Array[String] = []
     let mut default_span : SourceSpan? = None
     for entry in self.default_evidence {
-      default_reasons = merge_sorted_strings(default_reasons, entry.1)
+      default_reasons = merge_flow_reasons(default_reasons, entry.1)
       default_span = merge_min_opt_span(default_span, entry.2)
     }
     let reasons_str = join_comma(default_reasons)

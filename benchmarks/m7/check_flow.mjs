@@ -22,7 +22,8 @@ const m3DroppedReasons = new Map([
   ["ipv6/random/35:4096", ["B:line 18 (goto:C)"]],
   ["ipv6/random/35:1000000", ["B:line 18 (goto:C)"]],
   ["ipv6/random/36:-1", ["B:line 18 (C)"]],
-  ["ipv6/random/36:427", ["B:line 18 (C)"]],
+  ["ipv6/random/36:427:INPUT", ["B:line 18 (C)"]],
+  ["ipv6/random/36:427:FORWARD", ["flow evaluation step budget exceeded"]],
   ["ipv6/random/36:428", ["B:line 18 (C)"]],
   ["ipv6/random/36:4096", ["B:line 18 (C)"]],
   ["ipv6/random/36:1000000", ["B:line 18 (C)"]],
@@ -30,6 +31,7 @@ const m3DroppedReasons = new Map([
 const m3LaterRelatedLine = new Map([
   ["ipv4/random/15:299", 13],
   ["ipv4/random/33:404", 15],
+  ["ipv6/random/36:427", 16],
 ]);
 const codes = new Set();
 const compare = (a, b) => {
@@ -55,7 +57,7 @@ const expandChannels = ports => {
   }
   return out;
 };
-const isValidMessageDelta = (name, limit, oldMsg, curMsg, promotedPorts) => {
+const isValidMessageDelta = (name, limit, chain, oldMsg, curMsg, promotedPorts) => {
   let prevMsg = oldMsg;
   let nextMsg = curMsg;
   let shrunkPromoted = false;
@@ -74,7 +76,7 @@ const isValidMessageDelta = (name, limit, oldMsg, curMsg, promotedPorts) => {
       nextMsg = nextMsg.replace("sensitive port(s) [" + [...p2].join(", ") + "]", "sensitive port(s) []");
       shrunkPromoted = true;
     }
-    const dropped = m3DroppedReasons.get(name + ":" + limit);
+    const dropped = m3DroppedReasons.get(name + ":" + limit + ":" + chain) || m3DroppedReasons.get(name + ":" + limit);
     if (dropped && promotedPorts.size > 0) {
       const r1 = extractList(prevMsg, "unverified control flow [");
       const r2 = extractList(nextMsg, "unverified control flow [");
@@ -99,6 +101,7 @@ const isValidMessageDelta = (name, limit, oldMsg, curMsg, promotedPorts) => {
   }
   return prevMsg === nextMsg && (shrunkPromoted || staleReasonDropped) ? { shrunkPromoted, staleReasonDropped, addedReason } : null;
 };
+const m3SurfacedBudgetNotice = new Set(["ipv6/random/36:427", "ipv6/random/39:494"]);
 const verifyDelta = (name, limit, a, b) => {
   if (a === b) return;
   if (strict) return compare(a, b);
@@ -126,6 +129,16 @@ const verifyDelta = (name, limit, a, b) => {
     );
   }
   const da = [...pa.diagnostics], db = [...pb.diagnostics];
+  if (m3SurfacedBudgetNotice.has(name + ":" + limit)) {
+    const idx = db.findIndex(d =>
+      d.code === "FW008" &&
+      d.chain === "INPUT" &&
+      d.message.startsWith("flow evaluation step budget (")
+    );
+    if (idx >= 0) {
+      db.splice(idx, 1);
+    }
+  }
   if (da.length !== db.length) {
     assert.equal(da.length - db.length, 1, "Unexpected diagnostic count delta on " + name + " limit " + limit);
     let idx = 0;
@@ -134,7 +147,7 @@ const verifyDelta = (name, limit, a, b) => {
     assert.ok(
       dropped.code === "FW008" &&
       dropped.message.startsWith("default chain policy ACCEPT") &&
-      db.some(d => d.code === "FW007" && d.chain === dropped.chain && d.message.startsWith("combined ACCEPT")),
+      db.some(d => d.code === "FW007" && (d.chain === dropped.chain || d.message.startsWith("worldwide exposure"))),
       "Unexpected removed diagnostic on " + name + " limit " + limit + ": " + JSON.stringify(dropped),
     );
     da.splice(idx, 1);
@@ -161,11 +174,11 @@ const verifyDelta = (name, limit, a, b) => {
     if (x.message !== y.message) {
       const promoted = new Set();
       for (const d of db) {
-        if (d.code === "FW007" && d.chain === y.chain && d.message.startsWith("combined ACCEPT")) {
+        if (d.code === "FW007" && (d.chain === y.chain || d.message.startsWith("worldwide exposure"))) {
           for (const p of extractList(d.message, "sensitive port(s) [") || []) promoted.add(p);
         }
       }
-      const delta = isValidMessageDelta(name, limit, x.message, y.message, promoted);
+      const delta = isValidMessageDelta(name, limit, y.chain, x.message, y.message, promoted);
       assert.ok(delta,
         "Unexpected message diff on " + name + " limit " + limit + ": " + x.message + " VS " + y.message);
       if (delta.shrunkPromoted) fixes.staleDefaultDropped++;

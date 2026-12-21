@@ -77,11 +77,14 @@ fn parse_iptables_internal(input : String, is_ipv6 : Bool) -> ParseResult {
     }
     let line_no = line_tokens[0].span.line
     // Flush token-less errors before this line while the owning table is active.
+    // An error on an explicit *table header line belongs to that new table, not
+    // the preceding committed table.
     while next_error_line < error_lines.length() &&
           error_lines[next_error_line] <= line_no {
       if current is Some(tb) {
         tb.has_parse_errors = true
-      } else {
+      } else if error_lines[next_error_line] < line_no ||
+        !(line_tokens[0].kind is TableHeader(_)) {
         pending_bare_error = true
       }
       next_error_line += 1
@@ -100,6 +103,10 @@ fn parse_iptables_internal(input : String, is_ipv6 : Bool) -> ParseResult {
             })
           }
           tables.push(finalize_table(prev, diagnostics))
+        }
+        if pending_bare_error && !tables.is_empty() {
+          let last_idx = tables.length() - 1
+          tables[last_idx] = { ..tables[last_idx], has_parse_errors: true, }
         }
         current = Some({
           name: tname,
@@ -120,6 +127,14 @@ fn parse_iptables_internal(input : String, is_ipv6 : Bool) -> ParseResult {
     let first = effective_tokens[0]
     match first.kind {
       TableHeader(tname) => {
+        let valid_table = is_known_table_name(tname)
+        if !valid_table {
+          diagnostics.push({
+            code: "PARSE002",
+            message: "unknown table name '*\{tname}'",
+            span: first.span,
+          })
+        }
         let trailing = effective_tokens.length() > 1
         if trailing {
           diagnostics.push({
@@ -137,6 +152,9 @@ fn parse_iptables_internal(input : String, is_ipv6 : Bool) -> ParseResult {
             })
           }
           tables.push(finalize_table(prev, diagnostics))
+        } else if pending_bare_error && !tables.is_empty() {
+          let last_idx = tables.length() - 1
+          tables[last_idx] = { ..tables[last_idx], has_parse_errors: true, }
         }
         current = Some({
           name: tname,
@@ -146,7 +164,7 @@ fn parse_iptables_internal(input : String, is_ipv6 : Bool) -> ParseResult {
           chain_index: Map([]),
           explicit: true,
           committed: false,
-          has_parse_errors: trailing,
+          has_parse_errors: trailing || !valid_table,
         })
         pending_bare_error = false
       }
@@ -161,9 +179,8 @@ fn parse_iptables_internal(input : String, is_ipv6 : Bool) -> ParseResult {
             tb.has_parse_errors = true
             tables.push(finalize_table(tb, diagnostics))
             current = None
-          } else {
-            pending_bare_error = true
           }
+          pending_bare_error = true
         } else {
           match current {
             Some(tb) => {
@@ -335,6 +352,17 @@ fn parse_chain_decl(
     }
   }
   if line_tokens.length() > 2 {
+    let policy_span = line_tokens[1].span
+    let counter_span = line_tokens[2].span
+    if policy_span.line == counter_span.line &&
+      policy_span.col + policy_span.len == counter_span.col {
+      diagnostics.push({
+        code: "PARSE003",
+        message: "missing whitespace before counter for chain ':\{cname}'",
+        span: counter_span,
+      })
+      return
+    }
     if !(line_tokens[2].kind is Counter(raw) && is_valid_counter_text(raw)) {
       diagnostics.push({
         code: "PARSE003",
@@ -399,9 +427,24 @@ fn strip_leading_rule_counter(
   }
   match (line_tokens[0].kind, line_tokens[1].kind) {
     (Counter(raw), Flag("-A") | Flag("--append") | Flag("-I") | Flag("--insert")
-    ) => if is_valid_counter_text(raw) { line_tokens[1:] } else { line_tokens }
+    ) => {
+      let c_span = line_tokens[0].span
+      let f_span = line_tokens[1].span
+      let separated = c_span.line != f_span.line ||
+        c_span.col + c_span.len < f_span.col
+      if separated && is_valid_counter_text(raw) {
+        line_tokens[1:]
+      } else {
+        line_tokens
+      }
+    }
     _ => line_tokens
   }
+}
+
+///|
+fn is_known_table_name(name : String) -> Bool {
+  name is ("filter" | "security" | "nat" | "mangle" | "raw")
 }
 
 ///|

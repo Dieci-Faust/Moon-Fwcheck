@@ -225,7 +225,7 @@ pub fn trace_packet(
     }
     let action : PolicyAction = match rule {
       Some(rule) => {
-        let event = trace_rule_match(rule, packet)
+        let event = trace_rule_match(rule, packet, entry.name)
         steps.push({ chain: chain.name, span, event, })
         frame.next_rule += 1
         match event {
@@ -303,7 +303,11 @@ pub fn trace_packet(
 }
 
 ///|
-fn trace_rule_match(rule : Rule, packet : Packet) -> TraceEvent {
+fn trace_rule_match(
+  rule : Rule,
+  packet : Packet,
+  entry_chain : String,
+) -> TraceEvent {
   let tuple_status = trace_tuple_status(rule, packet)
   // A trustworthy mismatch in any single field rules the rule out, even when
   // another field is ambiguous.
@@ -314,11 +318,15 @@ fn trace_rule_match(rule : Rule, packet : Packet) -> TraceEvent {
     rule.in_iface,
     rule.negate_in_iface,
     packet.in_iface,
+    false,
+    entry_chain,
   )
   let out_match = trace_interface_matches(
     rule.out_iface,
     rule.negate_out_iface,
     packet.out_iface,
+    true,
+    entry_chain,
   )
   if in_match == Some(false) || out_match == Some(false) {
     return Skipped(rule.action)
@@ -433,11 +441,31 @@ fn trace_interface_matches(
   pattern : String?,
   negated : Bool,
   interface : String?,
+  is_out : Bool,
+  entry_chain : String,
 ) -> Bool? {
   match (pattern, interface) {
     (None, _) => Some(true)
     (Some(pattern), Some(name)) =>
       Some(iface_pattern_covers(pattern, name) != negated)
+    (Some("+"), None) => {
+      let has_iface = if is_out {
+        if entry_chain is ("FORWARD" | "OUTPUT" | "POSTROUTING") {
+          Some(true)
+        } else if entry_chain is ("INPUT" | "PREROUTING") {
+          Some(false)
+        } else {
+          None
+        }
+      } else if entry_chain is ("INPUT" | "FORWARD" | "PREROUTING") {
+        Some(true)
+      } else if entry_chain is ("OUTPUT" | "POSTROUTING") {
+        Some(false)
+      } else {
+        None
+      }
+      has_iface.map(h => h != negated)
+    }
     (Some(_), None) => None
   }
 }

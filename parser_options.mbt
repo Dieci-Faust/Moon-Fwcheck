@@ -83,6 +83,23 @@ fn RuleCursor::read_argument(
   match tok.kind {
     Word(s) | Quoted(s) if s.length() > 0 ||
       flag is ("--comment" | "--log-prefix") => {
+      if tok.kind is Quoted(_) &&
+        option.span.line == tok.span.line &&
+        option.span.col + option.span.len == tok.span.col {
+        raise rule_error(
+          "PARSE004",
+          tok.span,
+          "separate option '\{flag}' from its quoted argument with whitespace",
+        )
+      }
+      if flag is ("-j" | "--jump" | "-g" | "--goto" | "-m" | "--match") &&
+        s.trim().is_empty() {
+        raise rule_error(
+          "PARSE004",
+          tok.span,
+          "empty or whitespace-only argument after '\{flag}'",
+        )
+      }
       self.idx += 1
       (s, tok.span)
     }
@@ -156,23 +173,74 @@ fn RuleCursor::read_option(
 }
 
 ///|
+fn is_prefix_option(base : String, full : String, min_len : Int32) -> Bool {
+  base.length() >= min_len &&
+  base.length() <= full.length() &&
+  full.has_prefix(base)
+}
+
+///|
 fn is_disallowed_option_form(flag : String) -> Bool {
+  if flag.length() > 2 &&
+    !flag.has_prefix("--") &&
+    (
+      flag.has_prefix("-j") ||
+      flag.has_prefix("-g") ||
+      flag.has_prefix("-s") ||
+      flag.has_prefix("-d") ||
+      flag.has_prefix("-p") ||
+      flag.has_prefix("-i") ||
+      flag.has_prefix("-o") ||
+      flag.has_prefix("-m")
+    ) {
+    return true
+  }
+  let has_eq = flag.contains("=")
   let base = match flag.find("=") {
     Some(eq) => flag[:eq].to_owned()
     None => flag
   }
-  if base == "--j" ||
-    base == "--ju" ||
-    base == "--jum" ||
-    base == "--jump" ||
-    base == "--g" ||
-    base == "--go" ||
-    base == "--got" ||
-    base == "--goto" {
+  if is_prefix_option(base, "--jump", 3) || is_prefix_option(base, "--goto", 3) {
     return true
   }
-  if flag.contains("=") {
-    return base
+  if !base.has_prefix("--") {
+    return false
+  }
+  // Reject GNU getopt_long proper prefixes and '=' spellings of modeled options.
+  // Keep min_len above distinct xtables extensions (e.g. --mark, --mac-source,
+  // --match-set, --connlimit, --connmark, --ctstatus, --statistic, --string).
+  let match_modeled = is_prefix_option(base, "--source", 4) ||
+    is_prefix_option(base, "--source-port", 4) ||
+    is_prefix_option(base, "--source-ports", 4) ||
+    is_prefix_option(base, "--src", 4) ||
+    is_prefix_option(base, "--destination", 4) ||
+    is_prefix_option(base, "--destination-port", 4) ||
+    is_prefix_option(base, "--destination-ports", 4) ||
+    is_prefix_option(base, "--dst", 4) ||
+    is_prefix_option(base, "--protocol", 4) ||
+    is_prefix_option(base, "--sport", 4) ||
+    is_prefix_option(base, "--sports", 4) ||
+    is_prefix_option(base, "--dport", 4) ||
+    is_prefix_option(base, "--dports", 4) ||
+    is_prefix_option(base, "--ports", 5) ||
+    is_prefix_option(base, "--in-interface", 4) ||
+    is_prefix_option(base, "--out-interface", 4) ||
+    is_prefix_option(base, "--match", 5) ||
+    is_prefix_option(base, "--ctstate", 6) ||
+    is_prefix_option(base, "--state", 6) ||
+    is_prefix_option(base, "--comment", 5) ||
+    is_prefix_option(base, "--reject-with", 5) ||
+    is_prefix_option(base, "--log-prefix", 7) ||
+    is_prefix_option(base, "--log-level", 7) ||
+    base == "--s" ||
+    base == "--d" ||
+    base == "--p" ||
+    base == "--i" ||
+    base == "--o" ||
+    base == "--m"
+  if match_modeled {
+    return has_eq ||
+      !(base
       is ("--source"
       | "--src"
       | "--destination"
@@ -195,21 +263,7 @@ fn is_disallowed_option_form(flag : String) -> Bool {
       | "--comment"
       | "--reject-with"
       | "--log-prefix"
-      | "--log-level")
-  }
-  if flag.length() > 2 &&
-    !flag.has_prefix("--") &&
-    (
-      flag.has_prefix("-j") ||
-      flag.has_prefix("-g") ||
-      flag.has_prefix("-s") ||
-      flag.has_prefix("-d") ||
-      flag.has_prefix("-p") ||
-      flag.has_prefix("-i") ||
-      flag.has_prefix("-o") ||
-      flag.has_prefix("-m")
-    ) {
-    return true
+      | "--log-level"))
   }
   false
 }

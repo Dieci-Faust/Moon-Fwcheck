@@ -1192,12 +1192,29 @@ fn narrow_modeled_dst_ports(base : PortSet, rule : Rule) -> PortSet? {
 /// - Positive `-i lo` => `LoopbackOnly` (external packets never match).
 /// - `! -i lo` with no `-o` => `Unrestricted` (every external packet matches).
 /// - Any other `-i` / `-o` constraint => `Conditional(...)` (requires `FW008` review).
-fn classify_rule_iface_gate(rule : Rule) -> IfaceGateKind {
+fn classify_rule_iface_gate(
+  rule : Rule,
+  entry_chain~ : String = "",
+) -> IfaceGateKind {
   if rule.in_iface == Some("lo") && !rule.negate_in_iface {
     return LoopbackOnly
   }
   if rule.in_iface == Some("+") && rule.negate_in_iface {
     return LoopbackOnly
+  }
+  let mut drop_out_wildcard = false
+  if rule.out_iface == Some("+") {
+    if entry_chain == "FORWARD" {
+      if rule.negate_out_iface {
+        return LoopbackOnly
+      }
+      drop_out_wildcard = true
+    } else if entry_chain == "INPUT" {
+      if !rule.negate_out_iface {
+        return LoopbackOnly
+      }
+      drop_out_wildcard = true
+    }
   }
   let constraints : Array[IfaceConstraint] = []
   match rule.in_iface {
@@ -1207,6 +1224,7 @@ fn classify_rule_iface_gate(rule : Rule) -> IfaceGateKind {
     None => ()
   }
   match rule.out_iface {
+    Some("+") if drop_out_wildcard => ()
     Some(name) =>
       constraints.push({ is_out: true, name, negated: rule.negate_out_iface, })
     None => ()
@@ -1224,8 +1242,9 @@ fn classify_rule_iface_gate(rule : Rule) -> IfaceGateKind {
 fn eval_rule_iface_against_path(
   rule : Rule,
   path_ifaces : Array[IfaceConstraint],
+  entry_chain~ : String = "",
 ) -> IfaceTriState {
-  match classify_rule_iface_gate(rule) {
+  match classify_rule_iface_gate(rule, entry_chain~) {
     LoopbackOnly => IfaceAlwaysFalse
     Unrestricted => IfaceAlwaysTrue
     Conditional(rule_cs) => {
@@ -1426,7 +1445,8 @@ fn narrow_context_by_rule(
   if is_established_return_heuristic(rule) {
     return []
   }
-  let rule_iface_constraints = match classify_rule_iface_gate(rule) {
+  let rule_iface_constraints = match
+    classify_rule_iface_gate(rule, entry_chain=ctx.entry_chain) {
     LoopbackOnly => return []
     Unrestricted => []
     Conditional(cs) => cs
@@ -1476,11 +1496,11 @@ fn narrow_context_by_rule(
     Some(ps) => ps
     None => return []
   }
-  let rule_all_conds = merge_sorted_strings(
+  let rule_all_conds = merge_flow_reasons(
     collect_unmodeled_condition_list(rule),
     format_iface_constraint_list(rule_iface_constraints),
   )
-  let next_conds = merge_sorted_strings(ctx.caller_conditions, rule_all_conds)
+  let next_conds = merge_flow_reasons(ctx.caller_conditions, rule_all_conds)
   let out : Array[InboundContext] = []
   for dst_ip in next_dst_ips {
     let full_box : ProbeBox = {
@@ -1529,6 +1549,12 @@ fn narrow_context_by_rule(
           rem_may: next_may,
           may_reasons: if next_may.is_empty() && !overflow {
             []
+          } else if (ov1 || ov2) && st.remaining.possible.reasons.is_empty() {
+            ["flow region limit (\{max_probe_boxes} per bucket) exceeded"]
+          } else if ov1 || ov2 {
+            merge_flow_reasons(st.remaining.possible.reasons, [
+              "flow region limit (\{max_probe_boxes} per bucket) exceeded",
+            ])
           } else {
             st.remaining.possible.reasons
           },
@@ -1780,11 +1806,12 @@ fn rule_can_match_probe_l4(
   rule : Rule,
   target_proto : Protocol,
   port : Int32,
+  entry_chain~ : String = "",
 ) -> Bool {
   if is_established_return_heuristic(rule) {
     return false
   }
-  if classify_rule_iface_gate(rule) is LoopbackOnly {
+  if classify_rule_iface_gate(rule, entry_chain~) is LoopbackOnly {
     return false
   }
   if rule.negate_src_ip && rule.match_space.src_ip.is_any() {
@@ -1853,15 +1880,16 @@ fn split_box_by_ifaces(
 fn split_probe_boxes_full(
   boxes : Array[ProbeBox],
   rule : Rule,
+  entry_chain~ : String = "",
 ) -> (Array[ProbeBox], Array[ProbeBox], Array[ProbeBox], Array[ProbeBox], Bool) {
   let m_exact : Array[ProbeBox] = []
   let m_split : Array[ProbeBox] = []
   let u_exact : Array[ProbeBox] = []
   let u_split : Array[ProbeBox] = []
   let mut overflow = false
-  let rule_iface_gate = classify_rule_iface_gate(rule)
+  let rule_iface_gate = classify_rule_iface_gate(rule, entry_chain~)
   for b in boxes {
-    let iface_state = eval_rule_iface_against_path(rule, b.ifaces)
+    let iface_state = eval_rule_iface_against_path(rule, b.ifaces, entry_chain~)
     if iface_state is IfaceAlwaysFalse {
       if push_bounded_box(u_exact, b) {
         overflow = true
@@ -2205,28 +2233,30 @@ fn check_sensitive_port_exposure(
     is_established_return_heuristic(rule) {
     return
   }
-  let rule_iface_constraints = match classify_rule_iface_gate(rule) {
-    LoopbackOnly => return
-    Unrestricted => []
-    Conditional(cs) => cs
-  }
   let is_ipv6 = rule.match_space.src_ip.is_v6()
   let any_cidr = if is_ipv6 { "::/0" } else { "0.0.0.0/0" }
-  let rule_conds = merge_sorted_strings(
-    collect_unmodeled_condition_list(rule),
-    format_iface_constraint_list(rule_iface_constraints),
-  )
+  let rule_unmodeled_conds = collect_unmodeled_condition_list(rule)
   let direct_channels : Array[SensitiveChannelKey] = []
   let direct_coverage : Array[ConfirmedExposure] = []
   let gated_findings : Array[GatedChannelFinding] = []
   let unknown_entries : Map[String, Array[String]] = Map([])
   for ctx_idx in 0..<inbound_contexts.length() {
     let ctx = inbound_contexts[ctx_idx]
+    let rule_iface_constraints = match
+      classify_rule_iface_gate(rule, entry_chain=ctx.entry_chain) {
+      LoopbackOnly => continue
+      Unrestricted => []
+      Conditional(cs) => cs
+    }
     let eff_ifaces = match
       merge_iface_constraints(ctx.iface_constraints, rule_iface_constraints) {
       Some(cs) => cs
       None => continue
     }
+    let rule_conds = merge_flow_reasons(
+      rule_unmodeled_conds,
+      format_iface_constraint_list(rule_iface_constraints),
+    )
     let eff_dst_ips = narrow_ip_range(
       ctx.dst_ip,
       rule.match_space.dst_ip,
@@ -2253,7 +2283,7 @@ fn check_sensitive_port_exposure(
       Some(ps) => ps
       None => continue
     }
-    let combined_conds = merge_sorted_strings(ctx.caller_conditions, rule_conds)
+    let combined_conds = merge_flow_reasons(ctx.caller_conditions, rule_conds)
     let has_unmodeled_match = ctx.has_unmodeled_match ||
       rule.has_unmodeled_match
     let explicit_dst = ctx.explicit_dst || rule.has_explicit_dst_port
@@ -2276,7 +2306,7 @@ fn check_sensitive_port_exposure(
         )
         if caller_allows_sensitive {
           let prior = unknown_entries.get(ctx.entry_chain).unwrap_or([])
-          unknown_entries[ctx.entry_chain] = merge_sorted_strings(
+          unknown_entries[ctx.entry_chain] = merge_flow_reasons(
             prior, combined_conds,
           )
         }
@@ -2308,7 +2338,7 @@ fn check_sensitive_port_exposure(
           let mut conds = combined_conds
           if !path_gated {
             if !surv_may.is_empty() || surv_overflow {
-              conds = merge_sorted_strings(conds, surv_reasons)
+              conds = merge_flow_reasons(conds, surv_reasons)
             }
             let iface_def = filter_conditional_boxes(collapsed_def)
             if !iface_def.is_empty() {
@@ -2317,7 +2347,7 @@ fn check_sensitive_port_exposure(
               } else {
                 collect_box_iface_labels(iface_def)
               }
-              conds = merge_sorted_strings(conds, irs)
+              conds = merge_flow_reasons(conds, irs)
             }
           }
           gated_findings.push({
@@ -2357,7 +2387,7 @@ fn check_sensitive_port_exposure(
     if !gated_finding_is_covered(gf, rule.span, direct_coverage) {
       push_unique_channel(remaining_gated_channels, gf.key)
       remaining_gated_findings.push(gf)
-      remaining_gated_conds = merge_sorted_strings(
+      remaining_gated_conds = merge_flow_reasons(
         remaining_gated_conds,
         gf.conditions,
       )
@@ -2394,7 +2424,7 @@ fn check_sensitive_port_exposure(
       total_sensitive_channel_count {
       reported.unknown[key] = ()
       unknown_scope = true
-      unknown_conds = merge_sorted_strings(unknown_conds, conditions)
+      unknown_conds = merge_flow_reasons(unknown_conds, conditions)
     }
   }
   if unknown_scope {
@@ -2609,13 +2639,28 @@ fn is_established_return_heuristic(rule : Rule) -> Bool {
   if !rule.unmodeled_flags.is_empty() || rule.state_clauses.is_empty() {
     return false
   }
+  let mut has_conntrack_mod = false
+  let mut has_state_mod = false
   for m in rule.unmodeled_modules {
-    if m != "conntrack" && m != "state" {
+    if m == "conntrack" {
+      has_conntrack_mod = true
+    } else if m == "state" {
+      has_state_mod = true
+    } else {
       return false
     }
   }
+  let mut has_ctstate_clause = false
+  let mut has_state_clause = false
   for clause in rule.state_clauses {
     if clause.negated || clause.states.is_empty() {
+      return false
+    }
+    if clause.flag == "--ctstate" {
+      has_ctstate_clause = true
+    } else if clause.flag == "--state" {
+      has_state_clause = true
+    } else {
       return false
     }
     for st in clause.states {
@@ -2624,7 +2669,7 @@ fn is_established_return_heuristic(rule : Rule) -> Bool {
       }
     }
   }
-  true
+  has_conntrack_mod == has_ctstate_clause && has_state_mod == has_state_clause
 }
 
 ///|
@@ -2653,37 +2698,41 @@ fn collect_unmodeled_condition_list(rule : Rule) -> Array[String] {
 /// Bound only the display labels carried by a flow. Never truncate its
 /// packet regions, module names, flags, or source locations here. Summaries
 /// are shared with the memo table, so only modify a newly built array.
+let max_flow_reason_chars : Int32 = 2048
+
+///|
 fn is_critical_flow_reason(s : String) -> Bool {
   s == "flow evaluation step budget exceeded" ||
   s == "flow evaluation depth limit" ||
+  s.has_prefix("flow region limit (") ||
   s.has_prefix("invalid target '") ||
-  s.has_prefix("unmodeled target '")
+  s.has_prefix("unmodeled target '") ||
+  is_builtin_target_extension(s)
 }
 
 ///|
 fn merge_flow_reasons(a : Array[String], b : Array[String]) -> Array[String] {
-  let a_sat = a.length() == max_flow_reasons + 1 &&
-    a[max_flow_reasons] == omitted_flow_reasons
-  let b_sat = b.length() == max_flow_reasons + 1 &&
-    b[max_flow_reasons] == omitted_flow_reasons
+  let a_sat = a.length() >= 1 && a[a.length() - 1] == omitted_flow_reasons
+  let b_sat = b.length() >= 1 && b[b.length() - 1] == omitted_flow_reasons
   if a_sat && !b.any(s => is_critical_flow_reason(s) && !a.contains(s)) {
     return a
   }
   if b_sat && !a.any(s => is_critical_flow_reason(s) && !b.contains(s)) {
     return b
   }
-  if a.is_empty() && b.length() <= max_flow_reasons {
-    return b
-  }
-  if b.is_empty() && a.length() <= max_flow_reasons {
-    return a
-  }
+  let mut total_chars = 0
   let out = merge_sorted_strings(a, b)
   let marker = out.search_by(s => s == omitted_flow_reasons)
   if marker is Some(i) {
     let _ = out.remove(i)
   }
-  if out.length() > max_flow_reasons || marker is Some(_) {
+  total_chars = 0
+  for s in out {
+    total_chars += s.char_length()
+  }
+  if out.length() > max_flow_reasons ||
+    total_chars > max_flow_reason_chars ||
+    marker is Some(_) {
     let critical : Array[String] = []
     let normal : Array[String] = []
     for s in out {
@@ -2694,14 +2743,21 @@ fn merge_flow_reasons(a : Array[String], b : Array[String]) -> Array[String] {
       }
     }
     let kept : Array[String] = []
+    let mut used_chars = 0
     for s in critical {
-      if kept.length() < max_flow_reasons {
+      let slen = s.char_length()
+      if kept.length() < max_flow_reasons &&
+        (kept.is_empty() || used_chars + slen <= max_flow_reason_chars) {
         kept.push(s)
+        used_chars += slen
       }
     }
     for s in normal {
-      if kept.length() < max_flow_reasons {
+      let slen = s.char_length()
+      if kept.length() < max_flow_reasons &&
+        used_chars + slen <= max_flow_reason_chars {
         kept.push(s)
+        used_chars += slen
       }
     }
     let final_out = merge_sorted_strings(kept, [])

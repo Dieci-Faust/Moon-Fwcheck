@@ -104,7 +104,7 @@ pub fn lex_iptables(input : String) -> LexResult {
       i += 1
       col += 1
       let sb = StringBuilder::StringBuilder()
-      while i < n && !is_delim(chars[i]) {
+      while i < n && !is_word_stop(chars[i]) {
         sb.write_char(chars[i])
         i += 1
         col += 1
@@ -124,7 +124,7 @@ pub fn lex_iptables(input : String) -> LexResult {
       i += 1
       col += 1
       let sb = StringBuilder::StringBuilder()
-      while i < n && !is_delim(chars[i]) {
+      while i < n && !is_word_stop(chars[i]) {
         sb.write_char(chars[i])
         i += 1
         col += 1
@@ -240,5 +240,5 @@ fn is_delim(c : Char) -> Bool {
 ///|
 /// Returns `true` for characters that terminate an unquoted word/flag token.
 fn is_word_stop(c : Char) -> Bool {
-  is_delim(c) || c == '"' || c == '['
+  is_delim(c) || c == '"' || c == '[' || c == '\u{000B}' || c == '\u{000C}'
 }

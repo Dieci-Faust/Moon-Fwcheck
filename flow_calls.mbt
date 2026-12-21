@@ -26,6 +26,8 @@ fn FlowCall::evaluate(
     if branch.boxes.is_empty() {
       continue
     }
+    let rule = self.rule
+    let jump = rule.action is Jump(_)
     let sub = eval_named_chain_for_flow(
       self.table_opt,
       self.target,
@@ -33,13 +35,12 @@ fn FlowCall::evaluate(
       self.proto,
       self.port,
       self.visited,
-      self.rule.span,
+      rule.span,
       self.budget,
+      is_jump=jump,
     )
     st.hit_cycle = st.hit_cycle || sub.hit_cycle
     st.aborted_by_budget = st.aborted_by_budget || sub.aborted_by_budget
-    let rule = self.rule
-    let jump = rule.action is Jump(_)
     if !possible && !rule.has_unmodeled_match {
       merge_sub_accept_exact(
         st,
@@ -47,8 +48,9 @@ fn FlowCall::evaluate(
         rule.has_explicit_dst_port,
         branch.reasons,
         branch.span,
+        rule.span,
       )
-      merge_exact_return(st, sub, branch, jump)
+      merge_exact_return(st, sub, branch, jump, rule.span)
       continue
     }
     let (reasons, span) = if rule.has_unmodeled_match {
@@ -59,7 +61,14 @@ fn FlowCall::evaluate(
     if rule.has_unmodeled_match && !rule.has_explicit_dst_port {
       merge_sub_accept_opaque_unknown_dst(st, sub, reasons, span)
     } else {
-      merge_sub_accept_may(st, sub, reasons, span, rule.has_explicit_dst_port)
+      merge_sub_accept_may(
+        st,
+        sub,
+        reasons,
+        span,
+        rule.has_explicit_dst_port,
+        rule.span,
+      )
     }
     if jump && rule.has_unmodeled_match {
       merge_opaque_jump(st, sub, branch, reasons, span, !possible && !split_hit)
@@ -97,6 +106,7 @@ fn merge_exact_return(
   sub : ChainFlowResult,
   edge : FlowBranch[ProbeBox],
   jump : Bool,
+  call_span : SourceSpan,
 ) -> Unit {
   let dst = if jump { st.remaining } else { st.returned }
   let exact = sub.returned.exact
@@ -119,21 +129,29 @@ fn merge_exact_return(
   let poss_span = merge_min_opt_span(edge.span, possible.span)
   if ov1 || ov2 || sub.overflow_may_return {
     st.overflow_may_return = true
-    if jump {
-      let ev_reasons = if ov1 {
-        merge_flow_reasons(reasons, poss_reasons)
-      } else {
-        poss_reasons
-      }
-      let ev_span = if ov1 {
-        merge_min_opt_span(span, poss_span)
-      } else {
-        poss_span
-      }
-      st.returned.possible.add_evidence(ev_reasons, ev_span)
-      if ov1 {
-        st.remaining.possible.add_evidence(reasons, span)
-      }
+    let ov_reasons = if ov1 || ov2 {
+      ["flow region limit (\{max_probe_boxes} per bucket) exceeded"]
+    } else {
+      []
+    }
+    let ev_reasons = if ov1 {
+      merge_flow_reasons(ov_reasons, merge_flow_reasons(reasons, poss_reasons))
+    } else {
+      merge_flow_reasons(ov_reasons, poss_reasons)
+    }
+    let ev_span = if ov1 {
+      merge_min_opt_span(Some(call_span), merge_min_opt_span(span, poss_span))
+    } else if ov2 {
+      merge_min_opt_span(Some(call_span), poss_span)
+    } else {
+      poss_span
+    }
+    st.returned.possible.add_evidence(ev_reasons, ev_span)
+    if ov1 || ov2 {
+      st.remaining.possible.add_evidence(
+        merge_flow_reasons(ov_reasons, reasons),
+        merge_min_opt_span(Some(call_span), span),
+      )
     }
   }
   if !possible.boxes.is_empty() || sub.overflow_may_return {

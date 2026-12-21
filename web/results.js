@@ -29,7 +29,7 @@ function navigateToLine(line, event) {
   if (row && (row.top < 0 || row.bottom > innerHeight))
     window.scrollBy(0, (row.top + row.bottom - innerHeight) / 2);
 }
-const GATED_FW008_RE = /^worldwide ACCEPT \((0\.0\.0\.0\/0|::\/0)\) touching sensitive port\(s\) \[([^\[\]]+)\] is gated by unmodeled condition\(s\) \[([^\r\n]+)\]; manual review required to rule out bypass$/;
+const GATED_FW008_RE = /^worldwide ACCEPT \((0\.0\.0\.0\/0|::\/0)\) touching sensitive port\(s\) \[([^\[\]]+)\] is gated by unmodeled condition\(s\) \[([^\[\]]+)\]; manual review required to rule out bypass$/;
 const SERVICE_TOKEN_RE = /^\d+\/[^,\[\]]+$/;
 function parseGatedFw008(d, tableCounts, incompleteTables) {
   if (d.code !== "FW008" || d.severity !== "info") return null;

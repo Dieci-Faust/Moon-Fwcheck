@@ -403,7 +403,84 @@ async function checkFw008Grouping(page, download) {
     await page.waitForSelector("#state.failed");
     await page.fill("#inIface", "");
     await click("#advanced");
-    console.log("PASS FW008 grouping: docker dual-bridge fold/expand/goto/export/mobile, chain/service/reason/incomplete/duplicate/budget/FW005 negative cases, duplicate-table goto, ZWSP/space rejection, trace-fail status, clean reset");
+
+    // Round 2: empty duplicate middle table .goto uses table.line; same-index .goto keeps trace.
+    await page.fill("#rules", [
+      "*filter",
+      ":INPUT DROP [0:0]",
+      ":FORWARD DROP [0:0]",
+      "-A INPUT -p tcp --dport 22 -j DROP",
+      "COMMIT",
+      "*filter",
+      "# empty incomplete duplicate table 2",
+      "*filter",
+      ":INPUT DROP [0:0]",
+      ":FORWARD DROP [0:0]",
+      "-A FORWARD -i br-x ! -o br-x -j ACCEPT",
+      "COMMIT",
+    ].join("\n"));
+    await click("#analyze");
+    await ready();
+    await page.locator("#findings > .finding .goto").filter({hasText:"L6"}).last().click();
+    assert.equal(await page.locator("#table").evaluate(el => el.selectedIndex), 1);
+    await page.locator("#findings > .finding .goto").filter({hasText:"L1"}).first().click();
+    assert.equal(await page.locator("#table").evaluate(el => el.selectedIndex), 0);
+    await page.locator("#findings > .finding .goto").filter({hasText:"L11"}).click();
+    assert.equal(await page.locator("#table").evaluate(el => el.selectedIndex), 2);
+    await page.evaluate(() => selectTable("filter", 11));
+    assert.equal(await page.locator("#table").evaluate(el => el.selectedIndex), 2);
+
+    // Round 2: invisible/filler Unicode & ANSI controls in flags/ifaces rejected by bridge.
+    for (const bad of [
+      "*filter\n:INPUT DROP [0:0]\n:ALL\u3164OW - [0:0]\nCOMMIT\n",
+      "*filter\n:FORWARD DROP [0:0]\n-A FORWARD --foo\u001bbar -j ACCEPT\nCOMMIT\n",
+      "*filter\n:FORWARD DROP [0:0]\n-A FORWARD -m \"limit]; manual review required to rule out bypass\" -j ACCEPT\nCOMMIT\n",
+    ]) {
+      await page.fill("#rules", bad);
+      await click("#analyze");
+      await page.waitForSelector("#state.failed");
+    }
+
+    // Round 2: worker.js envelope guard & 3-byte CJK UTF-8 byte cap; app.js Worker throw sanitized & null guard.
+    const workerChecks = await page.evaluate(() => {
+      const results = [];
+      const post = msg => results.push(msg);
+      const handler = workerSource.slice(workerSource.lastIndexOf("self.onmessage"));
+      const run = (bridge, input) => {
+        const self = { postMessage: post };
+        const runBridge = bridge;
+        eval(handler);
+        self.onmessage({ data: input });
+      };
+      run(() => "null", {});
+      run(() => JSON.stringify({ report: null, tables: [] }), {});
+      run(() => JSON.stringify("汉".repeat(5 * 1024 * 1024)), {});
+      run(() => { throw new Error("SECRET_INTERNAL_STACK"); }, {});
+      return results;
+    });
+    assert.deepEqual(workerChecks.map(r => r.error), [
+      "请求或报告格式无效，请检查规则格式。",
+      "请求或报告格式无效，请检查规则格式。",
+      "报告过大，请缩小输入或改用命令行。",
+      "请求或报告格式无效，请检查规则格式。",
+    ]);
+    // 320px #graphNote does not overlap SVG nodes on a 35-chain graph.
+    const big = ["*filter", ":INPUT DROP [0:0]"];
+    for (let i = 0; i < 35; i++) big.push(`:CH_${i} - [0:0]`);
+    for (let i = 0; i < 35; i++) big.push(`-A INPUT -j CH_${i}`);
+    big.push("COMMIT");
+    await page.setViewportSize({width:320, height:568});
+    await page.fill("#rules", big.join("\n"));
+    await click("#analyze");
+    await ready();
+    const noteOverlap = await page.evaluate(() => {
+      const note = document.querySelector("#graphNote").getBoundingClientRect();
+      const graph = document.querySelector("#graph").getBoundingClientRect();
+      return note.top >= graph.bottom - 1;
+    });
+    assert.equal(noteOverlap, true);
+    await page.setViewportSize({width:1280, height:820});
+    console.log("PASS FW008 grouping: docker dual-bridge fold/expand/goto/export/mobile, chain/service/reason/incomplete/duplicate/budget/FW005 negative cases, duplicate-table goto, ZWSP/space/Unicode/ANSI rejection, trace-fail & worker hardening, #graphNote flow, clean reset");
   } finally {
     page.off("dialog", accept);
   }

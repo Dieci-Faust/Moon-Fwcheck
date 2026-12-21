@@ -112,10 +112,21 @@ fn validate_symbols(
         "table, chain, target, interface, module and option names are limited to 128 characters",
       )
     }
+    if name.any(c => @terminal.is_control(c) || c == ' ' || c == '\t') {
+      raise Invalid(
+        "control characters and whitespace are not supported in table, chain, target, interface, module or option names",
+      )
+    }
   }
   if query is Some(q) {
     check(q.table)
     check(q.chain)
+    if q.packet.in_iface is Some(name) {
+      check(name)
+    }
+    if q.packet.out_iface is Some(name) {
+      check(name)
+    }
   }
   for table in policy.tables {
     check(table.name)
@@ -140,6 +151,37 @@ fn validate_symbols(
       }
     }
   }
+}
+
+///|
+fn utf8_byte_length(s : String) -> Int64 {
+  let mut total : Int64 = 0
+  for c in s {
+    let n = c.to_int()
+    total += if n <= 0x7F {
+      1
+    } else if n <= 0x7FF {
+      2
+    } else if n <= 0xFFFF {
+      3
+    } else {
+      4
+    }
+  }
+  total
+}
+
+///|
+fn escape_cli_controls(text : String) -> String {
+  let clean = StringBuilder::StringBuilder()
+  for c in text {
+    if @terminal.is_control(c) {
+      clean.write_string("\\u{\{c.to_int().to_string(radix=16)}}")
+    } else {
+      clean.write_char(c)
+    }
+  }
+  clean.to_string()
 }
 
 ///|
@@ -202,6 +244,11 @@ fn evaluate(opts : Options, rules : String) -> (String, Int32) raise CliError {
     diagnostics~,
     traces~,
   )
+  if utf8_byte_length(report) > 16L * 1024L * 1024L {
+    raise Invalid(
+      "report exceeds 16 MiB. Reduce input size or narrow the query.",
+    )
+  }
   (report, status)
 }
 
@@ -222,19 +269,13 @@ async fn run(argv : ArrayView[String]) -> Int32 {
 async fn main {
   let status = run(@env.args()[1:]) catch {
     Invalid(message) => {
-      eprintln("moon-fwcheck: \{message}")
+      eprintln("moon-fwcheck: \{escape_cli_controls(message)}")
       2
     }
     err => {
-      let clean = StringBuilder::StringBuilder()
-      for c in err.to_string() {
-        if @terminal.is_control(c) {
-          clean.write_string("\\u{\{c.to_int().to_string(radix=16)}}")
-        } else {
-          clean.write_char(c)
-        }
-      }
-      eprintln("moon-fwcheck: I/O failure: \{clean.to_string()}")
+      eprintln(
+        "moon-fwcheck: I/O failure: \{escape_cli_controls(err.to_string())}",
+      )
       2
     }
   }
