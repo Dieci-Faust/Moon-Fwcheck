@@ -1,0 +1,110 @@
+[
+  {
+    "id": "index-minimum-chain",
+    "file": "candidate_axes.mbt",
+    "before": "if rules.length() < 64 {",
+    "after": "if rules.length() <= 64 {"
+  },
+  {
+    "id": "index-port-majority",
+    "file": "candidate_axes.mbt",
+    "before": "port_splits > rules.length() / 2",
+    "after": "port_splits >= rules.length() / 2"
+  },
+  {
+    "id": "index-address-majority",
+    "file": "candidate_axes.mbt",
+    "before": "ip_splits > rules.length() / 2",
+    "after": "ip_splits >= rules.length() / 2"
+  },
+  {
+    "id": "index-numeric-protocol",
+    "file": "candidate_index.mbt",
+    "before": "Other(n) => 100 + n",
+    "after": "Other(_) => 100"
+  },
+  {
+    "id": "index-wildcard-destination",
+    "file": "candidate_index.mbt",
+    "before": "(prefer_dst || rule.match_space.src_ip.is_any()) &&\n    !rule.match_space.dst_ip.is_any()",
+    "after": "prefer_dst || (rule.match_space.src_ip.is_any() && !rule.match_space.dst_ip.is_any())"
+  },
+  {
+    "id": "index-midpoint",
+    "file": "candidate_index.mbt",
+    "before": "if range.start <= mid {",
+    "after": "if range.start < mid {"
+  },
+  {
+    "id": "index-arbitrary-source",
+    "file": "candidate_query.mbt",
+    "before": "for r in idx.src_v4_all {\n        out.push(r)",
+    "after": "for r in idx.src_v4_non_cidr {\n        out.push(r)"
+  },
+  {
+    "id": "index-wider-destination",
+    "file": "candidate_query.mbt",
+    "before": "idx.dst_v6_trie.covered_prefixes(cidr)",
+    "after": "idx.dst_v6_trie.covering_prefixes(cidr)"
+  },
+  {
+    "id": "index-duplicate-wildcard",
+    "file": "candidate_query.mbt",
+    "before": "if cur_tag != 0 && index.by_proto.get(cur_tag) is Some(root) {",
+    "after": "if index.by_proto.get(cur_tag) is Some(root) {"
+  },
+  {
+    "id": "index-closed-endpoint",
+    "file": "candidate_query.mbt",
+    "before": "query.end < node.start",
+    "after": "query.end <= node.start"
+  },
+  {
+    "id": "index-sticky-axes",
+    "file": "rule_conflicts.mbt",
+    "before": "if axes.source_ports || axes.destination_ip {\n    self.switched_axes = true\n  }",
+    "after": "self.switched_axes = axes.source_ports || axes.destination_ip"
+  },
+  {
+    "id": "index-secondary-port",
+    "file": "rule_conflicts.mbt",
+    "before": "!index.axes.source_ports ||",
+    "after": "index.axes.source_ports ||"
+  },
+  {
+    "id": "index-first-cover",
+    "file": "rule_conflicts.mbt",
+    "before": "Some(best) => if i < best",
+    "after": "Some(best) => if i > best"
+  },
+  {
+    "id": "index-conflict-order",
+    "file": "rule_conflicts.mbt",
+    "before": "candidates.sort()",
+    "after": "()"
+  },
+  {
+    "id": "index-reverse-containment",
+    "file": "rule_conflicts.mbt",
+    "before": "!cur.covers_match(prev)",
+    "after": "!prev.covers_match(cur)"
+  },
+  {
+    "id": "index-overlap-limit",
+    "file": "rule_conflicts.mbt",
+    "before": "budget.overlap_reports >= max_overlap_reports",
+    "after": "budget.overlap_reports > max_overlap_reports"
+  },
+  {
+    "id": "index-missing-return",
+    "file": "rule_conflicts.mbt",
+    "before": "cur.action.terminates_current_chain()",
+    "after": "cur.action.is_terminal_verdict()"
+  },
+  {
+    "id": "index-negated-port",
+    "file": "rule_conflicts.mbt",
+    "before": "rule.negate_src_port ||\n  rule.negate_dst_port",
+    "after": "rule.negate_src_port"
+  }
+]

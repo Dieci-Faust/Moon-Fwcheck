@@ -1,0 +1,110 @@
+[
+  {
+    "id": "parser-eof-lexical",
+    "file": "parser.mbt",
+    "before": "rem.has_parse_errors = true",
+    "after": "rem.has_parse_errors = false"
+  },
+  {
+    "id": "parser-counter-fields",
+    "file": "parser.mbt",
+    "before": "is_nonempty_digits(parts[0]) && is_nonempty_digits(parts[1])",
+    "after": "is_nonempty_digits(parts[0]) || is_nonempty_digits(parts[1])"
+  },
+  {
+    "id": "parser-late-declaration",
+    "file": "parser.mbt",
+    "before": "tb.chains[i] = { ..chain, default_policy: policy, span, }",
+    "after": "tb.chains[i] = { ..chain, default_policy: policy, }"
+  },
+  {
+    "id": "parser-insert-limit",
+    "file": "parser_rule.mbt",
+    "before": "if position > limit {",
+    "after": "if position >= limit {"
+  },
+  {
+    "id": "parser-either-port-protocol",
+    "file": "parser_rule.mbt",
+    "before": "!(self.dst_port is Unset) ||\n    self.opaque_multiport",
+    "after": "!(self.dst_port is Unset)"
+  },
+  {
+    "id": "parser-state-opacity",
+    "file": "parser_rule.mbt",
+    "before": "!self.unmodeled_flags.is_empty() ||\n    !self.state_clauses.is_empty(),",
+    "after": "!self.unmodeled_flags.is_empty(),"
+  },
+  {
+    "id": "parser-ambiguous-destination",
+    "file": "parser_rule.mbt",
+    "before": "has_explicit_dst_port: self.dst_port is Selected(_, _),",
+    "after": "has_explicit_dst_port: !(self.dst_port is Unset),"
+  },
+  {
+    "id": "parser-opaque-negation",
+    "file": "parser_options.mbt",
+    "before": "!is_flag_or_bang(self.tokens[self.idx].kind)",
+    "after": "!(self.tokens[self.idx].kind is Flag(_))"
+  },
+  {
+    "id": "parser-empty-log-prefix",
+    "file": "parser_options.mbt",
+    "before": "flag is (\"--comment\" | \"--log-prefix\")",
+    "after": "flag == \"--comment\""
+  },
+  {
+    "id": "parser-multiport-slots",
+    "file": "parser_match.mbt",
+    "before": "if slots > 15 {",
+    "after": "if slots >= 15 {"
+  },
+  {
+    "id": "parser-repeated-bound",
+    "file": "parser_match.mbt",
+    "before": "push_unique_string(unmodeled_flags, opt.flag)\n  Repeated",
+    "after": "push_unique_string(unmodeled_flags, opt.flag)\n  Selected(value, opt.negated)"
+  },
+  {
+    "id": "parser-output-negation",
+    "file": "parser_match.mbt",
+    "before": "self.negate_out_iface = opt.negated",
+    "after": "self.negate_out_iface = self.negate_in_iface"
+  },
+  {
+    "id": "parser-protocol-negation",
+    "file": "parser_match.mbt",
+    "before": "self.negate_proto = self.negate_proto || opt.negated",
+    "after": "self.negate_proto = opt.negated"
+  },
+  {
+    "id": "parser-state-case",
+    "file": "parser_extensions.mbt",
+    "before": "states.push(part.to_owned().to_upper())",
+    "after": "states.push(part.to_owned())"
+  },
+  {
+    "id": "parser-module-case",
+    "file": "parser_extensions.mbt",
+    "before": "let lower = name.to_lower()",
+    "after": "let lower = name"
+  },
+  {
+    "id": "parser-goto-action",
+    "file": "parser_extensions.mbt",
+    "before": "self.action = Some(Goto(target))",
+    "after": "self.action = Some(Jump(target))"
+  },
+  {
+    "id": "parser-port-domain",
+    "file": "policy.mbt",
+    "before": "PortRange::any().contains_port(port) && ports.contains_port(port) != negated",
+    "after": "ports.contains_port(port) != negated"
+  },
+  {
+    "id": "parser-ipv6-destination",
+    "file": "policy.mbt",
+    "before": "let dst_raw = self.match_space.dst_ip.contains(V6({ start: dst, end: dst, }))\n  let dst_ok = if self.negate_dst_ip",
+    "after": "let dst_raw = self.match_space.dst_ip.contains(V6({ start: dst, end: dst, }))\n  let dst_ok = if self.negate_src_ip"
+  }
+]

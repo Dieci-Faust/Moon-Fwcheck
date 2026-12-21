@@ -1,0 +1,122 @@
+[
+  {
+    "id": "flow-jump-goto",
+    "file": "flow_calls.mbt",
+    "before": "let jump = rule.action is Jump(_)",
+    "after": "let jump = rule.action is Goto(_)"
+  },
+  {
+    "id": "flow-child-priority",
+    "file": "flow_calls.mbt",
+    "before": "for possible in [false, true]",
+    "after": "for possible in [true, false]"
+  },
+  {
+    "id": "flow-child-abort",
+    "file": "flow_calls.mbt",
+    "before": "st.aborted_by_budget || sub.aborted_by_budget",
+    "after": "st.aborted_by_budget && sub.aborted_by_budget"
+  },
+  {
+    "id": "flow-conditional-target",
+    "file": "flow_calls.mbt",
+    "before": "let dst = if jump { st.remaining.possible } else { st.returned.possible }",
+    "after": "let dst = if !jump { st.remaining.possible } else { st.returned.possible }"
+  },
+  {
+    "id": "flow-lost-return-span",
+    "file": "flow_calls.mbt",
+    "before": "merge_min_opt_span(edge.span, exact.span)",
+    "after": "edge.span"
+  },
+  {
+    "id": "flow-partial-return",
+    "file": "flow_calls.mbt",
+    "before": "sub.returned.exact.boxes == edge.boxes",
+    "after": "!sub.returned.exact.boxes.is_empty()"
+  },
+  {
+    "id": "flow-opaque-split",
+    "file": "flow_calls.mbt",
+    "before": "!possible && !split_hit",
+    "after": "!possible || !split_hit"
+  },
+  {
+    "id": "flow-depth-bound",
+    "file": "flow_state.mbt",
+    "before": "visited.length() >= max_flow_depth",
+    "after": "visited.length() > max_flow_depth"
+  },
+  {
+    "id": "flow-unscanned-exact",
+    "file": "flow_state.mbt",
+    "before": "st.remaining.exact.boxes = []",
+    "after": "st.remaining.exact.boxes = moved"
+  },
+  {
+    "id": "flow-cache-cycle",
+    "file": "flow_state.mbt",
+    "before": "hit_cycle: true",
+    "after": "hit_cycle: false"
+  },
+  {
+    "id": "flow-conditional-origin",
+    "file": "flow_step.mbt",
+    "before": "pick_min_span(matched.span, rule.span)",
+    "after": "Some(rule.span)"
+  },
+  {
+    "id": "flow-implicit-return",
+    "file": "flow_step.mbt",
+    "before": "let uncertain = possible || rule.has_unmodeled_match",
+    "after": "let uncertain = possible && rule.has_unmodeled_match"
+  },
+  {
+    "id": "flow-forgotten-skip",
+    "file": "flow_step.mbt",
+    "before": "skipped.possible.boxes = all",
+    "after": "skipped.possible.boxes = first"
+  },
+  {
+    "id": "flow-interface-reasons",
+    "file": "flow_step.mbt",
+    "before": "has_conditional_iface_boxes(whole)",
+    "after": "!has_conditional_iface_boxes(whole)"
+  },
+  {
+    "id": "flow-destination-scope",
+    "file": "flow_step.mbt",
+    "before": "let dst = if possible || rule.has_unmodeled_match",
+    "after": "let dst = if possible && rule.has_unmodeled_match"
+  },
+  {
+    "id": "flow-unknown-overflow",
+    "file": "flow_step.mbt",
+    "before": "accepted.overflow_unknown = true\n    }\n    accepted.unknown_reasons",
+    "after": "accepted.overflow_unknown = false\n    }\n    accepted.unknown_reasons"
+  },
+  {
+    "id": "flow-explicit-edge",
+    "file": "flow_accept.mbt",
+    "before": "let entries = mark_accepted_explicit(sub.accepted.unknown)",
+    "after": "let entries = sub.accepted.unknown"
+  },
+  {
+    "id": "flow-opaque-possible",
+    "file": "flow_accept.mbt",
+    "before": "for e in sub.accepted.possible.boxes {\n    if e.explicit_dst",
+    "after": "for e in sub.accepted.possible.boxes {\n    if !e.explicit_dst"
+  },
+  {
+    "id": "flow-overflow-promotion",
+    "file": "flow_accept.mbt",
+    "before": "(promote_explicit && sub.accepted.overflow_any)",
+    "after": "(!promote_explicit && sub.accepted.overflow_any)"
+  },
+  {
+    "id": "flow-unknown-propagation",
+    "file": "flow_accept.mbt",
+    "before": "st.accepted.overflow_unknown = st.accepted.overflow_unknown ||",
+    "after": "st.accepted.overflow_unknown = st.accepted.overflow_unknown &&"
+  }
+]

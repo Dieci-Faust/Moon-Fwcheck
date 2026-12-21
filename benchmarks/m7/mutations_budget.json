@@ -1,0 +1,86 @@
+[
+  {
+    "id": "budget-memo-cap",
+    "file": "flow_budget.mbt",
+    "before": "self.memo.length() < max_flow_memo_entries",
+    "after": "self.memo.length() <= max_flow_memo_entries"
+  },
+  {
+    "id": "budget-step-limit",
+    "file": "flow_budget.mbt",
+    "before": "self.steps_used >= self.step_budget",
+    "after": "self.steps_used > self.step_budget"
+  },
+  {
+    "id": "budget-memo-port",
+    "file": "flow_budget.mbt",
+    "before": "entry.port == port &&",
+    "after": "entry.port <= port &&"
+  },
+  {
+    "id": "budget-memo-region",
+    "file": "flow_budget.mbt",
+    "before": "entry.incoming == incoming",
+    "after": "entry.incoming.length() == incoming.length()"
+  },
+  {
+    "id": "budget-memo-cycle",
+    "file": "flow_budget.mbt",
+    "before": "if !res.hit_cycle &&\n    !res.aborted_by_budget &&",
+    "after": "if !res.aborted_by_budget &&"
+  },
+  {
+    "id": "budget-memo-protocol",
+    "file": "flow_budget.mbt",
+    "before": "entry.proto == target_proto &&",
+    "after": "(entry.proto == target_proto || entry.proto == Tcp) &&"
+  },
+  {
+    "id": "budget-skip-replay",
+    "file": "analyzer.mbt",
+    "before": "if budget.switched_axes {",
+    "after": "if budget.switched_axes && !budget.budget_exhausted {"
+  },
+  {
+    "id": "budget-notice-anchor",
+    "file": "analyzer.mbt",
+    "before": "entry_chains[0]",
+    "after": "table.chains[0]"
+  },
+  {
+    "id": "budget-notice-kind",
+    "file": "flow_budget.mbt",
+    "before": "d.code == \"FW008\" && d.message.contains(\"flow evaluation step budget\")",
+    "after": "d.code == \"FW008\""
+  },
+  {
+    "id": "budget-table-scale",
+    "file": "flow_budget.mbt",
+    "before": "scaled_budget(rule_count, 32, min_flow_step_budget)",
+    "after": "scaled_budget(rule_count, 31, min_flow_step_budget)"
+  },
+  {
+    "id": "budget-default-span",
+    "file": "entry_audit.mbt",
+    "before": "self.default_span = merge_min_opt_span(self.default_span, span)",
+    "after": "self.default_span = span"
+  },
+  {
+    "id": "budget-default-reasons",
+    "file": "entry_audit.mbt",
+    "before": "self.default_reasons = merge_sorted_strings(self.default_reasons, reasons)",
+    "after": "self.default_reasons = reasons"
+  },
+  {
+    "id": "budget-evidence-order",
+    "file": "entry_audit.mbt",
+    "before": "sort_spans_by_line(self.spans)",
+    "after": "()"
+  },
+  {
+    "id": "budget-unknown-last",
+    "file": "entry_audit.mbt",
+    "before": "self.confirmed_count < total_sensitive_channel_count",
+    "after": "self.confirmed_count < total_sensitive_channel_count - 1"
+  }
+]
