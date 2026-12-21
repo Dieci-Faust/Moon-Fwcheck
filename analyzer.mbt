@@ -1196,9 +1196,12 @@ fn classify_rule_iface_gate(rule : Rule) -> IfaceGateKind {
   if rule.in_iface == Some("lo") && !rule.negate_in_iface {
     return LoopbackOnly
   }
+  if rule.in_iface == Some("+") && rule.negate_in_iface {
+    return LoopbackOnly
+  }
   let constraints : Array[IfaceConstraint] = []
   match rule.in_iface {
-    Some("lo") => ()
+    Some("lo") | Some("+") => ()
     Some(name) =>
       constraints.push({ is_out: false, name, negated: rule.negate_in_iface, })
     None => ()
@@ -2650,13 +2653,23 @@ fn collect_unmodeled_condition_list(rule : Rule) -> Array[String] {
 /// Bound only the display labels carried by a flow. Never truncate its
 /// packet regions, module names, flags, or source locations here. Summaries
 /// are shared with the memo table, so only modify a newly built array.
+fn is_critical_flow_reason(s : String) -> Bool {
+  s == "flow evaluation step budget exceeded" ||
+  s == "flow evaluation depth limit" ||
+  s.has_prefix("invalid target '") ||
+  s.has_prefix("unmodeled target '")
+}
+
+///|
 fn merge_flow_reasons(a : Array[String], b : Array[String]) -> Array[String] {
-  if a.length() == max_flow_reasons + 1 &&
-    a[max_flow_reasons] == omitted_flow_reasons {
+  let a_sat = a.length() == max_flow_reasons + 1 &&
+    a[max_flow_reasons] == omitted_flow_reasons
+  let b_sat = b.length() == max_flow_reasons + 1 &&
+    b[max_flow_reasons] == omitted_flow_reasons
+  if a_sat && !b.any(s => is_critical_flow_reason(s) && !a.contains(s)) {
     return a
   }
-  if b.length() == max_flow_reasons + 1 &&
-    b[max_flow_reasons] == omitted_flow_reasons {
+  if b_sat && !a.any(s => is_critical_flow_reason(s) && !b.contains(s)) {
     return b
   }
   if a.is_empty() && b.length() <= max_flow_reasons {
@@ -2671,8 +2684,29 @@ fn merge_flow_reasons(a : Array[String], b : Array[String]) -> Array[String] {
     let _ = out.remove(i)
   }
   if out.length() > max_flow_reasons || marker is Some(_) {
-    out.truncate(max_flow_reasons)
-    out.push(omitted_flow_reasons)
+    let critical : Array[String] = []
+    let normal : Array[String] = []
+    for s in out {
+      if is_critical_flow_reason(s) {
+        critical.push(s)
+      } else {
+        normal.push(s)
+      }
+    }
+    let kept : Array[String] = []
+    for s in critical {
+      if kept.length() < max_flow_reasons {
+        kept.push(s)
+      }
+    }
+    for s in normal {
+      if kept.length() < max_flow_reasons {
+        kept.push(s)
+      }
+    }
+    let final_out = merge_sorted_strings(kept, [])
+    final_out.push(omitted_flow_reasons)
+    return final_out
   }
   out
 }
@@ -2806,19 +2840,25 @@ fn push_bounded_accepted(dst : Array[AcceptedBox], item : AcceptedBox) -> Bool {
 }
 
 ///|
-/// Merges two `AcceptedBox` arrays bounded by `max_probe_boxes`, returning `(merged, overflow)`.
+/// Merges two `AcceptedBox` arrays bounded by `max_probe_boxes`, returning
+/// `(merged, overflow_explicit, overflow_any)` per dropped entry's provenance.
 fn append_accepted_boxes(
   a : Array[AcceptedBox],
   b : Array[AcceptedBox],
-) -> (Array[AcceptedBox], Bool) {
+) -> (Array[AcceptedBox], Bool, Bool) {
   let out = copy_accepted_boxes(a)
-  let mut overflow = false
+  let mut ov_explicit = false
+  let mut ov_any = false
   for item in b {
     if push_bounded_accepted(out, item) {
-      overflow = true
+      if item.explicit_dst {
+        ov_explicit = true
+      } else {
+        ov_any = true
+      }
     }
   }
-  (out, overflow)
+  (out, ov_explicit, ov_any)
 }
 
 ///|
@@ -2829,17 +2869,6 @@ fn mark_accepted_explicit(entries : Array[AcceptedBox]) -> Array[AcceptedBox] {
     out.push({ box: e.box, explicit_dst: true, spans: copy_spans(e.spans), })
   }
   out
-}
-
-///|
-/// Returns `true` if any `AcceptedBox` in `entries` has `explicit_dst == true`.
-fn has_explicit_accepted(entries : Array[AcceptedBox]) -> Bool {
-  for e in entries {
-    if e.explicit_dst {
-      return true
-    }
-  }
-  false
 }
 
 ///|

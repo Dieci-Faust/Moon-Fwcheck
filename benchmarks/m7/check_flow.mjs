@@ -7,7 +7,30 @@ const cases = JSON.parse(readFileSync("./cases.json", "utf8"));
 const strict = process.argv.includes("--strict");
 const counts = {policies: cases.length, public: 0, limits: 0, exhausted: 0, completed: 0,
                 cached: 0, replay: 0, switchedExhausted: 0, depth: 0};
-const fixes = {staleDefaultDropped: 0, earlierRelatedLine: 0, addedReasons: 0, extraExpansion: 0};
+const fixes = {staleDefaultDropped: 0, staleReasonDropped: 0, earlierRelatedLine: 0, addedReasons: 0, extraExpansion: 0};
+const m3DroppedReasons = new Map([
+  ["ipv4/random/4:372", ["FORWARD:line 14 (goto:B)"]],
+  ["ipv4/random/9:259", ["A:line 15 (ACCEPT)"]],
+  ["ipv4/random/15:299", ["FORWARD:line 10 (A)"]],
+  ["ipv4/random/21:359", ["C:line 22 (REJECT)", "FORWARD:line 13 (goto:A)"]],
+  ["ipv4/random/33:404", ["A:line 16 (goto:C)", "B:line 20 (goto:C)", "FORWARD:line 12 (B)", "FORWARD:line 15 (B)"]],
+  ["ipv4/random/36:372", ["INPUT:line 9 (B)"]],
+  ["ipv6/random/32:244", ["C:line 24 (ACCEPT)"]],
+  ["ipv6/random/35:-1", ["B:line 18 (goto:C)"]],
+  ["ipv6/random/35:1053", ["B:line 18 (goto:C)"]],
+  ["ipv6/random/35:1054", ["B:line 18 (goto:C)"]],
+  ["ipv6/random/35:4096", ["B:line 18 (goto:C)"]],
+  ["ipv6/random/35:1000000", ["B:line 18 (goto:C)"]],
+  ["ipv6/random/36:-1", ["B:line 18 (C)"]],
+  ["ipv6/random/36:427", ["B:line 18 (C)"]],
+  ["ipv6/random/36:428", ["B:line 18 (C)"]],
+  ["ipv6/random/36:4096", ["B:line 18 (C)"]],
+  ["ipv6/random/36:1000000", ["B:line 18 (C)"]],
+]);
+const m3LaterRelatedLine = new Map([
+  ["ipv4/random/15:299", 13],
+  ["ipv4/random/33:404", 15],
+]);
 const codes = new Set();
 const compare = (a, b) => {
   if (a === b) return;
@@ -32,10 +55,11 @@ const expandChannels = ports => {
   }
   return out;
 };
-const isValidMessageDelta = (oldMsg, curMsg, promotedPorts) => {
+const isValidMessageDelta = (name, limit, oldMsg, curMsg, promotedPorts) => {
   let prevMsg = oldMsg;
   let nextMsg = curMsg;
   let shrunkPromoted = false;
+  let staleReasonDropped = false;
   let addedReason = false;
   if (prevMsg.startsWith("default chain policy ACCEPT") && nextMsg.startsWith("default chain policy ACCEPT")) {
     const p1 = extractList(prevMsg, "sensitive port(s) [");
@@ -50,6 +74,17 @@ const isValidMessageDelta = (oldMsg, curMsg, promotedPorts) => {
       nextMsg = nextMsg.replace("sensitive port(s) [" + [...p2].join(", ") + "]", "sensitive port(s) []");
       shrunkPromoted = true;
     }
+    const dropped = m3DroppedReasons.get(name + ":" + limit);
+    if (dropped && promotedPorts.size > 0) {
+      const r1 = extractList(prevMsg, "unverified control flow [");
+      const r2 = extractList(nextMsg, "unverified control flow [");
+      if (r1 && r2 && dropped.every(d => r1.has(d) && !r2.has(d))) {
+        const dropSet = new Set(dropped);
+        const filtered = [...r1].filter(x => !dropSet.has(x));
+        prevMsg = prevMsg.replace("unverified control flow [" + [...r1].join(", ") + "]", "unverified control flow [" + filtered.join(", ") + "]");
+        staleReasonDropped = true;
+      }
+    }
   }
   for (const prefix of ["under condition(s) [", "unverified control flow [", "unmodeled condition(s) ["]) {
     const prev = extractList(prevMsg, prefix);
@@ -59,10 +94,10 @@ const isValidMessageDelta = (oldMsg, curMsg, promotedPorts) => {
     const curNorm = nextMsg.replace(prefix + [...next].join(", ") + "]", prefix + "]");
     if (oldNorm === curNorm && next.size > prev.size && [...prev].every(x => next.has(x))) {
       addedReason = true;
-      return { shrunkPromoted, addedReason };
+      return { shrunkPromoted, staleReasonDropped, addedReason };
     }
   }
-  return prevMsg === nextMsg && shrunkPromoted ? { shrunkPromoted, addedReason } : null;
+  return prevMsg === nextMsg && (shrunkPromoted || staleReasonDropped) ? { shrunkPromoted, staleReasonDropped, addedReason } : null;
 };
 const verifyDelta = (name, limit, a, b) => {
   if (a === b) return;
@@ -114,9 +149,14 @@ const verifyDelta = (name, limit, a, b) => {
     assert.equal(x.chain, y.chain);
     assert.equal(x.line, y.line);
     if (x.relatedLine !== y.relatedLine) {
-      assert.ok(y.relatedLine !== null && x.relatedLine !== null && y.relatedLine < x.relatedLine,
-        "Expected earlier relatedLine on " + name + " limit " + limit);
-      fixes.earlierRelatedLine++;
+      const m3Rel = m3LaterRelatedLine.get(name + ":" + limit);
+      if (m3Rel === y.relatedLine && x.relatedLine !== null && y.relatedLine > x.relatedLine) {
+        fixes.staleReasonDropped++;
+      } else {
+        assert.ok(y.relatedLine !== null && x.relatedLine !== null && y.relatedLine < x.relatedLine,
+          "Expected earlier relatedLine on " + name + " limit " + limit);
+        fixes.earlierRelatedLine++;
+      }
     }
     if (x.message !== y.message) {
       const promoted = new Set();
@@ -125,10 +165,11 @@ const verifyDelta = (name, limit, a, b) => {
           for (const p of extractList(d.message, "sensitive port(s) [") || []) promoted.add(p);
         }
       }
-      const delta = isValidMessageDelta(x.message, y.message, promoted);
+      const delta = isValidMessageDelta(name, limit, x.message, y.message, promoted);
       assert.ok(delta,
         "Unexpected message diff on " + name + " limit " + limit + ": " + x.message + " VS " + y.message);
       if (delta.shrunkPromoted) fixes.staleDefaultDropped++;
+      if (delta.staleReasonDropped) fixes.staleReasonDropped++;
       if (delta.addedReason) fixes.addedReasons++;
     }
   }

@@ -87,7 +87,32 @@ fn parse_iptables_internal(input : String, is_ipv6 : Bool) -> ParseResult {
       next_error_line += 1
     }
     // Fail-closed: never turn lexically corrupted/truncated lines into AST rules or declarations.
+    // A corrupted *table header still opens an explicit tainted table scope so following
+    // declarations neither synthesize an implicit *filter nor poison a prior clean *filter.
     if lex_error_lines.contains(line_no) {
+      if line_tokens[0].kind is TableHeader(tname) {
+        if current is Some(prev) {
+          if prev.explicit && !prev.committed {
+            diagnostics.push({
+              code: "PARSE002",
+              message: "table '*\{prev.name}' missing 'COMMIT' before '*\{tname}'",
+              span: prev.span,
+            })
+          }
+          tables.push(finalize_table(prev, diagnostics))
+        }
+        current = Some({
+          name: tname,
+          is_ipv6,
+          span: line_tokens[0].span,
+          chains: [],
+          chain_index: Map([]),
+          explicit: true,
+          committed: false,
+          has_parse_errors: true,
+        })
+        pending_bare_error = false
+      }
       continue
     }
     // Support `iptables-save -c` per-rule leading `[pkts:bytes]` counters before `-A`/`-I`.
@@ -95,18 +120,13 @@ fn parse_iptables_internal(input : String, is_ipv6 : Bool) -> ParseResult {
     let first = effective_tokens[0]
     match first.kind {
       TableHeader(tname) => {
-        if effective_tokens.length() > 1 {
+        let trailing = effective_tokens.length() > 1
+        if trailing {
           diagnostics.push({
             code: "PARSE002",
             message: "unexpected trailing token after '*\{tname}'",
             span: effective_tokens[1].span,
           })
-          if current is Some(tb) {
-            tb.has_parse_errors = true
-          } else {
-            pending_bare_error = true
-          }
-          continue
         }
         if current is Some(prev) {
           if prev.explicit && !prev.committed {
@@ -126,7 +146,7 @@ fn parse_iptables_internal(input : String, is_ipv6 : Bool) -> ParseResult {
           chain_index: Map([]),
           explicit: true,
           committed: false,
-          has_parse_errors: false,
+          has_parse_errors: trailing,
         })
         pending_bare_error = false
       }
@@ -221,6 +241,10 @@ fn parse_iptables_internal(input : String, is_ipv6 : Bool) -> ParseResult {
       })
     }
     tables.push(finalize_table(rem, diagnostics))
+  } else if (next_error_line < error_lines.length() || pending_bare_error) &&
+    !tables.is_empty() {
+    let last_idx = tables.length() - 1
+    tables[last_idx] = { ..tables[last_idx], has_parse_errors: true, }
   }
   // A name-based lookup cannot distinguish two snapshots of the same table.
   // Preserve both for analysis, but prevent a verdict based on either one.

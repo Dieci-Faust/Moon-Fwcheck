@@ -14,17 +14,16 @@ fn merge_sub_accept_exact(
     } else {
       sub.accepted.exact.boxes
     }
-    let (next_acc_def, ov) = append_accepted_boxes(
+    let (next_acc_def, ov_exp, ov_any) = append_accepted_boxes(
       st.accepted.exact.boxes,
       entries,
     )
     st.accepted.exact.boxes = next_acc_def
-    if ov {
-      if promote_explicit || has_explicit_accepted(entries) {
-        st.accepted.overflow_explicit = true
-      } else {
-        st.accepted.overflow_any = true
-      }
+    if ov_exp {
+      st.accepted.overflow_explicit = true
+    }
+    if ov_any {
+      st.accepted.overflow_any = true
     }
     if has_conditional_iface_accepted(entries) {
       st.accepted.exact.reasons = merge_flow_reasons(
@@ -44,18 +43,17 @@ fn merge_sub_accept_exact(
     } else {
       sub.accepted.possible.boxes
     }
-    let (next_acc_may, ov) = append_accepted_boxes(
+    let (next_acc_may, ov_exp, ov_any) = append_accepted_boxes(
       st.accepted.possible.boxes,
       entries,
     )
     st.accepted.possible.boxes = next_acc_may
     if sub.accepted.overflow_explicit ||
       (promote_explicit && sub.accepted.overflow_any) ||
-      (ov && (promote_explicit || has_explicit_accepted(entries))) {
+      ov_exp {
       st.accepted.overflow_explicit = true
     }
-    if (!promote_explicit && sub.accepted.overflow_any) ||
-      (ov && !promote_explicit && !has_explicit_accepted(entries)) {
+    if (!promote_explicit && sub.accepted.overflow_any) || ov_any {
       st.accepted.overflow_any = true
     }
     st.accepted.possible.reasons = merge_flow_reasons(
@@ -96,21 +94,19 @@ fn merge_sub_accept_may(
     } else {
       sub.accepted.possible.boxes
     }
-    let (a1, ov1) = append_accepted_boxes(
+    let (a1, ov1_exp, ov1_any) = append_accepted_boxes(
       st.accepted.possible.boxes,
       def_entries,
     )
-    let (a2, ov2) = append_accepted_boxes(a1, may_entries)
+    let (a2, ov2_exp, ov2_any) = append_accepted_boxes(a1, may_entries)
     st.accepted.possible.boxes = a2
     if sub.accepted.overflow_explicit ||
       (promote_explicit && sub_acc_ov) ||
-      (ov1 && (promote_explicit || has_explicit_accepted(def_entries))) ||
-      (ov2 && (promote_explicit || has_explicit_accepted(may_entries))) {
+      ov1_exp ||
+      ov2_exp {
       st.accepted.overflow_explicit = true
     }
-    if (!promote_explicit && sub.accepted.overflow_any) ||
-      (ov1 && !promote_explicit && !has_explicit_accepted(def_entries)) ||
-      (ov2 && !promote_explicit && !has_explicit_accepted(may_entries)) {
+    if (!promote_explicit && sub.accepted.overflow_any) || ov1_any || ov2_any {
       st.accepted.overflow_any = true
     }
     let sub_rs = merge_flow_reasons(
@@ -150,13 +146,14 @@ fn merge_sub_accept_unknown(
   let reasons = merge_flow_reasons(edge_reasons, sub.accepted.unknown_reasons)
   if explicit_dst {
     let entries = mark_accepted_explicit(sub.accepted.unknown)
-    let (next, overflow) = append_accepted_boxes(
+    let (next, ov_exp, ov_any) = append_accepted_boxes(
       st.accepted.possible.boxes,
       entries,
     )
     st.accepted.possible.boxes = next
     st.accepted.overflow_explicit = st.accepted.overflow_explicit ||
-      overflow ||
+      ov_exp ||
+      ov_any ||
       sub.accepted.overflow_unknown
     st.accepted.possible.reasons = merge_flow_reasons(
       st.accepted.possible.reasons,
@@ -167,13 +164,14 @@ fn merge_sub_accept_unknown(
       edge_span,
     )
   } else {
-    let (next, overflow) = append_accepted_boxes(
+    let (next, ov_exp, ov_any) = append_accepted_boxes(
       st.accepted.unknown,
       sub.accepted.unknown,
     )
     st.accepted.unknown = next
     st.accepted.overflow_unknown = st.accepted.overflow_unknown ||
-      overflow ||
+      ov_exp ||
+      ov_any ||
       sub.accepted.overflow_unknown
     st.accepted.unknown_reasons = merge_flow_reasons(
       st.accepted.unknown_reasons,
@@ -212,12 +210,12 @@ fn merge_sub_accept_opaque_unknown_dst(
     }
   }
   if !explicit_entries.is_empty() || sub.accepted.overflow_explicit {
-    let (next_may, ov) = append_accepted_boxes(
+    let (next_may, ov_exp, ov_any) = append_accepted_boxes(
       st.accepted.possible.boxes,
       explicit_entries,
     )
     st.accepted.possible.boxes = next_may
-    if ov || sub.accepted.overflow_explicit {
+    if ov_exp || ov_any || sub.accepted.overflow_explicit {
       st.accepted.overflow_explicit = true
     }
     let sub_rs = merge_flow_reasons(
@@ -237,15 +235,20 @@ fn merge_sub_accept_opaque_unknown_dst(
       merge_min_opt_span(extra_span, sub_sp),
     )
   }
-  let (u1, ovu1) = append_accepted_boxes(st.accepted.unknown, unknown_entries)
-  let (u2, ovu2) = append_accepted_boxes(u1, sub.accepted.unknown)
+  let (u1, ovu1_exp, ovu1_any) = append_accepted_boxes(
+    st.accepted.unknown,
+    unknown_entries,
+  )
+  let (u2, ovu2_exp, ovu2_any) = append_accepted_boxes(u1, sub.accepted.unknown)
   if !unknown_entries.is_empty() ||
     !sub.accepted.unknown.is_empty() ||
     sub.accepted.overflow_any ||
     sub.accepted.overflow_unknown {
     st.accepted.unknown = u2
-    if ovu1 ||
-      ovu2 ||
+    if ovu1_exp ||
+      ovu1_any ||
+      ovu2_exp ||
+      ovu2_any ||
       sub.accepted.overflow_any ||
       sub.accepted.overflow_unknown {
       st.accepted.overflow_unknown = true

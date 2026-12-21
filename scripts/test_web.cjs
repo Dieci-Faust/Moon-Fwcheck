@@ -56,6 +56,8 @@ async function checkInteractions(page) {
   await page.fill("#src", "bad");
   await page.press("#src", "Enter");
   await page.waitForSelector("#toast:not([hidden])");
+  await page.waitForSelector("#state.failed");
+  assert.equal(await page.textContent("#state"), "追踪失败");
   await page.fill("#src", "203.0.113.9");
   await page.press("#proto", "Enter");
   await press("Escape");
@@ -370,7 +372,38 @@ async function checkFw008Grouping(page, download) {
     await example("SSH", "ACCEPT");
     assert.equal(await page.locator(".finding-group").count(), 0);
     assert.equal(await page.locator(".finding").count(), 3);
-    console.log("PASS FW008 grouping: docker dual-bridge fold/expand/goto/export/mobile, chain/service/reason/incomplete/duplicate/budget/FW005 negative cases, clean reset");
+
+    // M11: duplicate *filter .goto switches #table occurrence to the second table.
+    await page.fill("#rules", [
+      "*filter",
+      ":FORWARD DROP [0:0]",
+      "-A FORWARD -i br-a ! -o br-a -j ACCEPT",
+      "COMMIT",
+      "*filter",
+      ":FORWARD DROP [0:0]",
+      "-A FORWARD -i br-b ! -o br-b -j ACCEPT",
+      "COMMIT",
+    ].join("\n"));
+    await click("#analyze");
+    await ready();
+    assert.equal(await page.locator("#table").evaluate(el => el.selectedIndex), 0);
+    await page.locator("#findings > .finding .goto").filter({hasText:"L7"}).click();
+    assert.equal(await page.locator("#table").evaluate(el => el.selectedIndex), 1);
+
+    // selectTable("missing") leaves current table intact; trace failure shows failed state.
+    await page.evaluate(() => selectTable("does-not-exist"));
+    assert.equal(await page.locator("#table").evaluate(el => el.selectedIndex), 1);
+    await click("#advanced");
+    await page.fill("#inIface", "e\u200b0");
+    await click("#trace");
+    await page.waitForSelector("#state.failed");
+    assert.equal(await text("#state"), "追踪失败");
+    await page.fill("#inIface", "e 0");
+    await click("#trace");
+    await page.waitForSelector("#state.failed");
+    await page.fill("#inIface", "");
+    await click("#advanced");
+    console.log("PASS FW008 grouping: docker dual-bridge fold/expand/goto/export/mobile, chain/service/reason/incomplete/duplicate/budget/FW005 negative cases, duplicate-table goto, ZWSP/space rejection, trace-fail status, clean reset");
   } finally {
     page.off("dialog", accept);
   }

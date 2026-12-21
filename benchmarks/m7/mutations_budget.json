@@ -62,14 +62,14 @@
   {
     "id": "budget-default-span",
     "file": "entry_audit.mbt",
-    "before": "self.default_span = merge_min_opt_span(self.default_span, span)",
-    "after": "self.default_span = span"
+    "before": "default_span = merge_min_opt_span(default_span, entry.2)",
+    "after": "default_span = entry.2"
   },
   {
     "id": "budget-default-reasons",
     "file": "entry_audit.mbt",
-    "before": "self.default_reasons = merge_sorted_strings(self.default_reasons, reasons)",
-    "after": "self.default_reasons = reasons"
+    "before": "default_reasons = merge_sorted_strings(default_reasons, entry.1)",
+    "after": "default_reasons = entry.1"
   },
   {
     "id": "budget-evidence-order",

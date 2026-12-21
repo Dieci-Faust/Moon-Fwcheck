@@ -251,6 +251,9 @@ fn eval_named_chain_for_flow(
     }
   }
   guard budget.call_targets(table).get(target) is Some(idx) else {
+    if is_verdict_capable_extension(target) {
+      return uncertain_verdict_extension_flow(incoming, call_span, target)
+    }
     return uncertain_target_flow(incoming, call_span, target)
   }
   let sub_chain = table.chains[idx]
@@ -279,6 +282,34 @@ fn eval_named_chain_for_flow(
   )
   budget.remember(target, target_proto, port, incoming, res)
   res
+}
+
+///|
+fn is_verdict_capable_extension(target : String) -> Bool {
+  target is ("NFQUEUE" | "QUEUE" | "SYNPROXY")
+}
+
+///|
+/// Verdict-capable extensions (e.g. NFQUEUE/QUEUE/SYNPROXY) may either accept
+/// traffic or continue matching, so treat them conservatively on both branches.
+fn uncertain_verdict_extension_flow(
+  incoming : Array[ProbeBox],
+  call_span : SourceSpan,
+  target : String,
+) -> ChainFlowResult {
+  let reason = "unmodeled target '\{target}'"
+  {
+    ..uncertain_target_flow(incoming, call_span, reason),
+    accepted: {
+      exact: FlowBranch::new([]),
+      possible: FlowBranch::new([]),
+      unknown: make_accepted_boxes(incoming, false, call_span),
+      unknown_reasons: [reason],
+      overflow_explicit: false,
+      overflow_any: false,
+      overflow_unknown: false,
+    },
+  }
 }
 
 ///|

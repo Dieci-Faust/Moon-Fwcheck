@@ -131,6 +131,9 @@ fn merge_exact_return(
         poss_span
       }
       st.returned.possible.add_evidence(ev_reasons, ev_span)
+      if ov1 {
+        st.remaining.possible.add_evidence(reasons, span)
+      }
     }
   }
   if !possible.boxes.is_empty() || sub.overflow_may_return {
@@ -194,6 +197,7 @@ fn merge_opaque_jump(
     if resume_exact(st.remaining.exact, edge.boxes, edge.reasons, edge.span) {
       st.overflow_may_return = true
       st.returned.possible.add_evidence(reasons, span)
+      st.remaining.possible.add_evidence(reasons, span)
     }
   } else {
     let dst = st.remaining.possible

@@ -116,7 +116,7 @@
   {
     "id": "flow-unknown-propagation",
     "file": "flow_accept.mbt",
-    "before": "st.accepted.overflow_unknown = st.accepted.overflow_unknown ||",
-    "after": "st.accepted.overflow_unknown = st.accepted.overflow_unknown &&"
+    "before": "st.accepted.overflow_unknown = st.accepted.overflow_unknown ||\n      ov_exp ||\n      ov_any ||\n      sub.accepted.overflow_unknown",
+    "after": "st.accepted.overflow_unknown = st.accepted.overflow_unknown && (ov_exp || ov_any || sub.accepted.overflow_unknown)"
   }
 ]

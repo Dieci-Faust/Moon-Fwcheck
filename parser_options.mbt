@@ -136,16 +136,14 @@ fn RuleCursor::read_option(
       }
     }
     _ => {
-      // Accepting an attached -jACCEPT as opaque would silently turn it into Count.
+      // Reject abbreviated --jump/--goto (GNU getopt_long prefixes) and
+      // attached/equals spellings of known options instead of swallowing them.
       let flag = opt.flag
-      if flag.has_prefix("-j") ||
-        flag.has_prefix("-g") ||
-        flag.has_prefix("--jump=") ||
-        flag.has_prefix("--goto=") {
+      if is_disallowed_option_form(flag) {
         raise rule_error(
           "PARSE004",
           opt.span,
-          "separate the jump or goto option from its target with whitespace",
+          "separate option from its value with whitespace and spell '--jump'/'--goto' in full",
         )
       }
       push_unique_string(draft.unmodeled_flags, flag)
@@ -155,6 +153,65 @@ fn RuleCursor::read_option(
       }
     }
   }
+}
+
+///|
+fn is_disallowed_option_form(flag : String) -> Bool {
+  let base = match flag.find("=") {
+    Some(eq) => flag[:eq].to_owned()
+    None => flag
+  }
+  if base == "--j" ||
+    base == "--ju" ||
+    base == "--jum" ||
+    base == "--jump" ||
+    base == "--g" ||
+    base == "--go" ||
+    base == "--got" ||
+    base == "--goto" {
+    return true
+  }
+  if flag.contains("=") {
+    return base
+      is ("--source"
+      | "--src"
+      | "--destination"
+      | "--dst"
+      | "--protocol"
+      | "--source-port"
+      | "--sport"
+      | "--destination-port"
+      | "--dport"
+      | "--source-ports"
+      | "--sports"
+      | "--destination-ports"
+      | "--dports"
+      | "--ports"
+      | "--in-interface"
+      | "--out-interface"
+      | "--match"
+      | "--ctstate"
+      | "--state"
+      | "--comment"
+      | "--reject-with"
+      | "--log-prefix"
+      | "--log-level")
+  }
+  if flag.length() > 2 &&
+    !flag.has_prefix("--") &&
+    (
+      flag.has_prefix("-j") ||
+      flag.has_prefix("-g") ||
+      flag.has_prefix("-s") ||
+      flag.has_prefix("-d") ||
+      flag.has_prefix("-p") ||
+      flag.has_prefix("-i") ||
+      flag.has_prefix("-o") ||
+      flag.has_prefix("-m")
+    ) {
+    return true
+  }
+  false
 }
 
 ///|

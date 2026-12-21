@@ -31,8 +31,9 @@ priv struct EntryAudit {
   promoted_direct : Array[ConfirmedExposure]
   default_confirmed : Array[SensitiveChannelKey]
   mut default_uncertain : Array[SensitiveChannelKey]
-  mut default_reasons : Array[String]
-  mut default_span : SourceSpan?
+  mut default_evidence : Array[
+    (SensitiveChannelKey, Array[String], SourceSpan?),
+  ]
   confirmed : EntryEvidence
   uncertain : EntryEvidence
   unknown : EntryEvidence
@@ -61,8 +62,7 @@ fn audit_entry_hook_policy(
     promoted_direct,
     default_confirmed: [],
     default_uncertain: [],
-    default_reasons: [],
-    default_span: None,
+    default_evidence: [],
     confirmed: EntryEvidence::new(),
     uncertain: EntryEvidence::new(),
     unknown: EntryEvidence::new(),
@@ -149,8 +149,7 @@ fn EntryAudit::audit_default(
     reaches_broad_internet_union(collapsed, res.returned.possible.boxes, v6) {
     push_unique_channel(self.default_uncertain, ch)
     let (reasons, span) = return_evidence(res, collapsed)
-    self.default_reasons = merge_sorted_strings(self.default_reasons, reasons)
-    self.default_span = merge_min_opt_span(self.default_span, span)
+    self.default_evidence.push((ch, reasons, span))
     return Uncertain
   }
   NoFinding
@@ -201,6 +200,7 @@ fn EntryAudit::record_channel(
   if reaches_broad_internet(accepted_to_boxes(exact), chain.is_ipv6) {
     self.confirmed_count += 1
     self.default_uncertain = self.default_uncertain.filter(c => c != ch)
+    self.default_evidence = self.default_evidence.filter(e => e.0 != ch)
     self.confirmed.record(ch, collect_accepted_spans(exact))
     self.promoted_direct.push({
       key: ch,
@@ -366,12 +366,18 @@ fn EntryAudit::emit(
   }
   if !self.default_uncertain.is_empty() {
     let ports_str = format_channel_list(self.default_uncertain)
-    let reasons_str = join_comma(self.default_reasons)
+    let mut default_reasons : Array[String] = []
+    let mut default_span : SourceSpan? = None
+    for entry in self.default_evidence {
+      default_reasons = merge_sorted_strings(default_reasons, entry.1)
+      default_span = merge_min_opt_span(default_span, entry.2)
+    }
+    let reasons_str = join_comma(default_reasons)
     emit(
       "FW008",
       Info,
       chain.span,
-      self.default_span,
+      default_span,
       "default chain policy ACCEPT (\{any_cidr}) may be reached on sensitive port(s) [\{ports_str}] due to conditional/unverified control flow [\{reasons_str}]; manual review required",
     )
   }

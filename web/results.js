@@ -94,7 +94,10 @@ function renderFindingRow(d, options = {}) {
   button.append(icon("link"));
   button.onclick = event => {
     pause();
-    if (d.table && $("table").value !== d.table) selectTable(d.table);
+    if (d.table) {
+      const sameNameCount = (current?.tables || []).filter(t => t.name === d.table).length;
+      if ($("table").value !== d.table || sameNameCount > 1) selectTable(d.table, d.span.line);
+    }
     navigateToLine(d.span.line, event);
   };
   const extra = el("button", undefined, "icon");

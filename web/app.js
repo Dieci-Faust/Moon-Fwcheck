@@ -23,11 +23,15 @@ function request(input, done) {
   clearFeedback();
   cancel();
   const fail = message => {
+    const hadCurrent = Boolean(current);
+    const isTrace = Boolean(input.packet);
     cancel();
-    if (!current) {
+    if (!hadCurrent) {
       status("分析失败", "failed");
       $("findings").replaceChildren(el("div", message, "empty"));
       $("graph").replaceChildren(el("div", "分析失败，暂无拓扑", "empty"));
+    } else {
+      status(isTrace ? "追踪失败" : "分析失败", "failed");
     }
     toast(message);
   };
@@ -61,9 +65,29 @@ function displayTable(chainName) {
   $("chain").disabled = !names.length;
   drawTable(table, current.report.parseDiagnostics.length > 0);
 }
-function selectTable(tableName) {
-  $("table").value = tableName;
-  $("table").onchange();
+function selectTable(tableName, targetLine) {
+  const select = $("table");
+  const tables = current?.tables || [];
+  let chosen = -1;
+  if (typeof targetLine === "number" && tables.length) {
+    for (let i = 0; i < tables.length; i++) {
+      if (tables[i].name !== tableName) continue;
+      const lines = tables[i].chains.map(c => c.line).filter(n => typeof n === "number");
+      const start = lines.length ? Math.max(1, Math.min(...lines) - 1) : 1;
+      let nextStart = Infinity;
+      for (let j = i + 1; j < tables.length; j++) {
+        const nextLines = tables[j].chains.map(c => c.line).filter(n => typeof n === "number");
+        if (nextLines.length) { nextStart = Math.max(1, Math.min(...nextLines) - 1); break; }
+      }
+      if (targetLine >= start && targetLine < nextStart) { chosen = i; break; }
+      if (chosen < 0) chosen = i;
+    }
+  } else {
+    chosen = tables.findIndex(t => t.name === tableName);
+  }
+  if (chosen < 0) return;
+  select.selectedIndex = chosen;
+  select.onchange();
 }
 function analyze(withTrace, afterAnalysis) {
   const input = { rules:editor.value, family };
@@ -121,6 +145,7 @@ function invalidatePacket() {
   if (current) {
     delete current.input.packet;
     current.report.traces = [];
+    if (!job && $("state").textContent === "追踪失败") status("分析完成", "ready");
   }
   renderTrace();
   showInterfaces();

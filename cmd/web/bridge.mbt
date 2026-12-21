@@ -122,9 +122,11 @@ fn checked_rules(raw : String) -> String raise RequestError {
 fn check_name(name : String) -> Unit raise RequestError {
   guard !name.is_empty() &&
     name.char_length() <= 128 &&
-    !name.any(@terminal.is_control) else {
+    !name.any(c => {
+      @terminal.is_control(c) || c == ' ' || c == '\t' || c.to_int() == 0x00A0
+    }) else {
     raise Invalid(
-      "表、链、目标或接口名称须为 1 到 128 个字符，不能包含控制字符",
+      "表、链、目标或接口名称须为 1 到 128 个字符，不能包含控制字符或空白",
     )
   }
 }
@@ -196,6 +198,16 @@ fn table_graph(table : @lib.Table) -> Json raise RequestError {
       "count": Json::number(chain.rules.length().to_double()),
     })
     for rule in chain.rules {
+      for flag in rule.unmodeled_flags {
+        guard flag.char_length() <= 128 else {
+          raise Invalid("选项名称不能超过 128 个字符")
+        }
+      }
+      for mod_name in rule.unmodeled_modules {
+        guard mod_name.char_length() <= 128 else {
+          raise Invalid("扩展模块名称不能超过 128 个字符")
+        }
+      }
       if rule.in_iface is Some(name) {
         check_name(name)
       }

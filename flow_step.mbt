@@ -96,6 +96,15 @@ fn include_opaque_skip(
     let (all, ov2) = append_probe_boxes(first, matched.possible.boxes)
     if ov1 || ov2 {
       st.overflow_may_return = true
+      st.returned.possible.add_evidence(
+        st.remaining.possible.reasons,
+        st.remaining.possible.span,
+      )
+      st.returned.possible.add_evidence(
+        matched.exact.reasons,
+        matched.exact.span,
+      )
+      st.returned.possible.add_evidence([reason], Some(rule.span))
     }
     skipped.possible.boxes = all
     skipped.possible.add_evidence(
@@ -275,9 +284,12 @@ fn accept_matched(
       matched.possible.boxes,
     )
     let entries = make_accepted_boxes(boxes, false, rule.span)
-    let (all, ov2) = append_accepted_boxes(accepted.unknown, entries)
+    let (all, ov2_exp, ov2_any) = append_accepted_boxes(
+      accepted.unknown,
+      entries,
+    )
     accepted.unknown = all
-    if ov1 || ov2 {
+    if ov1 || ov2_exp || ov2_any {
       accepted.overflow_unknown = true
     }
     accepted.unknown_reasons = merge_flow_reasons(
@@ -304,10 +316,16 @@ fn accept_matched(
       rule.has_explicit_dst_port,
       rule.span,
     )
-    let (all, overflow) = append_accepted_boxes(dst.boxes, entries)
+    let (all, ov_exp, ov_any) = append_accepted_boxes(dst.boxes, entries)
     dst.boxes = all
-    if overflow {
+    if ov_exp || ov_any {
       accepted.note_overflow(rule.has_explicit_dst_port)
+      if !possible && !rule.has_unmodeled_match {
+        accepted.possible.note_rule(
+          ["flow region limit (\{max_probe_boxes} per bucket) exceeded"],
+          rule.span,
+        )
+      }
     }
     dst.record_match(branch, possible, rule, reason)
   }

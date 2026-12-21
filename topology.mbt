@@ -232,11 +232,12 @@ fn analyze_table_topology_diagnostics(table : Table) -> Array[Diagnostic] {
     colors.push(White)
   }
   let active_stack : Array[(Int32, Int32)] = []
+  let reported_back_edges : Map[(Int32, Int32), Bool] = Map([])
   // Visit active built-in table entry hooks first so cycle paths start from natural entry points.
   for i in 0..<n {
     if table.chains[i].is_builtin_entry(table.name) && colors[i] is White {
       dfs_detect_cycles(
-        table, chain_index, colors, active_stack, i, diagnostics,
+        table, chain_index, colors, active_stack, reported_back_edges, i, diagnostics,
       )
     }
   }
@@ -244,7 +245,7 @@ fn analyze_table_topology_diagnostics(table : Table) -> Array[Diagnostic] {
   for i in 0..<n {
     if colors[i] is White {
       dfs_detect_cycles(
-        table, chain_index, colors, active_stack, i, diagnostics,
+        table, chain_index, colors, active_stack, reported_back_edges, i, diagnostics,
       )
     }
   }
@@ -368,6 +369,7 @@ fn dfs_detect_cycles(
   chain_index : Map[String, Int32],
   colors : Array[VisitColor],
   active_stack : Array[(Int32, Int32)],
+  reported_back_edges : Map[(Int32, Int32), Bool],
   root : Int32,
   diagnostics : Array[Diagnostic],
 ) -> Unit {
@@ -395,19 +397,23 @@ fn dfs_detect_cycles(
         active_stack.push((v_idx, 0))
       }
       Gray => {
-        let cycle_path = format_cycle_path(table, active_stack, v_idx)
-        let target_chain = table.chains[v_idx]
-        diagnostics.push({
-          code: "FW004",
-          severity: Error,
-          table: table.name,
-          chain: chain.name,
-          line: rule.line,
-          span: rule.span,
-          related_line: Some(target_chain.span.line),
-          related_span: Some(target_chain.span),
-          message: "chain jump cycle detected: \{cycle_path}",
-        })
+        let edge_key = (u_idx, v_idx)
+        if !reported_back_edges.contains(edge_key) {
+          reported_back_edges[edge_key] = true
+          let cycle_path = format_cycle_path(table, active_stack, v_idx)
+          let target_chain = table.chains[v_idx]
+          diagnostics.push({
+            code: "FW004",
+            severity: Error,
+            table: table.name,
+            chain: chain.name,
+            line: rule.line,
+            span: rule.span,
+            related_line: Some(target_chain.span.line),
+            related_span: Some(target_chain.span),
+            message: "chain jump cycle detected: \{cycle_path}",
+          })
+        }
       }
       Black => ()
     }

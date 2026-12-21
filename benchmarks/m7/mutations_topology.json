@@ -56,8 +56,8 @@
   {
     "id": "topology-dfs-ignore-gray",
     "file": "topology.mbt",
-    "before": "Gray => {\n        let cycle_path = format_cycle_path(table, active_stack, v_idx)",
-    "after": "Gray => if false {\n        let cycle_path = format_cycle_path(table, active_stack, v_idx)"
+    "before": "Gray => {\n        let edge_key = (u_idx, v_idx)",
+    "after": "Gray => if false {\n        let edge_key = (u_idx, v_idx)"
   },
   {
     "id": "topology-cycle-format-ellipsis",

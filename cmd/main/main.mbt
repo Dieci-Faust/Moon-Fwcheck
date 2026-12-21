@@ -102,13 +102,20 @@ fn meets_threshold(level : @lib.Severity, threshold : @lib.Severity?) -> Bool {
 ///|
 /// These names can be repeated for every visit to a chain or back edge.
 /// Reject oversized symbols before building paths, without limiting comments.
-fn validate_symbols(policy : @lib.PolicyFile) -> Unit raise CliError {
+fn validate_symbols(
+  policy : @lib.PolicyFile,
+  query : Query?,
+) -> Unit raise CliError {
   fn check(name : String) -> Unit raise CliError {
     if name.char_length() > 128 {
       raise Invalid(
-        "table, chain, target and interface names are limited to 128 characters",
+        "table, chain, target, interface, module and option names are limited to 128 characters",
       )
     }
+  }
+  if query is Some(q) {
+    check(q.table)
+    check(q.chain)
   }
   for table in policy.tables {
     check(table.name)
@@ -123,6 +130,12 @@ fn validate_symbols(policy : @lib.PolicyFile) -> Unit raise CliError {
         }
         if rule.out_iface is Some(name) {
           check(name)
+        }
+        for flag in rule.unmodeled_flags {
+          check(flag)
+        }
+        for mod_name in rule.unmodeled_modules {
+          check(mod_name)
         }
       }
     }
@@ -140,7 +153,7 @@ fn evaluate(opts : Options, rules : String) -> (String, Int32) raise CliError {
     parsed.policy.tables.all(t => t.chains.is_empty()) {
     raise Invalid("no policy found in input")
   }
-  validate_symbols(parsed.policy)
+  validate_symbols(parsed.policy, opts.query)
   let diagnostics = @lib.analyze_policy(parsed.policy)
   let traces = match opts.query {
     None => []
@@ -213,7 +226,15 @@ async fn main {
       2
     }
     err => {
-      eprintln("moon-fwcheck: I/O failure: \{err}")
+      let clean = StringBuilder::StringBuilder()
+      for c in err.to_string() {
+        if @terminal.is_control(c) {
+          clean.write_string("\\u{\{c.to_int().to_string(radix=16)}}")
+        } else {
+          clean.write_char(c)
+        }
+      }
+      eprintln("moon-fwcheck: I/O failure: \{clean.to_string()}")
       2
     }
   }
