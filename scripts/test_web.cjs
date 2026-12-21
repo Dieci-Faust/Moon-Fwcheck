@@ -133,14 +133,20 @@ async function checkInteractions(page) {
   // Crossing the line limit switches to plain text and invalidates the report.
   // Correcting it should restore syntax, navigation and the final trace step.
   const long = "*filter\n:INPUT DROP [0:0]\n" + "-A INPUT -j LOG\n".repeat(120) + "COMMIT\n";
-  await page.fill("#rules", long + "#\n".repeat(1878));
+  // Chromium can spend over six seconds inserting 2,001 lines on a CI
+  // runner. Give only this paste extra time, before analysis is requested.
+  await page.fill("#rules", long + "#\n".repeat(1878), {timeout:20000});
   assert.equal(await page.textContent("#position"), "行 2002，列 1");
+  assert.equal(await page.locator("#codebox.plain").count(), 1);
   await click("#analyze");
   await page.waitForSelector("#state.failed");
+  assert.match(await page.textContent("#findings"), /规则不能超过 2000 行/);
   assert(await page.isDisabled("#copy"));
   assert(await page.isDisabled("#expand"));
   assert.match(await page.textContent("#graph"), /分析失败/);
   await page.fill("#rules", long);
+  assert.equal(await page.locator("#codebox.plain").count(), 0);
+  assert.equal(await page.locator("#paint > div").count(), long.split("\n").length);
   await click("#trace");
   await page.waitForSelector("#verdict[data-result=DROP]");
   assert(await page.isEnabled("#expand"));
