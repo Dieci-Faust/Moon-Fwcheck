@@ -1,0 +1,74 @@
+[
+  {
+    "id": "report-text-escape-control",
+    "file": "report.mbt",
+    "before": "if !value.any(@terminal.is_control) {\n    return value\n  }",
+    "after": "return value"
+  },
+  {
+    "id": "report-sarif-info-level",
+    "file": "report.mbt",
+    "before": "let level = if d.severity == Info { \"note\" } else { d.severity.to_string() }",
+    "after": "let level = d.severity.to_string()"
+  },
+  {
+    "id": "report-sarif-related-line",
+    "file": "report.mbt",
+    "before": "if related_region is Some(region) {\n      let related = sarif_location(source_uri, Some(region))",
+    "after": "if false && related_region is Some(region) {\n      let related = sarif_location(source_uri, Some(region))"
+  },
+  {
+    "id": "report-sarif-end-column",
+    "file": "report.mbt",
+    "before": "region[\"endColumn\"] = Json::number(\n        span.col.to_double() + span.len.to_double(),\n      )",
+    "after": "region[\"endColumn\"] = Json::number(span.col.to_double())"
+  },
+  {
+    "id": "report-sarif-trace-kind",
+    "file": "report.mbt",
+    "before": "RuleVerdict(_) | DefaultPolicy(_) => \"informational\"",
+    "after": "RuleVerdict(_) => \"informational\""
+  },
+  {
+    "id": "report-sarif-codeflows",
+    "file": "report.mbt",
+    "before": "if !trace.steps.is_empty() {\n    let locations : Array[Json] = []",
+    "after": "if false && !trace.steps.is_empty() {\n    let locations : Array[Json] = []"
+  },
+  {
+    "id": "report-json-incomplete-reason",
+    "file": "report.mbt",
+    "before": "MissingCommit => \"missingCommit\"\n          ParseErrors => \"parseErrors\"",
+    "after": "MissingCommit => \"parseErrors\"\n          ParseErrors => \"parseErrors\""
+  },
+  {
+    "id": "report-lexer-midword-hash",
+    "file": "lexer.mbt",
+    "before": "if c == '#' && line_start {",
+    "after": "if c == '#' {"
+  },
+  {
+    "id": "report-lexer-crlf-advance",
+    "file": "lexer.mbt",
+    "before": "if c == '\\r' && i + 1 < n && chars[i + 1] == '\\n' {\n        i += 2",
+    "after": "if c == '\\r' && i + 1 < n && chars[i + 1] == '\\n' {\n        i += 1"
+  },
+  {
+    "id": "report-lexer-escaped-quote",
+    "file": "lexer.mbt",
+    "before": "if next == '\"' || next == '\\\\' {",
+    "after": "if next == '\\\\' {"
+  },
+  {
+    "id": "report-lexer-single-dash-word",
+    "file": "lexer.mbt",
+    "before": "if c == '-' && text.length() >= 2 {",
+    "after": "if c == '-' && text.length() >= 1 {"
+  },
+  {
+    "id": "report-lexer-empty-table-name",
+    "file": "lexer.mbt",
+    "before": "if name.length() == 0 {\n        errors.push({ message: \"empty table name after '*'\", span, })",
+    "after": "if false {\n        errors.push({ message: \"empty table name after '*'\", span, })"
+  }
+]

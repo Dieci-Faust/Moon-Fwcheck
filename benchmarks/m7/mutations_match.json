@@ -1,0 +1,86 @@
+[
+  {
+    "id": "match-portset-adjacent-merge",
+    "file": "match_space.mbt",
+    "before": "if next.start <= cur.end + 1 {",
+    "after": "if next.start <= cur.end {"
+  },
+  {
+    "id": "match-portrange-overlaps-end",
+    "file": "match_space.mbt",
+    "before": "self.start <= other.end && other.start <= self.end",
+    "after": "self.start < other.end && other.start < self.end"
+  },
+  {
+    "id": "match-ipv4-overlaps-end",
+    "file": "ipv4.mbt",
+    "before": "self.start <= other.end && other.start <= self.end",
+    "after": "self.start < other.end && other.start < self.end"
+  },
+  {
+    "id": "match-ipv4-no-leading-zero",
+    "file": "ipv4.mbt",
+    "before": "if idx == 0 && c == '0' && part.length() > 1 {",
+    "after": "if false && idx == 0 && c == '0' && part.length() > 1 {"
+  },
+  {
+    "id": "match-ipv4-prefix-0",
+    "file": "ipv4.mbt",
+    "before": "if self.prefix_len == 0 {\n    return { start: 0U, end: 0xFFFFFFFFU, }\n  }",
+    "after": "if self.prefix_len == 0 {\n    return { start: 0U, end: 0U, }\n  }"
+  },
+  {
+    "id": "match-ipv4-to-cidr-32",
+    "file": "ipv4.mbt",
+    "before": "if self.start == self.end {\n    return Some({ addr: { value: self.start, }, prefix_len: 32, })\n  }",
+    "after": "if false {\n    return Some({ addr: { value: self.start, }, prefix_len: 32, })\n  }"
+  },
+  {
+    "id": "match-ipv6-prefix-64",
+    "file": "ipv6.mbt",
+    "before": "if prefix_len == 64 {\n    if self.start.hi == self.end.hi &&\n      self.start.lo == 0UL &&\n      self.end.lo == all_ones {",
+    "after": "if prefix_len == 64 {\n    if self.start.hi == self.end.hi &&\n      self.start.lo == 0UL &&\n      false {"
+  },
+  {
+    "id": "match-ipv6-prefix-64-range",
+    "file": "ipv6.mbt",
+    "before": "if self.prefix_len == 64 {\n    return {\n      start: { hi: self.addr.hi, lo: 0UL, },\n      end: { hi: self.addr.hi, lo: all_ones, },\n    }\n  }",
+    "after": "if self.prefix_len == 64 {\n    return {\n      start: { hi: self.addr.hi, lo: 0UL, },\n      end: { hi: self.addr.hi, lo: 0UL, },\n    }\n  }"
+  },
+  {
+    "id": "match-ipv6-clz-diff-hi-zero",
+    "file": "ipv6.mbt",
+    "before": "64 + (self.start.lo ^ self.end.lo).clz()",
+    "after": "63 + (self.start.lo ^ self.end.lo).clz()"
+  },
+  {
+    "id": "match-ipv6-missing-gt-zero",
+    "file": "ipv6.mbt",
+    "before": "let missing = 8 - left.length() - right.length()\n    if missing < 1 {",
+    "after": "let missing = 8 - left.length() - right.length()\n    if missing < 0 {"
+  },
+  {
+    "id": "match-space-same-family",
+    "file": "match_space.mbt",
+    "before": "if !src_ip.same_family(dst_ip) {\n    return None\n  }",
+    "after": "if false {\n    return None\n  }"
+  },
+  {
+    "id": "match-space-nonport-proto-reject",
+    "file": "match_space.mbt",
+    "before": "if !proto.supports_ports() && (!src_port.is_any() || !dst_port.is_any()) {",
+    "after": "if !proto.supports_ports() && (!src_port.is_any() && !dst_port.is_any()) {"
+  },
+  {
+    "id": "match-space-any-ports-overlap",
+    "file": "match_space.mbt",
+    "before": "if !common_proto.supports_ports() &&\n    !(self.src_port.is_any() &&\n    self.dst_port.is_any() &&\n    other.src_port.is_any() &&\n    other.dst_port.is_any()) {",
+    "after": "if false && !common_proto.supports_ports() &&\n    !(self.src_port.is_any() &&\n    self.dst_port.is_any() &&\n    other.src_port.is_any() &&\n    other.dst_port.is_any()) {"
+  },
+  {
+    "id": "match-space-contains-src-port",
+    "file": "match_space.mbt",
+    "before": "self.src_port.contains(other.src_port) &&\n  self.dst_port.contains(other.dst_port)",
+    "after": "self.dst_port.contains(other.dst_port)"
+  }
+]

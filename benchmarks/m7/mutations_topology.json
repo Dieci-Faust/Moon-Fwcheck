@@ -1,0 +1,86 @@
+[
+  {
+    "id": "topology-ext-only-jump",
+    "file": "topology.mbt",
+    "before": "if action is Jump(_) && is_builtin_target_extension(target) {",
+    "after": "if is_builtin_target_extension(target) {"
+  },
+  {
+    "id": "topology-builtin-target-check",
+    "file": "topology.mbt",
+    "before": "if is_builtin_chain_in_table(table.name, target) {\n    TopoInvalidBuiltin",
+    "after": "if false {\n    TopoInvalidBuiltin"
+  },
+  {
+    "id": "topology-incomplete-severity",
+    "file": "topology.mbt",
+    "before": "fn topology_missing_info_severity(\n  default_severity : Severity,\n  incomplete_reason : String?,\n) -> Severity {\n  match incomplete_reason {\n    Some(_) => Info\n    None => default_severity\n  }\n}",
+    "after": "fn topology_missing_info_severity(\n  default_severity : Severity,\n  incomplete_reason : String?,\n) -> Severity {\n  let _ = incomplete_reason\n  default_severity\n}"
+  },
+  {
+    "id": "topology-skip-orphan-dfs",
+    "file": "topology.mbt",
+    "before": "// Also inspect remaining unvisited custom chains to catch disconnected cycles.\n  for i in 0..<n {\n    if colors[i] is White {",
+    "after": "// Also inspect remaining unvisited custom chains to catch disconnected cycles.\n  for i in 0..<0 {\n    if colors[i] is White {"
+  },
+  {
+    "id": "topology-entry-hooks-first",
+    "file": "topology.mbt",
+    "before": "if table.chains[i].is_builtin_entry(table.name) && colors[i] is White {",
+    "after": "if false && colors[i] is White {"
+  },
+  {
+    "id": "topology-orphan-check",
+    "file": "topology.mbt",
+    "before": "if !chain.is_builtin_entry(table.name) && !reachable[i] {",
+    "after": "if !chain.is_builtin_entry(table.name) && false {"
+  },
+  {
+    "id": "topology-inbound-table-filter",
+    "file": "topology.mbt",
+    "before": "if table.name != \"filter\" && table.name != \"security\" {",
+    "after": "if table.name != \"filter\" {"
+  },
+  {
+    "id": "topology-inbound-exclude-output",
+    "file": "topology.mbt",
+    "before": "(chain.name == \"INPUT\" || chain.name == \"FORWARD\")",
+    "after": "(chain.name == \"INPUT\" || chain.name == \"FORWARD\" || chain.name == \"OUTPUT\")"
+  },
+  {
+    "id": "topology-dfs-mark-black",
+    "file": "topology.mbt",
+    "before": "if next_rule == chain.rules.length() {\n      colors[u_idx] = Black",
+    "after": "if next_rule == chain.rules.length() {\n      colors[u_idx] = Gray"
+  },
+  {
+    "id": "topology-dfs-ignore-gray",
+    "file": "topology.mbt",
+    "before": "Gray => {\n        let cycle_path = format_cycle_path(table, active_stack, v_idx)",
+    "after": "Gray => if false {\n        let cycle_path = format_cycle_path(table, active_stack, v_idx)"
+  },
+  {
+    "id": "topology-cycle-format-ellipsis",
+    "file": "topology.mbt",
+    "before": "active_stack.length() - start_pos < 64",
+    "after": "active_stack.length() - start_pos < 63"
+  },
+  {
+    "id": "topology-jump-builtin-severity",
+    "file": "topology.mbt",
+    "before": "TopoInvalidBuiltin =>\n              diagnostics.push({\n                code: \"FW005\",\n                severity: Error,\n                table: table.name,\n                chain: chain.name,\n                line: rule.line,\n                span: rule.span,\n                related_line: None,\n                related_span: None,\n                message: \"jump cannot target built-in chain '\\{target}' in table '*\\{table.name}'\",",
+    "after": "TopoInvalidBuiltin =>\n              diagnostics.push({\n                code: \"FW005\",\n                severity: topology_missing_info_severity(Error, incomplete_reason),\n                table: table.name,\n                chain: chain.name,\n                line: rule.line,\n                span: rule.span,\n                related_line: None,\n                related_span: None,\n                message: \"jump cannot target built-in chain '\\{target}' in table '*\\{table.name}'\","
+  },
+  {
+    "id": "topology-goto-missing-uses-ext",
+    "file": "topology.mbt",
+    "before": "Goto(target) =>\n          // Per `iptables(8)`, `-g/--goto` only targets user-defined chains\n          // (never built-in chains or target extensions).\n          match\n            classify_topology_target(table, chain_index, rule.action, target) {",
+    "after": "Goto(target) =>\n          // Per `iptables(8)`, `-g/--goto` only targets user-defined chains\n          // (never built-in chains or target extensions).\n          match\n            classify_topology_target(table, chain_index, Jump(target), target) {"
+  },
+  {
+    "id": "topology-bfs-goto-included",
+    "file": "topology.mbt",
+    "before": "match rule.action {\n        Jump(target) | Goto(target) =>\n          match\n            classify_topology_target(table, chain_index, rule.action, target) {",
+    "after": "match rule.action {\n        Jump(target) =>\n          match\n            classify_topology_target(table, chain_index, rule.action, target) {"
+  }
+]

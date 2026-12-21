@@ -350,17 +350,21 @@ async function checkFw008Grouping(page, download) {
         { code:"FW008", severity:"info", table:"filter", chain:"FORWARD", line:1, span:{line:1, column:1, length:2}, relatedLine:null,
           message:"flow evaluation step budget (10/10 steps, cache_hits=0, candidate_visits=0, occlusion_cmp=0, overlap_cmp=0) exceeded in table 'filter'; remaining control-flow paths were truncated and require manual review" },
         { code:"FW005", severity:"info", table:"filter", chain:"FORWARD", line:14, span:{line:14, column:1, length:2}, relatedLine:null,
-          message:"table '*filter' is incomplete (missing COMMIT); requires manual review on the complete policy: target chain 'MISS' not found" },
-        { code:"FW008", severity:"info", table:"filter", chain:"FORWARD", line:15, span:{line:15, column:1, length:2}, relatedLine:null,
-          message:"worldwide ACCEPT (0.0.0.0/0) touching sensitive port(s) [not-a-service] is gated by unmodeled condition(s) [-i br-z]; manual review required to rule out bypass" },
+          message:"worldwide ACCEPT (0.0.0.0/0) touching sensitive port(s) [22/SSH, 3306/MySQL] is gated by unmodeled condition(s) [-i br-f1]; manual review required to rule out bypass" },
+        { code:"FW005", severity:"info", table:"filter", chain:"FORWARD", line:15, span:{line:15, column:1, length:2}, relatedLine:null,
+          message:"worldwide ACCEPT (0.0.0.0/0) touching sensitive port(s) [22/SSH, 3306/MySQL] is gated by unmodeled condition(s) [-i br-f2]; manual review required to rule out bypass" },
+        { code:"FW008", severity:"info", table:"filter", chain:"FORWARD", line:16, span:{line:16, column:1, length:2}, relatedLine:null,
+          message:"worldwide ACCEPT (0.0.0.0/0) touching sensitive port(s) [not-a-service] is gated by unmodeled condition(s) [-i br-z1]; manual review required to rule out bypass" },
+        { code:"FW008", severity:"info", table:"filter", chain:"FORWARD", line:17, span:{line:17, column:1, length:2}, relatedLine:null,
+          message:"worldwide ACCEPT (0.0.0.0/0) touching sensitive port(s) [not-a-service] is gated by unmodeled condition(s) [-i br-z2]; manual review required to rule out bypass" },
       ],
     }, [{name:"filter", chains:[]}]);
   });
   assert.equal(await page.locator(".finding-group").count(), 1);
   assert.equal(await page.locator(".group-count").textContent(), "2 条");
-  assert.equal(await page.locator("#findings > .finding").count(), 3);
+  assert.equal(await page.locator("#findings > .finding").count(), 5);
   assert.match(await page.locator(".finding.child").first().textContent(), /关联 L5/);
-  assert.equal(await text("#totals"), "5提示");
+  assert.equal(await text("#totals"), "7提示");
 
     // Clean reset when switching back to examples without FW008 groups.
     await example("SSH", "ACCEPT");

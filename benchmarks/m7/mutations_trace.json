@@ -1,0 +1,98 @@
+[
+  {
+    "id": "trace-packet-empty-iface",
+    "file": "trace.mbt",
+    "before": "in_iface == Some(\"\") ||\n    out_iface == Some(\"\")",
+    "after": "in_iface == Some(\"\") && out_iface == Some(\"\")"
+  },
+  {
+    "id": "trace-packet-icmp-family",
+    "file": "trace.mbt",
+    "before": "(V4(_), Icmpv6) | (V6(_), Icmp) => None",
+    "after": "(V4(_), Icmpv6) => None"
+  },
+  {
+    "id": "trace-missing-commit",
+    "file": "trace.mbt",
+    "before": "if !selected_table.committed {\n    return finish(\n      IncompletePolicy(MissingCommit),",
+    "after": "if false {\n    return finish(\n      IncompletePolicy(MissingCommit),"
+  },
+  {
+    "id": "trace-parse-errors",
+    "file": "trace.mbt",
+    "before": "if selected_table.has_parse_errors {\n    return finish(\n      IncompletePolicy(ParseErrors),",
+    "after": "if false {\n    return finish(\n      IncompletePolicy(ParseErrors),"
+  },
+  {
+    "id": "trace-step-limit-lt",
+    "file": "trace.mbt",
+    "before": "while steps.length() < max_steps {",
+    "after": "while steps.length() <= max_steps {"
+  },
+  {
+    "id": "trace-return-history-clear",
+    "file": "trace.mbt",
+    "before": "for name in frame.history {\n              active.remove(name)\n            }",
+    "after": "active.remove(frame.chain.name)"
+  },
+  {
+    "id": "trace-goto-history",
+    "file": "trace.mbt",
+    "before": "frame.history.push(target)\n          frame.history",
+    "after": "[target]"
+  },
+  {
+    "id": "trace-builtin-target",
+    "file": "trace.mbt",
+    "before": "if is_builtin_chain_in_table(table, target) {\n          return finish(InvalidTarget(target), chain.name, Some(span))",
+    "after": "if false {\n          return finish(InvalidTarget(target), chain.name, Some(span))"
+  },
+  {
+    "id": "trace-extension-only-jump",
+    "file": "trace.mbt",
+    "before": "if action is Jump(_) &&\n              is_builtin_target_extension(target) {",
+    "after": "if is_builtin_target_extension(target) {"
+  },
+  {
+    "id": "trace-loop-check",
+    "file": "trace.mbt",
+    "before": "if active.contains(target) {\n          return finish(Loop(target), chain.name, Some(span))",
+    "after": "if false {\n          return finish(Loop(target), chain.name, Some(span))"
+  },
+  {
+    "id": "trace-tuple-mismatch-shortcircuit",
+    "file": "trace.mbt",
+    "before": "if tuple_status is TupleMismatch {\n    return Skipped(rule.action)\n  }",
+    "after": "if false {\n    return Skipped(rule.action)\n  }"
+  },
+  {
+    "id": "trace-iface-mismatch-skip",
+    "file": "trace.mbt",
+    "before": "if in_match == Some(false) || out_match == Some(false) {",
+    "after": "if in_match == Some(false) && out_match == Some(false) {"
+  },
+  {
+    "id": "trace-unmodeled-match-guard",
+    "file": "trace.mbt",
+    "before": "!rule.has_unmodeled_match &&\n    tuple_status is TupleMatch",
+    "after": "tuple_status is TupleMatch"
+  },
+  {
+    "id": "trace-ip-negate-cross-family",
+    "file": "trace.mbt",
+    "before": "_ => return false\n  }\n  raw != negated",
+    "after": "_ => false\n  }\n  raw != negated"
+  },
+  {
+    "id": "trace-ip-upper-bound",
+    "file": "trace.mbt",
+    "before": "(V4(r), V4(a)) => r.start <= a.value && a.value <= r.end",
+    "after": "(V4(r), V4(a)) => r.start <= a.value && a.value < r.end"
+  },
+  {
+    "id": "trace-negate-proto-check",
+    "file": "trace.mbt",
+    "before": "if !unknown_proto && m.proto.contains(packet.proto) == rule.negate_proto {",
+    "after": "if !unknown_proto && !m.proto.contains(packet.proto) {"
+  }
+]
