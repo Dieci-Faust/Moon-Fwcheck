@@ -1,4 +1,57 @@
 ///|
+test "a full child preserves the scope and provenance of omitted accepts" {
+  let incoming : ProbeBox = {
+    src_ip: IpRange::any_v4(),
+    dst_ip: IpRange::any_v4(),
+    src_port: PortSet::any(),
+    ifaces: [],
+  }
+  // Adjacent source ports leave just one tail, but each ACCEPT needs a
+  // separate evidence slot. An unmodeled edge cannot invent a service name.
+  for
+    (edge, dst, unmodeled) in [
+      ("", "", false),
+      ("", "--dport 22", false),
+      ("-m limit --limit 1/min", "", true),
+      ("-m limit --limit 1/min", "--dport 22", true),
+    ] {
+    let rules = StringBuilder::StringBuilder()
+    rules.write_string("*filter\n:INPUT DROP\n:C -\n-A INPUT \{edge} -j C\n")
+    for i in 0..<=max_probe_boxes {
+      rules.write_string("-A C -p tcp --sport \{i} \{dst} -j ACCEPT\n")
+    }
+    rules.write_string("COMMIT\n")
+    let parsed = parse_iptables_v4(rules.to_string())
+    assert_eq(parsed.diagnostics, [])
+    let table = parsed.policy.tables[0]
+    let result = eval_chain_for_flow(
+      Some(table),
+      table.chains[0],
+      [incoming],
+      Tcp,
+      22,
+      ["INPUT"],
+      new_flow_eval_budget(1000),
+    )
+    let accepted = result.accepted
+    let explicit = dst != ""
+    assert_eq(accepted.overflow_explicit, explicit)
+    assert_eq(accepted.overflow_any, !unmodeled && !explicit)
+    assert_eq(accepted.overflow_unknown, unmodeled && !explicit)
+    let entries = if !unmodeled {
+      accepted.exact.boxes
+    } else if explicit {
+      accepted.possible.boxes
+    } else {
+      accepted.unknown
+    }
+    assert_eq(entries.length(), max_probe_boxes)
+    assert_eq(entries[0].spans[0].line, 5)
+    assert_eq(entries[max_probe_boxes - 1].spans[0].line, 4 + max_probe_boxes)
+  }
+}
+
+///|
 test "uncommitted policy downgrades explicit evidence before the table notice" {
   let source = "*filter\n:INPUT DROP\n-A INPUT -p tcp --dport 22 -j ACCEPT\n"
   let complete = analyze_policy(parse_iptables_v4(source + "COMMIT\n").policy)
@@ -97,7 +150,7 @@ test "shared step limit leaves switched axes intact when the second entry alread
 }
 
 ///|
-test "a cached child keeps exact, conditional and opaque destination evidence separate" {
+test "a cached child keeps exact, conditional and unmodeled destination evidence separate" {
   let rules =
     #|*filter
     #|:INPUT DROP

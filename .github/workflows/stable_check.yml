@@ -69,6 +69,7 @@ jobs:
           git diff --exit-code a91052c93dd3eb0881a28e608c5b683d1f0d1899 -- pkg.generated.mbti
           python3 scripts/check_source.py
           python3 benchmarks/m7/preflight.py --current --build-only
+          python3 benchmarks/m7/check_flow.py
 
       - name: Compare full reports with M6 and v0.1.0 and check long chains against Python
         if: runner.os == 'Linux'
