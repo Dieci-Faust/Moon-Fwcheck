@@ -5,6 +5,13 @@ This is a [MoonBit](https://docs.moonbitlang.com) project.
 You can browse and install extra skills here:
 <https://github.com/moonbitlang/skills>
 
+## MoonBit monthly contest
+
+The maintainer requires every final submission to be green. After an authorized
+push, verify that the exact commit on `main` passed the Windows, macOS and Linux
+checks and the Pages deployment. Include its SHA and Actions run link in the
+handoff. See [agent.md](agent.md) for the submission checklist.
+
 ## Project Structure
 
 - MoonBit packages are organized per directory; each directory contains a

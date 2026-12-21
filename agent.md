@@ -1,5 +1,11 @@
 # Moon-Fwcheck 开发交接
 
+> **MoonBit 月赛提交要求（项目维护者指定）**
+>
+> 每次最终提交必须全绿。推送后核对远端 `main` 的提交 SHA，确认[该提交的 Actions 运行](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/workflows/stable_check.yml?query=branch%3Amain)中 Windows、macOS、Linux 三项检查和 Pages 部署全部为 `success`。交付时附上 SHA 和运行链接。仅改文档也要复核新提交。
+>
+> 若有任务排队、运行中、失败、取消或跳过，先等结果或排查原因。修复后按新的 SHA 重新验收。保留历史失败记录，方便追溯。
+
 **M6.5（[#9](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/9) 下的 #10–#13）已完成实现和[变异测试复核](docs/adr-001-architecture-split.md#变异测试)。** 原测试漏检 38 个变异，新增 27 项回归后检出 70/70。所测输入未发现相对 v0.1.0 的功能回归。接手时用 `git status --short --branch` 和 `git log --oneline d9ff87f..HEAD` 核对范围，按提交查看 [main 三平台 CI 和部署](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/workflows/stable_check.yml?query=branch%3Amain)。Issue 保持开放。
 
 先读 [AGENTS.md](AGENTS.md) 的 MoonBit 开发约定。阶段目标和取舍见 [ROADMAP.md](ROADMAP.md)，复现用户操作见 [README.md](README.md)。下一项可独立推进[工作台 #14](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/14)，保留原始报告中的全部证据。M7 的不同模型复核仍单独跟踪。
@@ -48,7 +54,7 @@ python3 benchmarks/m7/preflight.py --current --build-only
 - **跨链和索引**　[JS 对照](benchmarks/m7/check_flow.py)检查 246 份双栈策略、2,950 组预算，诊断及 12 项计数与状态一致。2 次切轴后按旧索引重算，26 次切轴后耗尽预算且无需重算。完整 `preflight.py --current` 的 21 组分析计数和节点数与 [M7 记录](benchmarks/m7/measurements/after/results.jsonl)一致。
 - **测试环境**　Windows 使用 MoonBit `0.1.20261126`、Python `3.12.14`、Node.js `26.13.0`。默认 Wasm 233 项，发布构建 Wasm 233 项、Wasm GC 221 项、JS 226 项。Windows 缺 MSVC，Native 在 WSL Ubuntu 24.04 的源码快照上单独通过 228 项，工具链为 MoonBit `0.1.20261207` 和 Zig `0.14.1`。覆盖率只比较同一 Windows 工具链，发布版 **3929/4435**，拆分后 **4002/4279**，补测后 **4013/4279**。未覆盖路径见 [ADR 001](docs/adr-001-architecture-split.md#变异测试)。
 - **示例和浏览器**　Wasm、Native 分别通过 12 条 A/B/C 追踪、52 条参考追踪和 108 条长链追踪。JS 桥与 Wasm 的 28 份报告一致。图布局 7 项、Chromium 离线 10 个场景及本机项目子路径通过。
-- **浏览器超时排查**　[`af35586` 的 Linux 任务](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/50744094679/job/156585790913)在 Playwright 填入 2,001 行时超过 6 秒，尚未启动分析。[浏览器验收](scripts/test_web.cjs)只将这次输入的等待上限设为 20 秒，并核对纯文本模式、2,000 行上限提示和恢复高亮。Windows 本机同一操作约 3 秒，临时把 Chromium 测试页的 CPU 降速 3 倍后约 13 秒，两次均通过。其余操作默认 6 秒，工作台计算限制仍为 10 秒。
+- **浏览器超时已修复**　[`af35586` 的 Linux 任务](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/50744094679/job/156585790913)在 Playwright 填入 2,001 行时超过 6 秒，尚未启动分析。[`e1badcd` 的三平台检查及部署全部通过](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/50787276937)。[浏览器验收](scripts/test_web.cjs)只将这次输入的等待上限设为 20 秒，并核对纯文本模式、2,000 行上限提示和恢复高亮。Windows 本机同一操作约 3 秒，临时把 Chromium 测试页的 CPU 降速 3 倍后约 13 秒，两次均通过。其余操作默认 6 秒，工作台计算限制仍为 10 秒。
 
 ## 从哪里继续查代码
 
