@@ -1,4 +1,4 @@
-"""Compare complete Wasm release CLI outputs with the M6 baseline.
+"""Compare complete Wasm release CLI outputs with M6 or the v0.1.0 release.
 
 Run from any working directory with Python 3.10+, Git, MoonBit and the
 baseline commit available locally. No files in the source tree are replaced.
@@ -22,12 +22,18 @@ import check_web
 import crosscheck
 
 
-def export_baseline(destination):
-    archive = subprocess.check_output(
-        ["git", "archive", "--format=tar", BASELINE, "--", "moon.mod", "moon.pkg",
-         "README.md", "*.mbt", "cmd/main/moon.pkg", "internal/terminal/moon.pkg"],
-        cwd=ROOT, timeout=30,
-    )
+BASELINES = {"m6": BASELINE, "v0.1.0": "a91052c93dd3eb0881a28e608c5b683d1f0d1899"}
+
+
+def export_baseline(destination, commit):
+    try:
+        archive = subprocess.check_output(
+            ["git", "archive", "--format=tar", commit, "--", "moon.mod", "moon.pkg",
+             "README.md", "*.mbt", "cmd/main/moon.pkg", "internal/terminal/moon.pkg"],
+            cwd=ROOT, timeout=30,
+        )
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise SystemExit(f"Cannot export {commit} from local Git history: {exc}") from None
     with tarfile.open(fileobj=io.BytesIO(archive)) as tree:
         for item in tree:
             path = Path(item.name)
@@ -40,13 +46,16 @@ def export_baseline(destination):
             target.write_bytes(tree.extractfile(item).read())
 
 
-def build(directory):
-    run = subprocess.run(
-        ["moon", "build", "--target", "wasm", "--release", "--output-json", "cmd/main"],
-        cwd=directory, stdout=subprocess.PIPE, timeout=120,
-    )
+def build(directory, name):
+    try:
+        run = subprocess.run(
+            ["moon", "build", "--target", "wasm", "--release", "--output-json", "cmd/main"],
+            cwd=directory, stdout=subprocess.PIPE, timeout=120,
+        )
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise SystemExit(f"{name} Wasm build failed: {exc}") from None
     if run.returncode:
-        raise SystemExit(f"Wasm build failed in {directory}\n{run.stdout[:2000].decode(errors='replace')}")
+        raise SystemExit(f"{name} Wasm build failed\n{run.stdout[:2000].decode(errors='replace')}")
     path, = [
         m["path"] for m in map(json.loads, run.stdout.splitlines())
         if m.get("$message_type") == "artifact" and m["package"].endswith("/cmd/main")
@@ -170,46 +179,55 @@ def flow_limits():
 def compare(commands, label, rules, args, expected, fmt):
     # stdin keeps the source URI identical. Compare bytes, including
     # ordering, all spans, descriptions, related evidence and stop reasons.
+    def failure(reason):
+        return SystemExit(f"{' vs '.join(commands)}: {label} {fmt} {reason}\n"
+                          f"args: {args!r}\nstdin: {ascii(rules)}")
+
     results = []
-    for command in commands:
+    for name, command in commands.items():
         try:
             proc = subprocess.run(
                 [*command, *args, "--format", fmt], input=rules.encode(), cwd=ROOT,
                 capture_output=True, timeout=15,
             )
         except subprocess.TimeoutExpired:
-            raise SystemExit(f"{label} {fmt} {command[1]} exceeded 15 seconds") from None
+            raise failure(f"{name} exceeded 15 seconds") from None
+        results.append(proc)
+    exits = f"expected exit {expected}, got {results[0].returncode} / {results[1].returncode}"
+    for name, proc in zip(commands, results):
         if proc.returncode != expected or proc.stderr or not proc.stdout:
-            raise SystemExit(f"{label} {fmt} {command[1]}: expected exit {expected}, "
-                             f"got {proc.returncode}: {proc.stderr[:300]!r}")
-        results.append(proc.stdout)
-    before, after = results
+            raise failure(f"{name}: {exits}, stdout size={len(proc.stdout)}, "
+                          f"stderr={proc.stderr[:300]!r}")
+    before, after = (proc.stdout for proc in results)
     if before != after:
         pos = next((i for i, (a, b) in enumerate(zip(before, after)) if a != b),
                    min(len(before), len(after)))
         window = slice(max(0, pos - 80), pos + 120)
-        raise SystemExit(f"{label} {fmt} mismatch at byte {pos}\n"
-                         f"baseline: {before[window]!r}\ncheckout: {after[window]!r}")
+        raise failure(f"mismatch at byte {pos} ({exits})\n"
+                      f"baseline: {before[window]!r}\ncheckout: {after[window]!r}")
     return before
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--baseline", choices=BASELINES, default="m6",
+                        help="compare with m6 (default, pre-M7) or v0.1.0 (pre-refactor)")
     parser.add_argument("--extended", action="store_true",
                         help="also compare all probes from the 160-policy M5 run")
     options = parser.parse_args()
+    commit = BASELINES[options.baseline]
     output = ROOT / "_build"
     output.mkdir(exist_ok=True)
     counts = Counter()
     with tempfile.TemporaryDirectory(dir=output) as folder:
-        export_baseline(Path(folder))
-        commands = build(Path(folder)), build(ROOT)
+        export_baseline(Path(folder), commit)
+        commands = {commit[:7]: build(Path(folder), commit), "checkout": build(ROOT, "checkout")}
         formats = ("json", "text", "sarif")
         for label, rules, message in flow_limits():
             for fmt in formats:
                 report = compare(commands, label, rules, ["analyze", "-"], 0, fmt)
                 if message not in report:
-                    raise SystemExit(f"{label} {fmt} did not exercise the FW008 counters")
+                    raise SystemExit(f"{commit[:7]} {label} {fmt} did not exercise the FW008 counters")
                 counts[fmt] += 1
         for label, rules, packet, status in check_web.cases():
             for fmt in formats:
@@ -222,7 +240,7 @@ def main():
             for label, rules, args, status in group:
                 compare(commands, label, rules, args, status, "json")
                 counts["json"] += 1
-    print(f"PASS {BASELINE[:7]} vs checkout: {counts.total()} identical Wasm reports {dict(counts)}")
+    print(f"PASS {commit[:7]} vs checkout: {counts.total()} identical Wasm reports {dict(counts)}")
 
 
 if __name__ == "__main__":
