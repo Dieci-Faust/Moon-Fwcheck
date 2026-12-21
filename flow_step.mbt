@@ -79,8 +79,8 @@ fn note_split_overflow(
 
 ///|
 /// A packet that matches the modeled fields can still skip an opaque
-/// condition. For JUMP the child return decides whether that path can
-/// stay exact. The same box limit applies before making that decision.
+/// condition. For JUMP, `merge_opaque_jump` decides whether the path can
+/// stay exact and accounts for any resulting overflow with provenance.
 fn include_opaque_skip(
   st : ChainFlowState,
   matched : ProbeFlow,
@@ -88,20 +88,21 @@ fn include_opaque_skip(
   rule : Rule,
   reason : String,
 ) -> Unit {
-  let (first, ov1) = append_probe_boxes(
-    skipped.possible.boxes,
-    matched.exact.boxes,
-  )
-  let (all, ov2) = append_probe_boxes(first, matched.possible.boxes)
-  if ov1 || ov2 {
-    st.overflow_may_return = true
-  }
   if !(rule.action is Jump(_)) {
+    let (first, ov1) = append_probe_boxes(
+      skipped.possible.boxes,
+      matched.exact.boxes,
+    )
+    let (all, ov2) = append_probe_boxes(first, matched.possible.boxes)
+    if ov1 || ov2 {
+      st.overflow_may_return = true
+    }
     skipped.possible.boxes = all
     skipped.possible.add_evidence(
       st.remaining.possible.reasons,
       st.remaining.possible.span,
     )
+    skipped.possible.add_evidence(matched.exact.reasons, matched.exact.span)
     skipped.possible.add_evidence([reason], Some(rule.span))
   }
 }

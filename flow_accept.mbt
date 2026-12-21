@@ -60,11 +60,11 @@ fn merge_sub_accept_exact(
     }
     st.accepted.possible.reasons = merge_flow_reasons(
       st.accepted.possible.reasons,
-      sub.accepted.possible.reasons,
+      merge_flow_reasons(edge_iface_reasons, sub.accepted.possible.reasons),
     )
     st.accepted.possible.span = merge_min_opt_span(
       st.accepted.possible.span,
-      sub.accepted.possible.span,
+      merge_min_opt_span(edge_iface_span, sub.accepted.possible.span),
     )
   }
   merge_sub_accept_unknown(
@@ -102,13 +102,15 @@ fn merge_sub_accept_may(
     )
     let (a2, ov2) = append_accepted_boxes(a1, may_entries)
     st.accepted.possible.boxes = a2
-    if ov1 ||
-      ov2 ||
-      sub.accepted.overflow_explicit ||
-      (promote_explicit && sub_acc_ov) {
+    if sub.accepted.overflow_explicit ||
+      (promote_explicit && sub_acc_ov) ||
+      (ov1 && (promote_explicit || has_explicit_accepted(def_entries))) ||
+      (ov2 && (promote_explicit || has_explicit_accepted(may_entries))) {
       st.accepted.overflow_explicit = true
     }
-    if !promote_explicit && sub.accepted.overflow_any {
+    if (!promote_explicit && sub.accepted.overflow_any) ||
+      (ov1 && !promote_explicit && !has_explicit_accepted(def_entries)) ||
+      (ov2 && !promote_explicit && !has_explicit_accepted(may_entries)) {
       st.accepted.overflow_any = true
     }
     let sub_rs = merge_flow_reasons(

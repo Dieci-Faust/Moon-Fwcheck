@@ -188,7 +188,7 @@ test "a cached child keeps exact, conditional and unmodeled destination evidence
     assert_eq(result.accepted.possible.boxes[0].spans[0].line, 6)
     assert_eq(result.accepted.unknown[0].spans[0].line, 7)
     assert_true(result.returned.possible.boxes[0].ifaces[0].negated)
-    assert_eq(result.returned.possible.span.unwrap().line, 6)
+    assert_eq(result.returned.possible.span.unwrap().line, 5)
   }
 }
 

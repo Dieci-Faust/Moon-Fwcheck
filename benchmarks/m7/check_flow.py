@@ -1,5 +1,6 @@
 """Compare the checkout's table budgets and diagnostics with v0.1.0 using isolated JS probes."""
 
+import argparse
 import itertools
 import json
 import random
@@ -95,6 +96,9 @@ def policies():
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--strict", action="store_true", help="require byte-for-byte parity with v0.1.0")
+    args = parser.parse_args()
     commit = BASELINES["v0.1.0"]
     OUTPUT.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=OUTPUT) as folder:
@@ -106,8 +110,10 @@ def main():
             build_probe(source)
         (work / "cases.json").write_text(json.dumps(list(policies())), encoding="utf-8")
         shutil.copyfile(HERE / "check_flow.mjs", work / "check_flow.mjs")
-        subprocess.run(["node", "check_flow.mjs"], cwd=work, check=True, timeout=180)
-    print(f"PASS {commit[:7]} vs checkout: identical JS diagnostics and budget metrics")
+        cmd = ["node", "check_flow.mjs"] + (["--strict"] if args.strict else [])
+        subprocess.run(cmd, cwd=work, check=True, timeout=180)
+    mode = "identical" if args.strict else "expected post-v0.1.0 bugfix delta on"
+    print(f"PASS {commit[:7]} vs checkout: {mode} JS diagnostics and budget metrics")
 
 
 if __name__ == "__main__":

@@ -115,14 +115,26 @@ fn merge_exact_return(
   }
   let (all, ov2) = append_probe_boxes(dst.possible.boxes, possible.boxes)
   dst.possible.boxes = all
+  let poss_reasons = merge_flow_reasons(edge.reasons, possible.reasons)
+  let poss_span = merge_min_opt_span(edge.span, possible.span)
   if ov1 || ov2 || sub.overflow_may_return {
     st.overflow_may_return = true
     if jump {
-      st.returned.possible.add_evidence(possible.reasons, possible.span)
+      let ev_reasons = if ov1 {
+        merge_flow_reasons(reasons, poss_reasons)
+      } else {
+        poss_reasons
+      }
+      let ev_span = if ov1 {
+        merge_min_opt_span(span, poss_span)
+      } else {
+        poss_span
+      }
+      st.returned.possible.add_evidence(ev_reasons, ev_span)
     }
   }
   if !possible.boxes.is_empty() || sub.overflow_may_return {
-    dst.possible.add_evidence(possible.reasons, possible.span)
+    dst.possible.add_evidence(poss_reasons, poss_span)
   }
 }
 
@@ -181,17 +193,18 @@ fn merge_opaque_jump(
     !sub.overflow_may_return {
     if resume_exact(st.remaining.exact, edge.boxes, edge.reasons, edge.span) {
       st.overflow_may_return = true
+      st.returned.possible.add_evidence(reasons, span)
     }
   } else {
     let dst = st.remaining.possible
     let (all, overflow) = append_probe_boxes(dst.boxes, edge.boxes)
     dst.boxes = all
+    let merged_reasons = merge_flow_reasons(reasons, possible.reasons)
+    let merged_span = merge_min_opt_span(span, possible.span)
     if overflow || sub.overflow_may_return {
       st.overflow_may_return = true
+      st.returned.possible.add_evidence(merged_reasons, merged_span)
     }
-    dst.add_evidence(
-      merge_flow_reasons(reasons, possible.reasons),
-      merge_min_opt_span(span, possible.span),
-    )
+    dst.add_evidence(merged_reasons, merged_span)
   }
 }

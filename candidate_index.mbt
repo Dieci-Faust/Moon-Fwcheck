@@ -97,7 +97,7 @@ fn proto_bucket_tag(proto : Protocol) -> Int32 {
     Udp => 2
     Icmp => 3
     Icmpv6 => 4
-    Other(n) => 100 + n
+    Other(n) => if n >= 0 && n <= 255 { 100 + n } else { 5 }
   }
 }
 

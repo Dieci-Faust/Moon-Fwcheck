@@ -30,7 +30,7 @@ priv struct EntryAudit {
   reported : ReportedFindings
   promoted_direct : Array[ConfirmedExposure]
   default_confirmed : Array[SensitiveChannelKey]
-  default_uncertain : Array[SensitiveChannelKey]
+  mut default_uncertain : Array[SensitiveChannelKey]
   mut default_reasons : Array[String]
   mut default_span : SourceSpan?
   confirmed : EntryEvidence
@@ -111,7 +111,10 @@ fn return_evidence(
   let mut reasons : Array[String] = []
   let mut span : SourceSpan? = None
   if !res.returned.possible.boxes.is_empty() || res.overflow_may_return {
-    reasons = res.returned.possible.reasons
+    reasons = merge_sorted_strings(
+      res.returned.possible.reasons,
+      collect_box_iface_labels(res.returned.possible.boxes),
+    )
     span = res.returned.possible.span
   }
   let conditional = filter_conditional_boxes(collapsed)
@@ -197,6 +200,7 @@ fn EntryAudit::record_channel(
   let exact = filter_unconditional_accepted(collapsed)
   if reaches_broad_internet(accepted_to_boxes(exact), chain.is_ipv6) {
     self.confirmed_count += 1
+    self.default_uncertain = self.default_uncertain.filter(c => c != ch)
     self.confirmed.record(ch, collect_accepted_spans(exact))
     self.promoted_direct.push({
       key: ch,

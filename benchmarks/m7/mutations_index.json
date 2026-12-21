@@ -20,7 +20,7 @@
   {
     "id": "index-numeric-protocol",
     "file": "candidate_index.mbt",
-    "before": "Other(n) => 100 + n",
+    "before": "Other(n) => if n >= 0 && n <= 255 { 100 + n } else { 5 }",
     "after": "Other(_) => 100"
   },
   {
