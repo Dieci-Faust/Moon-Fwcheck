@@ -24,7 +24,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-          # The Linux differential test builds the pinned M6 commit locally.
+          # Linux builds both the pre-M7 and v0.1.0 commits locally.
           fetch-depth: ${{ runner.os == 'Linux' && '0' || '1' }}
 
       - name: Install MoonBit toolchain
@@ -63,10 +63,19 @@ jobs:
           python3 scripts/check_examples.py --target native --release
           python3 scripts/crosscheck.py --target native --release
 
-      - name: Compare full reports with M6 and check long chains against Python
+      - name: Check the v0.1.0 interface, source consumer and private JS probe
         if: runner.os == 'Linux'
         run: |
+          git diff --exit-code a91052c93dd3eb0881a28e608c5b683d1f0d1899 -- pkg.generated.mbti
+          python3 scripts/check_source.py
+          python3 benchmarks/m7/preflight.py --current --build-only
+
+      - name: Compare full reports with M6 and v0.1.0 and check long chains against Python
+        if: runner.os == 'Linux'
+        run: |
+          python3 benchmarks/m7/test_equivalence.py
           python3 benchmarks/m7/check_equivalence.py
+          python3 benchmarks/m7/check_equivalence.py --baseline v0.1.0
           python3 benchmarks/m7/check_dense.py
           python3 benchmarks/m7/check_dense.py --target native
 

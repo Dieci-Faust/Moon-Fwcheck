@@ -57,6 +57,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--current", action="store_true", help="measure the current working tree")
     subset = parser.add_mutually_exclusive_group()
+    subset.add_argument("--build-only", action="store_true", help="compile the JS probe without timing it")
     subset.add_argument("--trace-only", action="store_true", help="only measure packet traversal")
     subset.add_argument("--memory-only", action="store_true", help="sample peak RSS in fresh processes")
     args = parser.parse_args()
@@ -79,6 +80,9 @@ def main():
             if item.get("$message_type") == "artifact" and item["package"].endswith("/moon_fwcheck")
         ]
         shutil.copyfile(source / artifact, source / "probe.mjs")
+        if args.build_only:
+            print(f"PASS JS probe build ({'checkout' if args.current else BASELINE[:7]})")
+            return
         for suite in suites:
             script = "benchmark.mjs" if suite == "memory" else suite + ".mjs"
             shutil.copyfile(HERE / script, source / script)

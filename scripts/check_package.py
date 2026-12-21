@@ -49,12 +49,15 @@ def check_consumer(folder, version, no_update):
     installed = folder / ".mooncakes" / MODULE
     if module_version(installed) != version:
         raise SystemExit(f"Resolved a different version than {MODULE}@{version}")
+    check_readme(folder, installed)
 
-    readme = (installed / "README.md").read_text(encoding="utf-8")
+
+def check_readme(folder, library):
+    readme = (library / "README.md").read_text(encoding="utf-8")
     section = readme.partition("\n## 库调用示例\n")[2].partition("\n## ")[0]
     example = re.search(r"^```moonbit\n(.+?)^```$", section, re.MULTILINE | re.DOTALL)
     if not example:
-        raise SystemExit("Published README has no MoonBit library example")
+        raise SystemExit("README has no MoonBit library example")
     (folder / "moon.pkg").write_text(
         f'import {{ "{MODULE}", }}\npkgtype(kind: "executable")\n', encoding="utf-8"
     )
@@ -69,14 +72,15 @@ def check_consumer(folder, version, no_update):
         trace = result["properties"]
         actual = (
             report["version"], run["tool"]["driver"]["name"], result["ruleId"],
-            trace["table"], trace["entryChain"], trace["packet"]["destinationPort"],
+            trace["table"], trace["entryChain"],
+            trace["packet"]["protocol"], trace["packet"]["destinationPort"],
             trace["outcome"]["kind"], trace["outcome"]["verdict"], trace["stopSpan"]["line"],
         )
     except (ValueError, KeyError, TypeError):
         raise SystemExit("Expected one SARIF run containing only the README trace") from None
-    expected = ("2.1.0", "moon-fwcheck", "TRACE001", "filter", "INPUT", 443, "ruleVerdict", "ACCEPT", 3)
+    expected = ("2.1.0", "moon-fwcheck", "TRACE001", "filter", "INPUT", "tcp", 443, "ruleVerdict", "ACCEPT", 3)
     if actual != expected:
-        raise SystemExit("Unexpected SARIF version, trace or verdict for the published README")
+        raise SystemExit(f"Unexpected README trace: expected {expected!r}, got {actual!r}")
 
 
 def main():
