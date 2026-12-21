@@ -158,12 +158,13 @@ python3 benchmarks/m7/preflight.py --current --memory-only
 本轮使用干净上下文的只读 `research` 子代理（**同一模型家族 Gemini Helium，非跨厂商不同模型**）对 `candidate_axes.mbt`、`candidate_index.mbt`、`candidate_query.mbt`、`rule_conflicts.mbt`、`trie.mbt`、`match_space.mbt`、`ipv4.mbt`、`ipv6.mbt`、`flow_*.mbt`、`entry_audit.mbt`、`trace.mbt` 与 `analyzer.mbt` 做了边界审查。
 
 - **未发现剪枝漏报或整数回绕缺陷**：`PortCandidateIndex`、`IpRuleTrie`（含 IPv6 `/63`、`/64`、`/65` 边界）、`OverlapRuleIndex`、`PortSet::contains`、`-I INPUT 1` 顺序与 `4,096` 对截断、`scaled_budget`、`saturating_add_counter`、`reaches_broad_internet` 及 `adaptive=false` 至多一次重算均未发现漏报或回绕问题。
-- **已验证的历史遗留问题（均已在当前 CLI 复现；为保持相对 `v0.1.0` / `d73a0ac` 逐字节报告等价，本轮未改动分析器语义，留作后续单独修复任务）**：
-  1. **中危 · `flow_accept.mbt:105-113`**：`merge_sub_accept_may` 在 `promote_explicit == false` 且无显式目的端口时也在溢出后无条件置 `overflow_explicit = true`，在 `INPUT -> MID -> LEAF`（32 条 `sport` `ACCEPT`）构造下除未知端口提示外还会额外发出具名敏感端口 `FW008`。
-  2. **中危 · `flow_step.mbt:91-99`**：`include_opaque_skip` 在确认不是 `Jump` 之前就置 `st.overflow_may_return = true`（且未附加原因/位置）；32 条连续 `/32` 非确定 `DROP` 后接 `-s 10.0.0.32/32 -m limit --limit 1/s -j NOOP`（`NOOP` 仅 `RETURN`）和 `-j DROP` 时，会误报空原因 `[]` 的默认 `ACCEPT` 提示与区域超限 `FW008`。
-  3. **低危 · `flow_accept.mbt:61-68`、`flow_calls.mbt:116-126`、`flow_step.mbt:101-105`**：条件 `Jump`/`Goto` 合并子链 `possible` 分支或非 `Jump` 不透明规则降级时漏传调用方接口原因标签（判定级别仍为保守 `FW008`）。
-  4. **低危 · `entry_audit.mbt:145-152, 190-206, 353-384`**：当默认 `ACCEPT` 与互补接口 `ACCEPT` 将 `22/SSH` 提升为确定 `FW007` 时未清除 `default_uncertain`，同一通道同时输出 `FW008` 和 `FW007`。
-  5. **低危（仅库内部）· `candidate_index.mbt:93-102`**：`proto_bucket_tag` 的 `100 + n` 未防 `Protocol::Other(n)` 负值碰撞/大值回绕（精确 `Eq` 仍守住比较正确性）。
+- **已验证并修复的 5 项遗留问题（回归测试见 [flow_bugfix_wbtest.mbt](../../flow_bugfix_wbtest.mbt) 和更新后的 [flow_wbtest.mbt](../../flow_wbtest.mbt)）**：
+  1. **中危 · `flow_accept.mbt:105-113`（已修复）**：`merge_sub_accept_may` 改为仅在 `promote_explicit` 或被截断分支包含 `explicit_dst` 时置 `overflow_explicit`，否则置 `overflow_any`，不再在无显式目的端口时伪造具名敏感端口 `FW008`。
+  2. **中危 · `flow_step.mbt:84-106`（已修复）**：`include_opaque_skip` 仅对非 `Jump` 规则累计跳过溢出并补齐 `matched.exact` 证据；`Jump` 路径的溢出与证据统一由 `merge_opaque_jump` 负责，消除空原因 `[]` 的误报。
+  3. **低危 · `flow_accept.mbt`、`flow_calls.mbt`、`flow_step.mbt`、`entry_audit.mbt`（已修复）**：纯条件 `Jump`/`Goto` 合并子链 `possible` 分支、非 `Jump` 不透明降级及 `return_evidence` 均保留调用方/前序规则接口原因与最早来源行。
+  4. **低危 · `entry_audit.mbt:190-206`（已修复）**：互补 `ACCEPT` 与默认 `ACCEPT` 将通道提升为确定 `FW007` 时同步从 `default_uncertain` 移除该通道，不再同通道重复输出 `FW008` 与 `FW007`。
+  5. **低危（仅库内部）· `candidate_index.mbt:93-102`（已修复）**：`proto_bucket_tag` 仅将 `0..255` 映射到 `100 + n`，越界/负值 `Other(n)` 归入桶 `5`，消除回绕与命名桶碰撞。
+  - 修复后两条扩展对照仍各 **1,528/1,528** 字节一致；[check_flow.py](check_flow.py) 在 246 份策略 / 2,950 组预算上验证了全部相对 `v0.1.0` 的差异严格限于上述 Bug 3/4 改进（`staleDefaultDropped: 105`、`earlierRelatedLine: 53`、`addedReasons: 234`、`extraExpansion: 1`，0 未解释差异、0 空 `[]` 原因；历史逐字节模式保留为 `--strict`）。
 - **已记录的性能退化陷阱（P1–P5）**：`adaptive=false` 全表重算悬崖（`budget-replay` 已实测）、宽区间/15 槽位 `multiport` 端口树复制（`wide-sport-same-dst` 已实测）、前置异构规则使选轴退回默认（`alternating-prefix-dst` 已实测）、窄到宽嵌套前缀 `covered_prefixes`、非 CIDR 线性回退及预算耗尽后上下文传播继续步进。
 
 若项目还需要**不同厂商模型**的独立红队复核，仍可单独补做。

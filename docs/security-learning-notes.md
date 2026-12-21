@@ -675,7 +675,7 @@ COMMIT
 - **预判溢出要和实际丢弃路径对齐。** `flow_step.mbt:91-99` 在判断动作是否为 `Jump` 前就置了 `st.overflow_may_return = true`，即便子链干净返回、后面被 `-j DROP` 全拦，仍会留下空原因 `[]` 的默认 `ACCEPT` 提示。
 - **保留旧计数有真实成本。** 5,000 条规则的 `budget-replay` 在 JS 库测试中从 `910.696 ms` 升至 `959.517 ms`；而固定 `src /24`、固定 `dst /32`、宽源端口交替的 `wide-sport-same-dst` 会把节点从 `17/1` 扩到 `115/56`。
 
-上述行为均已存在于 `v0.1.0`，为守住 M6.5/M7 对基线的逐字节等价约束，本轮只记录复现与位置，留待单独的语义修复提交处理。
+上述 5 项行为均已存在于 `v0.1.0`，现已逐一修复并补齐 [flow_bugfix_wbtest.mbt](../flow_bugfix_wbtest.mbt) 回归；[check_flow.py](../benchmarks/m7/check_flow.py) 默认按精确差量契约校验相对 `v0.1.0` 的改进（`--strict` 保留历史逐字节对照）。
 
 ---
 

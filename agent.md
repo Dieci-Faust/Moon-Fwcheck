@@ -48,7 +48,7 @@ python3 benchmarks/m7/preflight.py --current --build-only
 
 ## 本轮验收结果
 
-- **变异测试**　根包 Wasm 229 项（`wasm` / `wasm-gc` / `js` 全套 `241 / 229 / 234` 项）正常通过。既有 M6.5 四组（解析 18/18、索引 18/18、预算与入口 14/14、跨链 20/20）检出 70/70，发布版叠加新增用例通过 205/205。新增扩展四组（追踪 16/16、拓扑 14/14、匹配与地址 14/14、报告与词法 12/12）检出 56/56，工作台 `#14` JS 变异检出 10/10，累计 **136/136**，编译失败和超时均为 0。复跑命令：`python3 benchmarks/m7/check_extra_mutations.py` 和 `python3 benchmarks/m7/check_web_mutations.py`。
+- **变异测试**　根包 Wasm 234 项（`wasm` / `wasm-gc` / `js` 全套 `246 / 234 / 239` 项）正常通过。既有 M6.5 四组（解析 18/18、索引 18/18、预算与入口 14/14、跨链 20/20）检出 70/70（`index-numeric-protocol` 已适配 Bug 5 的越界保护）。新增扩展四组（追踪 16/16、拓扑 14/14、匹配与地址 14/14、报告与词法 12/12）检出 56/56，工作台 `#14` JS 变异检出 10/10，累计 **136/136**，编译失败和超时均为 0。复跑命令：`python3 benchmarks/m7/check_extra_mutations.py` 和 `python3 benchmarks/m7/check_web_mutations.py`。
 - **报告和退出码**　两条默认对照各 142 份。两条命令分别加 `--extended` 后各 1,528 份，JSON 1,496 份，Text 和 SARIF 各 16 份。负例会打印预期的 `changed-driver` 差异，首个不同字节偏移为 159，双方退出码均为 0，最终应看到 `OK`。
 - **库调用和接口**　[源码调用方](scripts/check_source.py)检查 `moon tree --json` 中的实际依赖路径，再执行 README 示例。另用 `python3 scripts/check_package.py --version 0.1.0` 验证已发布包。两者均得到 SARIF 2.1.0 的 `TRACE001`，TCP 443 在 `filter/INPUT` 第 3 行 `ACCEPT`。所有生成接口与 `a91052c` 一致。
 - **跨链和索引**　[JS 对照](benchmarks/m7/check_flow.py)检查 246 份双栈策略、2,950 组预算，诊断及 12 项计数与状态一致。2 次切轴后按旧索引重算，26 次切轴后耗尽预算且无需重算。完整 `preflight.py --current` 的 21 组分析计数和节点数与 [M7 记录](benchmarks/m7/measurements/after/results.jsonl)一致。
@@ -65,7 +65,7 @@ python3 benchmarks/m7/preflight.py --current --build-only
 | [#13 解析器](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/13) | [策略数据](policy.mbt)、[表和恢复](parser.mbt)、[规则草稿](parser_rule.mbt)、[选项](parser_options.mbt)、[匹配](parser_match.mbt)、[扩展与动作](parser_extensions.mbt)、[回归](parser_test.mbt) | 首个错误保留原始行列，坏行不写入链。后续合法规则保留，出错表返回 `IncompletePolicy`，其他表可追踪 |
 | [#14 工作台](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/14) | [results.js](web/results.js) 的 `groupFindings` / `renderFindings`、[app.js](web/app.js)、[style.css](web/style.css) 与 [浏览器测试](scripts/test_web.cjs) | 已完成。用 `d.code === "FW008"`、表名唯一、非不完整表、同表同链同 `cidr` 同服务集合和 `gated by unmodeled condition(s)` 控制折叠。[双网桥第 14、17 行](examples/docker-bridges.v4#L14-L17)各能定位，原始计数、复制和下载内容不变 |
 
-[M7 #7](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/7) 仍开放。[现有审查](benchmarks/m7/review.md)已记录 Python 独立实现对照、JS 基准、退化基准（[degradation.py](benchmarks/m7/degradation.py)）、Wasm CLI 端到端补充及干净上下文的同模型家族红队审查。跨厂商不同模型的独立复核与 Native 补充耗时仍待单独完成；M7 审查复现的 5 项 `v0.1.0` 遗留问题暂不改动以保持等价基线。M8–M10 留在总路线图，本轮不改追踪语义或报告格式。
+[M7 #7](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/7) 仍开放。[现有审查](benchmarks/m7/review.md)已记录 Python 独立实现对照、JS 基准、退化基准（[degradation.py](benchmarks/m7/degradation.py)）、Wasm CLI 端到端补充、红队审查及 **Bug 1–5 修复记录**（`check_flow.py` 默认校验相对 `v0.1.0` 的预期差量，`--strict` 保留历史逐字节对照）。跨厂商不同模型的独立复核与 Native 补充耗时仍待单独完成。M8–M10 留在总路线图，本轮不改追踪语义或报告格式。
 
 ## 按改动选检查
 
