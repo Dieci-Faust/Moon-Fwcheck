@@ -48,7 +48,7 @@ python3 benchmarks/m7/preflight.py --current --build-only
 
 ## 本轮验收结果
 
-- **变异测试**　根包 Wasm 221 项正常通过。解析 18/18、索引 18/18、预算与入口 14/14、跨链 20/20，编译失败和超时均为 0。发布版叠加新增用例通过 205/205，仅适配跨链白盒测试的私有字段名。复跑某一组可加 `--group parser`、`--group index`、`--group budget` 或 `--group flow`。
+- **变异测试**　根包 Wasm 229 项（`wasm` / `wasm-gc` / `js` 全套 `241 / 229 / 234` 项）正常通过。既有 M6.5 四组（解析 18/18、索引 18/18、预算与入口 14/14、跨链 20/20）检出 70/70，发布版叠加新增用例通过 205/205。新增扩展四组（追踪 16/16、拓扑 14/14、匹配与地址 14/14、报告与词法 12/12）检出 56/56，工作台 `#14` JS 变异检出 10/10，累计 **136/136**，编译失败和超时均为 0。复跑命令：`python3 benchmarks/m7/check_extra_mutations.py` 和 `python3 benchmarks/m7/check_web_mutations.py`。
 - **报告和退出码**　两条默认对照各 142 份。两条命令分别加 `--extended` 后各 1,528 份，JSON 1,496 份，Text 和 SARIF 各 16 份。负例会打印预期的 `changed-driver` 差异，首个不同字节偏移为 159，双方退出码均为 0，最终应看到 `OK`。
 - **库调用和接口**　[源码调用方](scripts/check_source.py)检查 `moon tree --json` 中的实际依赖路径，再执行 README 示例。另用 `python3 scripts/check_package.py --version 0.1.0` 验证已发布包。两者均得到 SARIF 2.1.0 的 `TRACE001`，TCP 443 在 `filter/INPUT` 第 3 行 `ACCEPT`。所有生成接口与 `a91052c` 一致。
 - **跨链和索引**　[JS 对照](benchmarks/m7/check_flow.py)检查 246 份双栈策略、2,950 组预算，诊断及 12 项计数与状态一致。2 次切轴后按旧索引重算，26 次切轴后耗尽预算且无需重算。完整 `preflight.py --current` 的 21 组分析计数和节点数与 [M7 记录](benchmarks/m7/measurements/after/results.jsonl)一致。

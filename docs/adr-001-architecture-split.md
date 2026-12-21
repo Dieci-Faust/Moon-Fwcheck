@@ -146,3 +146,20 @@ python3 benchmarks/m7/check_mutations.py --release-control
 同一 Windows 工具链下，Wasm 覆盖率由 4002/4279 升至 **4013/4279**。解析和策略为 518/539，分析器、索引与跨链为 1905/2026，其他文件为 1590/1714。默认测试和 Wasm release 均通过 233 项，Wasm GC、JS、WSL Native release 分别通过 221、226、228 项。
 
 两条扩展对照各 1,528 份报告一致，246 份策略和 2,950 组预算的复查也一致。所测输入中未发现重构导致的行为回归。变异集按风险人工选取，只在根包 Wasm 下逐个注入。链尾溢出、部分接口回退等分支仍未完全覆盖。发布版对照也无法排除两个版本共有的缺陷。
+
+### 扩展变异、回归与探索复核（2026-12-21）
+
+在保留既有 M6.5 四组（70/70 检出、`--release-control` 205/205 通过）的基础上，另补四组 MoonBit 变异（[check_extra_mutations.py](../benchmarks/m7/check_extra_mutations.py)）和一组工作台 JS 变异（[check_web_mutations.py](../benchmarks/m7/check_web_mutations.py)）：
+
+| 组 | 清单 | 首轮检出 | 补测后检出 | 新增回归 |
+|---|---|---:|---:|---|
+| 追踪 | [mutations_trace.json](../benchmarks/m7/mutations_trace.json) | 10/16 | 16/16 | [3 项](../trace_mutation_wbtest.mbt)：`Goto` 返回清栈与环路、`-g` 内置扩展目标、跨族否定、IPv4 区间上界、`! -p` |
+| 拓扑 | [mutations_topology.json](../benchmarks/m7/mutations_topology.json) | 9/14 | 14/14 | [3 项](../topology_mutation_test.mbt)：`-g` 内置扩展 `FW005`、内置入口优先遍历、`*security` 入站可达、64 链环不省略 |
+| 匹配与地址 | [mutations_match.json](../benchmarks/m7/mutations_match.json) | 14/14 | 14/14 | 既有单测已全部检出 |
+| 报告与词法 | [mutations_report.json](../benchmarks/m7/mutations_report.json) | 9/12 | 12/12 | [2 项](../report_mutation_test.mbt)：SARIF `defaultPolicy` 的 `informational`、JSON `missingCommit`、行中 `#notacomment` |
+| 工作台 `#14` | [check_web_mutations.py](../benchmarks/m7/check_web_mutations.py) | 8/10 | 10/10 | [test_web.cjs](../scripts/test_web.cjs) 补齐两条仿 `FW008` 文本的 `FW005` 与两条非法服务令牌 `FW008` 反例 |
+
+累计检出 **136/136**（MoonBit 126/126 + Web JS 10/10，0 幸存、0 错误）。补测前后在仓库外临时副本测得根包 Wasm 覆盖率由 `3717/3959` 升至 **`3724/3959`**（`trace.mbt` `152→153`，`report.mbt` `280→286`）。
+
+- **普通与回归测试**：`wasm` / `wasm-gc` / `js` debug 与 release 均为 `241 / 229 / 234` 项通过；`check_package.py --version 0.1.0 --no-update` 通过；两条扩展对照各 `1,528` 份报告一致；Python 随机交叉验证通过 `seed=1234567`（160 份策略、1,386 条追踪）与 `seed=20261221`（80 份策略、692 条追踪）。
+- **探索测试**（一次性临时脚本）：覆盖 CLI 行数 `20000/20001`、单行码点 `16384/16385`、名称 `128/129`、BOM/CRLF/CR/NUL/空输入、控制符与双向控制符转义、退出码优先级、`--max-steps` 与 `--proto` 边界、四张非 `filter` 表内置链与计数器、点分 IPv4 映射 IPv6（`PARSE005`）、`multiport` 15/16 槽位及 300 例随机语法模糊（0 崩溃、0 非法 stderr）；浏览器侧覆盖 XSS 接口名（0 `<img>`）、60 条分组与 `L62` 跳转、`查看更多（还剩 5 条）`、IPv4→IPv6 重置为闭合 `::/0` 分组、`saveApp` 不泄漏规则。
