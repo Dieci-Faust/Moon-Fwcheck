@@ -130,11 +130,11 @@ test "a cached child keeps exact, conditional and opaque destination evidence se
     assert_eq(budget.cache_hits, hits)
     assert_eq(budget.steps_used, 4)
     assert_false(result.aborted_by_budget)
-    assert_eq(result.acc_def[0].box.ifaces[0].name, "eth0")
-    assert_eq(result.acc_iface_span.unwrap().line, 5)
-    assert_eq(result.acc_may[0].spans[0].line, 6)
-    assert_eq(result.acc_unk[0].spans[0].line, 7)
-    assert_true(result.ret_may[0].ifaces[0].negated)
-    assert_eq(result.may_span.unwrap().line, 6)
+    assert_eq(result.accepted.exact.boxes[0].box.ifaces[0].name, "eth0")
+    assert_eq(result.accepted.exact.span.unwrap().line, 5)
+    assert_eq(result.accepted.possible.boxes[0].spans[0].line, 6)
+    assert_eq(result.accepted.unknown[0].spans[0].line, 7)
+    assert_true(result.returned.possible.boxes[0].ifaces[0].negated)
+    assert_eq(result.returned.possible.span.unwrap().line, 6)
   }
 }

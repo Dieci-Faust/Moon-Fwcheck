@@ -285,8 +285,8 @@ test "whitebox budget exhaustion never promotes unscanned flow to FW007 while pr
   )
   assert_true(b_sub_direct.budget_exhausted)
   assert_true(res_sub.aborted_by_budget)
-  assert_eq(res_sub.ret_def.length(), 0)
-  assert_eq(res_sub.ret_may.length(), 1)
+  assert_eq(res_sub.returned.exact.boxes.length(), 0)
+  assert_eq(res_sub.returned.possible.boxes.length(), 1)
   assert_true(res_sub.overflow_may_return)
   // Table-level analysis with tight budget hitting subchain midway also emits 0 FW007 + FW008!
   let (d_sub, b_sub, _) = analyze_table_rules_with_budget(t_sub, 10)
