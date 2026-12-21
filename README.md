@@ -174,7 +174,7 @@ python3 benchmarks/m7/check_dense.py
 
 ## 开发里程碑（Roadmap）
 
-**当前发布版为 [v0.1.0](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/tag/v0.1.0)。[M6.5 核心重构](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/9) 已通过本地回归。** 重跑开头的 Redis 示例，修改前第 6 行放行 6379，改完后第 7 行丢弃 6379，HTTPS 仍能通过。后续计划见[总路线图](ROADMAP.md)。
+**当前发布版为 [v0.1.0](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/tag/v0.1.0)。[M6.5 核心重构](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/9) 已通过兼容性检查和变异测试。** 重跑开头的 Redis 示例，修改前第 6 行放行 6379，改完后第 7 行丢弃 6379，HTTPS 仍能通过。后续计划见[总路线图](ROADMAP.md)。
 
 ### 已交付
 
@@ -189,7 +189,7 @@ python3 benchmarks/m7/check_dense.py
 
 ### M6.5 · 拆分分析器和解析器
 
-解析、候选索引、链内冲突、跨链状态和入口审计已在根包内按职责拆分，原有导入路径和公开接口保持不变。两条扩展对照各有 1,528 份完整报告与基线逐字节一致。依赖关系、覆盖率和复现命令见 [ADR 001](docs/adr-001-architecture-split.md)。
+解析、候选索引、链内冲突、跨链状态和入口审计已在根包内按职责拆分，原有导入路径和公开接口保持不变。两条扩展对照各有 1,528 份完整报告与基线逐字节一致。新增 27 项回归在发布版和重构后均通过，能与原有测试一起检出全部 70 个[定向变异](docs/adr-001-architecture-split.md#变异测试)。
 
 | 任务 | 要保住的行为 |
 |---|---|

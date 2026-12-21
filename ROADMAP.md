@@ -1,6 +1,6 @@
 # Moon-Fwcheck 总路线图
 
-**[M6.5 核心重构](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/9) 已完成本地验收，待远端三平台 CI 复核。** 工作台 #14 和 M7 独立复核可分别跟进。下一项面向用户的功能，建议做两版规则对比。改完一行后，哪些包从放行变成了丢弃？哪些包依然能通过，却改走了另一条规则？还有哪些结果说不准？
+**[M6.5 核心重构](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/9) 已完成兼容性验证和变异测试。** 工作台 #14 和 M7 独立复核可分别跟进。下一项面向用户的功能，建议做两版规则对比。改完一行后，哪些包从放行变成了丢弃？哪些包依然能通过，却改走了另一条规则？还有哪些结果说不准？
 
 [使用与安装](README.md) · [下一任开发者交接](agent.md) · [开放的 Issue](https://github.com/Dieci-Faust/Moon-Fwcheck/issues?q=is%3Aissue%20is%3Aopen)
 
@@ -21,6 +21,8 @@ M6.5 的实施与验证见 [ADR 001](docs/adr-001-architecture-split.md)。M7 �
 ### M6.5 · 根包拆分与兼容性验证
 
 [总任务 #9](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/9) 的四项工作已按下表顺序完成。生成接口与发布版一致，独立调用方和私有探针均通过。两条扩展对照各 1,528 份报告一致，跨链对照覆盖 246 份策略、2,950 组预算。后续分包需另行评估依赖和构建成本。
+
+[变异测试复核](docs/adr-001-architecture-split.md#变异测试)发现 38 处原有断言未能检出的改动。增加 27 项回归后，同一组定向变异的检出数从 32/70 提高到 70/70。新增用例在 v0.1.0 上也通过。
 
 | 实施顺序 | 已完成的工作 | 回归要求 |
 |---|---|---|

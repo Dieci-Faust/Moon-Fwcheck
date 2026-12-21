@@ -1,22 +1,24 @@
 # Moon-Fwcheck 开发交接
 
-**M6.5（[#9](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/9) 下的 #10–#13）已在本地完成实现和回归。** 先用 `git status --short --branch` 和 `git log --oneline d9ff87f..HEAD` 核对交接范围。接手复核时从 [ADR 001](docs/adr-001-architecture-split.md) 和下方两条报告对照开始。尚未推送或运行本轮远端三平台 CI，Issue 保持开放。
+**M6.5（[#9](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/9) 下的 #10–#13）已完成实现和[变异测试复核](docs/adr-001-architecture-split.md#变异测试)。** 原测试漏检 38 个变异，新增 27 项回归后检出 70/70。所测输入未发现相对 v0.1.0 的功能回归。接手时用 `git status --short --branch` 和 `git log --oneline d9ff87f..HEAD` 核对范围，按提交查看 [main 三平台 CI 和部署](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/workflows/stable_check.yml?query=branch%3Amain)。Issue 保持开放。
 
 先读 [AGENTS.md](AGENTS.md) 的 MoonBit 开发约定。阶段目标和取舍见 [ROADMAP.md](ROADMAP.md)，复现用户操作见 [README.md](README.md)。下一项可独立推进[工作台 #14](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/14)，保留原始报告中的全部证据。M7 的不同模型复核仍单独跟踪。
 
-## 三个提交各有什么用
+## 对照和复核提交
 
 | 版本 | 用在哪里 |
 |---|---|
 | `d73a0ac` | M7 优化前的对照。[preflight.py](benchmarks/m7/preflight.py) 和 [check_equivalence.py](benchmarks/m7/check_equivalence.py) 共用这个默认值 |
 | `a91052c` | `v0.1.0` 标签所指提交，已含索引优化与工作台修复。M6.5 检查重构是否改变了这个版本的公开行为 |
 | `d9ff87f` | M6.5 开始前的 `main`，[当时的三平台检查及部署通过](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/50633546784)。相比发布版，补了验收脚本、部署与文档，`.mbt`、`.mbti` 没有变化 |
+| `2109fbe` | 重构已完成，尚未补变异回归。用 `check_mutations.py --original` 复现 194 项根包测试只能检出 32/70 的结果。存在幸存项，预期退出码为 1 |
+| `3809f26` | 新增 27 项测试、四组变异及[复跑脚本](benchmarks/m7/check_mutations.py)。仅增加测试和验证工具，分析、解析和追踪实现保持不变 |
 
 M6.1 已完成。[发布附件](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/tag/v0.1.0)、[在线工作台](https://dieci-faust.github.io/Moon-Fwcheck/)和 [Mooncakes 模块](https://mooncakes.io/docs/Dieci-Faust/moon_fwcheck)已验收。保留已有标签和附件，重构期间无需重新发包。
 
 ## 第一次运行
 
-从仓库根目录执行。需要 MoonBit、Git、Python 3.10+，JS 探针还用到 Node.js。下文用 `python3` 表示本机可用的解释器，Windows 先确认它能打印版本号。若只有 `py` 启动器且 `py -3 --version` 失败，改用实际安装的 Python 可执行文件。历史对照需要本地有两个提交对象，浅克隆缺对象时先补齐对应历史。
+从仓库根目录执行。需要 MoonBit、Git、Python 3.10+，JS 探针还用到 Node.js。下文用 `python3` 表示本机可用的解释器，Windows 先确认它能打印版本号。若只有 `py` 启动器且 `py -3 --version` 失败，改用实际安装的 Python 可执行文件。历史对照需要相应的提交对象，浅克隆缺对象时先补齐对应历史。
 
 ```sh
 git status --short --branch
@@ -26,6 +28,9 @@ git rev-parse --verify 'd73a0ac^{commit}'
 moon version --all
 moon check --target all --deny-warn
 moon test
+python3 benchmarks/m7/test_mutations.py
+python3 benchmarks/m7/check_mutations.py
+python3 benchmarks/m7/check_mutations.py --release-control
 python3 scripts/check_examples.py --release
 python3 scripts/check_source.py
 python3 benchmarks/m7/test_equivalence.py
@@ -37,10 +42,11 @@ python3 benchmarks/m7/preflight.py --current --build-only
 
 ## 本轮验收结果
 
+- **变异测试**　根包 Wasm 221 项正常通过。解析 18/18、索引 18/18、预算与入口 14/14、跨链 20/20，编译失败和超时均为 0。发布版叠加新增用例通过 205/205，仅适配跨链白盒测试的私有字段名。复跑某一组可加 `--group parser`、`--group index`、`--group budget` 或 `--group flow`。
 - **报告和退出码**　两条默认对照各 142 份。两条命令分别加 `--extended` 后各 1,528 份，JSON 1,496 份，Text 和 SARIF 各 16 份。负例会打印预期的 `changed-driver` 差异，首个不同字节偏移为 159，双方退出码均为 0，最终应看到 `OK`。
 - **库调用和接口**　[源码调用方](scripts/check_source.py)检查 `moon tree --json` 中的实际依赖路径，再执行 README 示例。另用 `python3 scripts/check_package.py --version 0.1.0` 验证已发布包。两者均得到 SARIF 2.1.0 的 `TRACE001`，TCP 443 在 `filter/INPUT` 第 3 行 `ACCEPT`。所有生成接口与 `a91052c` 一致。
 - **跨链和索引**　[JS 对照](benchmarks/m7/check_flow.py)检查 246 份双栈策略、2,950 组预算，诊断及 12 项计数与状态一致。2 次切轴后按旧索引重算，26 次切轴后耗尽预算且无需重算。完整 `preflight.py --current` 的 21 组分析计数和节点数与 [M7 记录](benchmarks/m7/measurements/after/results.jsonl)一致。
-- **测试环境**　Windows 使用 MoonBit `0.1.20261126`、Python `3.12.14`、Node.js `26.13.0`。默认 Wasm 206 项，发布构建 Wasm 206 项、Wasm GC 194 项、JS 199 项。Windows 缺 MSVC，Native 在 WSL Ubuntu 24.04 的源码快照上单独通过 201 项，工具链为 MoonBit `0.1.20261207` 和 Zig `0.14.1`。覆盖率只比较同一 Windows 工具链，发布版 **3929/4435**，拆分后 **4002/4279**，差异见 [ADR 001](docs/adr-001-architecture-split.md)。
+- **测试环境**　Windows 使用 MoonBit `0.1.20261126`、Python `3.12.14`、Node.js `26.13.0`。默认 Wasm 233 项，发布构建 Wasm 233 项、Wasm GC 221 项、JS 226 项。Windows 缺 MSVC，Native 在 WSL Ubuntu 24.04 的源码快照上单独通过 228 项，工具链为 MoonBit `0.1.20261207` 和 Zig `0.14.1`。覆盖率只比较同一 Windows 工具链，发布版 **3929/4435**，拆分后 **4002/4279**，补测后 **4013/4279**。未覆盖路径见 [ADR 001](docs/adr-001-architecture-split.md#变异测试)。
 - **示例和浏览器**　Wasm、Native 分别通过 12 条 A/B/C 追踪、52 条参考追踪和 108 条长链追踪。JS 桥与 Wasm 的 28 份报告一致。图布局 7 项、Chromium 离线 10 个场景及本机项目子路径通过。
 
 ## 从哪里继续查代码
@@ -70,6 +76,7 @@ python3 benchmarks/m7/preflight.py --current --build-only
 moon check --target all --deny-warn
 moon test
 moon test --target all --release
+moon test --enable-coverage
 moon coverage analyze -- -f full_summary
 moon info
 moon fmt
@@ -78,7 +85,7 @@ git diff --check
 git status --short
 ```
 
-[现有 CI](.github/workflows/stable_check.yml) 在 PR、推送到 `main` 或手动触发时运行。普通功能分支单独推送不会触发。Linux 已配置双基线、负例、接口、源码调用方、预算对照及 JS 探针构建。覆盖率、扩展对照、`check_boundaries.py` 和完整基准测量仍需另跑。只有 `main` 的非 PR 检查全部通过后才会[部署工作台](.github/workflows/pages.yml)。
+[现有 CI](.github/workflows/stable_check.yml) 在 PR、推送到 `main` 或手动触发时运行。普通功能分支单独推送不会触发。27 项回归随 `moon test` 自动运行。Linux 已配置双基线、负例、接口、源码调用方、预算对照及 JS 探针构建。变异注入、覆盖率、扩展对照、`check_boundaries.py` 和完整基准测量仍需另跑。只有 `main` 的非 PR 检查全部通过后才会[部署工作台](.github/workflows/pages.yml)。
 
 ## 留给下一位的记录
 
