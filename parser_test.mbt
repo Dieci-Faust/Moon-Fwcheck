@@ -590,3 +590,134 @@ test "an ambiguous selector cannot silently narrow static exposure or decide the
     assert_eq(trace.outcome, UncertainMatch)
   }
 }
+
+///|
+test "a rejected insertion leaves the next rule and the other table intact" {
+  let bad = "[1:40] -I INPUT 1 -p tcp --dport "
+  let text = "*filter\r\n:INPUT DROP [0:0]\r\n" +
+    bad +
+    "70000 -j ACCEPT\r\n" +
+    "-A INPUT -p tcp --dport 443 -j DROP\r\nCOMMIT\r\n" +
+    "*mangle\r\n:INPUT DROP [0:0]\r\n-A INPUT -p tcp --dport 443 -j ACCEPT\r\nCOMMIT\r\n"
+  let parsed = @moon_fwcheck.parse_iptables_v4(text)
+  assert_eq(parsed.diagnostics.map(d => (d.code, d.span)), [
+    ("PARSE006", @moon_fwcheck.SourceSpan::new(3, bad.length() + 1, 5)),
+  ])
+  let filter = parsed.policy.find_table("filter").unwrap()
+  assert_true(filter.committed && filter.has_parse_errors)
+  assert_eq(
+    filter.find_chain("INPUT").unwrap().rules.map(r => (r.line, r.action)),
+    [(4, Drop)],
+  )
+  let packet = trace_test_packet(443)
+  let incomplete = @moon_fwcheck.trace_packet(
+    parsed.policy,
+    packet,
+    "filter",
+    "INPUT",
+  )
+  assert_eq(incomplete.outcome, IncompletePolicy(ParseErrors))
+  assert_eq(incomplete.steps, [])
+  let complete = @moon_fwcheck.trace_packet(
+    parsed.policy,
+    packet,
+    "mangle",
+    "INPUT",
+  )
+  assert_eq(complete.outcome, RuleVerdict(Accept))
+  assert_eq(complete.stop_span.unwrap().line, 8)
+}
+
+///|
+test "consecutive inserts keep the original spans, opaque flags and negations" {
+  for
+    (parse, address) in [
+      (@moon_fwcheck.parse_iptables_v4, "192.0.2.0/24"),
+      (@moon_fwcheck.parse_iptables_v6, "2001:db8::/32"),
+    ] {
+    let parsed = parse(
+      "-A INPUT -p tcp --dport 22\r\n" +
+      "[9:81] -I INPUT 1 -m comment --comment \"月 test\" -p tcp -m multiport --dports ! 80,443 -j ACCEPT\r\n" +
+      "--insert INPUT -m scope --unknown x y ! -s \{address} -p tcp --sport 5 --sports 7,9 -j DROP\r\n" +
+      "-I INPUT\r\n",
+    )
+    assert_eq(parsed.diagnostics, [])
+    let rules = parsed.policy.tables[0].chains[0].rules
+    assert_eq(rules.map(r => (r.line, r.action)), [
+      (4, Count),
+      (3, Drop),
+      (2, Accept),
+      (1, Count),
+    ])
+    assert_true(rules[1].negate_src_ip)
+    assert_eq(rules[1].unmodeled_modules, ["scope"])
+    assert_eq(rules[1].unmodeled_flags, ["--sports", "--unknown"])
+    assert_eq(rules[1].match_space.src_port, @moon_fwcheck.PortSet::any())
+    assert_eq(rules[2].span, @moon_fwcheck.SourceSpan::new(2, 8, 2))
+    assert_eq(rules[2].comment, Some("月 test"))
+    assert_true(rules[2].negate_dst_port)
+    assert_eq(rules[2].match_space.dst_port.to_string(), "80,443")
+  }
+}
+
+///|
+test "rule errors keep the first offending span and never create a chain" {
+  for
+    (bad, code, col, len) in [
+      ("-A", "PARSE004", 1, 2),
+      ("-I --append", "PARSE004", 4, 8),
+      ("-I TEMP -1 -j ACCEPT", "PARSE004", 9, 2),
+      ("-A TEMP -s 2001:db8::1 -j", "PARSE005", 12, 11),
+      ("-A TEMP !", "PARSE004", 1, 2),
+      ("-A TEMP unexpected", "PARSE004", 9, 10),
+      ("-A TEMP ! --dst ! 1.2.3.4", "PARSE004", 17, 1),
+      ("-A TEMP -p bad", "PARSE006", 12, 3),
+      ("-A TEMP -p -j ACCEPT", "PARSE004", 12, 2),
+      ("-A TEMP -j", "PARSE004", 9, 2),
+      ("-A TEMP -j ACCEPT -g OTHER", "PARSE004", 22, 5),
+      ("-A TEMP -g INPUT", "PARSE004", 12, 5),
+      ("-A TEMP --state NEW,,RELATED", "PARSE004", 17, 12),
+      ("-A TEMP -p tcp -m multiport --sports 22,", "PARSE006", 38, 3),
+      ("-A TEMP --reject-with tcp-reset -j ACCEPT", "PARSE004", 1, 2),
+      ("-A TEMP --dport 22 -j ACCEPT", "PARSE006", 1, 2),
+    ] {
+    let parsed = @moon_fwcheck.parse_iptables_v4("\{bad}\n-A INPUT -j DROP")
+    assert_eq(parsed.diagnostics.map(d => (d.code, d.span)), [
+      (code, @moon_fwcheck.SourceSpan::new(1, col, len)),
+    ])
+    let table = parsed.policy.tables[0]
+    assert_eq(table.chains.map(c => c.name), ["INPUT"])
+    assert_eq(table.chains[0].rules.map(r => r.line), [2])
+  }
+  let v6 = @moon_fwcheck.parse_iptables_v6(
+    "-A TEMP -d 192.0.2.1\n-I INPUT -d ::1",
+  )
+  assert_eq(v6.diagnostics.map(d => (d.code, d.span)), [
+    ("PARSE005", @moon_fwcheck.SourceSpan::new(1, 12, 9)),
+  ])
+  assert_eq(v6.policy.tables[0].chains.map(c => c.name), ["INPUT"])
+}
+
+///|
+test "ambiguous port bounds keep the module evidence from the original option order" {
+  let parsed = @moon_fwcheck.parse_iptables_v4(
+    (
+      #|-A SITE -p tcp -m multiport --dports 80,443 ! --dport 22
+      #|-A SITE -p tcp -m multiport --dport 22 ! --dports 80,443
+    ),
+  )
+  assert_eq(parsed.diagnostics, [])
+  let site = parsed.policy.tables[0].find_chain("SITE").unwrap()
+  assert_eq(site.default_policy, None)
+  let rules = site.rules
+  for rule in rules {
+    assert_true(rule.has_unmodeled_match)
+    assert_false(rule.has_explicit_dst_port)
+    assert_false(rule.negate_dst_port)
+    assert_eq(rule.match_space.dst_port, @moon_fwcheck.PortSet::any())
+  }
+  assert_eq(rules[0].unmodeled_flags, ["--dport"])
+  assert_eq(rules[0].unmodeled_modules, [])
+  assert_eq(rules[1].unmodeled_flags, ["--dports"])
+  assert_eq(rules[1].unmodeled_modules, ["multiport"])
+}
