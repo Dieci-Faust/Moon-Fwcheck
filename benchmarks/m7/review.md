@@ -2,7 +2,7 @@
 
 本轮针对两种原来要逐对扫描的长链，调整了候选索引的选择，同时减少了解析和追踪中的临时对象。对照版本固定为 [M6 的 d73a0ac](https://github.com/Dieci-Faust/Moon-Fwcheck/commit/d73a0acc2625b15c606409efc77947e7b31ac8d5)。[初审记录](README.md)和首次数据原样保留，下面的数据来自本轮重新测量。
 
-**在已测范围内，1,528 份完整 CLI 报告逐字节一致。** 这一轮包含分工复审、不同后端和独立 Python 实现的验证。不同模型的交叉审计仍待完成，[#7](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/7) 继续开放。
+**在已测范围内，1,528 份完整 CLI 报告逐字节一致。** 这一轮包含分工复审、不同后端和独立 Python 实现的验证，并补充了退化基准与独立上下文的红队边界审查（详见下方两节）。跨厂商不同模型的交叉审计仍待完成，[#7](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/7) 继续开放。
 
 ## 更快的是哪些规则
 
@@ -120,3 +120,50 @@ python3 benchmarks/m7/preflight.py --current --memory-only
 |---|---|---|---|---|
 | M6 | [原始数据](measurements/before/results.jsonl) | [原始数据](measurements/before/memory.jsonl) | [原始数据](measurements/before/parse.jsonl) | [原始数据](measurements/before/trace.jsonl) |
 | 当前 | [原始数据](measurements/after/results.jsonl) | [原始数据](measurements/after/memory.jsonl) | [原始数据](measurements/after/parse.jsonl) | [原始数据](measurements/after/trace.jsonl) |
+
+## 退化基准与 Wasm CLI 补充（2026-12-21）
+
+使用 [degradation.py](degradation.py) 和 [degradation.mjs](degradation.mjs) 复测 `d73a0ac` 与当前工作树，覆盖混合端口、宽区间、前缀交替、4,096 对上限及 `adaptive=false` 预算回退重算。以下分别列出 **JS 库内分析**（同 `measure()` 口径，排除解析与报告生成）和 **Wasm CLI 端到端挂钟时间**（含 `moonrun` 启动、stdin 读取、解析、拓扑、分析与 JSON 序列化），切勿混淆。本机未在默认 WSL PATH 中找到 `moon`/`zig`，本次未补测 Native 耗时。
+
+### JS 库内分析（`d73a0ac` → 当前，毫秒）
+
+| 分布 | 规模 | M6 → 当前 | 节点（端口 / IP） | 候选访问 / 覆盖 / 重叠 | 诊断数 / 步数 |
+|---|---:|---:|---:|---:|---:|
+| `mixed-dport-sport` | 1,000 | 6.223 → 6.004 | 1,524 / 501 | 124,750 / 0 / 0 | 0 / 16,000 |
+| `mixed-dport-sport` | 5,000 | 113.157 → 115.182 | 7,525 / 2,501 | 3,123,750 / 0 / 0 | 0 / 80,000 |
+| `wide-sport-same-dst` | 1,000 | 1.458 → 1.472 | 17 / 1 → 115 / 56 | 1,997→998 / 998 / 0 | 998 / 8,016 |
+| `wide-sport-same-dst` | 5,000 | 4.797 → 5.038 | 17 / 1 → 115 / 56 | 9,997→4,998 / 4,998 / 0 | 4,998 / 40,016 |
+| `alternating-prefix-dst` | 1,000 | 12.088 → 12.844 | 17 / 3 | 249,500 / 249,500 / 0 | 0 / 16,000 |
+| `alternating-prefix-dst` | 5,000 | 299.924 → 315.836 | 17 / 3 | 6,247,500 / 6,247,500 / 0 | 0 / 80,000 |
+| `wide-overlap-cap` | 200 | 2.477 → 2.222 | 17 / 1 | 19,900 / 0 / 4,097 | 4,097 / 3,200 |
+| `wide-overlap-cap` | 500 | 4.791 → 4.692 | 17 / 1 | 124,750 / 0 / 4,097 | 4,097 / 8,000 |
+| `budget-replay`（预算 151） | 1,000 | 33.837 → 34.898 | 不适用（含非终结跳转） | 499,500 / 0 / 250,001 | 3 / 151 |
+| `budget-replay`（预算 151） | 5,000 | 910.696 → 959.517 | 不适用（含非终结跳转） | 12,497,500 / 0 / 6,250,001 | 3 / 151 |
+
+全部 10 组报告 SHA-256 逐字节一致。`wide-sport-same-dst` 在固定 `src /24`、固定 `dst /32`、宽源端口 `1:32766` / `32769:65534` 交替时触发了源端口切换，节点由 `17 / 1` 增至 `115 / 56`；`alternating-prefix-dst` 保持原索引并暴露了剩余平方级扫描；`budget-replay` 在 5,000 条规模下因回退重算多出约 49 ms（约 +5.4%）。原始数据见 [js-before.jsonl](measurements/degradation/js-before.jsonl) 和 [js-current.jsonl](measurements/degradation/js-current.jsonl)。
+
+### Wasm CLI 端到端挂钟时间（5,000 条，`d73a0ac` → 当前，毫秒）
+
+| 分布 | M6（ms） | 当前（ms） | stdout SHA-256 前 16 位 |
+|---|---:|---:|---|
+| `fixed-src` | 635.5 | 136.4 | `58fd5505026ca353` |
+| `sport-mix` | 1,149.8 | 126.9 | `58fd5505026ca353` |
+| `mixed-dport-sport` | 189.5 | 168.2 | `58fd5505026ca353` |
+| `wide-sport-same-dst` | 185.8 | 170.1 | `ac02ddf05cb0cb09` |
+
+原始数据见 [wasm-cli.jsonl](measurements/degradation/wasm-cli.jsonl)。复跑命令：`python3 benchmarks/m7/degradation.py`。
+
+## 独立上下文红队边界审查（2026-12-21）
+
+本轮使用干净上下文的只读 `research` 子代理（**同一模型家族 Gemini Helium，非跨厂商不同模型**）对 `candidate_axes.mbt`、`candidate_index.mbt`、`candidate_query.mbt`、`rule_conflicts.mbt`、`trie.mbt`、`match_space.mbt`、`ipv4.mbt`、`ipv6.mbt`、`flow_*.mbt`、`entry_audit.mbt`、`trace.mbt` 与 `analyzer.mbt` 做了边界审查。
+
+- **未发现剪枝漏报或整数回绕缺陷**：`PortCandidateIndex`、`IpRuleTrie`（含 IPv6 `/63`、`/64`、`/65` 边界）、`OverlapRuleIndex`、`PortSet::contains`、`-I INPUT 1` 顺序与 `4,096` 对截断、`scaled_budget`、`saturating_add_counter`、`reaches_broad_internet` 及 `adaptive=false` 至多一次重算均未发现漏报或回绕问题。
+- **已验证的历史遗留问题（均已在当前 CLI 复现；为保持相对 `v0.1.0` / `d73a0ac` 逐字节报告等价，本轮未改动分析器语义，留作后续单独修复任务）**：
+  1. **中危 · `flow_accept.mbt:105-113`**：`merge_sub_accept_may` 在 `promote_explicit == false` 且无显式目的端口时也在溢出后无条件置 `overflow_explicit = true`，在 `INPUT -> MID -> LEAF`（32 条 `sport` `ACCEPT`）构造下除未知端口提示外还会额外发出具名敏感端口 `FW008`。
+  2. **中危 · `flow_step.mbt:91-99`**：`include_opaque_skip` 在确认不是 `Jump` 之前就置 `st.overflow_may_return = true`（且未附加原因/位置）；32 条连续 `/32` 非确定 `DROP` 后接 `-s 10.0.0.32/32 -m limit --limit 1/s -j NOOP`（`NOOP` 仅 `RETURN`）和 `-j DROP` 时，会误报空原因 `[]` 的默认 `ACCEPT` 提示与区域超限 `FW008`。
+  3. **低危 · `flow_accept.mbt:61-68`、`flow_calls.mbt:116-126`、`flow_step.mbt:101-105`**：条件 `Jump`/`Goto` 合并子链 `possible` 分支或非 `Jump` 不透明规则降级时漏传调用方接口原因标签（判定级别仍为保守 `FW008`）。
+  4. **低危 · `entry_audit.mbt:145-152, 190-206, 353-384`**：当默认 `ACCEPT` 与互补接口 `ACCEPT` 将 `22/SSH` 提升为确定 `FW007` 时未清除 `default_uncertain`，同一通道同时输出 `FW008` 和 `FW007`。
+  5. **低危（仅库内部）· `candidate_index.mbt:93-102`**：`proto_bucket_tag` 的 `100 + n` 未防 `Protocol::Other(n)` 负值碰撞/大值回绕（精确 `Eq` 仍守住比较正确性）。
+- **已记录的性能退化陷阱（P1–P5）**：`adaptive=false` 全表重算悬崖（`budget-replay` 已实测）、宽区间/15 槽位 `multiport` 端口树复制（`wide-sport-same-dst` 已实测）、前置异构规则使选轴退回默认（`alternating-prefix-dst` 已实测）、窄到宽嵌套前缀 `covered_prefixes`、非 CIDR 线性回退及预算耗尽后上下文传播继续步进。
+
+若项目还需要**不同厂商模型**的独立红队复核，仍可单独补做。

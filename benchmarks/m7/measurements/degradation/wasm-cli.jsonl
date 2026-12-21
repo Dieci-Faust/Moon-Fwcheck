@@ -1,0 +1,8 @@
+{"backend": "wasm-cli-wall", "version": "before", "kind": "fixed-src", "n": 5000, "medianMs": 635.5, "timesMs": [635.5, 632.1, 666.7], "stdoutSha256_16": "58fd5505026ca353"}
+{"backend": "wasm-cli-wall", "version": "current", "kind": "fixed-src", "n": 5000, "medianMs": 136.4, "timesMs": [135.0, 141.4, 136.4], "stdoutSha256_16": "58fd5505026ca353"}
+{"backend": "wasm-cli-wall", "version": "before", "kind": "sport-mix", "n": 5000, "medianMs": 1149.8, "timesMs": [1148.6, 1160.3, 1149.8], "stdoutSha256_16": "58fd5505026ca353"}
+{"backend": "wasm-cli-wall", "version": "current", "kind": "sport-mix", "n": 5000, "medianMs": 126.9, "timesMs": [126.9, 125.7, 132.2], "stdoutSha256_16": "58fd5505026ca353"}
+{"backend": "wasm-cli-wall", "version": "before", "kind": "mixed-dport-sport", "n": 5000, "medianMs": 189.5, "timesMs": [189.5, 194.5, 189.3], "stdoutSha256_16": "58fd5505026ca353"}
+{"backend": "wasm-cli-wall", "version": "current", "kind": "mixed-dport-sport", "n": 5000, "medianMs": 168.2, "timesMs": [172.1, 168.1, 168.2], "stdoutSha256_16": "58fd5505026ca353"}
+{"backend": "wasm-cli-wall", "version": "before", "kind": "wide-sport-same-dst", "n": 5000, "medianMs": 185.8, "timesMs": [186.5, 185.8, 185.4], "stdoutSha256_16": "ac02ddf05cb0cb09"}
+{"backend": "wasm-cli-wall", "version": "current", "kind": "wide-sport-same-dst", "n": 5000, "medianMs": 170.1, "timesMs": [170.1, 164.1, 170.7], "stdoutSha256_16": "ac02ddf05cb0cb09"}
