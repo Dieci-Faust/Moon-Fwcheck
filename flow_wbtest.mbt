@@ -1,0 +1,140 @@
+///|
+test "uncommitted policy downgrades explicit evidence before the table notice" {
+  let source = "*filter\n:INPUT DROP\n-A INPUT -p tcp --dport 22 -j ACCEPT\n"
+  let complete = analyze_policy(parse_iptables_v4(source + "COMMIT\n").policy)
+  assert_eq(complete.map(d => (d.code, d.severity, d.line)), [
+    ("FW007", Warning, 3),
+  ])
+  let partial = analyze_policy(parse_iptables_v4(source).policy)
+  assert_eq(partial.map(d => (d.code, d.severity, d.chain, d.line)), [
+    ("FW008", Info, "INPUT", 3),
+    ("FW008", Info, "", 1),
+  ])
+  assert_true(partial[0].message.contains(complete[0].message))
+  assert_true(partial[1].message.contains("missing COMMIT"))
+}
+
+///|
+test "a conditional child RETURN resumes JUMP but sends GOTO to the entry policy" {
+  for
+    (policy, call, tail, line, related) in [
+      ("DROP", "-j", "-p tcp --dport 22 -j ACCEPT", 5, (None : Int32?)),
+      ("ACCEPT", "-g", "-j DROP", 2, Some(6)),
+    ] {
+    let rules =
+      $|*filter
+      $|:INPUT \{policy}
+      $|:C -
+      $|-A INPUT -p tcp --dport 22 \{call} C
+      $|-A INPUT \{tail}
+      $|-A C -i eth0 -j RETURN
+      $|-A C -j DROP
+      $|COMMIT
+    let findings = analyze_policy(parse_iptables_v4(rules).policy)
+    assert_eq(findings.length(), 1)
+    let d = findings[0]
+    assert_eq((d.code, d.severity, d.chain), ("FW008", Info, "INPUT"))
+    assert_eq((d.span.line, d.related_line), (line, related))
+    assert_true(d.message.contains("[22/SSH]"))
+    assert_true(d.message.contains("[C:line 6 (RETURN)]"))
+  }
+}
+
+///|
+test "cycles and invalid targets retain the original error before the uncertain accept" {
+  for
+    (decl, target, child, code, line, cause) in [
+      (":C -", "C", "-A C -j C\n", "FW004", 6, "[C]"),
+      (
+        ":FORWARD DROP", "FORWARD", "", "FW005", 4, "[invalid target 'FORWARD' (built-in chain)]",
+      ),
+    ] {
+    let rules =
+      $|*filter
+      $|:INPUT DROP
+      $|\{decl}
+      $|-A INPUT -p tcp --dport 22 -j \{target}
+      $|-A INPUT -p tcp --dport 22 -j ACCEPT
+      $|\{child}COMMIT
+    let diagnostics = analyze_policy(parse_iptables_v4(rules).policy)
+    assert_eq(diagnostics.length(), 2)
+    let first = diagnostics[0]
+    assert_eq((first.code, first.severity, first.line), (code, Error, line))
+    let review = diagnostics[1]
+    assert_eq((review.code, review.severity, review.line), ("FW008", Info, 5))
+    assert_true(review.message.contains(cause))
+  }
+}
+
+///|
+test "shared step limit leaves switched axes intact when the second entry already reports truncation" {
+  let rules = StringBuilder::StringBuilder()
+  rules.write_string(
+    "*filter\n:INPUT DROP\n:FORWARD DROP\n:OUTPUT DROP\n-A INPUT -j DROP\n-A FORWARD -j DROP\n",
+  )
+  for i in 0..<64 {
+    rules.write_string(
+      "-A OUTPUT -p tcp --sport \{1000 + i} --dport 443 -j DROP\n",
+    )
+  }
+  rules.write_string("COMMIT\n")
+  let table = parse_iptables_v4(rules.to_string()).policy.tables[0]
+  // Both prefixes use eight steps each. INPUT then finishes its eight audits.
+  let (diags, budget, _) = analyze_table_rules_with_budget(table, 24)
+  assert_true(
+    budget.budget_exhausted && budget.adaptive && budget.switched_axes,
+  )
+  assert_eq(budget.steps_used, 24)
+  assert_eq(budget.occlusion_candidate_visits, 0)
+  assert_eq(diags.length(), 1)
+  let d = diags[0]
+  assert_eq((d.code, d.severity, d.chain), ("FW008", Info, "FORWARD"))
+  assert_eq((d.line, d.related_line), (3, Some(6)))
+  assert_true(d.message.contains("flow evaluation step budget exceeded"))
+  let (full, complete, _) = analyze_table_rules_with_budget(table, 32)
+  assert_false(complete.budget_exhausted)
+  assert_eq(full, [])
+}
+
+///|
+test "a cached child keeps exact, conditional and opaque destination evidence separate" {
+  let rules =
+    #|*filter
+    #|:INPUT DROP
+    #|:C -
+    #|-A INPUT -j C
+    #|-A C -i eth0 -p tcp --dport 22 -j ACCEPT
+    #|-A C -m limit --limit 1/min -p tcp --dport 22 -j ACCEPT
+    #|-A C -m limit --limit 2/min -j ACCEPT
+    #|-A C -j RETURN
+    #|COMMIT
+  let table = parse_iptables_v4(rules).policy.tables[0]
+  let budget = new_flow_eval_budget(4)
+  let all : ProbeBox = {
+    src_ip: IpRange::any_v4(),
+    dst_ip: IpRange::any_v4(),
+    src_port: PortSet::any(),
+    ifaces: [],
+  }
+  for hits in 0..<=1 {
+    let result = eval_named_chain_for_flow(
+      Some(table),
+      "C",
+      [all],
+      Tcp,
+      22,
+      ["INPUT"],
+      table.chains[0].rules[0].span,
+      budget,
+    )
+    assert_eq(budget.cache_hits, hits)
+    assert_eq(budget.steps_used, 4)
+    assert_false(result.aborted_by_budget)
+    assert_eq(result.acc_def[0].box.ifaces[0].name, "eth0")
+    assert_eq(result.acc_iface_span.unwrap().line, 5)
+    assert_eq(result.acc_may[0].spans[0].line, 6)
+    assert_eq(result.acc_unk[0].spans[0].line, 7)
+    assert_true(result.ret_may[0].ifaces[0].negated)
+    assert_eq(result.may_span.unwrap().line, 6)
+  }
+}
