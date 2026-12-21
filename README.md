@@ -200,8 +200,8 @@ python3 benchmarks/m7/check_dense.py
 
 ### 并行跟进
 
-- [ ] **工作台 [#14](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/14)**　计划折叠重复的 `FW008` 提示。[Docker 示例](examples/docker-bridges.v4#L14-L17)中两条提示列出相同服务，涉及的网桥却不同。展开后要能分别跳到第 14、17 行，导出报告仍保留两条记录。
-- [ ] **M7 [#7](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/7)**　已完成索引优化和 1,000、5,000、10,000 条规则的[基准测量](benchmarks/m7/README.md)。[等价性审查](benchmarks/m7/review.md)记录了报告对照和剩余风险，独立模型交叉复核仍待完成。
+- [x] **工作台 [#14](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/14)**　已在页面按同表（表名唯一且非不完整表）、同链、同 `cidr`、同服务集合和 `gated by unmodeled condition(s)` 原因折叠重复的 `FW008`。[Docker 示例](examples/docker-bridges.v4#L14-L17)折叠后显示 `2 条`，展开可分别以鼠标或键盘跳到第 14、17 行并保留完整原文与接口条件；顶部计数与 JSON / SARIF 导出仍保留两条原始记录。
+- [ ] **M7 [#7](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/7)**　已完成索引优化、1,000–10,000 条规则的[基准测量](benchmarks/m7/review.md)、混合端口/宽区间/预算重算退化基准与 Wasm CLI 端到端补充，并完成了干净上下文的同模型家族红队审查（记录 5 项遗留问题与复现，暂不改语义以维持 `v0.1.0` 等价）。跨厂商不同模型的独立复核仍待完成。
 
 复现 M7 优化前后的对照需要本地 Git 历史包含 `d73a0ac`。M6.5 以已发布的 [`a91052c`](https://github.com/Dieci-Faust/Moon-Fwcheck/commit/a91052c93dd3eb0881a28e608c5b683d1f0d1899) 为重构前的基线。
 

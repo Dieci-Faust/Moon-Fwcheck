@@ -8,7 +8,7 @@
 
 **M6.5（[#9](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/9) 下的 #10–#13）已完成实现和[变异测试复核](docs/adr-001-architecture-split.md#变异测试)。** 原测试漏检 38 个变异，新增 27 项回归后检出 70/70。所测输入未发现相对 v0.1.0 的功能回归。接手时用 `git status --short --branch` 和 `git log --oneline d9ff87f..HEAD` 核对范围，按提交查看 [main 三平台 CI 和部署](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/workflows/stable_check.yml?query=branch%3Amain)。Issue 保持开放。
 
-先读 [AGENTS.md](AGENTS.md) 的 MoonBit 开发约定。阶段目标和取舍见 [ROADMAP.md](ROADMAP.md)，复现用户操作见 [README.md](README.md)。下一项可独立推进[工作台 #14](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/14)，保留原始报告中的全部证据。M7 的不同模型复核仍单独跟踪。
+先读 [AGENTS.md](AGENTS.md) 的 MoonBit 开发约定。阶段目标和取舍见 [ROADMAP.md](ROADMAP.md)，复现用户操作见 [README.md](README.md)。[工作台 #14](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/14) 已实现并完成离线 Chromium 验收；M7 [#7](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/7) 已补齐退化基准、Wasm CLI 补充与同模型家族红队审查（遗留问题见 [review.md](benchmarks/m7/review.md)），跨厂商不同模型复核和 Native 耗时表仍单独跟踪。
 
 ## 对照和复核提交
 
@@ -63,9 +63,9 @@ python3 benchmarks/m7/preflight.py --current --build-only
 | [#11 索引](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/11) | [选轴](candidate_axes.mbt)、[写入](candidate_index.mbt)、[查询](candidate_query.mbt)、[最终判断](rule_conflicts.mbt)、[回归](rule_conflicts_wbtest.mbt) | 第 4 行头插后先命中，第 5 行的 `FW001` 关联第 4 行。70 列用例中第 4,096 对为 132/39，首个省略对为 132/40 |
 | [#12 跨链](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/12) | [共享预算](flow_budget.mbt)、[状态](flow_state.mbt)、[单步](flow_step.mbt)、[子链返回](flow_calls.mbt)、[放行证据](flow_accept.mbt)、[入口审计](entry_audit.mbt)、[回归](flow_wbtest.mbt) | 子链返回必须保留接口条件、来源和原因。只有兜底的 `FW008` 打印候选计数，切换过索引且需要此提示时才用旧轴重算 |
 | [#13 解析器](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/13) | [策略数据](policy.mbt)、[表和恢复](parser.mbt)、[规则草稿](parser_rule.mbt)、[选项](parser_options.mbt)、[匹配](parser_match.mbt)、[扩展与动作](parser_extensions.mbt)、[回归](parser_test.mbt) | 首个错误保留原始行列，坏行不写入链。后续合法规则保留，出错表返回 `IncompletePolicy`，其他表可追踪 |
-| [#14 工作台](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/14) | [results.js](web/results.js) 的 `renderFindings` 与 [浏览器测试](scripts/test_web.cjs) | 用 `d.code` 识别 `FW008`，其他 Info 诊断也会显示相同标题。仅在表、链、原因和服务集合均能确认相同时折叠。[双网桥第 14、17 行](examples/docker-bridges.v4#L14-L17)各能定位，原始计数、复制和下载内容不变 |
+| [#14 工作台](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/14) | [results.js](web/results.js) 的 `groupFindings` / `renderFindings`、[app.js](web/app.js)、[style.css](web/style.css) 与 [浏览器测试](scripts/test_web.cjs) | 已完成。用 `d.code === "FW008"`、表名唯一、非不完整表、同表同链同 `cidr` 同服务集合和 `gated by unmodeled condition(s)` 控制折叠。[双网桥第 14、17 行](examples/docker-bridges.v4#L14-L17)各能定位，原始计数、复制和下载内容不变 |
 
-[M7 #7](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/7) 仍开放。[现有审查](benchmarks/m7/review.md)已记录 Python 独立实现对照和 JS 基准，不同模型的独立复核仍需单列证据。M8–M10 留在总路线图，本轮不改追踪语义或报告格式。
+[M7 #7](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/7) 仍开放。[现有审查](benchmarks/m7/review.md)已记录 Python 独立实现对照、JS 基准、退化基准（[degradation.py](benchmarks/m7/degradation.py)）、Wasm CLI 端到端补充及干净上下文的同模型家族红队审查。跨厂商不同模型的独立复核与 Native 补充耗时仍待单独完成；M7 审查复现的 5 项 `v0.1.0` 遗留问题暂不改动以保持等价基线。M8–M10 留在总路线图，本轮不改追踪语义或报告格式。
 
 ## 按改动选检查
 
