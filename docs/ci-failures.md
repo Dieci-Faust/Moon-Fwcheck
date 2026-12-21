@@ -1,0 +1,13 @@
+# CI 失败日志
+
+按日期倒序记录。每次写明提交、失败步骤、影响、排查依据和修复验证。月赛交付前按 [agent.md](../agent.md) 核对最终提交。
+
+## 2026-12-21 · Linux 浏览器输入超时（已修复）
+
+提交 `af35586` 的 `check` 运行编号为 `50744094679`，原运行已删除。Windows 和 macOS 通过，Linux 在离线工作台验收时失败，Pages 跳过部署。
+
+**定位**　[浏览器测试](../scripts/test_web.cjs)用 Playwright 向 `#rules` 填入 2,001 行，验证工作台能拒绝超出 2,000 行上限的输入。`page.fill` 超过默认的 6 秒，测试尚未点击“分析”。Windows 本机实测约 3 秒，模拟 Chromium CPU 降速 3 倍时约 13.2 秒。
+
+**修复**　[`e1badcd`](https://github.com/Dieci-Faust/Moon-Fwcheck/commit/e1badcdf45847ab8e159fefd7bd02752005f1fc8) 仅将这一次输入操作的等待上限调至 20 秒，其他测试操作仍默认 6 秒，工作台计算上限仍为 10 秒。补充断言，检查超限时切换到纯文本并显示行数限制，修正规则后恢复语法高亮。
+
+**验证**　常速和模拟降速均通过。修正输入后，追踪显示第 121 步的 `DROP` 裁决。[修复提交的三平台检查和 Pages 部署全部通过](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/50787276937)。复跑步骤见[工作台验证说明](../web/README.md#验证)。
