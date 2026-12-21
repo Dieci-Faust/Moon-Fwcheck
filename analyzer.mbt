@@ -169,36 +169,6 @@ priv struct ChainFlowResult {
 }
 
 ///|
-/// Memoized pure subchain evaluation summary keyed by `(target, proto, port, incoming)` (P2-1).
-/// Each `ProbeBox` in `incoming` already carries its exact `ifaces` constraints.
-priv struct SubchainMemoEntry {
-  target : String
-  proto : Protocol
-  port : Int32
-  incoming : Array[ProbeBox]
-  result : ChainFlowResult
-}
-
-///|
-/// Shared work-budget, memoization, and candidate-comparison metrics for table analysis (P2-1).
-priv struct FlowEvalBudget {
-  adaptive : Bool
-  mut switched_axes : Bool
-  step_budget : Int32
-  mut steps_used : Int32
-  mut cache_hits : Int32
-  mut occlusion_candidate_visits : Int32
-  mut occlusion_comparisons : Int32
-  mut overlap_comparisons : Int32
-  mut overlap_reports : Int32
-  mut overlap_truncated : Bool
-  mut depth_limit_span : SourceSpan?
-  mut budget_exhausted : Bool
-  mut target_indices : Map[String, Int32]?
-  memo : Array[SubchainMemoEntry]
-}
-
-///|
 /// Transport-specific sensitive channel key `(port, proto)` so dual-transport services
 /// (e.g. `3389/RDP` on TCP vs UDP) never drop one transport's `FW008` due to the other's `FW007`.
 #derive(Eq)
@@ -266,31 +236,6 @@ let max_inbound_expansions_per_chain : Int32 = 64
 let max_total_inbound_expansions_floor : Int32 = 256
 
 ///|
-/// Minimum shared recursive rule-step budget for control-flow evaluation across a table (P2-1).
-let min_flow_step_budget : Int32 = 4096
-
-///|
-/// A linear step budget alone cannot bound the call stack of a long chain.
-let max_flow_depth : Int32 = 64
-
-///|
-/// Per-path explanation budget. Each opaque rule contributes a distinct
-/// source line even when all of its options are identical.
-let max_flow_reasons : Int32 = 64
-
-///|
-let omitted_flow_reasons : String = "... additional flow reasons omitted"
-
-///|
-/// Maximum memoized subchain summaries retained per table analysis pass (P2-1).
-let max_flow_memo_entries : Int32 = 512
-
-///|
-/// Maximum disjoint abstract probe boxes tracked per bucket during control-flow evaluation
-/// before degrading conservatively to `FW008`.
-let max_probe_boxes : Int32 = 32
-
-///|
 /// Total number of sensitive `(port, proto)` channels (7 TCP + 1 UDP for 3389/RDP).
 let total_sensitive_channel_count : Int32 = 8
 
@@ -319,67 +264,6 @@ fn sensitive_channels_catalog() -> Array[SensitiveChannelKey] {
     }
   }
   out
-}
-
-///|
-/// Adds a non-negative delta to a diagnostic budget counter, saturating at
-/// `Int32` max instead of wrapping on very large rule sets.
-fn saturating_add_counter(current : Int32, delta : Int32) -> Int32 {
-  if delta <= 0 {
-    current
-  } else if current > 2147483647 - delta {
-    2147483647
-  } else {
-    current + delta
-  }
-}
-
-///|
-/// Creates a fresh `FlowEvalBudget` capped at `step_budget` recursive rule steps.
-fn new_flow_eval_budget(
-  step_budget : Int32,
-  adaptive~ : Bool = true,
-) -> FlowEvalBudget {
-  {
-    adaptive,
-    switched_axes: false,
-    step_budget,
-    steps_used: 0,
-    cache_hits: 0,
-    occlusion_candidate_visits: 0,
-    occlusion_comparisons: 0,
-    overlap_comparisons: 0,
-    overlap_reports: 0,
-    overlap_truncated: false,
-    depth_limit_span: None,
-    budget_exhausted: false,
-    target_indices: None,
-    memo: [],
-  }
-}
-
-///|
-/// Multiply a non-negative count by a positive scaling factor without wrapping.
-fn scaled_budget(count : Int32, scale : Int32, floor : Int32) -> Int32 {
-  if count > 2147483647 / scale {
-    return 2147483647
-  }
-  let scaled = count * scale
-  if scaled > floor {
-    scaled
-  } else {
-    floor
-  }
-}
-
-///|
-/// Computes the default shared control-flow step budget for `table`.
-fn default_table_step_budget(table : Table) -> Int32 {
-  let mut rule_count = 0
-  for chain in table.chains {
-    rule_count = saturating_add_counter(rule_count, chain.rules.length())
-  }
-  scaled_budget(rule_count, 32, min_flow_step_budget)
 }
 
 ///|
@@ -582,57 +466,20 @@ fn analyze_table_rules_with_budget(
   if !promoted_direct.is_empty() {
     reconcile_promoted_gated_diags(diagnostics, emitted_gated, promoted_direct)
   }
-  // Guarantee an explicit FW008 notice if the shared flow evaluation step budget was hit (P2-1).
-  if budget.budget_exhausted {
-    let mut already_noted = false
-    for d in diagnostics {
-      if d.code == "FW008" && d.message.contains("flow evaluation step budget") {
-        already_noted = true
-        break
-      }
+  // Only the fallback message exposes index-dependent counters. Replay
+  // at most once, before emitting either the budget or the depth notice.
+  if budget.needs_counter_notice(diagnostics) && !table.chains.is_empty() {
+    if budget.switched_axes {
+      return analyze_table_rules_with_budget(table, step_budget, adaptive=false)
     }
-    if !already_noted && !table.chains.is_empty() {
-      // This fallback alone prints index-dependent counters in FW008. Replay
-      // once with the original axes so even its public message stays identical.
-      // The replay cannot select alternate axes or recurse again.
-      if budget.switched_axes {
-        return analyze_table_rules_with_budget(
-          table,
-          step_budget,
-          adaptive=false,
-        )
-      }
-      let anchor = if !entry_chains.is_empty() {
-        entry_chains[0]
-      } else {
-        table.chains[0]
-      }
-      diagnostics.push({
-        code: "FW008",
-        severity: Info,
-        table: table.name,
-        chain: anchor.name,
-        line: anchor.span.line,
-        span: anchor.span,
-        related_line: None,
-        related_span: None,
-        message: "flow evaluation step budget (\{budget.steps_used}/\{budget.step_budget} steps, cache_hits=\{budget.cache_hits}, candidate_visits=\{budget.occlusion_candidate_visits}, occlusion_cmp=\{budget.occlusion_comparisons}, overlap_cmp=\{budget.overlap_comparisons}) exceeded in table '\{table.name}'; remaining control-flow paths were truncated and require manual review",
-      })
+    let anchor = if entry_chains.is_empty() {
+      table.chains[0]
+    } else {
+      entry_chains[0]
     }
+    diagnostics.push(budget.counter_notice(table, anchor))
   }
-  if budget.depth_limit_span is Some(span) {
-    diagnostics.push({
-      code: "FW008",
-      severity: Info,
-      table: table.name,
-      chain: "",
-      line: span.line,
-      span,
-      related_line: None,
-      related_span: None,
-      message: "flow evaluation depth limit (\{max_flow_depth} active chains) exceeded in table '\{table.name}'. Review truncated call paths manually.",
-    })
-  }
+  budget.append_depth_notice(table, diagnostics)
   if table_is_incomplete(table) {
     downgrade_incomplete_table_exposures(table, diagnostics)
     append_incomplete_table_notice(table, diagnostics)
@@ -730,27 +577,6 @@ fn compute_inbound_contexts_with_budget(
 ) -> InboundContextStats {
   let table_occlusion = compute_table_occlusion(table, budget)
   compute_inbound_contexts_with_occlusion(table, table_occlusion, budget)
-}
-
-///|
-/// Build the callable chain index once for this table. Excluding built-in
-/// targets here keeps propagation, downstream truncation and recursive flow
-/// evaluation consistent with topology and packet tracing.
-fn FlowEvalBudget::call_targets(
-  self : FlowEvalBudget,
-  table : Table,
-) -> Map[String, Int32] {
-  if self.target_indices is Some(index) {
-    return index
-  }
-  let index : Map[String, Int32] = Map([])
-  for i, chain in table.chains {
-    if !is_builtin_chain_in_table(table.name, chain.name) {
-      index[chain.name] = i
-    }
-  }
-  self.target_indices = Some(index)
-  index
 }
 
 ///|
@@ -2579,12 +2405,10 @@ fn step_chain_flow_by_rule(
   if st.rem_def.is_empty() && st.rem_may.is_empty() {
     return true
   }
-  if budget.steps_used >= budget.step_budget {
-    budget.budget_exhausted = true
+  if !budget.take_step() {
     demote_remaining_on_budget_exhaustion(st, rule.span)
     return false
   }
-  budget.steps_used += 1
   if !rule_can_match_probe_l4(rule, target_proto, port) {
     return true
   }
@@ -3666,15 +3490,8 @@ fn eval_named_chain_for_flow(
     return uncertain_target_flow(incoming, call_span, target)
   }
   let sub_chain = table.chains[idx]
-  // Check memoized pure subchain summary before recursing (P2-1).
-  for entry in budget.memo {
-    if entry.target == target &&
-      entry.proto == target_proto &&
-      entry.port == port &&
-      entry.incoming == incoming {
-      budget.cache_hits = saturating_add_counter(budget.cache_hits, 1)
-      return entry.result
-    }
+  if budget.lookup(target, target_proto, port, incoming) is Some(result) {
+    return result
   }
   // A cached summary costs no stack. Never cache a truncated traversal.
   if visited.length() >= max_flow_depth {
@@ -3696,19 +3513,7 @@ fn eval_named_chain_for_flow(
   let res = eval_chain_for_flow(
     table_opt, sub_chain, incoming, target_proto, port, next_visited, budget,
   )
-  // Cache pure (acyclic, non-budget-exhausted) subchain summaries up to `max_flow_memo_entries`.
-  if !res.hit_cycle &&
-    !res.aborted_by_budget &&
-    !budget.budget_exhausted &&
-    budget.memo.length() < max_flow_memo_entries {
-    budget.memo.push({
-      target,
-      proto: target_proto,
-      port,
-      incoming: copy_probe_boxes(incoming),
-      result: res,
-    })
-  }
+  budget.remember(target, target_proto, port, incoming, res)
   res
 }
 
