@@ -1,6 +1,6 @@
 # Moon-Fwcheck M7 初审
 
-这份记录保留了优化前的判断和原始测量。后续实现、前后对照和复现步骤见[本轮等价性审查](review.md)。
+这份记录保留了优化前的判断和原始测量。近期三版本复测见 [JS](#三版本退化复测) 和 [Native](#native-复测)。后续实现、前后对照和复现步骤见[本轮等价性审查](review.md)。
 
 基线为 [d73a0ac](https://github.com/Dieci-Faust/Moon-Fwcheck/commit/d73a0acc2625b15c606409efc77947e7b31ac8d5)，对照 [#7](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/7)。本次只测现有实现，未改变分析器和公开接口。三个独立审查任务分别检查了剪枝、双栈边界、解析与追踪。尚未开展优化前后等价验收或不同模型的交叉验收。
 
@@ -50,3 +50,35 @@ python3 scripts/crosscheck.py --release --seed 20261219 --cases 4 --packets 4
 [预检脚本](preflight.py) 从固定提交导出分析核心，在临时副本中加入[计数代码](probe.mbt)，运行[分析基准](benchmark.mjs)和[解析基准](parse.mjs)。新测量写入 `_build/m7-run/`。仓库中保留首次测量的[分析数据](baseline/results.jsonl)和[解析数据](baseline/parse.jsonl)。每次运行的耗时会有波动，可先核对诊断数、候选访问和比较次数。
 
 [边界检查](check_boundaries.py)和交叉验证使用当前检出的 CLI。Wasm 发布版交叉验证通过 8 份策略、52 条路径，涵盖 `FW001`–`FW008`。正式优化需用相同数据复测，补齐其他目标、混合负载、分配剖析和独立模型复核。
+
+## 三版本退化复测
+
+下面的命令在同一台机器上交错测量 M6、`v0.1.0` 和本地 `HEAD` 的 JS 库内分析耗时。可把 `HEAD` 换成待验收提交的 SHA。
+
+```sh
+python3 benchmarks/m7/degradation.py --review --current-ref HEAD
+```
+
+省略 `--current-ref HEAD` 会测当前工作树，此时 `sha` 为 `null`，另记基准提交和源码摘要。每个版本独立构建 JS 发布探针，在同一个 Node 进程中各解析一次。按 M6、`v0.1.0`、待测版本的顺序开始，逐轮轮换起点。预热 3 轮，计时 9 轮。脚本逐字节核对诊断报告，将环境、版本、输入摘要、逐轮毫秒数、耗时中位数和索引统计写入 `_build/m7-run/degradation/js-review.jsonl`。
+
+| 样本 | 核对项 |
+|---|---|
+| `dual-axis-duplicate` | 固定源 /24 和目的端口 443，两个宽源端口区间和两个目的 /32 同步交替。只有 2 条规则写入遮蔽索引 |
+| `dual-axis-unique` | 保持相同端口条件，每条规则的目的 /32 各异。全部规则进入索引。两轴均切换时每条规则在 28 个端口段存储 |
+| `mixed-replay` | `OUTPUT` 和用户链 `B` 各占 n 的一半，另有 15 条固定规则。只有 `OUTPUT` 能切换索引。预算固定为 151，要求出现含候选计数的 `FW008`，并检查启用自适应索引的版本用旧轴重算 |
+
+每组的 n 取 1,000 和 5,000。`duplicateLines` 只数重复的规则文本。[探针](degradation_probe.mbt)在计时外用 `compute_chain_occlusion` 判定遮蔽，逐链重建首轮和回退时的遮蔽索引。`indexedRules` 是写入的规则数，`copies` 是各个端口段中的规则引用总数。节点数不含两套重叠索引，不能据此估算整表内存。回退时耗时包含两轮分析，候选计数来自最终返回的那轮。
+
+## Native 复测
+
+在带 C 编译器的 Linux 环境运行。归档环境使用 WSL Ubuntu 24.04、MoonBit `0.1.20261207` 和 Zig `0.14.1`，`PATH` 中的 `cc`、`ar` 分别调用 `zig cc`、`zig ar`。运行器从本地 Git 导出三个提交，在仓库外分别构建 Native 发布版。第三个版本默认取 `HEAD`，不会读入未提交的实现改动。
+
+```sh
+python3 benchmarks/m7/native.py --current-ref 399d389
+```
+
+每个样本按版本轮换起点，预热 3 轮后记录 9 轮。每次启动新进程，三版同一模式下的报告须逐字节相同。进程失败、标准错误有输出、计数不稳定或混合链缺少预算提示都会中止测试。结果写入 `_build/m7-run/degradation/native.json`。
+
+- [库内探针](native_probe.mbt)只测 `analyze_table_rules_with_budget`，使用 `core/bench` 的单调时钟。解析、构建报告、进程启动和文件读写均在计时外。混合链预算为 151，其余使用默认预算。
+- CLI 使用添加探针前构建的原始程序。计时从 Python 启动 `analyze - --format json` 前，到进程退出且 stdout、stderr 均读取完毕为止，包含标准输入、解析、拓扑、分析和报告输出。CLI 不指定私有预算。
+- 两种模式都跑 5,000 条的 `fixed-src`、`sport-mix`、`mixed-dport-sport` 和 `wide-sport-same-dst`。库内另跑上面的 6 组退化输入，直接复用 [Python 生成器](degradation.py)。跨后端核对输入摘要和比较计数，计时仅在同一后端内比较。

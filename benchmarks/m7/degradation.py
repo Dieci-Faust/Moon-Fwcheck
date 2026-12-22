@@ -9,57 +9,120 @@ import tempfile
 import time
 from pathlib import Path
 
-from check_equivalence import export_baseline
+from check_equivalence import BASELINES, export_baseline
 from preflight import BASELINE, HERE, OUTPUT, ROOT, build_probe, export_source
 
-EXTRA_PROBE = """
-///|
-#export_name("measureWithBudget")
-pub fn bench_measure_budget(limit : Int32) -> String {
-  let table = bench_tables[0]
-  let (ds, b, _) = analyze_table_rules_with_budget(table, limit)
-  "\\{ds.length()},\\{b.occlusion_candidate_visits},\\{b.occlusion_comparisons},\\{b.overlap_comparisons},\\{b.steps_used}"
-}
+REVIEW_CASES = ("dual-axis-duplicate", "dual-axis-unique", "mixed-replay")
+ORIGINAL_CASES = ("mixed-dport-sport", "wide-sport-same-dst", "alternating-prefix-dst",
+                  "wide-overlap-cap", "budget-replay")
+
+
+def resolve_commit(ref):
+    return subprocess.check_output(
+        ["git", "rev-parse", "--verify", "--end-of-options", ref + "^{commit}"],
+        cwd=ROOT, text=True,
+    ).strip()
+
+
+def prepare_probe(source, revision):
+    export_source(source, current=revision is None, commit=revision)
+    # Hash copied implementation files separately from the harness. A checkout
+    # can contain uncommitted changes, so its base commit is not its identity.
+    digest = hashlib.sha256()
+    for path in sorted(source.rglob("*.mbt")):
+        if path.name not in ("axis.mbt", "probe.mbt"):
+            digest.update(path.relative_to(source).as_posix().encode() + b"\0")
+            digest.update(path.read_bytes().replace(b"\r\n", b"\n") + b"\0")
+    # M6 has no adaptive fields or replay branch.
+    if revision == BASELINE:
+        helpers = """///|
+fn bench_axes(_i : RuleCandidateIndex) -> (Bool, Bool) { (false, false) }
 
 ///|
-#export_name("measureReport")
-pub fn bench_measure_report(limit : Int32) -> String {
-  let table = bench_tables[0]
-  let budget = if limit < 0 { default_table_step_budget(table) } else { limit }
-  let (ds, _, _) = analyze_table_rules_with_budget(table, budget)
-  render_report(ReportFormat::Json, diagnostics=ds)
-}
+fn bench_replayed(_b : FlowEvalBudget) -> Bool { false }
 """
+    else:
+        helpers = """///|
+fn bench_axes(i : RuleCandidateIndex) -> (Bool, Bool) { (i.axes.source_ports, i.axes.destination_ip) }
+
+///|
+fn bench_replayed(b : FlowEvalBudget) -> Bool { !b.adaptive }
+"""
+    (source / "fields.mbt").write_text(helpers, encoding="utf-8")
+    shutil.copyfile(HERE / "degradation_probe.mbt", source / "degradation_probe.mbt")
+    build_probe(source)
+    return digest.hexdigest()
 
 
-def run_js_suite(current: bool):
-    out_dir = OUTPUT / "degradation"
-    out_dir.mkdir(parents=True, exist_ok=True)
-    tag = "current" if current else "before"
-    with tempfile.TemporaryDirectory(dir=out_dir) as tmp:
-        source = Path(tmp)
-        export_source(source, current=current)
-        with (source / "probe.mbt").open("a", encoding="utf-8") as fh:
-            fh.write(EXTRA_PROBE)
-        build_probe(source)
-        shutil.copyfile(HERE / "degradation.mjs", source / "degradation.mjs")
-        cmd = ["node", str(source / "degradation.mjs")]
-        if current:
-            cmd.append("--current")
-        subprocess.run(cmd, cwd=source, check=True)
-        rows = []
-        for line in (source / "degradation.jsonl").read_text(encoding="utf-8").splitlines():
-            row = json.loads(line)
-            digest = hashlib.sha256(row.pop("reportDigest").encode("utf-8")).hexdigest()[:16]
-            row["reportSha256_16"] = digest
-            rows.append(row)
-        target = out_dir / f"js-{tag}.jsonl"
-        target.write_text("\n".join(json.dumps(r) for r in rows) + "\n", encoding="utf-8")
-    return rows
+def run_js_suite(review=False, current_ref=None, sizes=(1000, 5000)):
+    versions = {"m6": BASELINE}
+    if review:
+        versions["v0.1.0"] = BASELINES["v0.1.0"]
+    versions["current"] = resolve_commit(current_ref) if current_ref else None
+    cases = REVIEW_CASES if review else ORIGINAL_CASES
+    config = {
+        "versions": [], "workloads": [],
+        "moon": subprocess.check_output(["moon", "version", "--all"], text=True).splitlines()[:2],
+        "warmups": 3 if review else 1,
+        "rounds": 9 if review else 3,
+    }
+    with tempfile.TemporaryDirectory(prefix="fwcheck-js-bench-") as tmp:
+        work = Path(tmp)
+        for label, revision in versions.items():
+            digest = prepare_probe(work / label, revision)
+            metadata = {"version": label, "sha": revision, "implementationSha256": digest,
+                        "adaptive": revision != BASELINE}
+            if revision is None:
+                metadata["checkoutBasedOn"] = resolve_commit("HEAD")
+            config["versions"].append(metadata)
+        for kind in cases:
+            for n in ((200, 500) if kind == "wide-overlap-cap" else sizes):
+                payload = generate_cli_workload(kind, n)
+                name = f"{kind}-{n}.v4"
+                (work / name).write_bytes(payload)
+                config["workloads"].append({"kind": kind, "n": n, "file": name})
+        (work / "config.json").write_text(json.dumps(config), encoding="utf-8")
+        shutil.copyfile(HERE / "degradation.mjs", work / "degradation.mjs")
+        subprocess.run(["node", "degradation.mjs"], cwd=work, check=True)
+        rows = [json.loads(line) for line in
+                (work / "degradation.jsonl").read_text(encoding="utf-8").splitlines()]
+    if len(rows) != len(versions) * len(config["workloads"]):
+        raise SystemExit("Missing JS benchmark measurements")
+    target = OUTPUT / "degradation"
+    target.mkdir(parents=True, exist_ok=True)
+    for tag in (("review",) if review else ("before", "current")):
+        result = [json.dumps(r) for r in rows
+                  if review or r["version"] == ("m6" if tag == "before" else tag)]
+        (target / f"js-{tag}.jsonl").write_text("\n".join(result) + "\n", encoding="utf-8")
+    print(f"PASS JS report equality, {len(rows)} measurements in {target}")
 
 
 def generate_cli_workload(kind: str, n: int) -> bytes:
+    """Use the same input bytes for JS and Native. For mixed-replay n excludes 15 fixed rules."""
     rules = ["*filter", ":INPUT DROP [0:0]"]
+    if kind in ("budget-replay", "mixed-replay"):
+        mixed = kind == "mixed-replay"
+        if mixed and (n < 128 or n % 2):
+            raise ValueError("mixed-replay requires two equal chains of at least 64 rules")
+        rules.extend([":OUTPUT DROP [0:0]", ":A - [0:0]"])
+        if mixed:
+            rules.append(":B - [0:0]")
+        rules.extend([
+            "-A INPUT -s 0.0.0.0/1 -j ACCEPT",
+            "-A INPUT -s 192.0.2.0/24 -j A",
+            "-A INPUT -p tcp --dport 443 -j DROP",
+        ])
+        rules.extend(["-A A -j LOG"] * 12)
+        # Only OUTPUT switches axes. Replaying the whole table also rescans B.
+        for i in range(n // 2 if mixed else n):
+            s = 1000 + 2 * i
+            verdict = "DROP" if i % 2 else "ACCEPT"
+            rules.append(f"-A OUTPUT -p tcp --sport {s}:{s + 1} --dport 443 -j {verdict}")
+        for i in range(n // 2 if mixed else 0):
+            src = "198.18.0.0/24" if i % 2 else "192.0.2.0/24"
+            dst = f"10.1.{i // 256}.{i % 256}/32"
+            rules.append(f"-A B -s {src} -d {dst} -p tcp --dport 443 -j ACCEPT")
+        return ("\n".join(rules) + "\nCOMMIT\n").encode("utf-8")
     for i in range(n):
         if kind == "fixed-src":
             addr = f"10.1.{i // 256}.{i % 256}/32"
@@ -74,9 +137,21 @@ def generate_cli_workload(kind: str, n: int) -> bytes:
             else:
                 s = 1000 + 2 * i
                 rules.append(f"-A INPUT -p tcp --sport {s}:{s + 1} --dport 443 -j ACCEPT")
+        elif kind == "alternating-prefix-dst":
+            src = "198.18.0.0/24" if i % 2 else "192.0.2.0/24"
+            dst = f"10.1.{i // 256}.{i % 256}/32"
+            rules.append(f"-A INPUT -s {src} -d {dst} -p tcp --dport 443 -j ACCEPT")
+        elif kind == "wide-overlap-cap":
+            verdict = "DROP" if i % 2 else "ACCEPT"
+            rules.append(f"-A INPUT -s 192.0.2.0/24 -p tcp --sport {1000+i}:{3000+i} --dport 443 -j {verdict}")
         elif kind == "wide-sport-same-dst":
             sport = "1:32766" if i % 2 == 0 else "32769:65534"
             rules.append(f"-A INPUT -s 192.0.2.0/24 -d 198.51.100.20/32 -p tcp --sport {sport} --dport 443 -j ACCEPT")
+        elif kind in ("dual-axis-duplicate", "dual-axis-unique"):
+            j = i % 2 if kind == "dual-axis-duplicate" else i
+            dst = f"10.1.{j // 256}.{j % 256}/32"
+            sport = "32769:65534" if i % 2 else "1:32766"
+            rules.append(f"-A INPUT -s 192.0.2.0/24 -d {dst} -p tcp --sport {sport} --dport 443 -j ACCEPT")
         else:
             raise ValueError(kind)
     rules.append("COMMIT")
@@ -143,16 +218,14 @@ def run_wasm_cli_suite():
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--skip-wasm", action="store_true")
+    parser.add_argument("--review", action="store_true",
+                        help="interleave M6, v0.1.0 and checkout measurements")
+    parser.add_argument("--current-ref", help="Git commit to measure as the third review version")
     args = parser.parse_args()
-    before = run_js_suite(current=False)
-    current = run_js_suite(current=True)
-    for b, c in zip(before, current, strict=True):
-        assert b["kind"] == c["kind"] and b["n"] == c["n"] and b["budget"] == c["budget"]
-        assert b["reportSha256_16"] == c["reportSha256_16"], f"Report mismatch on {b['kind']}/{b['n']}: {b} vs {c}"
-        assert b["findings"] == c["findings"]
-        assert b["steps"] == c["steps"]
-    print("PASS JS degradation report equality across all cases (d73a0ac vs checkout)")
-    if not args.skip_wasm:
+    if args.current_ref and not args.review:
+        parser.error("--current-ref requires --review")
+    run_js_suite(args.review, args.current_ref)
+    if not args.review and not args.skip_wasm:
         run_wasm_cli_suite()
         print("PASS Wasm CLI degradation report equality across all cases (d73a0ac vs checkout)")
 

@@ -35,3 +35,27 @@ diag,step=trace("""-A INPUT -p tcp --dport 443 -j DROP
 assert any((d["code"],d["line"],d["relatedLine"])==("FW001",5,4) for d in diag)
 assert step["outcome"]["verdict"]=="ACCEPT" and step["stopSpan"]["line"]==4
 print("Rule 5 shadowed by rule 4, verdict ACCEPT line 4")
+
+# Post-release changes. Keep them outside the byte-for-byte historical corpus.
+for call in ("-j", "-g"):
+    for selector, verdict in (("-o +", "ACCEPT"), ("! -o +", "DROP")):
+        body = f":C -\n-A INPUT {call} C\n-A C {selector} -p tcp --dport 22 -j ACCEPT"
+        diag, step = trace(body, "203.0.113.9", 22)
+        assert step["outcome"]["verdict"] == verdict
+        assert [(d["code"], d["line"]) for d in diag] == (
+            [("FW007", 5)] if verdict == "ACCEPT" else []
+        )
+
+diag, step = trace("-A INPUT -s ::ffff:192.0.2.0/120 -j ACCEPT", "::ffff:192.0.2.1")
+assert step["outcome"]["verdict"] == "ACCEPT"
+assert any(d["code"] == "FW008" and "IPv4-mapped" in d["message"] for d in diag)
+
+diag, step = trace("-A INPUT -s 0.0.0.0/2 -p tcp --dport 22 -j ACCEPT\n"
+                   "-A INPUT -s 64.0.0.0/2 -m limit --limit 1/min -j ACCEPT",
+                   "65.0.0.1", 22, expected_status=3)
+assert step["outcome"]["kind"] == "uncertainMatch"
+finding, = diag
+assert (finding["code"], finding["line"], finding["relatedLine"]) == ("FW008", 3, 4)
+assert "unknown effective destination port scope" in finding["message"]
+assert "22/SSH" not in finding["message"]
+print("PASS wildcard calls, dotted IPv6 and mixed port scope")

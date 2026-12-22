@@ -45,15 +45,16 @@ def prepare_library(source, commit=None):
         package.write('options(link: { "js": { "format": "esm" } })\n')
 
 
-def export_source(source, current=False):
-    prepare_library(source, None if current else BASELINE)
-    if current:
+def export_source(source, current=False, *, commit=BASELINE):
+    prepare_library(source, None if current else commit)
+    adaptive = current or commit != BASELINE
+    if adaptive:
         build_index = "new_rule_candidate_index(axes=new_flow_eval_budget(0).candidate_axes(chain.rules))"
     else:
         build_index = "new_rule_candidate_index()"
     shutil.copyfile(HERE / "probe.mbt", source / "probe.mbt")
     # Rebuild the index with the actual axes for this version, outside the timer.
-    parameter = "chain" if current else "_chain"
+    parameter = "chain" if adaptive else "_chain"
     (source / "axis.mbt").write_text(
         f"///|\nfn bench_index({parameter} : Chain) -> RuleCandidateIndex {{ {build_index} }}\n",
         encoding="utf-8",
