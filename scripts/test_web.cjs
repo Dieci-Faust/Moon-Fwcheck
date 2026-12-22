@@ -698,6 +698,17 @@ async function test() {
     assert.equal(await text("#steps .current small"),"L7");
     assert.equal(await page.locator(".finding").count(),0);
 
+    await page.fill("#rules",":INPUT DROP\n-A INPUT -p 47 -j ACCEPT");
+    await page.selectOption("#proto","GRE");
+    assert(await page.isDisabled("#sport"));
+    assert(await page.isDisabled("#dport"));
+    await click("#trace");
+    await page.waitForSelector("#verdict[data-result=ACCEPT]");
+    assert.equal(await text("#steps .current small"),"L2");
+    await page.selectOption("#proto","TCP");
+    assert(await page.isEnabled("#sport"));
+    assert(await page.isEnabled("#dport"));
+
     // New rules invalidate both report buttons and the old trace immediately.
     const input = "*filter\n:INPUT DROP [0:0]\n# local-only-月 <b>text</b>\n-A INPUT -p tcp --dport 80 -j ACCEPT\nCOMMIT";
     await page.fill("#rules",input);

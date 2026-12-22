@@ -110,12 +110,12 @@ pub fn Ipv6Range::to_cidr(self : Ipv6Range) -> Ipv6Cidr? {
 }
 
 ///|
-/// Parses a standard or `::`-compressed IPv6 string (e.g. `"2001:db8::1"`, `"::1"`, `"::"`).
+/// Parses an IPv6 address, including `::` compression and an optional dotted IPv4 tail.
 pub fn Ipv6Addr::parse(s : String) -> Ipv6Addr? {
   let halves = s.split("::").collect()
   let groups : Array[Int32] = []
   if halves.length() == 1 {
-    let parsed = match parse_hextet_list(halves[0]) {
+    let parsed = match parse_hextet_list(halves[0], allow_v4_tail=true) {
       Some(xs) => xs
       None => return None
     }
@@ -126,11 +126,11 @@ pub fn Ipv6Addr::parse(s : String) -> Ipv6Addr? {
       groups.push(x)
     }
   } else if halves.length() == 2 {
-    let left = match parse_hextet_list(halves[0]) {
+    let left = match parse_hextet_list(halves[0], allow_v4_tail=false) {
       Some(xs) => xs
       None => return None
     }
-    let right = match parse_hextet_list(halves[1]) {
+    let right = match parse_hextet_list(halves[1], allow_v4_tail=true) {
       Some(xs) => xs
       None => return None
     }
@@ -260,16 +260,30 @@ fn parse_hextet(part : StringView) -> Int32? {
 }
 
 ///|
-/// Parses a `:`-separated sequence of hextets; returns `Some([])` for an empty segment.
-fn parse_hextet_list(segment : StringView) -> Array[Int32]? {
+/// RFC 4291 §2.2 permits dotted decimal only in the final 32 bits.
+fn parse_hextet_list(
+  segment : StringView,
+  allow_v4_tail~ : Bool,
+) -> Array[Int32]? {
   if segment.length() == 0 {
     return Some([])
   }
   let out : Array[Int32] = []
-  for part in segment.split(":") {
+  let parts = segment.split(":")
+  for part in parts {
     match parse_hextet(part) {
       Some(v) => out.push(v)
-      None => return None
+      None => {
+        guard allow_v4_tail &&
+          parts.next() is None &&
+          part.length() <= 15 &&
+          Ipv4Addr::parse(part.to_owned()) is Some(addr) else {
+          return None
+        }
+        out.push((addr.value >> 16).reinterpret_as_int())
+        out.push((addr.value & 0xFFFFU).reinterpret_as_int())
+        return Some(out)
+      }
     }
   }
   Some(out)

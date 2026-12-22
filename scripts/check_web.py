@@ -75,6 +75,15 @@ def cases():
     yield "static only", TOPOLOGY, None, 0
 
 
+def protocol_cases():
+    # Keep these new inputs separate from cases(), also used against v0.1.0.
+    ipv4 = dict(src="203.0.113.9", dst="198.51.100.20", proto="esp")
+    yield "ESP alias", ":INPUT DROP\n-A INPUT -p 50 -j ACCEPT", ipv4, 0
+    yield "ESP extension", ":INPUT DROP\n-A INPUT -p esp -m esp --espspi 250 -j ACCEPT", ipv4, 3
+    mapped = dict(src="::ffff:192.0.2.1", dst="2001:db8::1", proto="47")
+    yield "mapped GRE", ":INPUT DROP\n-A INPUT -s ::ffff:192.0.2.0/120 -p gre -j ACCEPT", mapped, 0
+
+
 def reference(command, request, status):
     packet = request.get("packet")
     args = ["trace" if packet else "analyze", "-", "--family", request["family"],
@@ -114,7 +123,7 @@ def main():
     command = build(SimpleNamespace(target="wasm", release=True))
     bridge = build_bridge()
     tests = []
-    for label, rules, packet, status in cases():
+    for label, rules, packet, status in (*cases(), *protocol_cases()):
         family = "ipv6" if packet and ":" in packet["src"] else "ipv4"
         for fmt in ("json", "sarif"):
             request = dict(rules=rules, family=family, format=fmt)

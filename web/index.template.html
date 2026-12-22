@@ -95,7 +95,12 @@
       </header>
       <div id="packet">
         <label>入口链<select id="chain"></select></label>
-        <label>协议<select id="proto"><option>TCP</option><option>UDP</option><option>ICMP</option><option>IPv6-ICMP</option></select></label>
+        <label>协议<select id="proto">
+          <option>TCP</option><option>UDP</option><option>ICMP</option><option>IPv6-ICMP</option>
+          <option>AH</option><option>DCCP</option><option>ESP</option><option>GRE</option>
+          <option>IGMP</option><option>IPENCAP</option><option>OSPF</option>
+          <option>SCTP</option><option>UDPLITE</option><option>VRRP</option>
+        </select></label>
         <label class="wide">源 IP<input id="src" autocomplete="off"></label>
         <label>源端口<input id="sport" inputmode="numeric"></label>
         <i data-icon="arrow"></i>

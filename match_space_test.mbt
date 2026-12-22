@@ -70,6 +70,74 @@ test "protocol canonicalization and containment" {
 }
 
 ///|
+test "protocol names match numeric rules and packets without modeling ports" {
+  let src = @moon_fwcheck.IpAddr::parse("192.0.2.10").unwrap()
+  let dst = @moon_fwcheck.IpAddr::parse("198.51.100.20").unwrap()
+  for
+    (name, number) in [
+      ("igmp", 2),
+      ("ipencap", 4),
+      ("dccp", 33),
+      ("gre", 47),
+      ("esp", 50),
+      ("ah", 51),
+      ("ospf", 89),
+      ("vrrp", 112),
+      ("sctp", 132),
+      ("udplite", 136),
+    ] {
+    let proto = @moon_fwcheck.Protocol::parse(name.to_upper()).unwrap()
+    assert_eq(proto, Other(number))
+    assert_eq(proto.to_string(), number.to_string())
+    assert_false(proto.supports_ports())
+    let parsed = @moon_fwcheck.parse_iptables_v4(
+      ":INPUT DROP\n-A INPUT -p \{name} -j ACCEPT\n-A INPUT -p \{number} -j DROP",
+    )
+    assert_eq(parsed.diagnostics, [])
+    let diags = @moon_fwcheck.analyze_rules(parsed.policy)
+    assert_eq(diags.map(d => (d.code, d.line, d.related_line)), [
+      ("FW001", 3, Some(2)),
+    ])
+    let packet = @moon_fwcheck.Packet::new(src, dst, Other(number), 0, 0).unwrap()
+    let trace = @moon_fwcheck.trace_packet(
+      parsed.policy,
+      packet,
+      "filter",
+      "INPUT",
+    )
+    assert_eq(trace.outcome, RuleVerdict(Accept))
+  }
+}
+
+///|
+test "protocol aliases keep unsupported ports and extension matches conservative" {
+  let src = @moon_fwcheck.IpAddr::parse("192.0.2.10").unwrap()
+  let dst = @moon_fwcheck.IpAddr::parse("198.51.100.20").unwrap()
+  let packet = @moon_fwcheck.Packet::new(src, dst, Other(50), 0, 0).unwrap()
+  let parsed = @moon_fwcheck.parse_iptables_v4(
+    ":INPUT DROP\n-A INPUT -p esp -m esp --espspi 250 -j ACCEPT",
+  )
+  assert_eq(parsed.diagnostics, [])
+  let trace = @moon_fwcheck.trace_packet(
+    parsed.policy,
+    packet,
+    "filter",
+    "INPUT",
+  )
+  assert_eq(trace.outcome, UncertainMatch)
+  for proto in ["sctp", "132", "dccp", "33", "udplite", "136"] {
+    let bad = @moon_fwcheck.parse_iptables_v4(
+      ":INPUT DROP\n-A INPUT -p \{proto} --dport 443 -j ACCEPT",
+    )
+    assert_eq(bad.diagnostics.map(d => d.code), ["PARSE006"])
+    assert_eq(
+      @moon_fwcheck.trace_packet(bad.policy, packet, "filter", "INPUT").outcome,
+      IncompletePolicy(ParseErrors),
+    )
+  }
+}
+
+///|
 test "match space 5-tuple shadowing, overlap, cross-family, and packet match" {
   // Rule 1: broad allow from 10.0.0.0/8 on any protocol/port
   let broad = @moon_fwcheck.MatchSpace::new(

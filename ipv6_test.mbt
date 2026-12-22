@@ -64,6 +64,31 @@ test "parse valid and invalid ipv6" {
 }
 
 ///|
+test "IPv6 dotted tail occupies the last two hextets and stays IPv6" {
+  for
+    (mixed, hex) in [
+      ("::ffff:192.0.2.1", "::ffff:c000:201"),
+      ("::0.0.0.0", "::"),
+      ("64:ff9b::203.0.113.9", "64:ff9b::cb00:7109"),
+      ("1:2:3:4:5:6:255.255.255.255", "1:2:3:4:5:6:ffff:ffff"),
+    ] {
+    let expected = @moon_fwcheck.Ipv6Addr::parse(hex).unwrap()
+    assert_eq(@moon_fwcheck.IpAddr::parse(mixed), Some(V6(expected)))
+  }
+  assert_eq(
+    @moon_fwcheck.Ipv6Cidr::parse("::ffff:192.0.2.1/120").unwrap().to_range(),
+    @moon_fwcheck.Ipv6Cidr::parse("::ffff:c000:200/120").unwrap().to_range(),
+  )
+  for
+    bad in [
+      "192.0.2.1", "::ffff:192.00.2.1", "::ffff:256.0.2.1", "::ffff:192.0.2", "192.0.2.1::",
+      "::192.0.2.1:0", "1:2:3:4:5:192.0.2.1", "1:2:3:4:5:6::192.0.2.1", "1:2:3:4:5:6:7:192.0.2.1",
+    ] {
+    assert_true(@moon_fwcheck.Ipv6Addr::parse(bad) is None)
+  }
+}
+
+///|
 test "ipv6 to_string roundtrip" {
   let doc = @moon_fwcheck.Ipv6Addr::parse("2001:0DB8::1").unwrap()
   assert_eq(doc.to_string(), "2001:db8:0:0:0:0:0:1")

@@ -115,7 +115,9 @@ test "every IPv4 and IPv6 prefix length round-trips and agrees with trie coverag
   let mapped = @moon_fwcheck.IpRange::parse_cidr("::ffff:0:0/96").unwrap()
   assert_true(mapped.is_v6())
   assert_false(mapped.overlaps(@moon_fwcheck.IpRange::any_v4()))
-  assert_true(@moon_fwcheck.IpRange::parse_cidr("::ffff:192.0.2.1") is None)
+  let host = @moon_fwcheck.IpRange::parse_cidr("::ffff:192.0.2.1").unwrap()
+  assert_true(mapped.contains(host))
+  assert_false(host.overlaps(@moon_fwcheck.IpRange::any_v4()))
 }
 
 ///|

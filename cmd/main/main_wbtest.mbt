@@ -38,6 +38,7 @@ test "reject missing, conflicting, invalid and ignored CLI arguments" {
       [..prefix, "--proto", "tcp", "--dport", "80"],
       [..prefix, "--proto", "udp", "--sport", "53"],
       [..prefix, "--proto", "icmp", "--sport", "0"],
+      [..prefix, "--proto", "sctp", "--sport", "80", "--dport", "443"],
       [..prefix, "--proto", "icmpv6"],
       [..prefix, "--proto", "all"],
       [..prefix, "--proto", "256"],

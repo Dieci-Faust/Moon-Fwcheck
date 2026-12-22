@@ -239,6 +239,7 @@ test "bad requests never fall back to a successful analysis" {
         ("dst", "bad"),
         ("proto", "any"),
         ("proto", "icmp"),
+        ("proto", "sctp"),
         ("dport", 65536),
         ("sport", -1),
         ("sport", 22.5),

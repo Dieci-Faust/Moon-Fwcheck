@@ -330,8 +330,8 @@ pub fn PortSet::to_string(self : PortSet) -> String {
 }
 
 ///|
-/// Parses a protocol name (`"tcp"`, `"udp"`, `"icmp"`, `"icmpv6"`, `"all"`)
-/// or canonical IP protocol number (`"0"`..`"255"`).
+/// Parses a case-insensitive protocol name or canonical IP number (`"0"`..`"255"`).
+/// Names without a dedicated variant use the same Other(number) as numeric rules.
 pub fn Protocol::parse(s : String) -> Protocol? {
   match s.to_lower() {
     "all" | "any" => Some(Any)
@@ -339,6 +339,16 @@ pub fn Protocol::parse(s : String) -> Protocol? {
     "udp" => Some(Udp)
     "icmp" => Some(Icmp)
     "icmpv6" | "ipv6-icmp" => Some(Icmpv6)
+    "igmp" => Some(Other(2))
+    "ipencap" => Some(Other(4))
+    "dccp" => Some(Other(33))
+    "gre" => Some(Other(47))
+    "esp" => Some(Other(50))
+    "ah" => Some(Other(51))
+    "ospf" => Some(Other(89))
+    "vrrp" => Some(Other(112))
+    "sctp" => Some(Other(132))
+    "udplite" => Some(Other(136))
     _ =>
       match parse_octet(s[:]) {
         Some(0) => Some(Any)
@@ -380,7 +390,7 @@ pub fn Protocol::intersect(self : Protocol, other : Protocol) -> Protocol? {
 }
 
 ///|
-/// Returns `true` if the protocol carries L4 source/destination ports (or is wildcard `Any`).
+/// Returns `true` for protocols with modeled ports and the wildcard `Any`.
 pub fn Protocol::supports_ports(self : Protocol) -> Bool {
   match self {
     Any | Tcp | Udp => true
