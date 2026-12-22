@@ -46,36 +46,20 @@ fn FlowCall::evaluate(
     }
     st.hit_cycle = st.hit_cycle || sub.hit_cycle
     st.aborted_by_budget = st.aborted_by_budget || sub.aborted_by_budget
-    if !possible && !rule.has_unmodeled_match {
-      merge_sub_accept_exact(
-        st,
-        sub,
-        rule.has_explicit_dst_port,
-        branch.reasons,
-        branch.span,
-        rule.span,
-      )
-      merge_exact_return(st, sub, branch, jump, rule.span)
-      continue
-    }
     let (reasons, span) = if rule.has_unmodeled_match {
       conditional_evidence(branch, possible, rule, self.reason)
     } else {
       (branch.reasons, branch.span)
     }
+    let conditional = possible || rule.has_unmodeled_match
     if rule.has_unmodeled_match && !rule.has_explicit_dst_port {
       merge_sub_accept_opaque_unknown_dst(st, sub, reasons, span)
     } else {
-      merge_sub_accept_may(
-        st,
-        sub,
-        reasons,
-        span,
-        rule.has_explicit_dst_port,
-        rule.span,
-      )
+      merge_sub_accept(st, sub, rule, reasons, span, conditional~)
     }
-    if jump && rule.has_unmodeled_match {
+    if !conditional {
+      merge_exact_return(st, sub, branch, jump, rule.span)
+    } else if jump && rule.has_unmodeled_match {
       merge_opaque_jump(st, sub, branch, reasons, span, !possible && !split_hit)
     } else {
       merge_possible_return(st, sub, reasons, span, jump)
@@ -134,11 +118,7 @@ fn merge_exact_return(
   let poss_span = merge_min_opt_span(edge.span, possible.span)
   if ov1 || ov2 || sub.overflow_may_return {
     st.overflow_may_return = true
-    let ov_reasons = if ov1 || ov2 {
-      ["flow region limit (\{max_probe_boxes} per bucket) exceeded"]
-    } else {
-      []
-    }
+    let ov_reasons = if ov1 || ov2 { [flow_region_limit_reason] } else { [] }
     let ev_reasons = if ov1 {
       merge_flow_reasons(ov_reasons, merge_flow_reasons(reasons, poss_reasons))
     } else {

@@ -2,11 +2,25 @@
 package "Dieci-Faust/moon_fwcheck/internal/terminal"
 
 // Values
+pub fn check_input(String, max_lines~ : Int32) -> InputIssue?
+
+pub fn check_name(String) -> NameIssue?
+
 pub fn is_control(Char) -> Bool
 
 // Errors
 
 // Types and methods
+pub enum InputIssue {
+  TooManyLines
+  LineTooLong
+  ContainsNul
+}
+
+pub enum NameIssue {
+  NameTooLong
+  InvalidCharacter
+}
 
 // Type aliases
 

@@ -212,3 +212,86 @@ test "a gated rule and the entry default combine evidence in source order" {
     ),
   ])
 }
+
+///|
+test "interface partition keeps each skipped prefix and never splits an entailed path" {
+  let parsed = parse_iptables_v4(
+    "*filter\n:FORWARD DROP\n-A FORWARD -i eth+ ! -o br+ -j ACCEPT\nCOMMIT\n",
+  )
+  assert_eq(parsed.diagnostics, [])
+  let rule = parsed.policy.tables[0].chains[0].rules[0]
+  let required = rule.inbound_ifaces("FORWARD").unwrap()
+  let all : ProbeBox = {
+    src_ip: IpRange::any_v4(),
+    dst_ip: IpRange::any_v4(),
+    src_port: PortSet::any(),
+    ifaces: [],
+  }
+  let split = split_probe_boxes([all], rule, required)
+  assert_false(split.overflow)
+  assert_true(split.hit.is_empty() && split.miss.is_empty())
+  assert_eq(split.split_hit.map(b => format_iface_constraint_list(b.ifaces)), [
+    ["-i eth+", "! -o br+"],
+  ])
+  assert_eq(split.split_miss.map(b => format_iface_constraint_list(b.ifaces)), [
+    ["! -i eth+"],
+    ["-i eth+", "-o br+"],
+  ])
+  let repeated = split_probe_boxes(
+    split.split_hit + split.split_miss,
+    rule,
+    required,
+  )
+  assert_true(
+    repeated.hit == split.split_hit && repeated.miss == split.split_miss,
+  )
+  assert_true(repeated.split_hit.is_empty() && repeated.split_miss.is_empty())
+}
+
+///|
+test "a negated destination carries independent surviving channels into each interval" {
+  let rules =
+    #|*filter
+    #|:FORWARD DROP
+    #|:C -
+    #|-A FORWARD -d 0.0.0.0/1 -p tcp --dport 22 -j DROP
+    #|-A FORWARD ! -d 128.0.0.0/8 -p tcp --dport 22 -j C
+    #|-A C -j ACCEPT
+    #|COMMIT
+  let parsed = parse_iptables_v4(rules)
+  assert_eq(parsed.diagnostics, [])
+  let table = parsed.policy.tables[0]
+  let channels = sensitive_channels_catalog()
+  let ctx = root_inbound_context("FORWARD", false)
+  let states = init_channel_states_from_ctx(ctx, channels, IpRange::any_v4())
+  let budget = new_flow_eval_budget(1000)
+  let rules = table.chains[0].rules
+  for i, ch in channels {
+    assert_true(
+      step_chain_flow_by_rule(
+        Some(table),
+        "FORWARD",
+        states[i],
+        rules[0],
+        ch.proto,
+        ch.port,
+        ["FORWARD"],
+        budget,
+      ),
+    )
+  }
+  let paths = narrow_context_by_rule(
+    ctx,
+    rules[1],
+    channels,
+    states,
+    IpRange::any_v4(),
+  )
+  assert_eq(paths.length(), 2)
+  assert_true(paths[0].dst_ip == IpRange::parse_cidr("0.0.0.0/1").unwrap())
+  assert_true(
+    find_channel_override(paths[0], Tcp, 22)
+    is Some({ rem_def: [], rem_may: [], overflow: false, .. }),
+  )
+  assert_true(paths[1].channel_overrides.is_empty())
+}

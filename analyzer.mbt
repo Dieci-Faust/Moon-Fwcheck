@@ -7,38 +7,6 @@ priv struct SensitivePort {
 }
 
 ///|
-/// Structured interface match constraint (`-i`, `! -i`, `-o`, `! -o`) shared across
-/// explicit exposure checks, inbound call contexts, and control-flow evaluation (P1-2, P1-3).
-#derive(Eq)
-priv struct IfaceConstraint {
-  is_out : Bool
-  name : String
-  negated : Bool
-}
-
-///|
-/// Shared classification of a rule's interface predicates against external inbound traffic:
-/// - `Unrestricted`: no interface restriction (or `! -i lo` alone, which every external packet satisfies);
-/// - `LoopbackOnly`: positive `-i lo`, which external internet packets never match;
-/// - `Conditional`: one or more non-loopback `-i`/`-o` constraints that cannot be statically proven external.
-priv enum IfaceGateKind {
-  Unrestricted
-  LoopbackOnly
-  Conditional(Array[IfaceConstraint])
-}
-
-///|
-/// Three-valued evaluation of a rule's interface constraints against known path interface constraints (P1-3):
-/// - `IfaceAlwaysTrue`: rule's interface predicate is entailed by `path_ifaces` (use exact branch);
-/// - `IfaceAlwaysFalse`: rule's interface predicate is impossible / contradictory on `path_ifaces` (skip rule);
-/// - `IfaceUnknown`: cannot be statically decided on `path_ifaces` (retain both taken and skipped branches).
-priv enum IfaceTriState {
-  IfaceAlwaysTrue
-  IfaceAlwaysFalse
-  IfaceUnknown
-}
-
-///|
 /// Exact 4-tuple abstract traffic box `(src_ip, dst_ip, src_port, ifaces)` for a fixed
 /// `(target_proto, port)` probe during unified control-flow evaluation (P1-2, P1-3).
 #derive(Eq)
@@ -923,7 +891,7 @@ fn context_subsumes(
 /// A narrower context's explicit port provenance matters only on probed channels.
 fn context_includes_sensitive_port(ctx : InboundContext) -> Bool {
   for ch in sensitive_channels_catalog() {
-    if ctx.proto.contains(ch.proto) && ctx.dst_port.contains_port(ch.port) {
+    if ctx.allows(ch) {
       return true
     }
   }
@@ -1016,20 +984,6 @@ fn box_covered_by_any(target : ProbeBox, coverers : Array[ProbeBox]) -> Bool {
     }
   }
   false
-}
-
-///|
-/// Returns `true` if `path_ifaces` entails every constraint in `required`.
-fn ifaces_entail_all(
-  path_ifaces : Array[IfaceConstraint],
-  required : Array[IfaceConstraint],
-) -> Bool {
-  for r in required {
-    if !path_entails_iface(path_ifaces, r) {
-      return false
-    }
-  }
-  true
 }
 
 ///|
@@ -1184,398 +1138,6 @@ fn narrow_modeled_dst_ports(base : PortSet, rule : Rule) -> PortSet? {
   } else {
     narrow_port_set(base, rule.match_space.dst_port, rule.negate_dst_port)
   }
-}
-
-///|
-/// Classifies a rule's interface predicates (`-i`, `! -i`, `-o`, `! -o`) uniformly across
-/// explicit exposure checks, inbound call contexts, and control-flow evaluation (P1-2):
-/// - Positive `-i lo` => `LoopbackOnly` (external packets never match).
-/// - `! -i lo` with no `-o` => `Unrestricted` (every external packet matches).
-/// - Any other `-i` / `-o` constraint => `Conditional(...)` (requires `FW008` review).
-fn classify_rule_iface_gate(
-  rule : Rule,
-  entry_chain~ : String = "",
-) -> IfaceGateKind {
-  if rule.in_iface == Some("lo") && !rule.negate_in_iface {
-    return LoopbackOnly
-  }
-  if rule.in_iface == Some("+") && rule.negate_in_iface {
-    return LoopbackOnly
-  }
-  let mut drop_out_wildcard = false
-  if rule.out_iface == Some("+") {
-    if entry_chain == "FORWARD" {
-      if rule.negate_out_iface {
-        return LoopbackOnly
-      }
-      drop_out_wildcard = true
-    } else if entry_chain == "INPUT" {
-      if !rule.negate_out_iface {
-        return LoopbackOnly
-      }
-      drop_out_wildcard = true
-    }
-  }
-  let constraints : Array[IfaceConstraint] = []
-  match rule.in_iface {
-    Some("lo") | Some("+") => ()
-    Some(name) =>
-      constraints.push({ is_out: false, name, negated: rule.negate_in_iface, })
-    None => ()
-  }
-  match rule.out_iface {
-    Some("+") if drop_out_wildcard => ()
-    Some(name) =>
-      constraints.push({ is_out: true, name, negated: rule.negate_out_iface, })
-    None => ()
-  }
-  if constraints.is_empty() {
-    Unrestricted
-  } else {
-    Conditional(constraints)
-  }
-}
-
-///|
-/// Evaluates `rule`'s interface predicates against known `path_ifaces` using exact 3-state
-/// logic (entailed / contradictory / unknown) for prefix and subchain control flow (P1-3).
-fn eval_rule_iface_against_path(
-  rule : Rule,
-  path_ifaces : Array[IfaceConstraint],
-  entry_chain~ : String = "",
-) -> IfaceTriState {
-  match classify_rule_iface_gate(rule, entry_chain~) {
-    LoopbackOnly => IfaceAlwaysFalse
-    Unrestricted => IfaceAlwaysTrue
-    Conditional(rule_cs) => {
-      if merge_iface_constraints(path_ifaces, rule_cs) is None {
-        return IfaceAlwaysFalse
-      }
-      for c in rule_cs {
-        if !path_entails_iface(path_ifaces, c) {
-          return IfaceUnknown
-        }
-      }
-      IfaceAlwaysTrue
-    }
-  }
-}
-
-///|
-/// Returns `true` if `path_ifaces` logically entails `target` (supports exact match, `+` wildcard
-/// prefix subsumption, and negated interface entailment, P1-3).
-fn path_entails_iface(
-  path_ifaces : Array[IfaceConstraint],
-  target : IfaceConstraint,
-) -> Bool {
-  for p in path_ifaces {
-    if p.is_out != target.is_out {
-      continue
-    }
-    if !target.negated {
-      // Positive target `-i pat` is entailed by positive path `-i p` when `pat` covers `p`.
-      if !p.negated && iface_pattern_covers(target.name, p.name) {
-        return true
-      }
-    } else {
-      // Negated target `! -i pat` is entailed by:
-      // 1. Negated path `! -i p` whose excluded pattern `p` covers `pat` (e.g. `!eth+` => `!eth0`), OR
-      // 2. Positive path `-i p` disjoint from `pat` (e.g. `-i wg0` => `! -i eth0`).
-      if p.negated && iface_pattern_covers(p.name, target.name) {
-        return true
-      }
-      if !p.negated && !iface_patterns_overlap(p.name, target.name) {
-        return true
-      }
-    }
-  }
-  false
-}
-
-///|
-/// Formats an `IfaceConstraint` in canonical `iptables` syntax (e.g. `"-i eth0"`, `"! -o docker0"`).
-fn format_iface_constraint(c : IfaceConstraint) -> String {
-  let flag = if c.is_out { "-o" } else { "-i" }
-  if c.negated {
-    "! \{flag} \{c.name}"
-  } else {
-    "\{flag} \{c.name}"
-  }
-}
-
-///|
-/// Formats an array of `IfaceConstraint`s into human-readable condition strings.
-fn format_iface_constraint_list(cs : Array[IfaceConstraint]) -> Array[String] {
-  let out : Array[String] = []
-  for c in cs {
-    out.push(format_iface_constraint(c))
-  }
-  out
-}
-
-///|
-/// Returns `true` if `iptables` interface pattern `pat` (supporting trailing `+` wildcard)
-/// covers every interface matched by `other`.
-fn iface_pattern_covers(pat : String, other : String) -> Bool {
-  if pat == other {
-    return true
-  }
-  if pat.has_suffix("+") {
-    let prefix = pat[0:pat.length() - 1].to_owned()
-    other.has_prefix(prefix)
-  } else {
-    false
-  }
-}
-
-///|
-/// Returns `true` if two positive `iptables` interface patterns can match a common interface.
-fn iface_patterns_overlap(a : String, b : String) -> Bool {
-  iface_pattern_covers(a, b) || iface_pattern_covers(b, a)
-}
-
-///|
-/// Merges `added` interface constraints onto `existing`, returning `None` if contradictory
-/// (e.g. `-i eth0` combined with `! -i eth0`, or `-i eth0` combined with disjoint `-i wg0`).
-fn merge_iface_constraints(
-  existing : Array[IfaceConstraint],
-  added : Array[IfaceConstraint],
-) -> Array[IfaceConstraint]? {
-  let out : Array[IfaceConstraint] = []
-  for e in existing {
-    out.push(e)
-  }
-  for c in added {
-    for e in out {
-      if e.is_out != c.is_out {
-        continue
-      }
-      if e.name == c.name && e.negated != c.negated {
-        return None
-      }
-      if !e.negated && !c.negated && !iface_patterns_overlap(e.name, c.name) {
-        return None
-      }
-      if !e.negated && c.negated && iface_pattern_covers(c.name, e.name) {
-        return None
-      }
-      if e.negated && !c.negated && iface_pattern_covers(e.name, c.name) {
-        return None
-      }
-    }
-    if path_entails_iface(out, c) {
-      continue
-    }
-    // Remove weaker existing constraints now strictly entailed by `c` (keeps canonical minimal set).
-    let tightened : Array[IfaceConstraint] = []
-    for e in out {
-      if !path_entails_iface([c], e) {
-        tightened.push(e)
-      }
-    }
-    out.clear()
-    for kept in tightened {
-      out.push(kept)
-    }
-    out.push(c)
-  }
-  out.sort_by(fn(a, b) {
-    if a.is_out != b.is_out {
-      if a.is_out {
-        1
-      } else {
-        -1
-      }
-    } else if a.negated != b.negated {
-      if a.negated {
-        1
-      } else {
-        -1
-      }
-    } else {
-      a.name.compare(b.name)
-    }
-  })
-  Some(out)
-}
-
-///|
-/// Intersects the surviving boxes with a target region. Subtract a caller's
-/// negated source CIDR here so excluded addresses stay excluded in child chains.
-fn intersect_boxes_with_target(
-  boxes : Array[ProbeBox],
-  dst_ip : IpRange,
-  src_port : PortSet,
-  extra_ifaces : Array[IfaceConstraint],
-  exclude_src? : IpRange,
-) -> (Array[ProbeBox], Bool) {
-  let out : Array[ProbeBox] = []
-  let mut overflow = false
-  for b in boxes {
-    guard merge_iface_constraints(b.ifaces, extra_ifaces) is Some(ifaces) else {
-      continue
-    }
-    guard b.dst_ip.intersect(dst_ip) is Some(di) else { continue }
-    guard b.src_port.intersect(src_port) is Some(sp) else { continue }
-    let sources = match exclude_src {
-      Some(excluded) => subtract_ip_range(b.src_ip, excluded)
-      None => [b.src_ip]
-    }
-    for src_ip in sources {
-      if push_bounded_box(out, { src_ip, dst_ip: di, src_port: sp, ifaces, }) {
-        overflow = true
-      }
-    }
-  }
-  (out, overflow)
-}
-
-///|
-/// Intersects `ctx` with a caller `Jump`/`Goto` `rule`, returning 0, 1, or 2 narrowed contexts
-/// (2 when negated `! -d` splits `ctx.dst_ip` into exact left/right intervals).
-/// Carries exact bounded per-channel surviving regions (`channel_overrides`) across the edge (P1-2)
-/// and preserves merged interface constraints (P1-2, P1-3).
-fn narrow_context_by_rule(
-  ctx : InboundContext,
-  rule : Rule,
-  channels : Array[SensitiveChannelKey],
-  ch_states : Array[ChainFlowState],
-  any_src : IpRange,
-) -> Array[InboundContext] {
-  if is_established_return_heuristic(rule) {
-    return []
-  }
-  let rule_iface_constraints = match
-    classify_rule_iface_gate(rule, entry_chain=ctx.entry_chain) {
-    LoopbackOnly => return []
-    Unrestricted => []
-    Conditional(cs) => cs
-  }
-  let next_iface_constraints = match
-    merge_iface_constraints(ctx.iface_constraints, rule_iface_constraints) {
-    Some(cs) => cs
-    None => return []
-  }
-  let exclude_src = if rule.negate_src_ip {
-    if rule.match_space.src_ip.is_any() {
-      return []
-    }
-    Some(rule.match_space.src_ip)
-  } else if !rule.match_space.src_ip.is_any() {
-    return []
-  } else {
-    None
-  }
-  let next_dst_ips = narrow_ip_range(
-    ctx.dst_ip,
-    rule.match_space.dst_ip,
-    rule.negate_dst_ip,
-  )
-  if next_dst_ips.is_empty() {
-    return []
-  }
-  let next_proto = match
-    intersect_effective_protocol(
-      ctx.proto,
-      rule.match_space.proto,
-      rule.negate_proto,
-    ) {
-    Some(p) => p
-    None => return []
-  }
-  let next_src_port = match
-    narrow_port_set(
-      ctx.src_port,
-      rule.match_space.src_port,
-      rule.negate_src_port,
-    ) {
-    Some(ps) => ps
-    None => return []
-  }
-  let next_dst_port = match narrow_modeled_dst_ports(ctx.dst_port, rule) {
-    Some(ps) => ps
-    None => return []
-  }
-  let rule_all_conds = merge_flow_reasons(
-    collect_unmodeled_condition_list(rule),
-    format_iface_constraint_list(rule_iface_constraints),
-  )
-  let next_conds = merge_flow_reasons(ctx.caller_conditions, rule_all_conds)
-  let out : Array[InboundContext] = []
-  for dst_ip in next_dst_ips {
-    let full_box : ProbeBox = {
-      src_ip: any_src,
-      dst_ip,
-      src_port: next_src_port,
-      ifaces: next_iface_constraints,
-    }
-    let next_overrides : Array[ChannelFlowOverride] = []
-    for c_idx in 0..<channels.length() {
-      let ch = channels[c_idx]
-      if !next_proto.contains(ch.proto) {
-        continue
-      }
-      if !next_dst_port.contains_port(ch.port) {
-        continue
-      }
-      let st = ch_states[c_idx]
-      let (next_def, ov1) = intersect_boxes_with_target(
-        st.remaining.exact.boxes,
-        dst_ip,
-        next_src_port,
-        next_iface_constraints,
-        exclude_src?,
-      )
-      let (next_may, ov2) = intersect_boxes_with_target(
-        st.remaining.possible.boxes,
-        dst_ip,
-        next_src_port,
-        next_iface_constraints,
-        exclude_src?,
-      )
-      let overflow = st.overflow_may_return || ov1 || ov2
-      let is_full = next_def == [full_box] && next_may.is_empty() && !overflow
-      if !is_full {
-        let next_iface_reasons = if has_conditional_iface_boxes(next_def) {
-          st.remaining.exact.reasons
-        } else {
-          []
-        }
-        next_overrides.push({
-          port: ch.port,
-          proto: ch.proto,
-          rem_def: next_def,
-          iface_reasons: next_iface_reasons,
-          rem_may: next_may,
-          may_reasons: if next_may.is_empty() && !overflow {
-            []
-          } else if (ov1 || ov2) && st.remaining.possible.reasons.is_empty() {
-            ["flow region limit (\{max_probe_boxes} per bucket) exceeded"]
-          } else if ov1 || ov2 {
-            merge_flow_reasons(st.remaining.possible.reasons, [
-              "flow region limit (\{max_probe_boxes} per bucket) exceeded",
-            ])
-          } else {
-            st.remaining.possible.reasons
-          },
-          overflow,
-        })
-      }
-    }
-    out.push({
-      entry_chain: ctx.entry_chain,
-      dst_ip,
-      proto: next_proto,
-      src_port: next_src_port,
-      dst_port: next_dst_port,
-      explicit_dst: ctx.explicit_dst || rule.has_explicit_dst_port,
-      has_unmodeled_match: ctx.has_unmodeled_match || rule.has_unmodeled_match,
-      iface_constraints: next_iface_constraints,
-      caller_conditions: next_conds,
-      channel_overrides: next_overrides,
-    })
-  }
-  out
 }
 
 ///|
@@ -1798,198 +1360,6 @@ fn gated_finding_is_covered(
     }
   }
   true
-}
-
-///|
-/// Check channel eligibility before considering the entry hook's interfaces.
-fn rule_can_match_probe_l4(
-  rule : Rule,
-  target_proto : Protocol,
-  port : Int32,
-) -> Bool {
-  if is_established_return_heuristic(rule) {
-    return false
-  }
-  if rule.negate_src_ip && rule.match_space.src_ip.is_any() {
-    return false
-  }
-  if rule.negate_dst_ip && rule.match_space.dst_ip.is_any() {
-    return false
-  }
-  if intersect_effective_protocol(
-      target_proto,
-      rule.match_space.proto,
-      rule.negate_proto,
-    )
-    is None {
-    return false
-  }
-  match narrow_modeled_dst_ports(PortSet::any(), rule) {
-    Some(ps) => ps.contains_port(port)
-    None => false
-  }
-}
-
-///|
-/// Partitions a single `ProbeBox` along a rule's `Conditional(rule_cs)` interface predicates
-/// into `(matched_boxes, skipped_boxes)` using exact De Morgan complement splitting (P1-3).
-fn split_box_by_ifaces(
-  box : ProbeBox,
-  rule_cs : Array[IfaceConstraint],
-) -> (Array[ProbeBox], Array[ProbeBox]) {
-  let mut cur_matched : Array[ProbeBox] = [box]
-  let skipped : Array[ProbeBox] = []
-  for c in rule_cs {
-    let neg_c : IfaceConstraint = {
-      is_out: c.is_out,
-      name: c.name,
-      negated: !c.negated,
-    }
-    let next_matched : Array[ProbeBox] = []
-    for mb in cur_matched {
-      if merge_iface_constraints(mb.ifaces, [neg_c]) is Some(s_ifaces) {
-        skipped.push({
-          src_ip: mb.src_ip,
-          dst_ip: mb.dst_ip,
-          src_port: mb.src_port,
-          ifaces: s_ifaces,
-        })
-      }
-      if merge_iface_constraints(mb.ifaces, [c]) is Some(m_ifaces) {
-        next_matched.push({
-          src_ip: mb.src_ip,
-          dst_ip: mb.dst_ip,
-          src_port: mb.src_port,
-          ifaces: m_ifaces,
-        })
-      }
-    }
-    cur_matched = next_matched
-  }
-  (cur_matched, skipped)
-}
-
-///|
-/// Losslessly partitions each `ProbeBox` in `boxes` along BOTH its 3-state interface relation
-/// against `rule` (P1-3) and `rule`'s exact `(src_ip, dst_ip, src_port)` predicates (including `!`),
-/// returning `(matched_exact, matched_split, unmatched_exact, unmatched_split, overflow)`.
-fn split_probe_boxes_full(
-  boxes : Array[ProbeBox],
-  rule : Rule,
-  entry_chain~ : String = "",
-) -> (Array[ProbeBox], Array[ProbeBox], Array[ProbeBox], Array[ProbeBox], Bool) {
-  let m_exact : Array[ProbeBox] = []
-  let m_split : Array[ProbeBox] = []
-  let u_exact : Array[ProbeBox] = []
-  let u_split : Array[ProbeBox] = []
-  let mut overflow = false
-  let rule_iface_gate = classify_rule_iface_gate(rule, entry_chain~)
-  for b in boxes {
-    let iface_state = eval_rule_iface_against_path(rule, b.ifaces, entry_chain~)
-    if iface_state is IfaceAlwaysFalse {
-      if push_bounded_box(u_exact, b) {
-        overflow = true
-      }
-      continue
-    }
-    let s_in = narrow_ip_range(
-      b.src_ip,
-      rule.match_space.src_ip,
-      rule.negate_src_ip,
-    )
-    let s_out = narrow_ip_range(
-      b.src_ip,
-      rule.match_space.src_ip,
-      !rule.negate_src_ip,
-    )
-    for so in s_out {
-      if push_bounded_box(u_exact, {
-          src_ip: so,
-          dst_ip: b.dst_ip,
-          src_port: b.src_port,
-          ifaces: b.ifaces,
-        }) {
-        overflow = true
-      }
-    }
-    for si in s_in {
-      let d_in = narrow_ip_range(
-        b.dst_ip,
-        rule.match_space.dst_ip,
-        rule.negate_dst_ip,
-      )
-      let d_out = narrow_ip_range(
-        b.dst_ip,
-        rule.match_space.dst_ip,
-        !rule.negate_dst_ip,
-      )
-      for do_ip in d_out {
-        if push_bounded_box(u_exact, {
-            src_ip: si,
-            dst_ip: do_ip,
-            src_port: b.src_port,
-            ifaces: b.ifaces,
-          }) {
-          overflow = true
-        }
-      }
-      for di in d_in {
-        let p_in = narrow_port_set(
-          b.src_port,
-          rule.match_space.src_port,
-          rule.negate_src_port,
-        )
-        let p_out = narrow_port_set(
-          b.src_port,
-          rule.match_space.src_port,
-          !rule.negate_src_port,
-        )
-        if p_out is Some(po) {
-          if push_bounded_box(u_exact, {
-              src_ip: si,
-              dst_ip: di,
-              src_port: po,
-              ifaces: b.ifaces,
-            }) {
-            overflow = true
-          }
-        }
-        if p_in is Some(pi) {
-          let mb : ProbeBox = {
-            src_ip: si,
-            dst_ip: di,
-            src_port: pi,
-            ifaces: b.ifaces,
-          }
-          match iface_state {
-            IfaceAlwaysTrue =>
-              if push_bounded_box(m_exact, mb) {
-                overflow = true
-              }
-            IfaceUnknown =>
-              match rule_iface_gate {
-                Conditional(rule_cs) => {
-                  let (im, iu) = split_box_by_ifaces(mb, rule_cs)
-                  for x in im {
-                    if push_bounded_box(m_split, x) {
-                      overflow = true
-                    }
-                  }
-                  for y in iu {
-                    if push_bounded_box(u_split, y) {
-                      overflow = true
-                    }
-                  }
-                }
-                _ => if push_bounded_box(m_exact, mb) { overflow = true }
-              }
-            IfaceAlwaysFalse => ()
-          }
-        }
-      }
-    }
-  }
-  (m_exact, m_split, u_exact, u_split, overflow)
 }
 
 ///|
@@ -2236,108 +1606,57 @@ fn check_sensitive_port_exposure(
   let direct_coverage : Array[ConfirmedExposure] = []
   let gated_findings : Array[GatedChannelFinding] = []
   let unknown_entries : Map[String, Array[String]] = Map([])
-  for ctx_idx in 0..<inbound_contexts.length() {
-    let ctx = inbound_contexts[ctx_idx]
-    let rule_iface_constraints = match
-      classify_rule_iface_gate(rule, entry_chain=ctx.entry_chain) {
-      LoopbackOnly => continue
-      Unrestricted => []
-      Conditional(cs) => cs
-    }
-    let eff_ifaces = match
-      merge_iface_constraints(ctx.iface_constraints, rule_iface_constraints) {
-      Some(cs) => cs
-      None => continue
-    }
-    let rule_conds = merge_flow_reasons(
-      rule_unmodeled_conds,
-      format_iface_constraint_list(rule_iface_constraints),
-    )
-    let eff_dst_ips = narrow_ip_range(
-      ctx.dst_ip,
-      rule.match_space.dst_ip,
-      rule.negate_dst_ip,
-    )
-    if eff_dst_ips.is_empty() {
-      continue
-    }
-    let eff_proto = match
-      intersect_effective_protocol(
-        ctx.proto,
-        rule.match_space.proto,
-        rule.negate_proto,
-      ) {
-      Some(p) => p
-      None => continue
-    }
-    let eff_src_port = match
-      narrow_port_set(
-        ctx.src_port,
-        rule.match_space.src_port,
-        rule.negate_src_port,
-      ) {
-      Some(ps) => ps
-      None => continue
-    }
-    let combined_conds = merge_flow_reasons(ctx.caller_conditions, rule_conds)
-    let has_unmodeled_match = ctx.has_unmodeled_match ||
-      rule.has_unmodeled_match
-    let explicit_dst = ctx.explicit_dst || rule.has_explicit_dst_port
-    let eff_dst_port = match narrow_modeled_dst_ports(ctx.dst_port, rule) {
-      Some(ps) => ps
-      None => continue
-    }
-    let path_gated = has_unmodeled_match || !eff_ifaces.is_empty()
-    for eff_dst_ip in eff_dst_ips {
-      if has_unmodeled_match && !explicit_dst {
-        let caller_allows_sensitive = has_unblocked_sensitive_in_portset(
-          eff_dst_ip,
-          eff_proto,
-          eff_src_port,
-          eff_dst_port,
-          channels,
-          prefix_states[ctx_idx],
-          eff_ifaces,
-          is_ipv6,
-        )
-        if caller_allows_sensitive {
-          let prior = unknown_entries.get(ctx.entry_chain).unwrap_or([])
-          unknown_entries[ctx.entry_chain] = merge_flow_reasons(
-            prior, combined_conds,
-          )
-        }
-        continue
-      }
-      for c_idx in 0..<channels.length() {
-        let ch = channels[c_idx]
-        if !eff_proto.contains(ch.proto) || !eff_dst_port.contains_port(ch.port) {
+  for ctx_idx, ctx in inbound_contexts {
+    for path in ctx.intersect_rule(rule, rule_unmodeled_conds) {
+      let path_gated = path.has_unmodeled_match ||
+        !path.iface_constraints.is_empty()
+      for i, ch in channels {
+        if !path.allows(ch) {
           continue
         }
-        let (surv_def, surv_may, surv_reasons, surv_iface_reasons, surv_overflow
-        ) = surviving_flow_at_rule(
-          eff_dst_ip,
-          eff_src_port,
-          eff_ifaces,
-          prefix_states[ctx_idx][c_idx],
-        )
+        let state = prefix_states[ctx_idx][i]
+        let (surv_def, surv_may, clipped) = path.survivors(state.remaining)
+        let surv_overflow = state.overflow_may_return || clipped
+        // One surviving channel proves unknown-scope reachability, but
+        // cannot identify any particular service.
+        if path.has_unmodeled_match && !path.explicit_dst {
+          if surv_overflow ||
+            reaches_broad_internet_union(surv_def, surv_may, is_ipv6) {
+            let prior = unknown_entries.get(path.entry_chain).unwrap_or([])
+            unknown_entries[path.entry_chain] = merge_flow_reasons(
+              prior,
+              path.caller_conditions,
+            )
+            break
+          }
+          continue
+        }
         let collapsed_def = collapse_complementary_iface_boxes(surv_def)
         let uncond_def = filter_unconditional_boxes(collapsed_def)
         if !path_gated && reaches_broad_internet(uncond_def, is_ipv6) {
           push_unique_channel(direct_channels, ch)
           direct_coverage.push({
             key: ch,
-            entry_chain: ctx.entry_chain,
-            entries: make_accepted_boxes(uncond_def, explicit_dst, rule.span),
+            entry_chain: path.entry_chain,
+            entries: make_accepted_boxes(
+              uncond_def,
+              path.explicit_dst,
+              rule.span,
+            ),
           })
         } else if surv_overflow ||
           reaches_broad_internet_union(collapsed_def, surv_may, is_ipv6) {
-          let mut conds = combined_conds
+          let mut conds = path.caller_conditions
           if !path_gated {
             if !surv_may.is_empty() || surv_overflow {
-              conds = merge_flow_reasons(conds, surv_reasons)
+              conds = merge_flow_reasons(
+                conds,
+                state.remaining.possible.reasons,
+              )
             }
             let iface_def = filter_conditional_boxes(collapsed_def)
             if !iface_def.is_empty() {
+              let surv_iface_reasons = state.remaining.exact.reasons
               let irs = if !surv_iface_reasons.is_empty() {
                 surv_iface_reasons
               } else {
@@ -2348,7 +1667,7 @@ fn check_sensitive_port_exposure(
           }
           gated_findings.push({
             key: ch,
-            entry_chain: ctx.entry_chain,
+            entry_chain: path.entry_chain,
             conditions: conds,
             boxes: concat_probe_boxes_unbounded(collapsed_def, surv_may),
             overflow: surv_overflow,
@@ -2437,36 +1756,6 @@ fn check_sensitive_port_exposure(
       message: "worldwide ACCEPT (\{any_cidr}) with unmodeled condition(s) [\{conds_str}] has unknown effective destination port scope; manual review required to rule out sensitive-port exposure",
     })
   }
-}
-
-///|
-/// Computes the surviving `(rem_def, rem_may, may_reasons, iface_reasons, overflow)` reaching
-/// the current rule in `O(1)` by intersecting `prefix_state` with `(eff_dst_ip, eff_src_port, eff_ifaces)`.
-fn surviving_flow_at_rule(
-  eff_dst_ip : IpRange,
-  eff_src_port : PortSet,
-  eff_ifaces : Array[IfaceConstraint],
-  prefix_state : ChainFlowState,
-) -> (Array[ProbeBox], Array[ProbeBox], Array[String], Array[String], Bool) {
-  let (d, ov1) = intersect_boxes_with_target(
-    prefix_state.remaining.exact.boxes,
-    eff_dst_ip,
-    eff_src_port,
-    eff_ifaces,
-  )
-  let (m, ov2) = intersect_boxes_with_target(
-    prefix_state.remaining.possible.boxes,
-    eff_dst_ip,
-    eff_src_port,
-    eff_ifaces,
-  )
-  (
-    d,
-    m,
-    prefix_state.remaining.possible.reasons,
-    prefix_state.remaining.exact.reasons,
-    prefix_state.overflow_may_return || ov1 || ov2,
-  )
 }
 
 ///|
@@ -2593,38 +1882,6 @@ fn format_span_lines(spans : Array[SourceSpan]) -> String {
     parts.push("\{sp.line}")
   }
   join_comma(parts)
-}
-
-///|
-/// Returns `true` if `dst_port` still overlaps at least one sensitive `(port, proto)` channel
-/// not completely terminated along `ctx` or by earlier rules/`JUMP` subchains before the current rule.
-fn has_unblocked_sensitive_in_portset(
-  dst_ip : IpRange,
-  proto : Protocol,
-  src_port : PortSet,
-  dst_port : PortSet,
-  channels : Array[SensitiveChannelKey],
-  prefix_row : Array[ChainFlowState],
-  eff_ifaces : Array[IfaceConstraint],
-  is_ipv6 : Bool,
-) -> Bool {
-  for c_idx in 0..<channels.length() {
-    let ch = channels[c_idx]
-    if !proto.contains(ch.proto) || !dst_port.contains_port(ch.port) {
-      continue
-    }
-    let (surv_def, surv_may, _, _, surv_overflow) = surviving_flow_at_rule(
-      dst_ip,
-      src_port,
-      eff_ifaces,
-      prefix_row[c_idx],
-    )
-    if surv_overflow ||
-      reaches_broad_internet_union(surv_def, surv_may, is_ipv6) {
-      return true
-    }
-  }
-  false
 }
 
 ///|

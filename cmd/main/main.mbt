@@ -17,32 +17,11 @@ async fn read_rules(reader : &@io.BinaryReader) -> String {
 
 ///|
 fn validate_input(rules : String) -> Unit raise CliError {
-  let mut lines = 0
-  let mut width = 0
-  let mut prev_cr = false
-  for c in rules {
-    if c == '\n' && prev_cr {
-      prev_cr = false
-      continue
-    }
-    if width == 0 {
-      lines += 1
-      if lines > 20000 {
-        raise Invalid("policy exceeds 20000 lines")
-      }
-    }
-    prev_cr = c == '\r'
-    if prev_cr || c == '\n' {
-      width = 0
-    } else {
-      if c == '\u0000' {
-        raise Invalid("policy contains NUL")
-      }
-      width += 1
-      if width > 16384 {
-        raise Invalid("policy line exceeds 16384 characters")
-      }
-    }
+  match @terminal.check_input(rules, max_lines=20000) {
+    Some(TooManyLines) => raise Invalid("policy exceeds 20000 lines")
+    Some(LineTooLong) => raise Invalid("policy line exceeds 16384 characters")
+    Some(ContainsNul) => raise Invalid("policy contains NUL")
+    None => ()
   }
 }
 
@@ -107,47 +86,39 @@ fn validate_symbols(
   query : Query?,
 ) -> Unit raise CliError {
   fn check(name : String) -> Unit raise CliError {
-    if name.char_length() > 128 {
-      raise Invalid(
-        "table, chain, target, interface, module and option names are limited to 128 characters",
-      )
+    match @terminal.check_name(name) {
+      Some(NameTooLong) =>
+        raise Invalid(
+          "table, chain, target, interface, module and option names are limited to 128 characters",
+        )
+      Some(InvalidCharacter) =>
+        raise Invalid(
+          "control characters and whitespace are not supported in table, chain, target, interface, module or option names",
+        )
+      None => ()
     }
-    if name.any(c => @terminal.is_control(c) || c == ' ' || c == '\t') {
-      raise Invalid(
-        "control characters and whitespace are not supported in table, chain, target, interface, module or option names",
-      )
+  }
+  fn check_optional(name : String?) -> Unit raise CliError {
+    if name is Some(value) {
+      check(value)
     }
   }
   if query is Some(q) {
     check(q.table)
     check(q.chain)
-    if q.packet.in_iface is Some(name) {
-      check(name)
-    }
-    if q.packet.out_iface is Some(name) {
-      check(name)
-    }
+    check_optional(q.packet.in_iface)
+    check_optional(q.packet.out_iface)
   }
   for table in policy.tables {
     check(table.name)
     for chain in table.chains {
       check(chain.name)
       for rule in chain.rules {
-        if rule.action.target_chain() is Some(name) {
-          check(name)
-        }
-        if rule.in_iface is Some(name) {
-          check(name)
-        }
-        if rule.out_iface is Some(name) {
-          check(name)
-        }
-        for flag in rule.unmodeled_flags {
-          check(flag)
-        }
-        for mod_name in rule.unmodeled_modules {
-          check(mod_name)
-        }
+        check_optional(rule.action.target_chain())
+        check_optional(rule.in_iface)
+        check_optional(rule.out_iface)
+        rule.unmodeled_flags.each(check)
+        rule.unmodeled_modules.each(check)
       }
     }
   }

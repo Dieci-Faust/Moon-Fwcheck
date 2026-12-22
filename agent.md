@@ -6,16 +6,30 @@
 >
 > 若有任务排队、运行中、失败、取消或跳过，先等结果或排查原因。修复后按新的 SHA 重新验收。把失败原因、修复提交和验证结果记入 [CI 失败日志](docs/ci-failures.md)。已删除的运行只保留编号，移除失效链接。
 
-## 2026-12-22 交接 · 审计修复与工作台复核
+## 2026-12-22 交接 · 合并重复判断
 
-**[原审计的八项发现](docs/audit-86319e1.md)及复核发现的同名表追踪问题均已修复。** `86319e1` 是[修复前的全绿基线](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/50805000358)。交接时用 `git rev-parse HEAD` 获取当前 SHA，在顶部的 Actions 列表按 SHA 核对，避免引用旧结果。
+本轮以 [`d0dab53`](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/51062740082) 为重构前的全绿基线。当前提交的运行按文首要求单独核验。
+
+- [匹配逻辑](flow_match.mbt)统一处理入口接口、地址和端口求交。`ACCEPT`、`JUMP` 和 `GOTO` 共用条件，源地址的资格判断仍由调用方负责。改动时跑 [分区与独立区间回归](flow_wbtest.mbt) 和 [跨入口缓存回归](flow_entry_audit_wbtest.mbt)。
+- [链尾返回](flow_state.mbt)和[子链放行](flow_accept.mbt)按确定、可能的顺序处理。保留证据合并顺序，尤其是同一行有多个来源或解释被截断时。
+- CLI 和工作台共用[输入校验](internal/terminal/input.mbt)。只有 [internal/terminal 的生成接口](internal/terminal/pkg.generated.mbti) 新增了内部校验函数和错误类型。根包和两个命令入口的接口与发布版一致。[工作台](web/app.js)按当前请求恢复控件，忽略已取消任务的迟到结果。
+
+### 本轮本地验收（Windows）
+
+- 调试和发布版均为 Wasm 274、Wasm GC 260、JS 267 项通过，默认覆盖率 4251/4496。Native 由三平台 CI 验收。
+- 定向变异 70/70、56/56、工作台 10/10，零幸存、零错误。发布版对照 205/205 通过。离线 Chromium、项目子路径、源码调用方、工作台与 Wasm 的 28 份报告均通过。
+- Wasm 扩展对照与 `d0dab53`、`d73a0ac`、`a91052c` 各 1,528 份报告逐字节一致。`check_flow.py` 默认的 246 份策略、2,950 组预算通过。另用临时探针补充 144 份双栈、接口通配、否定网段和跳转组合，合计 390 份策略、4,678 组预算与 `d0dab53` 的诊断和计数完全一致。补充用例未加入常规 CI。
 
 ### 下一步
 
 1. 继续 M7 [#7](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/7) 的跨厂商模型独立复核和 Native 耗时表。复核时区分发布版、修复前基线和本轮新增用例，保留原始测量。
 2. 修改工作台时保留同名表的选中序号。重复表保持未裁决，页面和两种导出都应定位到选中表。修改跨链逻辑时分别复核入口相关的子链缓存和可跨入口复用的缓存。
 
-### 提交前复核（Windows）
+## 上轮审计修复记录（`d0dab53`）
+
+**[原审计的八项发现](docs/audit-86319e1.md)及复核发现的同名表追踪问题均已修复。** `86319e1` 是[修复前的全绿基线](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/50805000358)。交接时用 `git rev-parse HEAD` 获取当前 SHA，在顶部的 Actions 列表按 SHA 核对，避免引用旧结果。
+
+### 上轮提交前复核（Windows）
 
 - MoonBit `0.1.20261126`、Python 3.12.14、Node.js 26.13.0。`moon check --target all --deny-warn` 通过。调试和发布版均为 Wasm 272、Wasm GC 258、JS 265 项通过，默认覆盖率 4296/4572。此机缺少 MSVC，Native 由三平台 CI 验收。
 - [桥接回归](cmd/web/bridge_wbtest.mbt)覆盖按名称兼容、索引越界、名称不符和静态报告顺序。[离线浏览器](scripts/test_web.cjs)验证第 6 行表缺少 COMMIT、第 8 行表存在解析错误，页面、JSON 和 SARIF 定位一致。补测 Worker 构造失败、空回包、真实 Worker 重试，以及导出失败与追踪失败相互独立。
@@ -33,7 +47,7 @@
 - **示例和工作台**　Wasm、Native 的示例、52 条参考追踪和 108 条长链追踪通过，边界检查与源码调用方通过。JS 桥与 Wasm 的 28 份报告一致，图布局 7 项和 Chromium 全部场景通过。
 - **P0 复现**　含垂直制表和换页的规则文件让 `86319e1` 的 Native CLI 在 1.5 GB 内存上限下崩溃，修复后正常输出报告。
 
-### 本轮新增
+### 上轮新增
 
 - [词法与拓扑回归](lexer_topology_audit_wbtest.mbt) 8 项。换回 `86319e1` 的拓扑代码有 4 项失败，换回旧词法器会耗尽内存。
 - [check_web_mutations.py](benchmarks/m7/check_web_mutations.py) 先跑未变异对照，每项变异只认指定小节里的指定断言。缺依赖、启动失败、其他断言和超时均计为错误。判定负例在 [test_web_mutations.py](benchmarks/m7/test_web_mutations.py)。
@@ -99,7 +113,7 @@ python3 benchmarks/m7/preflight.py --current --build-only
 |---|---|---|
 | [#10 基线](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/10) | [架构决策](docs/adr-001-architecture-split.md)、[报告对照](benchmarks/m7/check_equivalence.py)、[负例](benchmarks/m7/test_equivalence.py) | `--baseline v0.1.0` 选发布版，`--extended` 只扩大用例集。探针在独立临时副本构建，索引和预算保持私有 |
 | [#11 索引](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/11) | [选轴](candidate_axes.mbt)、[写入](candidate_index.mbt)、[查询](candidate_query.mbt)、[最终判断](rule_conflicts.mbt)、[回归](rule_conflicts_wbtest.mbt) | 第 4 行头插后先命中，第 5 行的 `FW001` 关联第 4 行。70 列用例中第 4,096 对为 132/39，首个省略对为 132/40 |
-| [#12 跨链](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/12) | [共享预算](flow_budget.mbt)、[状态](flow_state.mbt)、[单步](flow_step.mbt)、[子链返回](flow_calls.mbt)、[放行证据](flow_accept.mbt)、[入口审计](entry_audit.mbt)、[回归](flow_wbtest.mbt) | 子链返回必须保留接口条件、来源和原因。只有兜底的 `FW008` 打印候选计数，切换过索引且需要此提示时才用旧轴重算 |
+| [#12 跨链](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/12) | [规则匹配](flow_match.mbt)、[共享预算](flow_budget.mbt)、[状态](flow_state.mbt)、[单步](flow_step.mbt)、[子链返回](flow_calls.mbt)、[放行证据](flow_accept.mbt)、[入口审计](entry_audit.mbt)、[回归](flow_wbtest.mbt) | 子链返回必须保留接口条件、来源和原因。只有兜底的 `FW008` 打印候选计数，切换过索引且需要此提示时才用旧轴重算 |
 | [#13 解析器](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/13) | [策略数据](policy.mbt)、[表和恢复](parser.mbt)、[规则草稿](parser_rule.mbt)、[选项](parser_options.mbt)、[匹配](parser_match.mbt)、[扩展与动作](parser_extensions.mbt)、[回归](parser_test.mbt) | 首个错误保留原始行列，坏行不写入链。后续合法规则保留，出错表返回 `IncompletePolicy`，其他表可追踪 |
 | [#14 工作台](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/14) | [results.js](web/results.js) 的 `groupFindings` / `renderFindings`、[app.js](web/app.js)、[style.css](web/style.css) 与 [浏览器测试](scripts/test_web.cjs) | 已完成。用 `d.code === "FW008"`、表名唯一、非不完整表、同表同链同 `cidr` 同服务集合和 `gated by unmodeled condition(s)` 控制折叠。[双网桥第 14、17 行](examples/docker-bridges.v4#L14-L17)各能定位，原始计数、复制和下载内容不变 |
 
@@ -124,7 +138,8 @@ moon test --enable-coverage
 moon coverage analyze -- -f full_summary
 moon info
 moon fmt
-git diff --exit-code a91052c -- '*.mbti'
+git diff --exit-code a91052c -- pkg.generated.mbti 'cmd/*/pkg.generated.mbti'
+git diff -- internal/terminal/pkg.generated.mbti
 git diff --check
 git status --short
 ```

@@ -35,9 +35,8 @@ fn split_branch(
   let (boxes, overflow) = append_probe_boxes(whole, split)
   if overflow {
     st.overflow_may_return = true
-    let ov_reason = "flow region limit (\{max_probe_boxes} per bucket) exceeded"
-    st.returned.possible.note_rule([reason, ov_reason], span)
-    st.remaining.possible.note_rule([reason, ov_reason], span)
+    st.returned.possible.note_rule([reason, flow_region_limit_reason], span)
+    st.remaining.possible.note_rule([reason, flow_region_limit_reason], span)
   }
   let keep_evidence = if exact {
     has_conditional_iface_boxes(whole)
@@ -149,35 +148,22 @@ fn step_chain_flow_by_rule(
   if rule.out_iface == Some("+") {
     st.required_entry = Some(entry_chain)
   }
-  if classify_rule_iface_gate(rule, entry_chain~) is LoopbackOnly {
-    return true
-  }
+  guard rule.inbound_ifaces(entry_chain) is Some(required) else { return true }
+  let exact = split_probe_boxes(incoming.exact.boxes, rule, required)
+  let possible = split_probe_boxes(incoming.possible.boxes, rule, required)
   let reason = describe_conditional_rule(chain_name, rule)
-  let (hit, split_hit, miss, split_miss, ov1) = split_probe_boxes_full(
-    incoming.exact.boxes,
-    rule,
-    entry_chain~,
-  )
-  let (maybe, split_maybe, rest, split_rest, ov2) = split_probe_boxes_full(
-    incoming.possible.boxes,
-    rule,
-    entry_chain~,
-  )
-  if ov1 || ov2 {
+  if exact.overflow || possible.overflow {
     note_split_overflow(st, rule, reason)
   }
-  if hit.is_empty() &&
-    split_hit.is_empty() &&
-    maybe.is_empty() &&
-    split_maybe.is_empty() {
+  if !exact.has_match() && !possible.has_match() {
     return true
   }
   let matched : ProbeFlow = {
     exact: split_branch(
       st,
       incoming.exact,
-      hit,
-      split_hit,
+      exact.hit,
+      exact.split_hit,
       exact=true,
       reason,
       rule.span,
@@ -185,8 +171,8 @@ fn step_chain_flow_by_rule(
     possible: split_branch(
       st,
       incoming.possible,
-      maybe,
-      split_maybe,
+      possible.hit,
+      possible.split_hit,
       exact=false,
       reason,
       rule.span,
@@ -196,8 +182,8 @@ fn step_chain_flow_by_rule(
     exact: split_branch(
       st,
       incoming.exact,
-      miss,
-      split_miss,
+      exact.miss,
+      exact.split_miss,
       exact=true,
       reason,
       rule.span,
@@ -205,8 +191,8 @@ fn step_chain_flow_by_rule(
     possible: split_branch(
       st,
       incoming.possible,
-      rest,
-      split_rest,
+      possible.miss,
+      possible.split_miss,
       exact=false,
       reason,
       rule.span,
@@ -230,7 +216,7 @@ fn step_chain_flow_by_rule(
         budget,
         reason,
       }
-      call.evaluate(st, matched, !split_hit.is_empty())
+      call.evaluate(st, matched, !exact.split_hit.is_empty())
     }
     Drop | Reject | Log | Count => ()
   }
@@ -334,10 +320,7 @@ fn accept_matched(
     if ov_exp || ov_any {
       accepted.note_overflow(rule.has_explicit_dst_port)
       if !possible && !rule.has_unmodeled_match {
-        accepted.possible.note_rule(
-          ["flow region limit (\{max_probe_boxes} per bucket) exceeded"],
-          rule.span,
-        )
+        accepted.possible.note_rule([flow_region_limit_reason], rule.span)
       }
     }
     dst.record_match(branch, possible, rule, reason)
@@ -362,11 +345,16 @@ fn return_matched(
     dst.boxes = all
     if overflow {
       st.overflow_may_return = true
-      let ov_reason = "flow region limit (\{max_probe_boxes} per bucket) exceeded"
       if !uncertain {
-        st.returned.possible.note_rule([reason, ov_reason], rule.span)
+        st.returned.possible.note_rule(
+          [reason, flow_region_limit_reason],
+          rule.span,
+        )
       }
-      st.remaining.possible.note_rule([reason, ov_reason], rule.span)
+      st.remaining.possible.note_rule(
+        [reason, flow_region_limit_reason],
+        rule.span,
+      )
     }
     dst.record_match(branch, possible, rule, reason)
   }

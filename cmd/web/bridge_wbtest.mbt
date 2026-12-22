@@ -265,8 +265,21 @@ test "browser limits count CRLF once, UTF-8 bytes, and Unicode code points" {
   for rules in [lines, wide, full] {
     assert_eq(checked_rules(rules), rules)
   }
-  for rules in [lines + "#", wide + "a", full + "#", ":INPUT DROP\n#\u0000"] {
-    assert_true((Some(checked_rules(rules)) catch { _ => None }) is None)
+  for
+    (rules, expected) in [
+      (lines + "#", "规则不能超过 2000 行"),
+      (lines + "\u0000", "规则不能超过 2000 行"),
+      (wide + "a", "单行不能超过 16384 个字符"),
+      (full + "#", "规则文件不能超过 256 KiB"),
+      (":INPUT DROP\n#\u0000", "规则中不能包含 NUL 字符"),
+      (wide + "\u0000", "规则中不能包含 NUL 字符"),
+    ] {
+    let message = checked_rules(rules) catch { Invalid(message) => message }
+    assert_eq(message, expected)
+  }
+  check_name("🌙".repeat(128))
+  for bad in ["🌙".repeat(129), "foo]", "eth 0", "eth\t0", "eth\u{200b}0"] {
+    assert_true((Some(check_name(bad)) catch { _ => None }) is None)
   }
   for
     rules in [

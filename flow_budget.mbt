@@ -55,6 +55,9 @@ let omitted_flow_reasons : String = "... additional flow reasons omitted"
 let max_probe_boxes : Int32 = 32
 
 ///|
+let flow_region_limit_reason : String = "flow region limit (\{max_probe_boxes} per bucket) exceeded"
+
+///|
 /// Adds a non-negative delta to a diagnostic budget counter, saturating at
 /// `Int32` max instead of wrapping on very large rule sets.
 fn saturating_add_counter(current : Int32, delta : Int32) -> Int32 {

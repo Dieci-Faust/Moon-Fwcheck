@@ -149,72 +149,28 @@ fn eval_chain_for_flow(
       break
     }
   }
-  // Remaining `remaining.exact.boxes` only exists when all rules completed naturally without aborting.
-  if !st.remaining.exact.boxes.is_empty() {
-    let (next_ret_def, ov) = append_probe_boxes(
-      st.returned.exact.boxes,
-      st.remaining.exact.boxes,
-    )
-    st.returned.exact.boxes = next_ret_def
-    if ov {
+  // A budget abort has already moved all unscanned boxes to possible.
+  // Finish exact first so any overflow reaches the possible branch.
+  for possible in [false, true] {
+    let src = if possible { st.remaining.possible } else { st.remaining.exact }
+    if src.boxes.is_empty() {
+      continue
+    }
+    let dst = if possible { st.returned.possible } else { st.returned.exact }
+    let (boxes, overflow) = append_probe_boxes(dst.boxes, src.boxes)
+    dst.boxes = boxes
+    if overflow {
       st.overflow_may_return = true
-      let ov_span = merge_min_opt_span(
-        st.remaining.exact.span,
-        Some(chain.span),
-      )
-      st.returned.possible.add_evidence(
-        st.remaining.exact.reasons,
-        st.remaining.exact.span,
-      )
-      st.returned.possible.add_evidence(
-        ["flow region limit (\{max_probe_boxes} per bucket) exceeded"],
-        ov_span,
-      )
-      st.remaining.possible.add_evidence(
-        ["flow region limit (\{max_probe_boxes} per bucket) exceeded"],
-        ov_span,
-      )
+      if !possible {
+        st.returned.possible.add_evidence(src.reasons, src.span)
+      }
+      let span = merge_min_opt_span(src.span, Some(chain.span))
+      st.returned.possible.add_evidence([flow_region_limit_reason], span)
+      st.remaining.possible.add_evidence([flow_region_limit_reason], span)
     }
-    if has_conditional_iface_boxes(st.remaining.exact.boxes) {
-      st.returned.exact.reasons = merge_flow_reasons(
-        st.returned.exact.reasons,
-        st.remaining.exact.reasons,
-      )
-      st.returned.exact.span = merge_min_opt_span(
-        st.returned.exact.span,
-        st.remaining.exact.span,
-      )
+    if possible || has_conditional_iface_boxes(src.boxes) {
+      dst.add_evidence(src.reasons, src.span)
     }
-  }
-  if !st.remaining.possible.boxes.is_empty() {
-    let (next_ret_may, ov) = append_probe_boxes(
-      st.returned.possible.boxes,
-      st.remaining.possible.boxes,
-    )
-    st.returned.possible.boxes = next_ret_may
-    if ov {
-      st.overflow_may_return = true
-      let ov_span = merge_min_opt_span(
-        st.remaining.possible.span,
-        Some(chain.span),
-      )
-      st.returned.possible.add_evidence(
-        ["flow region limit (\{max_probe_boxes} per bucket) exceeded"],
-        ov_span,
-      )
-      st.remaining.possible.add_evidence(
-        ["flow region limit (\{max_probe_boxes} per bucket) exceeded"],
-        ov_span,
-      )
-    }
-    st.returned.possible.reasons = merge_flow_reasons(
-      st.returned.possible.reasons,
-      st.remaining.possible.reasons,
-    )
-    st.returned.possible.span = merge_min_opt_span(
-      st.returned.possible.span,
-      st.remaining.possible.span,
-    )
   }
   {
     required_entry: st.required_entry,
@@ -246,21 +202,9 @@ fn demote_remaining_on_budget_exhaustion(
     st.remaining.exact.reasons = []
     st.remaining.exact.span = None
   }
-  st.remaining.possible.reasons = merge_flow_reasons(
-    st.remaining.possible.reasons,
-    [budget_reason],
-  )
-  st.remaining.possible.span = pick_min_span(st.remaining.possible.span, span)
-  st.returned.possible.reasons = merge_flow_reasons(
-    st.returned.possible.reasons,
-    [budget_reason],
-  )
-  st.returned.possible.span = pick_min_span(st.returned.possible.span, span)
-  st.accepted.possible.reasons = merge_flow_reasons(
-    st.accepted.possible.reasons,
-    [budget_reason],
-  )
-  st.accepted.possible.span = pick_min_span(st.accepted.possible.span, span)
+  st.remaining.possible.note_rule([budget_reason], span)
+  st.returned.possible.note_rule([budget_reason], span)
+  st.accepted.possible.note_rule([budget_reason], span)
 }
 
 ///|

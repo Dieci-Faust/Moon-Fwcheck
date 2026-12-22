@@ -122,8 +122,22 @@ test "policy input counts physical lines and Unicode characters" {
   validate_input("🧱".repeat(16384))
   validate_input("A\r\n".repeat(20000))
   for
-    bad in ["\u0000", "x".repeat(16385), "\n".repeat(20001), "\r".repeat(20001)] {
-    assert_true((Some(validate_input(bad)) catch { _ => None }) is None)
+    (bad, expected) in [
+      ("\u0000", "policy contains NUL"),
+      ("x".repeat(16384) + "\u0000", "policy contains NUL"),
+      ("x".repeat(16385), "policy line exceeds 16384 characters"),
+      ("🧱".repeat(16385), "policy line exceeds 16384 characters"),
+      ("\n".repeat(20001), "policy exceeds 20000 lines"),
+      ("\r".repeat(20001), "policy exceeds 20000 lines"),
+      ("\r\n".repeat(20000) + "\u0000", "policy exceeds 20000 lines"),
+    ] {
+    let message = try {
+      validate_input(bad)
+      ""
+    } catch {
+      Invalid(message) => message
+    }
+    assert_eq(message, expected)
   }
 }
 
@@ -142,6 +156,17 @@ test "report paths are safe URI references" {
 test "oversized identifiers and repeated SARIF paths fail before rendering" {
   let opts = options(["analyze", "-"])
   let name = "A".repeat(129)
+  let policy = @lib.parse_iptables_v4(":INPUT DROP").policy
+  let valid = options([..tcp_args, "--chain", "🌙".repeat(127) + "]"])
+  validate_symbols(policy, valid.query)
+  let both = options([..tcp_args, "--chain", " " + "🌙".repeat(128)])
+  let message = try {
+    validate_symbols(policy, both.query)
+    ""
+  } catch {
+    Invalid(message) => message
+  }
+  assert_true(message.contains("limited to 128 characters"))
   for
     source in [
       "*\{name}\n:INPUT DROP\nCOMMIT",

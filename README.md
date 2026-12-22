@@ -82,20 +82,27 @@ CLI 每次接收最多 4 MiB、20000 行，单行最多 16384 个 Unicode 码点
 
 Text、JSON 和 SARIF 单份报告按 UTF-8 计算，最多 16 MiB。超限时请缩小输入或查询范围。SARIF 另有重复引用来源 URI 的 16 MiB 合计上限，触发该限制时可改用较短的相对路径或 JSON。
 
-## 当前版本状态与可用接口（v0.1 · M1–M6）
+## 公开接口
 
-- **浏览器接口（M6）**　[桥接包](cmd/web/bridge.mbt) 只导出 `run(String) -> String`。请求和响应使用 JSON，诊断、单包追踪和 SARIF 由同一套 MoonBit 核心生成。
+| 任务 | 推荐入口 | 会得到什么 |
+|---|---|---|
+| 读取策略 | `parse_iptables_v4`、`parse_iptables_v6` | 规则表、链、执行顺序和解析诊断。需要查看词元时可单独调用 `lex_iptables` |
+| 审查整份策略 | `analyze_policy` | 链内遮蔽、冗余和冲突（`FW001`–`FW003`），拓扑问题（`FW004`–`FW006`），敏感服务暴露和待复核项（`FW007`、`FW008`） |
+| 分项分析 | `analyze_rules`、`analyze_topology` | 只分析规则或拓扑。单表可用 `analyze_table_rules`、`analyze_table_topology` |
+| 追踪和导出 | `Packet::new`、`trace_packet`、`render_report` | 逐步路径、裁决或停止原因，以及 Text、JSON、SARIF 报告 |
+| 浏览器集成 | [桥接包](cmd/web/bridge.mbt) 的 `run(String) -> String` | JSON 请求和响应，见[桥接协议](web/README.md#桥接协议) |
 
-- **当前已可直接调用的 MoonBit 库接口**（完整签名见 [`pkg.generated.mbti`](pkg.generated.mbti)）：
-  - **网络建模与前缀树（M1）**：`Ipv4Addr` / `Ipv4Cidr` / `Ipv4Range`、`Ipv6Addr` / `Ipv6Cidr` / `Ipv6Range`、`PortRange` / `PortSet`、`Protocol`、`MatchSpace`、`Ipv4Trie[T]`、`Ipv6Trie[T]`；
-  - **词法与语法解析（M2）**：`lex_iptables`、`parse_iptables_v4`、`parse_iptables_v6`（支持带 `*table`/`COMMIT` 的完整 `iptables-save` / `ip6tables-save`、`iptables-save -c` 行首计数器、`-g/--goto`、仅计数规则、`-m multiport --dports/--sports` 以及裸 `-A`/`-I` 规则片段）；
-  - **链拓扑与规则静态分析（M3）**：`analyze_topology` / `analyze_table_topology`（`FW004`–`FW006`）、`analyze_rules` / `analyze_chain_rules`（`FW001`–`FW003`、`FW007`–`FW008`）、统一入口 `analyze_policy`。表级静态分析入口（`analyze_policy` / `analyze_rules` / `analyze_table_rules` / `analyze_topology` / `analyze_table_topology`）会识别表级不完整状态：保留局部诊断，但把不完整表上的 `FW007` 降级为 Info 级 `FW008`，把依赖缺失信息的拓扑结论（目标链未找到、无可达入边）降为 Info 级人工复核并保留 `FW005`/`FW006` 代码，同时追加空链名作用域的表级 `FW008` 待复核提示；`FW007` 仅对完整表作为确定暴露，明确的非法内置链 `-g` 等不依赖缺失数据的结论保持原级别。`analyze_chain_rules` 只接收单链，无法读取表的 `committed`/`has_parse_errors`，分析解析结果时应优先使用表级入口。拓扑分析中 Jump/Goto 指向本表内置链统一报 `FW005/Error`（与追踪器 `InvalidTarget` 对齐），无效边不参与 DFS/BFS；暴露求值器同样在访问链/查环/查缓存前拦截该目标，只保留带 `invalid target` 原因的待复核路径，不贡献确定暴露。
-  - **路径追踪与报告（M4）**。`Packet::new` 校验虚拟数据包，`trace_packet` 返回逐步路径和停止原因，`render_report` 导出解析诊断、分析诊断和追踪结果。`trace_packet` 只对选中的表给出裁决：表缺少 `COMMIT` 或表内存在被拒绝的规则行时返回 `IncompletePolicy`，不会把可能被截断的规则集当成确定结论。
-- **v0.1 公开接口迁移说明（供早期库调用方参考）**：
-  - **端口集合读取与构造**：`MatchSpace.src_port` / `dst_port` 已由单区间 `PortRange` 升级为私有封装的 `PortSet`；读取区间请改用 `.ranges()`（浅拷贝）或 `.contains_port(p)`，单区间构造仍可使用 `MatchSpace::new(..., PortRange, PortRange)`，多端口集合请使用 `MatchSpace::from_port_sets`。
-  - **动作枚举模式匹配**：`PolicyAction` 新增了 `Count`（省略 `-j`/`-g` 的仅计数规则）与 `Goto(String)`（`-g/--goto`），对 `PolicyAction` 做穷举 `match` 的调用方需补齐这两个分支（或改用辅助方法 `target_chain()`、`terminates_current_chain()`、`is_terminal_verdict()`）。
-  - **M4 追踪完整性**：`Table` 新增 `has_parse_errors : Bool`，`TraceOutcome` 新增 `IncompletePolicy(TraceIncompleteReason)`（`MissingCommit` / `ParseErrors`）。`trace_packet` 对未 `COMMIT` 或表内存在解析错误的表返回该非裁决结果；对 `TraceOutcome` 做穷举 `match` 的调用方需补齐分支。
-  - **表感知内置入口链与纯事实 `Rule`**：原有的单参数 `is_builtin_chain(name)` 已替换为按表判定的 `is_builtin_chain_in_table(table_name, chain_name)` 及 `Chain::is_builtin_entry(table_name)`；`Rule` 不再暴露分析器策略字段 `is_established_return`，改为保留纯语法事实 `state_clauses : Array[StateMatchClause]`，`Table` 与 `Chain` 均携带 `is_ipv6 : Bool`（因为即便链内没有规则，空链依然有明确的地址族归属，单链审计 `analyze_chain_rules` 由此不再依赖从首条规则反推 IPv4/IPv6；后续 M4 追踪器与其他库调用方应直接使用解析结果中的 `Chain`，不要自行推断地址族）；分析单张表可调用新增的 `analyze_table_rules(table)`。
+[公开接口清单](pkg.generated.mbti)还列出了 IPv4 / IPv6 地址、CIDR、区间、端口集合、协议、匹配空间和前缀树类型。解析器接受完整的规则表、带行首计数器的导出和裸 `-A` / `-I` 片段，支持 `-g`、仅计数规则和 `multiport`。
+
+<details>
+<summary>早期库调用方迁移到 v0.1 时要检查的地方</summary>
+
+- `MatchSpace.src_port` 和 `dst_port` 使用 `PortSet`。通过 `.ranges()` 读取区间副本，或用 `.contains_port(p)` 判断端口。单区间沿用 `MatchSpace::new`，多区间使用 `MatchSpace::from_port_sets`。
+- 穷举 `PolicyAction` 时补齐 `Count` 和 `Goto(String)`，也可用 `target_chain()`、`terminates_current_chain()` 和 `is_terminal_verdict()`。
+- `Table.has_parse_errors` 标记解析错误。`TraceOutcome` 需要处理 `IncompletePolicy(MissingCommit)` 和 `IncompletePolicy(ParseErrors)`。
+- 用 `is_builtin_chain_in_table` 或 `Chain::is_builtin_entry` 判断入口。`Table` 与 `Chain` 的 `is_ipv6` 也适用于空链。`Rule.state_clauses` 保留状态匹配事实，分析器负责判断是否属于已建立连接的回包。
+
+</details>
 
 ## 库调用示例
 
@@ -124,37 +131,34 @@ let report = @moon_fwcheck.render_report(
 
 `trace_packet` 默认最多记录 10,000 步，可用 `max_steps` 调整。涉及缺失接口或未建模扩展时，追踪停在首条无法判定的规则并保留此前路径。`source_uri` 是报告里用于定位规则文件的 URI 引用。
 
-`trace_packet` 只对选中的表判断完整性：该表没有 `COMMIT`，或表内某行规则因语法错误被解析器丢弃时，返回 `IncompletePolicy`，Text / JSON / SARIF 报告也不会把它写成确定裁决。表级静态分析入口同样会标记不完整表：保留局部诊断，但把该表的确定曝光 `FW007` 降级为 Info 级 `FW008`，把可能因缺行/缺链而被误判的 `FW005`/`FW006` 降为 Info 级人工复核（保留原代码并标注 incomplete），并追加空链名作用域的表级 `FW008` 待复核提示，因此只传静态诊断的报告也能明确显示不完整状态。单链入口 `analyze_chain_rules` 不携带表完整性信息。建议始终把 `parsed.diagnostics` 一并传给 `render_report`。
+建议把 `parsed.diagnostics` 传给 `render_report`。选中的表缺少 `COMMIT` 或存在解析错误时，追踪返回 `IncompletePolicy`。表级分析保留局部诊断，给出整表的 `FW008` 提示，并把该表的 `FW007` 降为 `FW008`。依赖缺失信息的 `FW005`、`FW006` 保留编号，级别降为 Info。明确跳转到内置链仍报 `FW005/Error`。单链入口 `analyze_chain_rules` 看不到整表的完整性标记。
 
 ## 实现流程
 
-### First Step：读取文本，结构化拆分（Lexer / Parser）
-防火墙规则文本整块不方便计算，先逐行读取数据，跳过空行与注释行，并记录每一行的**行号**（Source Span，方便后续精准报错）。
-把 `-A INPUT -s 10.0.0.0/8 -p tcp --dport 22 -j ACCEPT` 这类字符串拆成结构化的规则对象（AST，包含源 IP、目的 IP、协议、源端口、目的端口、动作），顺便揪出拼写和语法错误。
+命令行和工作台共用 MoonBit 根包。两端先校验输入，再把解析结果交给静态分析或单包追踪，最后由同一套报告代码输出。库调用方自行控制输入和资源上限。
 
-### Second Step：IP 网段与端口的闭区间建模
-IPv4 地址本质上是一个 32 位无符号整数（`UInt`），像 `10.1.0.0/16` 这种 CIDR 网段可以精确表示为一个闭区间 `[起点, 终点]`（IPv6 同理为 128 位区间）；端口范围 `80:443` 同样是闭区间，缺省则为 `[0, 65535]`。
-在此基础上构建一棵按二进制位分叉的**前缀查找树（Radix Trie）**，用于高效查询 IP 归属和网段覆盖关系。
+| 修改哪项行为 | 代码入口 | 需要保留的约定 |
+|---|---|---|
+| 输入与解析 | [共用校验](internal/terminal/input.mbt) · [词法](lexer.mbt) · [解析](parser.mbt) | 两端按 Unicode 码点计行宽，CRLF 只换一次行。字节限额、行数限额和提示文案由各端决定。解析失败保留原始行列 |
+| 链内冲突与拓扑 | [候选索引](candidate_index.mbt) · [冲突判断](rule_conflicts.mbt) · [拓扑](topology.mbt) | 地址和端口索引只筛选候选。最终判断仍按链内执行顺序比较完整条件。无效跳转不参与可达性和环路判断 |
+| 跨链匹配 | [匹配与范围拆分](flow_match.mbt) · [逐条执行](flow_step.mbt) | 直接 `ACCEPT` 和进入子链的 `JUMP`、`GOTO` 共用接口、目的地址、协议和端口的求交逻辑。接口通配条件始终按原始入口判断 |
+| 返回与放行 | [链状态](flow_state.mbt) · [调用与返回](flow_calls.mbt) · [放行证据](flow_accept.mbt) · [入口审计](entry_audit.mbt) | 先处理确定路径，再处理可能路径。保留来源行、条件和端口范围。达到[预算](flow_budget.mbt)上限时明确提示复核 |
+| 追踪与报告 | [单包追踪](trace.mbt) · [报告](report.mbt) · [工作台](web/app.js) | 追踪按选中的表定位。工作台统一处理 Worker 完成、失败和取消，导出错误不会改写上一次分析结果 |
 
-### Third Step：顺序扫描 + 图搜索（DFS），查出规则弊病
-- **顺序区间比对**：防火墙规则严格从上到下匹配。如果前面规则的五元组范围完全压住后面规则，后面那条就永远不会触发（动作不同报**阴影规则 Shadowing**，动作相同报**冗余规则 Redundancy**）；如果范围部分重叠且放行/拦截相反，则发出**策略冲突警告**；同时对高危端口对全网（`0.0.0.0/0`）开放给出风险提示。
-- **候选索引边界**。`FW003` 的相交查询只访问相反裁决。`FW001` 和 `FW002` 使用完整的遮蔽索引。部分长链会根据地址和端口分布改用源端口或目的地址索引。索引只缩小候选范围，最终仍按完整匹配条件和链内执行顺序判断。[基准报告](benchmarks/m7/review.md)分别记录原始候选访问和完整比较次数。
-- **有向图搜索（DFS）**：规则可通过 `-j` 跳转到自定义链，天然构成一张有向图。用 DFS 进行拓扑核查，揪出跳往不存在的链、无用孤立链以及链间死循环（Cycle）等结构性弊病。
+查遮蔽和冗余时，`FW001`、`FW002` 使用完整索引。查冲突时，`FW003` 只查相反裁决。长链可能根据地址和端口分布切换索引轴。[基准报告](benchmarks/m7/review.md)区分候选访问和完整比较次数。
 
-### Fourth Step：离线模拟发包 + 报告导出（便于人工排查与 AI 修复）
-- **模拟追踪（Packet Trace）**：用户输入一个虚拟数据包（源 IP、目的 IP、协议与端口），程序按真实语义模拟它穿过哪些链、命中第几行规则、最终在哪里放行或拒绝。
-- **多格式报告输出**：把诊断结果按「行号 + 规则编号 + 原因」打印成人类易读的文本，同时支持导出 **JSON / SARIF** 标准格式——既能接入 CI 流水线自动标红，也能直接喂回给 AI 做精准修复。
+以出口通配条件 `-o +` 为例，`FORWARD` 有出口接口，`INPUT` 没有。同一条规则移到两者共用的子链后，判断仍取决于从哪里进入。只有依赖入口的子链结果需要按入口分别缓存。[回归用例](flow_entry_audit_wbtest.mbt)覆盖内联、跳转、入口顺序互换和缓存命中。
 
-## 项目边界（Scope & Non-Goals）
+## 项目边界
 
 - **分析核心**使用纯 MoonBit 实现。浏览器工作台使用 MoonBit 的 JS 后端，界面用原生 HTML、CSS 和 JavaScript 编写，核心包不依赖浏览器。
-- **明确不做（Non-Goals）**：不调用 Linux 内核 `netfilter` 修改宿主机真实防火墙配置；v0.1 专注静态 L3/L4 规则解析、冲突检测与路径模拟，不做完整动态连接追踪（conntrack）与 NAT 状态机仿真。
+- **分析范围**限于静态 L3/L4 规则、冲突检测和单表路径模拟。程序不会修改主机防火墙，也不会完整模拟连接跟踪（conntrack）和 NAT 地址改写。
 
 ## 复现测试与交叉验证
 
 ```sh
 moon check --target all --deny-warn
-moon test
+moon test --enable-coverage
 moon test --target all --release
 moon coverage analyze -- -f full_summary
 python3 scripts/check_examples.py
@@ -173,6 +177,16 @@ python3 benchmarks/m7/check_dense.py
 `--target all` 测试需要 Node.js 和本机 C 工具链。库覆盖 Wasm、Wasm GC、JS、Native，文件 CLI 支持 Wasm 和 Native。脚本使用 Python 3.10+ 标准库，Windows 可把 `python3` 替换为 `py -3`。脚本自动构建一次并直接调用产物。
 
 [场景回放](scripts/check_examples.py) 检查五份文件、七条示例路径、12 次规则修改对照、三种报告和进程退出码。[交叉验证](scripts/crosscheck.py) 先生成规则模型，再分别交给 Python 参考实现与 MoonBit CLI。`--cases` 是每个地址族的策略数，`--packets` 是每套策略附加的随机查询数，另有定向查询。默认种子覆盖 8 套策略、52 条追踪和 `FW001`–`FW008`。失败时输出种子、地址族、序号、数据包和规则文本。参考模型只覆盖生成子集，详细边界见 [审计报告](docs/m5-audit.md)。
+
+改动跨链逻辑后，可用下面的命令跑两组定向变异和扩展报告对照。工作台变异需要先按[浏览器验证说明](web/README.md#验证)配置 Playwright 和 Chrome。
+
+```sh
+python3 benchmarks/m7/check_mutations.py
+python3 benchmarks/m7/check_extra_mutations.py
+python3 benchmarks/m7/check_equivalence.py --extended --baseline v0.1.0
+node scripts/test_web.cjs
+python3 benchmarks/m7/check_web_mutations.py
+```
 
 ## 开发里程碑（Roadmap）
 

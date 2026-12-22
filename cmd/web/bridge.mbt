@@ -89,44 +89,29 @@ fn checked_rules(raw : String) -> String raise RequestError {
     raise Invalid("规则文件不能超过 256 KiB")
   }
   let rules = raw.strip_prefix("\u{FEFF}").unwrap_or(raw[:]).to_owned()
-  let mut lines = 0
-  let mut width = 0
-  let mut cr = false
-  for c in rules {
-    if c == '\n' && cr {
-      cr = false
-      continue
-    }
-    if width == 0 {
-      lines += 1
-      if lines > 2000 {
-        raise Invalid("规则不能超过 2000 行")
-      }
-    }
-    cr = c == '\r'
-    if cr || c == '\n' {
-      width = 0
-    } else {
-      if c == '\u0000' {
-        raise Invalid("规则中不能包含 NUL 字符")
-      }
-      width += 1
-      if width > 16384 {
-        raise Invalid("单行不能超过 16384 个字符")
-      }
-    }
+  match @terminal.check_input(rules, max_lines=2000) {
+    Some(TooManyLines) => raise Invalid("规则不能超过 2000 行")
+    Some(LineTooLong) => raise Invalid("单行不能超过 16384 个字符")
+    Some(ContainsNul) => raise Invalid("规则中不能包含 NUL 字符")
+    None => rules
   }
-  rules
 }
 
 ///|
 fn check_name(name : String) -> Unit raise RequestError {
   guard !name.is_empty() &&
-    name.char_length() <= 128 &&
-    !name.any(c => @terminal.is_control(c) || c == ' ' || c == '\t' || c == ']') else {
+    @terminal.check_name(name) is None &&
+    !name.contains("]") else {
     raise Invalid(
       "表、链、目标、选项或接口名称须为 1 到 128 个字符，不能包含控制字符、空白或 ']'",
     )
+  }
+}
+
+///|
+fn check_interface(name : String?) -> Unit raise RequestError {
+  if name is Some(value) {
+    check_name(value)
   }
 }
 
@@ -158,12 +143,8 @@ fn Probe::trace(
   let chain = self.chain.unwrap_or("INPUT")
   check_name(table)
   check_name(chain)
-  if self.inIface is Some(name) {
-    check_name(name)
-  }
-  if self.outIface is Some(name) {
-    check_name(name)
-  }
+  check_interface(self.inIface)
+  check_interface(self.outIface)
   guard @lib.Packet::new(
       src,
       dst,
@@ -212,18 +193,10 @@ fn table_graph(table : @lib.Table) -> Json raise RequestError {
       "count": Json::number(chain.rules.length().to_double()),
     })
     for rule in chain.rules {
-      for flag in rule.unmodeled_flags {
-        check_name(flag)
-      }
-      for mod_name in rule.unmodeled_modules {
-        check_name(mod_name)
-      }
-      if rule.in_iface is Some(name) {
-        check_name(name)
-      }
-      if rule.out_iface is Some(name) {
-        check_name(name)
-      }
+      rule.unmodeled_flags.each(check_name)
+      rule.unmodeled_modules.each(check_name)
+      check_interface(rule.in_iface)
+      check_interface(rule.out_iface)
       guard rule.action.target_chain() is Some(target) else { continue }
       check_name(target)
       if rule.action is Jump(_) &&

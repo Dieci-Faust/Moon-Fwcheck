@@ -1,1 +1,1 @@
-// Shared by the library's text renderer and command-line argument validation.
+// Text safety for reports and shared input limits for the CLI and web bridge.
