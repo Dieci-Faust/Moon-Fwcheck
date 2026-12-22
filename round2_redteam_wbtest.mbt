@@ -163,7 +163,7 @@ test "round2 H3-gap, M2-gap, M3-gap, M4-gap, R2-02 & M5-gap" {
   sb_r202.write_string("-A INPUT -p tcp --dport 22 -j MARK\nCOMMIT\n")
   let d_r202 = analyze_policy(parse_iptables_v4(sb_r202.to_string()).policy)
   assert_true(d_r202.any(d => d.code == "FW008" && d.message.contains("MARK")))
-  // M5-gap: -o + / ! -o + hook-aware semantics in analyzer and trace
+  // M5-gap: -o + / ! -o + are independent of the hook
   let fwd_pos = parse_iptables_v4(
     "*filter\n:FORWARD DROP [0:0]\n-A FORWARD -o + -p tcp --dport 22 -j ACCEPT\nCOMMIT\n",
   )
@@ -175,11 +175,11 @@ test "round2 H3-gap, M2-gap, M3-gap, M4-gap, R2-02 & M5-gap" {
   let inp_pos = parse_iptables_v4(
     "*filter\n:INPUT DROP [0:0]\n-A INPUT -o + -p tcp --dport 22 -j ACCEPT\nCOMMIT\n",
   )
-  assert_eq(analyze_policy(inp_pos.policy), [])
+  assert_true(analyze_policy(inp_pos.policy).any(d => d.code == "FW007"))
   let inp_neg = parse_iptables_v4(
     "*filter\n:INPUT DROP [0:0]\n-A INPUT ! -o + -p tcp --dport 22 -j ACCEPT\nCOMMIT\n",
   )
-  assert_true(analyze_policy(inp_neg.policy).any(d => d.code == "FW007"))
+  assert_eq(analyze_policy(inp_neg.policy), [])
   let pkt = Packet::new(
     IpAddr::parse("203.0.113.1").unwrap(),
     IpAddr::parse("198.51.100.1").unwrap(),

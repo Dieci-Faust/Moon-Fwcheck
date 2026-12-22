@@ -1,5 +1,5 @@
 ///|
-test "a custom chain called PREROUTING cannot imply which interfaces exist" {
+test "a bare interface wildcard needs no device even when starting in a custom chain" {
   let unknown = trace_test_packet(22)
   for
     (option, negate) in [
@@ -21,7 +21,14 @@ test "a custom chain called PREROUTING cannot imply which interfaces exist" {
       "filter",
       "PREROUTING",
     )
-    assert_eq(trace.outcome, UncertainMatch)
+    assert_eq(
+      trace.outcome,
+      if negate {
+        NoDefaultPolicy
+      } else {
+        RuleVerdict(Accept)
+      },
+    )
     let explicit = @moon_fwcheck.Packet::new(
       unknown.src_ip,
       unknown.dst_ip,
@@ -49,7 +56,7 @@ test "a custom chain called PREROUTING cannot imply which interfaces exist" {
 }
 
 ///|
-test "nat PREROUTING supplies the real interface context to both kinds of child call" {
+test "empty output prefix matches in a PREROUTING child before its next rule" {
   for call in ["-j", "-g"] {
     let parsed = @moon_fwcheck.parse_iptables_v4(
       "*nat\n:PREROUTING DROP\n:C -\n-A PREROUTING \{call} C\n" +
@@ -62,8 +69,8 @@ test "nat PREROUTING supplies the real interface context to both kinds of child 
       "nat",
       "PREROUTING",
     )
-    assert_eq(result.outcome, RuleVerdict(Accept))
+    assert_eq(result.outcome, RuleVerdict(Drop))
     assert_eq(result.stop_chain, "C")
-    assert_eq(result.stop_span.map(s => s.line), Some(6))
+    assert_eq(result.stop_span.map(s => s.line), Some(5))
   }
 }

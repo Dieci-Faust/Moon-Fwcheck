@@ -208,13 +208,6 @@ pub fn trace_packet(
   if entry.is_ipv6 != is_ipv6 {
     return finish(FamilyMismatch, entry_chain, Some(entry.span))
   }
-  // A user-defined chain may have a hook's name in another table. Preserve
-  // the actual starting hook across JUMP/GOTO, including a missing context.
-  let hook = if entry.is_builtin_entry(selected_table.name) {
-    Some(entry.name)
-  } else {
-    None
-  }
   let chain_index = build_chain_index(selected_table)
   let callers : Array[TraceFrame] = []
   let active : Map[String, Bool] = Map([(entry_chain, true)])
@@ -232,7 +225,7 @@ pub fn trace_packet(
     }
     let action : PolicyAction = match rule {
       Some(rule) => {
-        let event = trace_rule_match(rule, packet, hook)
+        let event = trace_rule_match(rule, packet)
         steps.push({ chain: chain.name, span, event, })
         frame.next_rule += 1
         match event {
@@ -310,7 +303,7 @@ pub fn trace_packet(
 }
 
 ///|
-fn trace_rule_match(rule : Rule, packet : Packet, hook : String?) -> TraceEvent {
+fn trace_rule_match(rule : Rule, packet : Packet) -> TraceEvent {
   let tuple_status = trace_tuple_status(rule, packet)
   // A trustworthy mismatch in any single field rules the rule out, even when
   // another field is ambiguous.
@@ -321,15 +314,11 @@ fn trace_rule_match(rule : Rule, packet : Packet, hook : String?) -> TraceEvent 
     rule.in_iface,
     rule.negate_in_iface,
     packet.in_iface,
-    false,
-    hook,
   )
   let out_match = trace_interface_matches(
     rule.out_iface,
     rule.negate_out_iface,
     packet.out_iface,
-    true,
-    hook,
   )
   if in_match == Some(false) || out_match == Some(false) {
     return Skipped(rule.action)
@@ -444,32 +433,13 @@ fn trace_interface_matches(
   pattern : String?,
   negated : Bool,
   interface : String?,
-  is_out : Bool,
-  hook : String?,
 ) -> Bool? {
   match (pattern, interface) {
     (None, _) => Some(true)
+    // An empty prefix compares zero bytes, including when no device is known.
+    (Some("+"), _) => Some(!negated)
     (Some(pattern), Some(name)) =>
       Some(iface_pattern_covers(pattern, name) != negated)
-    (Some("+"), None) => {
-      guard hook is Some(entry_chain) else { return None }
-      let has_iface = if is_out {
-        if entry_chain is ("FORWARD" | "OUTPUT" | "POSTROUTING") {
-          Some(true)
-        } else if entry_chain is ("INPUT" | "PREROUTING") {
-          Some(false)
-        } else {
-          None
-        }
-      } else if entry_chain is ("INPUT" | "FORWARD" | "PREROUTING") {
-        Some(true)
-      } else if entry_chain is ("OUTPUT" | "POSTROUTING") {
-        Some(false)
-      } else {
-        None
-      }
-      has_iface.map(h => h != negated)
-    }
     (Some(_), None) => None
   }
 }

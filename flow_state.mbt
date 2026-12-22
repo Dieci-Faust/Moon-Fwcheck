@@ -54,10 +54,6 @@ fn AcceptedFlow::new() -> AcceptedFlow {
 ///|
 /// One mutable state per (chain, protocol, port) evaluation.
 priv struct ChainFlowState {
-  // The active chain can be a user chain even when a prefix is evaluated
-  // independently of the call stack. Keep the original hook on the flow.
-  entry_chain : String
-  mut required_entry : String?
   mut remaining : ProbeFlow
   returned : ProbeFlow
   accepted : AcceptedFlow
@@ -67,13 +63,8 @@ priv struct ChainFlowState {
 }
 
 ///|
-fn new_chain_flow_state(
-  incoming : Array[ProbeBox],
-  entry_chain : String,
-) -> ChainFlowState {
+fn new_chain_flow_state(incoming : Array[ProbeBox]) -> ChainFlowState {
   {
-    entry_chain,
-    required_entry: None,
     remaining: ProbeFlow::new(copy_probe_boxes(incoming)),
     returned: ProbeFlow::new([]),
     accepted: AcceptedFlow::new(),
@@ -87,8 +78,6 @@ fn new_chain_flow_state(
 /// A finished evaluation transfers its branches to this result. Callers
 /// only read them: a memoized result can serve several incoming edges.
 priv struct ChainFlowResult {
-  // None means no evaluated rule or child depended on the entry hook.
-  required_entry : String?
   returned : ProbeFlow
   accepted : AcceptedFlow
   overflow_may_return : Bool
@@ -99,7 +88,6 @@ priv struct ChainFlowResult {
 ///|
 fn empty_chain_flow_result() -> ChainFlowResult {
   {
-    required_entry: None,
     returned: ProbeFlow::new([]),
     accepted: AcceptedFlow::new(),
     overflow_may_return: false,
@@ -122,12 +110,8 @@ fn eval_chain_for_flow(
   port : Int32,
   visited : Array[String],
   budget : FlowEvalBudget,
-  entry_chain? : String,
 ) -> ChainFlowResult {
-  let st = new_chain_flow_state(
-    incoming,
-    entry_chain.unwrap_or(visited.get(0).unwrap_or(chain.name)),
-  )
+  let st = new_chain_flow_state(incoming)
   for rule in chain.rules {
     if st.remaining.exact.boxes.is_empty() &&
       st.remaining.possible.boxes.is_empty() {
@@ -173,7 +157,6 @@ fn eval_chain_for_flow(
     }
   }
   {
-    required_entry: st.required_entry,
     returned: st.returned,
     accepted: st.accepted,
     overflow_may_return: st.overflow_may_return,
@@ -220,7 +203,6 @@ fn eval_named_chain_for_flow(
   call_span : SourceSpan,
   budget : FlowEvalBudget,
   is_jump~ : Bool = true,
-  entry_chain? : String,
 ) -> ChainFlowResult {
   if incoming.is_empty() {
     return empty_chain_flow_result()
@@ -248,9 +230,7 @@ fn eval_named_chain_for_flow(
     return uncertain_target_flow(incoming, call_span, target)
   }
   let sub_chain = table.chains[idx]
-  let entry_chain = entry_chain.unwrap_or(visited.get(0).unwrap_or(""))
-  if budget.lookup(target, target_proto, port, incoming, entry_chain)
-    is Some(result) {
+  if budget.lookup(target, target_proto, port, incoming) is Some(result) {
     return result
   }
   // A cached summary costs no stack. Never cache a truncated traversal.
@@ -271,14 +251,7 @@ fn eval_named_chain_for_flow(
   }
   next_visited.push(target)
   let res = eval_chain_for_flow(
-    table_opt,
-    sub_chain,
-    incoming,
-    target_proto,
-    port,
-    next_visited,
-    budget,
-    entry_chain~,
+    table_opt, sub_chain, incoming, target_proto, port, next_visited, budget,
   )
   budget.remember(target, target_proto, port, incoming, res)
   res

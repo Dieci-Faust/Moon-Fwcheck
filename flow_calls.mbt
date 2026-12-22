@@ -38,12 +38,7 @@ fn FlowCall::evaluate(
       rule.span,
       self.budget,
       is_jump=jump,
-      entry_chain=st.entry_chain,
     )
-    // A cached child has the same effect on its caller's scope as a fresh one.
-    if sub.required_entry is Some(_) {
-      st.required_entry = sub.required_entry
-    }
     st.hit_cycle = st.hit_cycle || sub.hit_cycle
     st.aborted_by_budget = st.aborted_by_budget || sub.aborted_by_budget
     let (reasons, span) = if rule.has_unmodeled_match {

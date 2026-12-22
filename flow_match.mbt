@@ -11,10 +11,7 @@ priv struct IfaceConstraint {
 ///|
 /// External traffic can never satisfy None. An empty list matches every
 /// interface, and a nonempty list must be checked against the current path.
-fn Rule::inbound_ifaces(
-  self : Rule,
-  entry_chain : String,
-) -> Array[IfaceConstraint]? {
+fn Rule::inbound_ifaces(self : Rule) -> Array[IfaceConstraint]? {
   let constraints : Array[IfaceConstraint] = []
   match self.in_iface {
     Some("lo") => if !self.negate_in_iface { return None }
@@ -24,14 +21,7 @@ fn Rule::inbound_ifaces(
     None => ()
   }
   match self.out_iface {
-    Some("+") if entry_chain == "INPUT" =>
-      if !self.negate_out_iface {
-        return None
-      }
-    Some("+") if entry_chain == "FORWARD" =>
-      if self.negate_out_iface {
-        return None
-      }
+    Some("+") => if self.negate_out_iface { return None }
     Some(name) =>
       constraints.push({ is_out: true, name, negated: self.negate_out_iface, })
     None => ()
@@ -181,7 +171,7 @@ fn merge_iface_constraints(
 }
 
 ///|
-/// Check channel eligibility before considering the entry hook's interfaces.
+/// Check channel eligibility before considering interface constraints.
 fn rule_can_match_probe_l4(
   rule : Rule,
   target_proto : Protocol,
@@ -349,9 +339,7 @@ fn InboundContext::intersect_rule(
   rule : Rule,
   unmodeled : Array[String],
 ) -> Array[InboundContext] {
-  guard rule.inbound_ifaces(self.entry_chain) is Some(required) else {
-    return []
-  }
+  guard rule.inbound_ifaces() is Some(required) else { return [] }
   guard merge_iface_constraints(self.iface_constraints, required)
     is Some(ifaces) else {
     return []

@@ -189,8 +189,14 @@ pub fn Rule::is_exact_match_space(self : Rule) -> Bool {
   !self.negate_proto &&
   !self.negate_src_port &&
   !self.negate_dst_port &&
-  self.in_iface is None &&
-  self.out_iface is None
+  (
+    self.in_iface is None ||
+    (self.in_iface == Some("+") && !self.negate_in_iface)
+  ) &&
+  (
+    self.out_iface is None ||
+    (self.out_iface == Some("+") && !self.negate_out_iface)
+  )
 }
 
 ///|

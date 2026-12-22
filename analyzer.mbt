@@ -705,14 +705,14 @@ fn init_channel_states_from_ctx(
   for ch in channels {
     let st = match find_channel_override(ctx, ch.proto, ch.port) {
       Some(ov) => {
-        let s = new_chain_flow_state(ov.rem_def, ctx.entry_chain)
+        let s = new_chain_flow_state(ov.rem_def)
         s.remaining.exact.reasons = ov.iface_reasons
         s.remaining.possible.boxes = copy_probe_boxes(ov.rem_may)
         s.remaining.possible.reasons = ov.may_reasons
         s.overflow_may_return = ov.overflow
         s
       }
-      None => new_chain_flow_state([base_box], ctx.entry_chain)
+      None => new_chain_flow_state([base_box])
     }
     states.push(st)
   }

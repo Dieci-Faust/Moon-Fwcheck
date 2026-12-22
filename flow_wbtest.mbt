@@ -220,7 +220,7 @@ test "interface partition keeps each skipped prefix and never splits an entailed
   )
   assert_eq(parsed.diagnostics, [])
   let rule = parsed.policy.tables[0].chains[0].rules[0]
-  let required = rule.inbound_ifaces("FORWARD").unwrap()
+  let required = rule.inbound_ifaces().unwrap()
   let all : ProbeBox = {
     src_ip: IpRange::any_v4(),
     dst_ip: IpRange::any_v4(),

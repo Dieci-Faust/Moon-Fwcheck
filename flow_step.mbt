@@ -142,13 +142,7 @@ fn step_chain_flow_by_rule(
     !rule_can_match_probe_l4(rule, target_proto, port) {
     return true
   }
-  let entry_chain = st.entry_chain
-  // Record the dependency before rejecting a rule. A wildcard that cannot
-  // match at INPUT may be unconditional at FORWARD (and vice versa).
-  if rule.out_iface == Some("+") {
-    st.required_entry = Some(entry_chain)
-  }
-  guard rule.inbound_ifaces(entry_chain) is Some(required) else { return true }
+  guard rule.inbound_ifaces() is Some(required) else { return true }
   let exact = split_probe_boxes(incoming.exact.boxes, rule, required)
   let possible = split_probe_boxes(incoming.possible.boxes, rule, required)
   let reason = describe_conditional_rule(chain_name, rule)
