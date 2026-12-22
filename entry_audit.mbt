@@ -221,37 +221,63 @@ fn EntryAudit::record_channel(
   for sp in collect_accepted_spans(accepted.possible.boxes) {
     push_unique_span(spans, sp)
   }
-  if !(policy is Uncertain) &&
-    !any_span_reported(chain.name, spans, ch, self.reported.gated) {
+  let known_reviewed = policy is Uncertain ||
+    any_span_reported(chain.name, spans, ch, self.reported.gated)
+  if !known_reviewed ||
+    !accepted.unknown.is_empty() ||
+    accepted.overflow_unknown {
     self.record_possible(
       ch,
       res,
       spans,
       accepted_to_boxes(collapsed),
       returns,
+      known_reviewed,
       budget_exhausted,
     )
   }
-  // An unknown port cannot be attributed to this particular service.
-  if !accepted.unknown.is_empty() || accepted.overflow_unknown {
-    let unknown_spans = collect_accepted_spans(accepted.unknown)
-    if !unknown_spans.any(sp => {
-        self.reported.unknown.contains((chain.name, sp.line))
-      }) &&
-      (
-        accepted.overflow_unknown ||
-        reaches_broad_internet(
-          accepted_to_boxes(accepted.unknown),
-          chain.is_ipv6,
-        )
-      ) {
-      self.unknown.record(ch, unknown_spans)
-      self.unknown.reasons = merge_flow_reasons(
-        self.unknown.reasons,
-        accepted.unknown_reasons,
-      )
-    }
+}
+
+///|
+/// Prefer independent findings. Only when both scopes fall short separately
+/// can their source union require a new, generic review. Return true if that
+/// review also needs the known paths' source lines and conditions.
+fn EntryAudit::record_unknown(
+  self : EntryAudit,
+  ch : SensitiveChannelKey,
+  accepted : AcceptedFlow,
+  collapsed : Array[ProbeBox],
+  effective : Array[ProbeBox],
+  known_broad : Bool,
+) -> Bool {
+  if accepted.unknown.is_empty() && !accepted.overflow_unknown {
+    return false
   }
+  let spans = collect_accepted_spans(accepted.unknown)
+  if spans.any(sp => self.reported.unknown.contains((self.chain.name, sp.line))) {
+    return false
+  }
+  let unknown = accepted_to_boxes(accepted.unknown)
+  let v6 = self.chain.is_ipv6
+  let independent = accepted.overflow_unknown ||
+    reaches_broad_internet(unknown, v6)
+  if !independent &&
+    (
+      known_broad ||
+      !reaches_broad_internet_union(
+        unknown,
+        concat_probe_boxes_unbounded(collapsed, effective),
+        v6,
+      )
+    ) {
+    return false
+  }
+  self.unknown.record(ch, spans)
+  self.unknown.reasons = merge_flow_reasons(
+    self.unknown.reasons,
+    accepted.unknown_reasons,
+  )
+  !independent
 }
 
 ///|
@@ -264,6 +290,7 @@ fn EntryAudit::record_possible(
   spans : Array[SourceSpan],
   collapsed : Array[ProbeBox],
   returns : Array[ProbeBox],
+  known_reviewed : Bool,
   budget_exhausted : Bool,
 ) -> Unit {
   let default_accept = self.chain.default_policy == ChainPolicy::Accept
@@ -275,16 +302,22 @@ fn EntryAudit::record_possible(
     possible
   }
   let overflow = accepted.overflow_explicit || accepted.overflow_any
-  let may_reach = overflow ||
+  let may_reach = known_reviewed ||
+    overflow ||
     (default_accept && res.overflow_may_return) ||
     reaches_broad_internet_union(collapsed, effective, self.chain.is_ipv6)
+  let mixed = self.record_unknown(ch, accepted, collapsed, effective, may_reach)
+  if known_reviewed {
+    return
+  }
   let has_return = default_accept &&
     (
       !res.returned.exact.boxes.is_empty() ||
       !res.returned.possible.boxes.is_empty()
     )
-  if may_reach && (!spans.is_empty() || has_return) {
-    let evidence = self.uncertain
+  let named = may_reach && (!spans.is_empty() || has_return)
+  if named || mixed {
+    let evidence = if mixed { self.unknown } else { self.uncertain }
     evidence.record(ch, spans)
     if has_return {
       push_unique_span(evidence.spans, self.chain.span)
@@ -308,7 +341,8 @@ fn EntryAudit::record_possible(
       let (reasons, _) = return_evidence(res, returns)
       evidence.reasons = merge_flow_reasons(evidence.reasons, reasons)
     }
-  } else if res.aborted_by_budget && budget_exhausted {
+  }
+  if !named && res.aborted_by_budget && budget_exhausted {
     self.budget_truncated.push(ch)
     self.budget_span = merge_min_opt_span(
       self.budget_span,
