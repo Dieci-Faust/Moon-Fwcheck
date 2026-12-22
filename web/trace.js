@@ -89,7 +89,8 @@ function renderTrace(trace) {
   if (pathSteps.length) jumpTo(pathSteps.length - 1, false);
   else $("steps").textContent = "未执行任何规则";
   if (!outcome.verdict || outcome.kind === "defaultPolicy") {
-    const why = { defaultPolicy:"采用入口链默认策略", incompletePolicy:"规则表不完整，请先修复解析错误",
+    const why = { defaultPolicy:"采用入口链默认策略",
+      incompletePolicy:outcome.reason === "missingCommit" ? "规则表缺少 COMMIT" : "规则表不完整，请先修复解析错误",
       loop:"检测到环路", missingTarget:"跳转目标不存在", invalidTarget:"跳转目标无效",
       unmodeledTarget:"暂不支持此目标", stepLimit:"已达到步数上限",
       uncertainMatch:"匹配条件未知", noDefaultPolicy:"入口链没有默认策略" };

@@ -186,6 +186,21 @@ async function checkFw008Grouping(page, download) {
     await ready();
     assert.equal(await text("#verdict"), verdict, title);
   };
+  const startCopy = async format => {
+    await page.evaluate(() => { delete window.copiedReport; });
+    if (format === "json") return click("#copy");
+    await click("#formats");
+    await click("[data-format=sarif]:not([data-save])");
+  };
+  const copy = async format => {
+    await startCopy(format);
+    await page.waitForFunction(() => typeof window.copiedReport === "string");
+    return page.evaluate(() => window.copiedReport);
+  };
+  const save = async format => {
+    await click("#formats");
+    return download("[data-format=" + format + "][data-save]");
+  };
 
   const accept = dialog => dialog.accept();
   page.on("dialog", accept);
@@ -203,6 +218,14 @@ async function checkFw008Grouping(page, download) {
   assert.match(summary, /2 条/);
   assert.match(summary, /22\/SSH/);
   assert.equal(await page.locator(".finding.child").first().isVisible(), false);
+
+  // Capture both complete reports before expanding. The previous test
+  // deliberately denied clipboard permission, so restore the test clipboard.
+  await page.evaluate(() => {
+    navigator.clipboard.writeText = async value => { window.copiedReport = value; };
+  });
+  const jsonText = await copy("json");
+  const sarifText = await save("sarif");
 
   // Expand with keyboard, inspect both children, jump with click and Enter.
   await page.locator(".finding-summary").focus();
@@ -226,23 +249,37 @@ async function checkFw008Grouping(page, download) {
   assert.equal(await text("#gutter .current"), "17");
   assert.match(await text("#paint .current"), /br-db/);
 
-  // Exports remain completely ungrouped.
-  await page.evaluate(() => {
-    delete window.copiedReport;
-    navigator.clipboard.writeText = async value => { window.copiedReport = value; };
-  });
-  await click("#copy");
-  await page.waitForFunction(() => typeof window.copiedReport === "string");
-  const json = JSON.parse(await page.evaluate(() => window.copiedReport));
+  // Switching the export channel and expanding the group changes no bytes.
+  assert.equal(await save("json"), jsonText);
+  assert.equal(await copy("sarif"), sarifText);
+  const json = JSON.parse(jsonText);
   assert.equal(json.diagnostics.length, 2);
   assert.deepEqual(json.diagnostics.map(d => d.line), [14, 17]);
   assert.match(json.diagnostics[0].message, /br-app/);
   assert.match(json.diagnostics[1].message, /br-db/);
-  await click("#formats");
-  const sarif = JSON.parse(await download("[data-format=sarif][data-save]"));
+  const sarif = JSON.parse(sarifText);
   const fw008Results = sarif.runs[0].results.filter(r => r.ruleId === "FW008");
   assert.equal(fw008Results.length, 2);
   assert.deepEqual(fw008Results.map(r => r.locations[0].physicalLocation.region.startLine), [14, 17]);
+
+  // Fail a single export, then retry against the same analysis and trace.
+  await page.evaluate(() => {
+    const send = Worker.prototype.postMessage;
+    Worker.prototype.postMessage = function() {
+      Worker.prototype.postMessage = send;
+      throw new Error("TEST_WORKER_FAILURE");
+    };
+  });
+  await startCopy("sarif");
+  await page.waitForSelector("#toast:not([hidden])");
+  assert.match(await text("#toast"), /^导出失败：无法运行离线引擎/);
+  assert.equal(await page.evaluate(() => window.copiedReport), undefined);
+  assert.equal(await text("#state.ready"), "分析完成");
+  assert.equal(await text("#verdict"), "DROP");
+  assert.equal(await copy("sarif"), sarifText);
+  assert.equal(await text("#state.ready"), "分析完成");
+  assert.equal(await text("#verdict"), "DROP");
+  assert.match(await text("#toast"), /已复制 SARIF/);
 
   // Narrow screen: expand, collapse, jump back to editor, no horizontal overflow.
   await page.setViewportSize({width:320, height:568});
@@ -255,6 +292,14 @@ async function checkFw008Grouping(page, download) {
   assert.equal(await text("#gutter .current"), "14");
   assert(await page.locator("#editor").isVisible());
   assert(await page.evaluate(() => document.body.scrollWidth <= innerWidth));
+
+  // Re-running the same policy must replace the previously expanded group.
+  await click("#analyze");
+  await ready();
+  assert.equal(await page.locator(".finding-group").count(), 1);
+  assert.equal(await page.locator(".finding-group").evaluate(el => el.open), false);
+  assert.equal(await page.locator(".finding.child").count(), 2);
+  assert.equal(await text("#totals"), "2提示");
 
   // Negative case 1: different chains stay in separate groups.
   await page.setViewportSize({width:1280, height:820});
@@ -398,6 +443,9 @@ async function checkFw008Grouping(page, download) {
     await click("#trace");
     await page.waitForSelector("#state.failed");
     assert.equal(await text("#state"), "追踪失败");
+    // A successful export of the static report does not fix a failed trace.
+    assert.equal(JSON.parse(await copy("sarif")).version, "2.1.0");
+    assert.equal(await text("#state.failed"), "追踪失败");
     await page.fill("#inIface", "e 0");
     await click("#trace");
     await page.waitForSelector("#state.failed");
@@ -423,10 +471,32 @@ async function checkFw008Grouping(page, download) {
     await ready();
     await page.locator("#findings > .finding .goto").filter({hasText:"L6"}).last().click();
     assert.equal(await page.locator("#table").evaluate(el => el.selectedIndex), 1);
+    await click("#trace");
+    await ready();
+    const middle = JSON.parse(await copy("json")).traces[0];
+    assert.equal(middle.stopSpan.line, 6);
+    assert.equal(middle.outcome.reason, "missingCommit");
+    assert.match(await text("#reason"), /L6.*COMMIT/);
     await page.locator("#findings > .finding .goto").filter({hasText:"L1"}).first().click();
     assert.equal(await page.locator("#table").evaluate(el => el.selectedIndex), 0);
     await page.locator("#findings > .finding .goto").filter({hasText:"L11"}).click();
     assert.equal(await page.locator("#table").evaluate(el => el.selectedIndex), 2);
+    await click("#trace");
+    await ready();
+    assert.equal(await text("#verdict"), "未裁决");
+    const traced = await copy("json");
+    const {traces} = JSON.parse(traced);
+    assert.equal(traces.length, 1);
+    assert.equal(traces[0].stopSpan.line, 8);
+    assert.equal(traces[0].outcome.reason, "parseErrors");
+    assert.match(await text("#reason"), /L8.*解析错误/);
+    const traceResult = JSON.parse(await copy("sarif")).runs[0].results.find(r => r.ruleId === "TRACE001");
+    assert.equal(traceResult.locations[0].physicalLocation.region.startLine, 8);
+    assert.deepEqual(traceResult.properties.outcome, traces[0].outcome);
+    await page.locator("#findings > .finding .goto").filter({hasText:"L11"}).click();
+    assert.equal(await text("#gutter .current"), "11");
+    assert.equal(await text("#verdict"), "未裁决");
+    assert.equal(await copy("json"), traced);
     await page.evaluate(() => selectTable("filter", 11));
     assert.equal(await page.locator("#table").evaluate(el => el.selectedIndex), 2);
 
@@ -441,7 +511,44 @@ async function checkFw008Grouping(page, download) {
       await page.waitForSelector("#state.failed");
     }
 
-    // Round 2: worker.js envelope guard & 3-byte CJK UTF-8 byte cap; app.js Worker throw sanitized & null guard.
+    // Exercise app.js through the actual Analyze button. Only the first
+    // request uses the test double, so retry must complete on the real worker.
+    for (const [fault, message] of [
+      ["constructor", "无法运行离线引擎，请用支持 Web Worker 的浏览器打开。"],
+      ["null-reply", "请求或报告格式无效，请检查规则格式。"],
+    ]) {
+      await page.fill("#rules", `*filter\n:INPUT DROP [0:0]\n# ${fault}\nCOMMIT`);
+      await page.evaluate(mode => {
+        const RealWorker = window.Worker;
+        window.Worker = class {
+          constructor() {
+            window.Worker = RealWorker;
+            if (mode === "constructor") throw new Error("SECRET_INTERNAL_STACK");
+          }
+          postMessage() {
+            setTimeout(() => this.onmessage({data:null}), 0);
+          }
+          terminate() {}
+        };
+      }, fault);
+      await click("#analyze");
+      await page.waitForSelector("#state.failed");
+      assert.equal(await text("#state"), "分析失败");
+      assert.equal(await text("#findings"), message);
+      assert.equal(await text("#toast"), message);
+      assert(await page.isEnabled("#analyze"));
+      assert(await page.isEnabled("#trace"));
+      assert(await page.isDisabled("#formats"));
+      assert(await page.isDisabled("#copy"));
+      await click("#analyze");
+      await ready();
+      assert.equal(await text("#state"), "分析完成");
+      assert(await page.isHidden("#toast"));
+      assert(await page.isEnabled("#formats"));
+      assert(await page.isEnabled("#copy"));
+    }
+
+    // worker.js envelope guard and UTF-8 byte cap for three-byte CJK characters.
     const workerChecks = await page.evaluate(() => {
       const results = [];
       const post = msg => results.push(msg);

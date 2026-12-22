@@ -111,6 +111,111 @@ test "broken policy returns parse diagnostics and no verdict" {
 }
 
 ///|
+test "duplicate table probes keep source order and trace the selected occurrence" {
+  let packet : Map[String, Json] = {
+    "src": "192.0.2.9",
+    "dst": "198.51.100.1",
+    "proto": "icmp",
+    "table": "filter",
+  }
+  let request : Map[String, Json] = {
+    "family": "ipv4",
+    "rules": "*filter\n:INPUT DROP\n*filter\n:INPUT DROP\nCOMMIT\n*filter\n:INPUT ACCEPT\nCOMMIT\n",
+    "packet": Json::object(packet),
+  }
+  let first = response(Json::object(request))
+  guard first
+    is {
+      "tables": tables,
+      "report": {
+        "parseDiagnostics": errors,
+        "diagnostics": findings,
+        "traces": [
+          {
+            "stopSpan": { "line": 1, .. },
+            "outcome": { "reason": "missingCommit", .. },
+            ..
+          },
+        ],
+        ..
+      },
+      ..
+    } else {
+    fail("name-only probe should select the first table")
+  }
+  packet["tableIndex"] = 0
+  assert_eq(response(Json::object(request)), first)
+  packet["tableIndex"] = 2
+  guard response(Json::object(request))
+    is {
+      "tables": traced_tables,
+      "report": {
+        "parseDiagnostics": traced_errors,
+        "diagnostics": traced_findings,
+        "traces": [
+          {
+            "stopSpan": { "line": 6, .. },
+            "outcome": {
+              "kind": "incompletePolicy",
+              "reason": "parseErrors",
+              "verdict"? : None,
+              ..
+            },
+            ..
+          },
+        ],
+        ..
+      },
+      ..
+    } else {
+    fail("expected a parse error on the third table")
+  }
+  assert_eq(traced_tables, tables)
+  assert_eq(traced_errors, errors)
+  assert_eq(traced_findings, findings)
+  request["format"] = "sarif"
+  guard response(Json::object(request))
+    is { "report": { "runs": [{ "results": Array(results), .. }], .. }, .. } else {
+    fail("expected SARIF results")
+  }
+  assert_true(
+    results.last()
+    is Some(
+      {
+        "ruleId": "TRACE001",
+        "locations": [
+          { "physicalLocation": { "region": { "startLine": 6, .. }, .. }, .. },
+        ],
+        "properties": {
+          "stopSpan": { "line": 6, .. },
+          "outcome": { "reason": "parseErrors", .. },
+          ..
+        },
+        ..
+      },
+    ),
+  )
+}
+
+///|
+test "out-of-range and mismatched table indices never select a fallback table" {
+  for index in ([-1, 1, 2] : Array[Json]) {
+    let result = response({
+      "family": "ipv4",
+      "rules": "*filter\n:INPUT DROP\nCOMMIT\n*nat\n:INPUT ACCEPT\nCOMMIT\n",
+      "packet": {
+        "src": "192.0.2.9",
+        "dst": "198.51.100.1",
+        "proto": "icmp",
+        "table": "filter",
+        "tableIndex": index,
+      },
+    })
+    assert_true(result is { "error": String(_), .. })
+  }
+}
+
+///|
 test "bad requests never fall back to a successful analysis" {
   for
     request in [

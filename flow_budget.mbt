@@ -1,5 +1,6 @@
 ///|
-/// Memoized pure subchain evaluation summary keyed by `(target, proto, port, incoming)` (P2-1).
+/// Memoized subchain summary keyed by target, channel, incoming boxes and,
+/// only for hook-dependent summaries, the original entry chain.
 /// Each `ProbeBox` in `incoming` already carries its exact `ifaces` constraints.
 priv struct SubchainMemoEntry {
   target : String
@@ -155,11 +156,16 @@ fn FlowEvalBudget::lookup(
   target_proto : Protocol,
   port : Int32,
   incoming : Array[ProbeBox],
+  entry_chain : String,
 ) -> ChainFlowResult? {
   for entry in self.memo {
     if entry.target == target &&
       entry.proto == target_proto &&
       entry.port == port &&
+      (
+        entry.result.required_entry is None ||
+        entry.result.required_entry == Some(entry_chain)
+      ) &&
       entry.incoming == incoming {
       self.cache_hits = saturating_add_counter(self.cache_hits, 1)
       return Some(entry.result)

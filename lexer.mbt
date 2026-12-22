@@ -72,7 +72,7 @@ pub fn lex_iptables(input : String) -> LexResult {
   let mut line_start = true
   while i < n {
     let c = chars[i]
-    if c == ' ' || c == '\t' {
+    if is_inline_space(c) {
       i += 1
       col += 1
       continue
@@ -213,6 +213,11 @@ pub fn lex_iptables(input : String) -> LexResult {
     }
     let start_col = col
     let sb = StringBuilder::StringBuilder()
+    // Take the first ordinary character unconditionally. A future change to
+    // word boundaries must never leave the cursor on a zero-length token.
+    sb.write_char(c)
+    i += 1
+    col += 1
     while i < n && !is_word_stop(chars[i]) {
       sb.write_char(chars[i])
       i += 1
@@ -231,14 +236,13 @@ pub fn lex_iptables(input : String) -> LexResult {
 }
 
 ///|
-/// Returns `true` for whitespace or newline token delimiters.
-/// Per `iptables-restore`, `#` only begins a comment at the start of a line, not mid-token.
-fn is_delim(c : Char) -> Bool {
-  c == ' ' || c == '\t' || c == '\r' || c == '\n'
+/// Field separators each advance one column. CR and LF are handled as newlines.
+fn is_inline_space(c : Char) -> Bool {
+  c == ' ' || c == '\t' || c == '\u{000B}' || c == '\u{000C}'
 }
 
 ///|
-/// Returns `true` for characters that terminate an unquoted word/flag token.
+/// A hash begins a comment only at the start of a line, never inside a word.
 fn is_word_stop(c : Char) -> Bool {
-  is_delim(c) || c == '"' || c == '[' || c == '\u{000B}' || c == '\u{000C}'
+  is_inline_space(c) || c == '\r' || c == '\n' || c == '"' || c == '['
 }

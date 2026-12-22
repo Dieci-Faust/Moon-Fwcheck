@@ -1,6 +1,6 @@
 # Moon-Fwcheck 总路线图
 
-**[M6.5 核心重构](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/9) 已完成兼容性验证和变异测试。** 工作台 #14 和 M7 独立复核可分别跟进。下一项面向用户的功能，建议做两版规则对比。改完一行后，哪些包从放行变成了丢弃？哪些包依然能通过，却改走了另一条规则？还有哪些结果说不准？
+**[M6.5 核心重构](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/9) 已完成兼容性验证和变异测试。** 工作台 #14 的诊断分组已实现。[最新审计](docs/audit-86319e1.md)发现的问题已修复并通过 Linux 完整验收，之后推进 M7 独立复核。下一项面向用户的功能建议做两版规则对比，区分裁决改变、路径改变和无法判定的情况。
 
 [使用与安装](README.md) · [下一任开发者交接](agent.md) · [开放的 Issue](https://github.com/Dieci-Faust/Moon-Fwcheck/issues?q=is%3Aissue%20is%3Aopen)
 
@@ -34,7 +34,7 @@ M6.5 的实施与验证见 [ADR 001](docs/adr-001-architecture-split.md)。M7 �
 ### 两项独立工作
 
 - **[工作台 #14](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/14)（已实现并验收）** 只在 `code === "FW008"`、表名唯一且非不完整表、同表同链同 `cidr` 同服务集合且匹配 `gated by unmodeled condition(s)` 时折叠。[双网桥示例](examples/docker-bridges.v4#L14-L17)默认折叠显示 `2 条`，展开可分别定位第 14、17 行并保留原文、接口条件和关联行；原始计数与导出不变。
-- **[M7 #7](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/7)** 已有自适应索引、解析与追踪优化、1,000–10,000 条规则的 [JS 基准与等价性结果](benchmarks/m7/review.md)，以及混合端口、宽区间、4,096 对上限、预算回退重算的退化基准和 Wasm CLI 端到端补充。独立上下文的同模型家族红队审查未发现剪枝漏报或回绕，另复现并登记了 5 项 `v0.1.0` 遗留问题。跨厂商不同模型复核及 Native 后端耗时表仍待单独补充。
+- **[M7 #7](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/7)** 已有自适应索引、解析与追踪优化、1,000–10,000 条规则的 [JS 基准与审查记录](benchmarks/m7/review.md)，以及混合端口、宽区间、4,096 对上限、预算回退重算的退化基准和 Wasm CLI 计时。已修复五项发布版遗留问题并完成两轮加固。跨厂商模型复核及 Native 耗时表仍待补充。
 
 ## M8 提案 · 从对比规则到验证策略
 

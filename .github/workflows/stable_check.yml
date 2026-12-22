@@ -63,6 +63,12 @@ jobs:
           python3 scripts/check_examples.py --target native --release
           python3 scripts/crosscheck.py --target native --release
 
+      - name: Check MoonBit and browser mutation verdicts
+        if: runner.os == 'Linux'
+        run: |
+          python3 benchmarks/m7/test_mutations.py
+          python3 benchmarks/m7/test_web_mutations.py
+
       - name: Check the v0.1.0 interface, source consumer and private JS probe
         if: runner.os == 'Linux'
         run: |

@@ -737,14 +737,14 @@ fn init_channel_states_from_ctx(
   for ch in channels {
     let st = match find_channel_override(ctx, ch.proto, ch.port) {
       Some(ov) => {
-        let s = new_chain_flow_state(ov.rem_def)
+        let s = new_chain_flow_state(ov.rem_def, ctx.entry_chain)
         s.remaining.exact.reasons = ov.iface_reasons
         s.remaining.possible.boxes = copy_probe_boxes(ov.rem_may)
         s.remaining.possible.reasons = ov.may_reasons
         s.overflow_may_return = ov.overflow
         s
       }
-      None => new_chain_flow_state([base_box])
+      None => new_chain_flow_state([base_box], ctx.entry_chain)
     }
     states.push(st)
   }
@@ -1801,17 +1801,13 @@ fn gated_finding_is_covered(
 }
 
 ///|
-/// Returns `true` if `rule` can match an external `NEW` packet on `(target_proto, port)`.
+/// Check channel eligibility before considering the entry hook's interfaces.
 fn rule_can_match_probe_l4(
   rule : Rule,
   target_proto : Protocol,
   port : Int32,
-  entry_chain~ : String = "",
 ) -> Bool {
   if is_established_return_heuristic(rule) {
-    return false
-  }
-  if classify_rule_iface_gate(rule, entry_chain~) is LoopbackOnly {
     return false
   }
   if rule.negate_src_ip && rule.match_space.src_ip.is_any() {

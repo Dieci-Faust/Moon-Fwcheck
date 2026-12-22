@@ -14,6 +14,7 @@ from preflight import HERE, ROOT
 
 
 BEFORE_REVIEW = "2109fbe698275a9513cee9ee35e397a96354deee"
+REVIEW_CASES = "3809f26a59cdef1acd43748ce4a3d4cc480c7387"
 GROUPS = ("parser", "index", "budget", "flow")
 
 
@@ -47,11 +48,26 @@ def snapshot(folder, original):
     shutil.copytree(ROOT / "internal" / "terminal", folder / "internal" / "terminal")
 
 
-def mutations(folder, groups):
+def load_cases(group, original):
+    path = HERE / f"mutations_{group}.json"
+    if not original:
+        return json.loads(path.read_text(encoding="utf-8"))
+    # The current snippets follow the implementation. Replay the original
+    # experiment with both the source and its exact replacement list pinned.
+    ref = f"{REVIEW_CASES}:{path.relative_to(ROOT).as_posix()}"
+    try:
+        return json.loads(subprocess.check_output(
+            ["git", "show", ref], cwd=ROOT, timeout=30,
+        ))
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise SystemExit(f"Cannot read historical mutation list {ref}: {exc}") from None
+
+
+def mutations(folder, groups, original=False):
     seen = set()
     variants = set()
     for group in groups:
-        cases = json.loads((HERE / f"mutations_{group}.json").read_text(encoding="utf-8"))
+        cases = load_cases(group, original)
         if not cases:
             raise SystemExit(f"Empty mutation group: {group}")
         for case in cases:
@@ -104,7 +120,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--group", choices=GROUPS, help="run only this group (default: all)")
     mode = parser.add_mutually_exclusive_group()
-    mode.add_argument("--original", action="store_true", help="use pre-review sources and tests at 2109fbe")
+    mode.add_argument("--original", action="store_true", help="use sources and tests at 2109fbe with cases at 3809f26")
     mode.add_argument("--release-control", action="store_true", help="run new tests on v0.1.0 without mutations")
     args = parser.parse_args()
     if args.release_control and args.group:
@@ -115,7 +131,7 @@ def main():
         if args.release_control:
             return release_control(folder)
         snapshot(folder, args.original)
-        cases = list(mutations(folder, [args.group] if args.group else GROUPS))
+        cases = list(mutations(folder, [args.group] if args.group else GROUPS, args.original))
         state, total, detail = test(folder)
         if state != "pass":
             raise SystemExit(f"Unmodified tests failed: {detail}")

@@ -1,4 +1,4 @@
-"""Compare the checkout's table budgets and diagnostics with v0.1.0 using isolated JS probes."""
+"""Check budgets and diagnostics against the reviewed commit and explain changes since v0.1.0."""
 
 import argparse
 import itertools
@@ -13,6 +13,8 @@ from check_equivalence import BASELINES
 from preflight import HERE, OUTPUT, build_probe, prepare_library
 
 SEED = 20261221
+# Last audited results for this fixed corpus, including post-release fixes.
+REVIEWED = "86319e1903c4a66403b6434244115bcc9d256cae"
 
 
 def policies():
@@ -103,7 +105,10 @@ def main():
     OUTPUT.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=OUTPUT) as folder:
         work = Path(folder)
-        for name, revision in (("old", commit), ("current", None)):
+        versions = [("old", commit), ("current", None)]
+        if not args.strict:
+            versions.append(("reviewed", REVIEWED))
+        for name, revision in versions:
             source = work / name
             prepare_library(source, revision)
             shutil.copyfile(HERE / "flow_probe.mbt", source / "flow_probe.mbt")
@@ -112,8 +117,8 @@ def main():
         shutil.copyfile(HERE / "check_flow.mjs", work / "check_flow.mjs")
         cmd = ["node", "check_flow.mjs"] + (["--strict"] if args.strict else [])
         subprocess.run(cmd, cwd=work, check=True, timeout=180)
-    mode = "identical" if args.strict else "expected post-v0.1.0 bugfix delta on"
-    print(f"PASS {commit[:7]} vs checkout: {mode} JS diagnostics and budget metrics")
+    baseline = commit if args.strict else REVIEWED
+    print(f"PASS {baseline[:7]} vs checkout: identical JS diagnostics and budget metrics")
 
 
 if __name__ == "__main__":

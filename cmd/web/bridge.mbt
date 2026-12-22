@@ -18,6 +18,7 @@ priv struct Probe {
   inIface : String?
   outIface : String?
   table : String?
+  tableIndex : Int32?
   chain : String?
 }
 
@@ -174,6 +175,21 @@ fn Probe::trace(
     )
     is Some(packet) else {
     raise Invalid("协议和地址族不匹配")
+  }
+  if self.tableIndex is Some(index) {
+    guard policy.tables.get(index) is Some(selected) && selected.name == table else {
+      raise Invalid(
+        "所选规则表的序号与名称不匹配，请重新分析",
+      )
+    }
+    // The library looks up the first occurrence by name. Expose the requested
+    // table there for this synchronous trace only, preserving its original
+    // parse flags and restoring the request's policy before static analysis.
+    if index != 0 {
+      policy.tables.swap(0, index)
+      defer policy.tables.swap(0, index)
+      return @lib.trace_packet(policy, packet, table, chain)
+    }
   }
   @lib.trace_packet(policy, packet, table, chain)
 }

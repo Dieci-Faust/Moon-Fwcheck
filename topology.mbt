@@ -442,6 +442,20 @@ let max_cycle_reports : Int32 = 256
 let max_cycle_path_chars : Int32 = 1024
 
 ///|
+/// CLI names are bounded, but library callers can supply longer labels.
+/// Preserve both ends of a shortened name without cutting a Unicode scalar.
+fn cycle_label(name : String, limit : Int32) -> String {
+  if !name.char_length_ge(limit + 1) {
+    return name
+  }
+  let left = (limit - 3) / 2
+  let right = limit - 3 - left
+  String::from_iter(name.iter().take(left)) +
+  "..." +
+  String::from_iter(name.rev_iter().take(right)).rev()
+}
+
+///|
 /// Bound the work and output for each back edge, retaining both endpoints.
 fn format_cycle_path(
   table : Table,
@@ -449,31 +463,67 @@ fn format_cycle_path(
   target_idx : Int32,
 ) -> String {
   let target_name = table.chains[target_idx].name
-  let mut start_pos = active_stack.length() - 1
-  let mut est_chars = target_name.char_length() * 2 + 16
-  while start_pos > 0 &&
-        active_stack[start_pos].0 != target_idx &&
-        active_stack.length() - start_pos < 64 {
-    let next_len = table.chains[active_stack[start_pos].0].name.char_length() +
-      4
-    if est_chars + next_len > max_cycle_path_chars {
+  let target_len = target_name.char_length()
+  let arrow = " -> "
+  let gap = " -> ... -> "
+  // Reserve the closing target, then consider each preceding "name -> ".
+  // Keep a suffix that also leaves room for the opening target and ellipsis.
+  // A complete path does not need the ellipsis, even at exactly the limit.
+  let mut remaining = max_cycle_path_chars - target_len
+  let mut start_pos = active_stack.length()
+  let mut suffix = start_pos
+  while start_pos > 0 && active_stack.length() - start_pos < 64 {
+    let idx = active_stack[start_pos - 1].0
+    let len = table.chains[idx].name.char_length()
+    if len > remaining - arrow.length() {
       break
     }
-    est_chars += next_len
+    remaining -= len + arrow.length()
     start_pos -= 1
+    if idx == target_idx {
+      suffix = start_pos
+      break
+    }
+    if remaining - gap.length() >= target_len {
+      suffix = start_pos
+    }
+  }
+  if suffix == active_stack.length() {
+    // Even the endpoints alone do not fit. Share the available characters
+    // between them, keeping a short endpoint intact when the other is long.
+    let last = active_stack.length() - 1
+    if active_stack[last].0 == target_idx {
+      let name = cycle_label(
+        target_name,
+        (max_cycle_path_chars - arrow.length()) / 2,
+      )
+      return name + arrow + name
+    }
+    let source = table.chains[active_stack[last].0].name
+    let separator = if active_stack[last - 1].0 == target_idx {
+      arrow
+    } else {
+      gap
+    }
+    let room = max_cycle_path_chars - separator.length() - arrow.length()
+    let reserved = if source.char_length_ge(room / 3) {
+      room / 3
+    } else {
+      source.char_length()
+    }
+    let target = cycle_label(target_name, (room - reserved) / 2)
+    let from = cycle_label(source, room - 2 * target.char_length())
+    return target + separator + from + arrow + target
   }
   let sb = StringBuilder::StringBuilder()
-  if active_stack[start_pos].0 != target_idx {
+  if active_stack[suffix].0 != target_idx {
     sb.write_string(target_name)
-    sb.write_string(" -> ... -> ")
+    sb.write_string(gap)
   }
-  for i in start_pos..<active_stack.length() {
-    if i > start_pos {
-      sb.write_string(" -> ")
-    }
+  for i in suffix..<active_stack.length() {
     sb.write_string(table.chains[active_stack[i].0].name)
+    sb.write_string(arrow)
   }
-  sb.write_string(" -> ")
   sb.write_string(target_name)
   sb.to_string()
 }

@@ -78,7 +78,9 @@ moon run cmd/main --target native -- analyze examples/dual-stack.v4
 
 **输入约定**。正式表要有 `COMMIT`，被规则使用的内置链要声明默认策略。裸片段自动建立的内置链默认 `ACCEPT`，请勿将这一假设当成主机的实际策略。跳转参数使用空格分隔，如 `-j ACCEPT`。不完整表、同名表、缺省策略与未建模条件的处理见 [审计报告](docs/m5-audit.md)。
 
-CLI 每次接收最多 4 MiB、20000 行，单行最多 16384 个 Unicode 码点。策略中的表名、链名、跳转目标与接口名最多 128 个码点。SARIF 内重复引用的来源 URI 合计上限为 16 MiB，超限时可用较短的相对路径或 JSON。空输入、NUL 和无效 UTF-8 均被拒绝。
+CLI 每次接收最多 4 MiB、20000 行，单行最多 16384 个 Unicode 码点。空输入、NUL 和无效 UTF-8 均被拒绝。表名、链名、跳转目标、接口名及未建模的模块和选项名最多 128 个码点，不接受控制字符和空白。追踪查询中的表、链和接口名也会校验。
+
+Text、JSON 和 SARIF 单份报告按 UTF-8 计算，最多 16 MiB。超限时请缩小输入或查询范围。SARIF 另有重复引用来源 URI 的 16 MiB 合计上限，触发该限制时可改用较短的相对路径或 JSON。
 
 ## 当前版本状态与可用接口（v0.1 · M1–M6）
 
@@ -201,9 +203,9 @@ python3 benchmarks/m7/check_dense.py
 ### 并行跟进
 
 - [x] **工作台 [#14](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/14)**　已在页面按同表（表名唯一且非不完整表）、同链、同 `cidr`、同服务集合和 `gated by unmodeled condition(s)` 原因折叠重复的 `FW008`。[Docker 示例](examples/docker-bridges.v4#L14-L17)折叠后显示 `2 条`，展开可分别以鼠标或键盘跳到第 14、17 行并保留完整原文与接口条件；顶部计数与 JSON / SARIF 导出仍保留两条原始记录。
-- [ ] **M7 [#7](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/7)**　已完成索引优化、1,000–10,000 条规则的[基准测量](benchmarks/m7/review.md)、混合端口/宽区间/预算重算退化基准与 Wasm CLI 端到端补充，并完成了干净上下文的同模型家族红队审查（记录 5 项遗留问题与复现，暂不改语义以维持 `v0.1.0` 等价）。跨厂商不同模型的独立复核仍待完成。
+- [ ] **M7 [#7](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/7)**　已完成索引优化、1,000–10,000 条规则的[基准测量](benchmarks/m7/review.md)、退化基准与 Wasm CLI 计时。已修复首轮审查发现的五项遗留问题，后续两轮补充了回归测试。当前跨链诊断与 v0.1.0 存在差异，详见[最新审计](docs/audit-86319e1.md)。跨厂商模型独立复核和 Native 耗时表仍待补充。
 
-复现 M7 优化前后的对照需要本地 Git 历史包含 `d73a0ac`。M6.5 以已发布的 [`a91052c`](https://github.com/Dieci-Faust/Moon-Fwcheck/commit/a91052c93dd3eb0881a28e608c5b683d1f0d1899) 为重构前的基线。
+复现 M7 优化前后的对照需要本地 Git 历史包含 `d73a0ac`。M6.5 以已发布的 [`a91052c`](https://github.com/Dieci-Faust/Moon-Fwcheck/commit/a91052c93dd3eb0881a28e608c5b683d1f0d1899) 为重构前的基线。[跨链对照](benchmarks/m7/check_flow.py) 默认逐项核对审计基线 `86319e1` 的报告和预算计数，并检查相对发布版的已知差异。加 `--strict` 可直接与发布版逐字节比较，已知差异会使检查失败。
 
 ## 开发笔记与安全设计
 

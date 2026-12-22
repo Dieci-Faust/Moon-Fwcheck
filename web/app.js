@@ -21,25 +21,27 @@ function cancel() {
   $("formats").disabled = $("copy").disabled = !current;
   status(lastState[0], lastState[1], false);
 }
-function request(input, done, isTrace = false) {
+function request(input, done, operation) {
   clearFeedback();
   cancel();
   const fail = message => {
-    const hadCurrent = Boolean(current);
     cancel();
-    if (!hadCurrent) {
+    // Exporting reads the last report. Its result cannot change the status
+    // of the original analysis or of a later, unsuccessful trace.
+    if (operation === "导出") return toast("导出失败：" + message);
+    if (!current) {
       status("分析失败", "failed");
       $("findings").replaceChildren(el("div", message, "empty"));
       $("graph").replaceChildren(el("div", "分析失败，暂无拓扑", "empty"));
     } else {
-      status(isTrace ? "追踪失败" : "分析失败", "failed");
+      status(operation + "失败", "failed");
     }
     toast(message);
   };
   try {
     const worker = new Worker(workerURL);
     job = {worker, timer:setTimeout(() => fail("计算超时，请缩小输入或使用命令行。"), 10000)};
-    status("正在分析…", "", false);
+    status("正在" + operation + "…", "", false);
     $("analyze").disabled = $("trace").disabled = $("formats").disabled = $("copy").disabled = true;
     worker.onmessage = ({data}) => {
       if (job?.worker !== worker) return;
@@ -100,20 +102,24 @@ function selectTable(tableName, targetLine) {
 }
 function analyze(withTrace, afterAnalysis) {
   const input = { rules:editor.value, family };
+  const table = $("table").value, chain = $("chain").value;
+  const tableIndex = $("table").selectedIndex;
   if (withTrace) {
     try { input.packet = readPacket(); }
     catch (error) { toast(error.message); return; }
+    // Only a populated selector belongs to this policy. An example can
+    // request its initial trace before its tables have been loaded.
+    if (current?.tables[tableIndex]?.name === input.packet.table) {
+      input.packet.tableIndex = tableIndex;
+    }
   }
   pause();
-  const table = $("table").value, chain = $("chain").value;
-  const tableIndex = $("table").selectedIndex;
   request(input, data => {
     current = { ...data, input };
     renderFindings(data.report, data.tables);
     const names = data.tables.map(t => t.name);
     options("table", names, names.includes(table) ? table : "filter");
-    // Incomplete input may declare a table twice. Preserve the inspected
-    // occurrence without changing the actual table name sent to the engine.
+    // Preserve the inspected occurrence after refreshing the report.
     if (new Set(names).size < names.length) {
       for (const [i, option] of Array.from($("table").options).entries())
         option.text = (i + 1) + " · " + names[i];
@@ -124,7 +130,7 @@ function analyze(withTrace, afterAnalysis) {
     status("分析完成", "ready");
     $("formats").disabled = $("copy").disabled = false;
     afterAnalysis?.();
-  }, withTrace);
+  }, withTrace ? "追踪" : "分析");
 }
 function invalidate() {
   sourceVersion++;
@@ -264,7 +270,7 @@ function share(format, save) {
     }
   }
   if (format === "json") deliver(current);
-  else request({...current.input,format}, deliver, false);
+  else request({...current.input,format}, deliver, "导出");
 }
 $("copy").onclick = () => share("json",false);
 for (const button of $("exports").children)

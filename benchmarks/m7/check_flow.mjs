@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 
 const cases = JSON.parse(readFileSync("./cases.json", "utf8"));
 const strict = process.argv.includes("--strict");
+const reviewed = strict ? old : (await import("./reviewed/probe.mjs")).probe;
 const counts = {policies: cases.length, public: 0, limits: 0, exhausted: 0, completed: 0,
                 cached: 0, replay: 0, switchedExhausted: 0, depth: 0};
 const fixes = {staleDefaultDropped: 0, staleReasonDropped: 0, earlierRelatedLine: 0, addedReasons: 0, extraExpansion: 0};
@@ -34,12 +35,12 @@ const m3LaterRelatedLine = new Map([
   ["ipv6/random/36:427", 16],
 ]);
 const codes = new Set();
-const compare = (a, b) => {
+const compare = (a, b, reference) => {
   if (a === b) return;
   let i = 0;
   while (a[i] === b[i]) i++;
   const view = s => JSON.stringify(s.slice(Math.max(0, i - 70), i + 150));
-  throw Error("Difference at offset " + i + "\nrelease " + view(a) + "\ncurrent " + view(b));
+  throw Error("Difference at offset " + i + "\n" + reference + " " + view(a) + "\ncurrent " + view(b));
 };
 const extractList = (msg, prefix) => {
   const idx = msg.indexOf(prefix);
@@ -102,9 +103,12 @@ const isValidMessageDelta = (name, limit, chain, oldMsg, curMsg, promotedPorts) 
   return prevMsg === nextMsg && (shrunkPromoted || staleReasonDropped) ? { shrunkPromoted, staleReasonDropped, addedReason } : null;
 };
 const m3SurfacedBudgetNotice = new Set(["ipv6/random/36:427", "ipv6/random/39:494"]);
-const verifyDelta = (name, limit, a, b) => {
+const verifyDelta = (name, limit, a, b, expected) => {
+  // Compare the full report for this exact input and budget, even if the
+  // checkout has reverted to the old behavior. The rules below only explain
+  // historical differences and cannot authorize a new one.
+  compare(expected, b, strict ? "release" : "reviewed");
   if (a === b) return;
-  if (strict) return compare(a, b);
   const sa = a.indexOf("\n"), sb = b.indexOf("\n");
   assert.ok(sa > 0 && sb > 0, "Invalid probe output");
   if (limit < 0) {
@@ -187,12 +191,33 @@ const verifyDelta = (name, limit, a, b) => {
     }
   }
 };
+// Guard against loosening the comparator when explaining new fixes.
+if (!strict) {
+  const first = {code:"FW008", severity:"info", table:"filter", chain:"FORWARD", line:5,
+    span:{line:5, column:1, length:7}, relatedLine:10, relatedSpan:{line:10, column:1, length:2},
+    message:"default chain policy ACCEPT sensitive port(s) [22/SSH] under condition(s) [reason A]"};
+  const other = {...first, chain:"INPUT", code:"FW007", severity:"warning",
+    message:"worldwide exposure sensitive port(s) [3306/MySQL]"};
+  const render = diagnostics => "public\n" + JSON.stringify({parseDiagnostics:[], diagnostics});
+  const expected = render([first, other]);
+  for (const change of [
+    {...first, span:{...first.span, column:2}},
+    {...first, relatedSpan:null},
+    {...first, relatedLine:2},
+    {...first, message:first.message.replace("reason A", "reason A, unrelated")},
+    null,
+  ]) {
+    const changed = render(change ? [change, other] : [other]);
+    assert.throws(() => verifyDelta("control", -1, expected, changed, expected), /Difference at offset/);
+    assert.throws(() => verifyDelta("control", -1, changed, changed, expected), /Difference at offset/);
+  }
+}
 for (const [name, v6, source] of cases) {
   const run = limit => {
     try {
       const a = old(source, v6, limit);
       const b = current(source, v6, limit);
-      verifyDelta(name, limit, a, b);
+      verifyDelta(name, limit, a, b, strict ? a : reviewed(source, v6, limit));
       const split = b.indexOf("\n");
       assert.ok(split > 0, "Invalid generated input " + b);
       const data = JSON.parse(b.slice(split + 1));

@@ -208,6 +208,13 @@ pub fn trace_packet(
   if entry.is_ipv6 != is_ipv6 {
     return finish(FamilyMismatch, entry_chain, Some(entry.span))
   }
+  // A user-defined chain may have a hook's name in another table. Preserve
+  // the actual starting hook across JUMP/GOTO, including a missing context.
+  let hook = if entry.is_builtin_entry(selected_table.name) {
+    Some(entry.name)
+  } else {
+    None
+  }
   let chain_index = build_chain_index(selected_table)
   let callers : Array[TraceFrame] = []
   let active : Map[String, Bool] = Map([(entry_chain, true)])
@@ -225,7 +232,7 @@ pub fn trace_packet(
     }
     let action : PolicyAction = match rule {
       Some(rule) => {
-        let event = trace_rule_match(rule, packet, entry.name)
+        let event = trace_rule_match(rule, packet, hook)
         steps.push({ chain: chain.name, span, event, })
         frame.next_rule += 1
         match event {
@@ -303,11 +310,7 @@ pub fn trace_packet(
 }
 
 ///|
-fn trace_rule_match(
-  rule : Rule,
-  packet : Packet,
-  entry_chain : String,
-) -> TraceEvent {
+fn trace_rule_match(rule : Rule, packet : Packet, hook : String?) -> TraceEvent {
   let tuple_status = trace_tuple_status(rule, packet)
   // A trustworthy mismatch in any single field rules the rule out, even when
   // another field is ambiguous.
@@ -319,14 +322,14 @@ fn trace_rule_match(
     rule.negate_in_iface,
     packet.in_iface,
     false,
-    entry_chain,
+    hook,
   )
   let out_match = trace_interface_matches(
     rule.out_iface,
     rule.negate_out_iface,
     packet.out_iface,
     true,
-    entry_chain,
+    hook,
   )
   if in_match == Some(false) || out_match == Some(false) {
     return Skipped(rule.action)
@@ -442,13 +445,14 @@ fn trace_interface_matches(
   negated : Bool,
   interface : String?,
   is_out : Bool,
-  entry_chain : String,
+  hook : String?,
 ) -> Bool? {
   match (pattern, interface) {
     (None, _) => Some(true)
     (Some(pattern), Some(name)) =>
       Some(iface_pattern_covers(pattern, name) != negated)
     (Some("+"), None) => {
+      guard hook is Some(entry_chain) else { return None }
       let has_iface = if is_out {
         if entry_chain is ("FORWARD" | "OUTPUT" | "POSTROUTING") {
           Some(true)
