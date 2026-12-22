@@ -76,6 +76,8 @@ moon run cmd/main --target native -- analyze examples/dual-stack.v4
 
 **退出码按优先级判定**。参数、读取、输入限制或解析错误返回 `2`。有解析诊断时仍输出报告。追踪没有确定裁决时返回 `3`。静态发现达到阈值时返回 `1`。其他情况返回 `0`，包括确定的 `DROP` 或 `REJECT`。CI 可用 `moon run cmd/main -- analyze examples/ai-order.v4 --fail-on warning` 验证非零退出。
 
+**协议和地址**　当前源码接受 `igmp` (2)、`ipencap` (4)、`dccp` (33)、`gre` (47)、`esp` (50)、`ah` (51)、`ospf` (89)、`vrrp` (112)、`sctp` (132) 和 `udplite` (136)，忽略大小写，报告统一使用协议号。只有 TCP 和 UDP 支持端口匹配。比如 `-p sctp --dport 443` 仍报 `PARSE006`，`-p esp -m esp --espspi 250` 的扩展条件仍可能使追踪未裁决。IPv6 的末 32 位可用点分十进制，`::ffff:192.0.2.1` 和 `::ffff:c000:201` 表示同一 IPv6 地址。以上新增语法需从源码构建，v0.1.0 的下载附件未更新。
+
 **输入约定**。正式表要有 `COMMIT`，被规则使用的内置链要声明默认策略。裸片段自动建立的内置链默认 `ACCEPT`，请勿将这一假设当成主机的实际策略。跳转参数使用空格分隔，如 `-j ACCEPT`。不完整表、同名表、缺省策略与未建模条件的处理见 [审计报告](docs/m5-audit.md)。
 
 CLI 每次接收最多 4 MiB、20000 行，单行最多 16384 个 Unicode 码点。空输入、NUL 和无效 UTF-8 均被拒绝。表名、链名、跳转目标、接口名及未建模的模块和选项名最多 128 个码点，不接受控制字符和空白。追踪查询中的表、链和接口名也会校验。
@@ -141,13 +143,15 @@ let report = @moon_fwcheck.render_report(
 |---|---|---|
 | 输入与解析 | [共用校验](internal/terminal/input.mbt) · [词法](lexer.mbt) · [解析](parser.mbt) | 两端按 Unicode 码点计行宽，CRLF 只换一次行。字节限额、行数限额和提示文案由各端决定。解析失败保留原始行列 |
 | 链内冲突与拓扑 | [候选索引](candidate_index.mbt) · [冲突判断](rule_conflicts.mbt) · [拓扑](topology.mbt) | 地址和端口索引只筛选候选。最终判断仍按链内执行顺序比较完整条件。无效跳转不参与可达性和环路判断 |
-| 跨链匹配 | [匹配与范围拆分](flow_match.mbt) · [逐条执行](flow_step.mbt) | 直接 `ACCEPT` 和进入子链的 `JUMP`、`GOTO` 共用接口、目的地址、协议和端口的求交逻辑。接口通配条件始终按原始入口判断 |
+| 跨链匹配 | [匹配与范围拆分](flow_match.mbt) · [逐条执行](flow_step.mbt) | 直接 `ACCEPT` 和进入子链的 `JUMP`、`GOTO` 共用接口、目的地址、协议和端口的求交逻辑。单独的 `+` 匹配空前缀 |
 | 返回与放行 | [链状态](flow_state.mbt) · [调用与返回](flow_calls.mbt) · [放行证据](flow_accept.mbt) · [入口审计](entry_audit.mbt) | 先处理确定路径，再处理可能路径。保留来源行、条件和端口范围。达到[预算](flow_budget.mbt)上限时明确提示复核 |
 | 追踪与报告 | [单包追踪](trace.mbt) · [报告](report.mbt) · [工作台](web/app.js) | 追踪按选中的表定位。工作台统一处理 Worker 完成、失败和取消，导出错误不会改写上一次分析结果 |
 
 查遮蔽和冗余时，`FW001`、`FW002` 使用完整索引。查冲突时，`FW003` 只查相反裁决。长链可能根据地址和端口分布切换索引轴。[基准报告](benchmarks/m7/review.md)区分候选访问和完整比较次数。
 
-以出口通配条件 `-o +` 为例，`FORWARD` 有出口接口，`INPUT` 没有。同一条规则移到两者共用的子链后，判断仍取决于从哪里进入。只有依赖入口的子链结果需要按入口分别缓存。[回归用例](flow_entry_audit_wbtest.mbt)覆盖内联、跳转、入口顺序互换和缓存命中。
+`-i +` 和 `-o +` 不限制接口。即使从 `INPUT` 跳到带 `-o +` 的子链，或直接从用户链开始且没填接口名，这个条件也成立。`! -i +`、`! -o +` 恒不成立。`eth+` 等非空前缀仍需实际接口名。相同输入可跨入口复用子链结果，输入中的具体接口约束仍参与[缓存匹配](flow_budget.mbt)。详见[回归用例](flow_entry_audit_wbtest.mbt)和[验证依据](benchmarks/m7/review.md#接口通配)。
+
+`FW008` 表示需要复核。对同一入口和同一协议、端口，如果已知端口和未知端口的可能放行来源各自不足一半，合并去重后才覆盖至少一半源地址空间，程序会给出通用的端口范围未知提示，保留两侧来源行。它不会据此断言 SSH 等具体服务暴露。[示例和边界](entry_scope_wbtest.mbt)涵盖 IPv4、IPv6、跨链及默认策略。
 
 ## 项目边界
 
@@ -217,7 +221,8 @@ python3 benchmarks/m7/check_web_mutations.py
 ### 并行跟进
 
 - [x] **工作台 [#14](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/14)**　已在页面按同表（表名唯一且非不完整表）、同链、同 `cidr`、同服务集合和 `gated by unmodeled condition(s)` 原因折叠重复的 `FW008`。[Docker 示例](examples/docker-bridges.v4#L14-L17)折叠后显示 `2 条`，展开可分别以鼠标或键盘跳到第 14、17 行并保留完整原文与接口条件；顶部计数与 JSON / SARIF 导出仍保留两条原始记录。
-- [ ] **M7 [#7](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/7)**　已完成索引优化、1,000–10,000 条规则的[基准测量](benchmarks/m7/review.md)、退化基准与 Wasm CLI 计时。已修复首轮审查发现的五项遗留问题，后续两轮补充了回归测试。当前跨链诊断与 v0.1.0 存在差异，详见[最新审计](docs/audit-86319e1.md)。跨厂商模型独立复核和 Native 耗时表仍待补充。
+- [ ] **M7 [#7](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/7)**　已完成索引优化、退化基准和 Wasm CLI 计时。收到 Opus 与 Neon 的评审后，已修正接口通配、输入兼容性和混合端口范围提示，补充了 [JS 与 Native 三版本计时](benchmarks/m7/review.md#三版本复测)。发布版与当前源码在部分诊断和追踪上有已知差异。最终提交仍需按[交接清单](agent.md)验收。
+- **M8a 提案**　[双版本对比样例](docs/m8a.md)已可通过 `python3 scripts/check_m8a.py --release` 复跑。对比功能尚未接入 CLI 和工作台。
 
 复现 M7 优化前后的对照需要本地 Git 历史包含 `d73a0ac`。M6.5 以已发布的 [`a91052c`](https://github.com/Dieci-Faust/Moon-Fwcheck/commit/a91052c93dd3eb0881a28e608c5b683d1f0d1899) 为重构前的基线。[跨链对照](benchmarks/m7/check_flow.py) 默认逐项核对审计基线 `86319e1` 的报告和预算计数，并检查相对发布版的已知差异。加 `--strict` 可直接与发布版逐字节比较，已知差异会使检查失败。
 

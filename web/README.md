@@ -51,6 +51,8 @@ python3 scripts/build_web.py
 
 省略 `packet` 只做静态检查。`packet.inIface` 和 `packet.outIface` 可选。TCP / UDP 需要两个整数端口，其他协议省略端口。`family` 为 `ipv4` 或 `ipv6`，`format` 默认为 `json`，也可选 `sarif`。正常响应包含 `report` 和 `tables`。规则解析诊断保存在报告中。请求不合法或超出输入限制时返回 `{"error":"…"}`。
 
+当前源码的协议下拉框还支持 AH、DCCP、ESP、GRE、IGMP、IPENCAP、OSPF、SCTP、UDPLITE 和 VRRP。选择这些协议时禁用两个端口输入框。可用 IPv6 点分尾部地址，例如 `::ffff:192.0.2.1`。桥接报告用协议号和规范化的 IPv6 文本表示它们。
+
 遇到同名表时，追踪请求可在 `packet.table` 之外传入 `packet.tableIndex`，对应响应中 `tables` 数组从 0 开始的下标。索引须在范围内且与表名一致。省略时沿用按名称查找首张表的行为。重复表仍然未裁决，页面、JSON 和 SARIF 会标出选中表的起始行。静态诊断和拓扑始终保留全部表。
 
 ## 验证
@@ -61,7 +63,7 @@ node --test web/graph.test.cjs
 python3 scripts/check_web.py
 ```
 
-拓扑测试和桥接对照使用 Node.js 18+。对照脚本将 14 组输入的 JSON 和 SARIF 与 Wasm 命令行输出逐项比较，忽略不同输入方式产生的来源 URI。
+拓扑测试和桥接对照使用 Node.js 18+。对照脚本将 17 组输入的 JSON 和 SARIF 与 Wasm 命令行输出逐项比较，忽略不同输入方式产生的来源 URI。
 
 另有可选的[断网浏览器测试](../scripts/test_web.cjs)。在能加载 `playwright` 的 Node 环境中执行 `node scripts/test_web.cjs`，默认使用 Playwright 的 Chromium，也可用环境变量 `CHROME_PATH` 指定已安装的 Chrome。测试会打开生成的本地文件，禁用网络，检查示例、编辑、定位、轨迹、导入、导出和移动布局。测试替换了剪贴板写入函数，避免改动系统剪贴板。
 

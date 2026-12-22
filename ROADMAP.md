@@ -1,6 +1,6 @@
 # Moon-Fwcheck 总路线图
 
-**[M6.5 核心重构](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/9) 已完成兼容性验证和变异测试。** 工作台 #14 的诊断分组已实现。[最新审计](docs/audit-86319e1.md)发现的问题已修复并通过 Linux 完整验收，之后推进 M7 独立复核。下一项面向用户的功能建议做两版规则对比，区分裁决改变、路径改变和无法判定的情况。
+**[M6.5 核心重构](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/9) 已完成兼容性验证和变异测试。** 工作台 #14 的诊断分组已实现。[最新审计](docs/audit-86319e1.md)发现的问题已修复并通过 Linux 完整验收。M7 已收到两家厂商的复核报告，并完成本轮修复与三版本复测。下一项面向用户的功能建议做两版规则对比，区分裁决改变、路径改变和无法判定的情况。
 
 [使用与安装](README.md) · [下一任开发者交接](agent.md) · [开放的 Issue](https://github.com/Dieci-Faust/Moon-Fwcheck/issues?q=is%3Aissue%20is%3Aopen)
 
@@ -34,7 +34,7 @@ M6.5 的实施与验证见 [ADR 001](docs/adr-001-architecture-split.md)。M7 �
 ### 两项独立工作
 
 - **[工作台 #14](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/14)（已实现并验收）** 只在 `code === "FW008"`、表名唯一且非不完整表、同表同链同 `cidr` 同服务集合且匹配 `gated by unmodeled condition(s)` 时折叠。[双网桥示例](examples/docker-bridges.v4#L14-L17)默认折叠显示 `2 条`，展开可分别定位第 14、17 行并保留原文、接口条件和关联行；原始计数与导出不变。
-- **[M7 #7](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/7)** 已有自适应索引、解析与追踪优化、1,000–10,000 条规则的 [JS 基准与审查记录](benchmarks/m7/review.md)，以及混合端口、宽区间、4,096 对上限、预算回退重算的退化基准和 Wasm CLI 计时。已修复五项发布版遗留问题并完成两轮加固。跨厂商模型复核及 Native 耗时表仍待补充。
+- **[M7 #7](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/7)** 已有自适应索引、解析与追踪优化、1,000–10,000 条规则的 [JS 基准与审查记录](benchmarks/m7/review.md)，以及混合端口、宽区间、4,096 对上限、预算回退重算的退化基准和 Wasm CLI 计时。已修复五项发布版遗留问题并完成两轮加固。已处理 Opus 和 Neon 针对 `4fc09b0` 的评审意见，补充 [Native 库内与 CLI 耗时、JS 双轴和预算回退复测](benchmarks/m7/review.md#三版本复测)。两份评审都接触过历史结论，独立性有限。最终验收以推送后的三平台及 Pages 结果为准。
 
 ## M8 提案 · 从对比规则到验证策略
 
@@ -51,7 +51,7 @@ M6.5 的实施与验证见 [ADR 001](docs/adr-001-architecture-split.md)。M7 �
 
 B 已挡住 Redis，网段外的 SSH 仍通。到 C，管理网段的 SSH 依然放行，但现在真正起作用的是第 8 行。这正是用户只看最终裁决会漏掉的变化。
 
-现有[示例脚本](scripts/check_examples.py)可以复跑上面 12 条路径。M8a 建议先支持 `filter` 单表对比。给定两份规则和同一组包，结果分成四类，分别是裁决变化、裁决相同但路径改变、完全相同、未裁决。每条差异都能回放两边的路径。另用 [Docker 状态未知示例](examples/README.md)验收未裁决。结论只覆盖所测的包。
+[示例脚本](scripts/check_examples.py)可复跑上面 12 条路径。[M8a 验收草案](docs/m8a.md)和[参考脚本](scripts/check_m8a.py)已覆盖四类结果。任一侧未裁决时保留双方原因，其余按裁决改变、路径改变和相同归类。A → C 分别有两项裁决改变、一项路径改变和一项相同。移动注释只改变定位，缺少连接状态仍未裁决。下一步是将 `filter` 单表对比做成批量功能，每版只解析一次，逐包保留两侧路径。结论仅覆盖所测的包。
 
 ### M8b · 在声明的范围内验证一条要求
 
