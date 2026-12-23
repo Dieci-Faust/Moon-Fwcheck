@@ -57,6 +57,18 @@ jobs:
           python3 scripts/check_examples.py
           python3 scripts/crosscheck.py
 
+      - name: Check M7 CLI boundaries and M8a comparison examples on release Wasm
+        if: runner.os == 'Linux'
+        run: |
+          python3 benchmarks/m7/check_boundaries.py
+          python3 scripts/check_m8a.py --release
+
+      - name: Verify archived JS and Native counters and test the comparator
+        if: runner.os == 'Linux'
+        run: |
+          python3 benchmarks/m7/test_measurements.py
+          python3 benchmarks/m7/check_measurements.py
+
       - name: Replay examples and cross-check Native
         if: runner.os == 'Linux'
         run: |
