@@ -2,7 +2,7 @@
 
 2026-12-23（UTC） · 分支 `feat/m8b-verify` · 基点 `b33452504ff2d54be5dbbafe51b6a1a0c0d54b3d`
 
-**本地复测通过，M8b.4 仍待远端验收。** [原审计](m8b-cross-audit.md)针对 SHA-256 以 `7b1f939dfdd6` 开头的旧候选 ZIP。此次依次做了首批修复、独立只读复审、第二批修复和主审复验。正常输入、拒绝路径、人工注错与真实进程对照分别计数。未加载防火墙规则，也未验证真实连接。
+**本地复测通过。** 复测之后，主线提交 `45f8284` 通过了 [Windows、macOS、Linux 与 Pages 验收](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/51297995833)。 [原审计](m8b-cross-audit.md)针对 SHA-256 以 `7b1f939dfdd6` 开头的旧候选 ZIP。此次依次做了首批修复、独立只读复审、第二批修复和主审复验。正常输入、拒绝路径、人工注错与真实进程对照分别计数。未加载防火墙规则，也未验证真实连接。
 
 ## 输入与互操作
 
@@ -63,4 +63,4 @@ Windows 使用 MoonBit `0.1.20261126`、用户级 MSVC x64。WSL Ubuntu 24.04 �
 | 工作台 | 两系统通过 7 项图布局与 34 加 22 份桥接对照。Windows Chrome 离线及子路径通过，工作台变异检出 10 项 |
 | 接口与构建 | 工作区根包与发布接口逐字节相同。独立 README 调用及[五项体积复测](m8b.md#本地验收)通过 |
 
-未在 macOS 上运行。未提交、推送、同步 Issue 或部署 Pages。后续按[月赛验收步骤](../agent.md#月赛提交验收)核对远端同一提交。
+以上本地复测未在 macOS 运行。后续的 macOS 结果仅覆盖[工作流](../.github/workflows/stable_check.yml)中该平台执行的检查。

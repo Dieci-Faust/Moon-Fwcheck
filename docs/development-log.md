@@ -4,6 +4,26 @@
 
 记录日期、接手者、任务、改动理由、实际检查及结果、未验证项与下一步。提交和 Actions 只引用已核实的版本。最终提交自己的 SHA 和运行链接随交付回复提供，避免为回填自身 SHA 反复产生新提交。
 
+## 2026-12-23（UTC） · Codex · v0.2.0 正式发布与验包
+
+我从 [M8b 主线验收提交 `45f8284`](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/51297995833) 接手，核对发布账号与上一版记录，按路线图采用 `0.2.0`。更新[路线图](../ROADMAP.md#v020-发布验收)、交接、复测状态、工作台和用例说明。保留旧标签及开放的 [#15](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/15)。M8c 只含提案与离线示例。
+
+Windows 上全目标严格检查、`moon info`、`moon fmt` 和六份接口核对通过，根接口与 `a91052c` 一致。调试及发布测试均通过 Wasm 357、Wasm GC 321、JS 332、Native 346 项。11 项判定器单测通过。Native 与 Wasm 对照了 22 份双版报告及 28 份策略验证报告。独立项目运行了新版源码和旧版发布包的 README 示例。只用 IP 区间的调用方在 Wasm 与 JS 均输出 `true`，分别为 21,901 和 48,001 字节，与 M8a.1 基线一致。
+
+我在独立目录预演打包和 `moon publish --dry-run`。包内 6 份 `moon.pkg` 齐全，218 个文件与候选归档逐字节一致。正式发布按[验收说明](release.md)从最终提交构建，三平台和 Pages 通过后先发布 [GitHub 附件](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/tag/v0.2.0)，再发布 [Mooncakes 模块](https://mooncakes.io/docs/Dieci-Faust/moon_fwcheck)。本条记录覆盖提交前的验证，准确 SHA、运行链接及发布后下载与安装结果随交付回复提供。
+
+## 2026-12-23（UTC） · Codex 发布文档分项 · v0.2.0
+
+我更新了 [README](../README.md) 与[发布说明](release.md)，区分离线工作台、Wasm 命令行与 Mooncakes 库的用法，保留 v0.1.0 历史入口。补充了四个附件的校验方法、双版回放和单表要求的正反例。文中 [Actions #51](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/51297995833) 对应 M8b 主线提交 `45f8284`。
+
+我检查了两份文档中的 111 个本地引用，在 Windows 仓库外的隔离副本运行源码调用方与五条发布示例命令。Wasm 报告版本为 `moon-fwcheck 0.2.0`，第 6 行放行 Redis。双版对比得到 2 个裁决变化、1 个路径变化、1 个相同。修改后规则满足 4 项具体包要求和 3 项范围要求，换回原规则时两条命令均退出 4。本分项只验证候选源码，正式附件与 Mooncakes 安装结果由发布验收另行核对。
+
+## 2026-12-23（UTC） · Codex 版本核对分项 · v0.2.0
+
+我将模块清单、库与 CLI 共用的版本、版本测试同步为 `0.2.0`。[发布构建](../scripts/build_release.py)现在会调用暂存的 Wasm 附件核对版本，[源码](../scripts/check_source.py)和[已安装包](../scripts/check_package.py)的独立调用方都会用清单检查实际加载的库版本。
+
+在 Windows 隔离副本中以 `45f8284` 加上述五个文件预演。全目标严格检查、`moon info`、`moon fmt`、六份接口与原提交比对、357 项默认测试及 README 调用通过。候选源码与 `v0.1.0` 归档均可构建，Redis 示例第 6 行放行。故意把库版本退回旧值后，调用方与 Wasm 附件检查各自拒绝。此处未上传产物或安装新发布包，正式构建需使用发布提交。
+
 ## 2026-12-23（UTC） · Codex · M8b 主线交付与 M8c 设计提交
 
 我用 `git ls-remote` 和 [Actions 上次运行](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/51233412251)确认，推送前远端 `main` 仍为 `b334525`，当时 `97853e7` 与 [`m8b-checkpoint`](https://github.com/Dieci-Faust/Moon-Fwcheck/tree/m8b-checkpoint) 只在本地。按维护者授权将 README、路线图、交接、[M8c 设计](m8c.md)与[示例](../examples/README.md)单独提交，快进 `main`，随主线推送原标签。保留 [#15](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/15) 开放，不发布新包。

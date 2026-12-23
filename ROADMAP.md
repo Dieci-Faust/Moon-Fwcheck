@@ -1,15 +1,15 @@
 # Moon-Fwcheck 总路线图
 
-**稳定源码基线为 [M8a.1](https://github.com/Dieci-Faust/Moon-Fwcheck/tree/m8a.1-stable)。[M8b 已通过前三项本地验收](#m8b-开发进度)。** 开发源码提供 `verify`，可对一份 `filter` 策略核对具体包和有限范围，定位违反预期的反例。
+**[v0.2.0](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/tag/v0.2.0) 包含[双版比较](docs/m8a.md)和[单表策略验证](docs/m8b.md)。** 用 `compare` 查看两版 `filter` 规则对相同流量的影响，用 `verify` 核对具体包或有限范围，定位违反预期的反例。
 
 [使用与安装](README.md) · [开发交接](agent.md) · [生态与外部参考](docs/ecosystem.md) · [开放的 Issue](https://github.com/Dieci-Faust/Moon-Fwcheck/issues?q=is%3Aissue%20is%3Aopen)
 
-[M8b #15](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/15) 已完成本地独立复核，按远端交付结果评估 `v0.2.0` 发布。[M8c #16](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/16) 先确定多表追踪的输入和证明依据，单独排期。下表月份仅作规划参考。
+[M8b #15](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/15) 的[四项验收](#m8b-开发进度)均已完成。[M8c #16](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/16) 聚焦入站首包的多表追踪，仍在设计阶段。下表月份仅作规划参考。
 
 | 顺序 | 发展方向 | 何时推进 |
 |---|---|---|
-| 当前 | M8b.4 独立复核与交付 | 保留跨后端对照、范围独立模型与 M8a.1 回归。核验远端 `main` 同一 SHA 的三平台检查和 Pages |
-| 发布候选 | [`v0.2.0` 兼容与验包](#v020-发布候选) | 四项验收完成后核对接口、产物体积和独立调用方。版本号与发包需另行确认 |
+| 已验收 | M8b.4 独立复核与交付 | [`45f8284` 的 Windows、macOS、Linux 和 Pages](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/51297995833)均通过。保留跨后端对照、范围独立模型与 M8a.1 回归 |
+| 正式版 | [`v0.2.0` 兼容与验包](#v020-发布验收) | 从同一提交构建附件和 Mooncakes 模块，复核根包接口、体积、独立调用方与 CLI |
 | 下一阶段 | 主仓 [M8c](#m8c--给多表追踪单独的入口) 与 [`moon-nftcheck`](docs/ecosystem.md#moon-nftcheck) | 主仓先核对首包假设和[两条手写路径](docs/m8c.md#两条手写预期)。配套项目以 2027 年 1 月为候选窗口，待可复用的稳定包通过独立安装验收后再启动 |
 | 后续可选 | [`moon-netpol`](docs/ecosystem.md#moon-netpol) | 候选窗口为 2027 年 2 月。先复盘首个配套项目的独立价值与维护成本，再决定是否立项 |
 | 按需 | [M9 集成与 M10 评测](#集成与独立验证) | 等命令与报告约定稳定后接入工具。提前准备脱敏样例，真实内核对照须在获授权的隔离环境中进行 |
@@ -26,10 +26,11 @@
 | M6.5 与工作台分组 | 继续使用原有根包接口。页面可以折叠同类 `FW008`，展开后分别定位，导出保留每条证据 | [拆分与兼容性验证](docs/adr-001-architecture-split.md) · [工作台 #14](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/14) |
 | [M7](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/7) | 使用优化后的长链索引，按空前缀处理单独的 `+`，识别新增协议名及 IPv6 点分尾部，区分已知与未知端口的放行证据 | [修复与复测](benchmarks/m7/review.md#跨厂商复核与修复) · [`38538ef` 三平台和 Pages 验收](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/51109650997) |
 | M8a、M8a.1 | 比较两版 `filter` 规则对同一批包的影响，在工作台同步回放两侧路径，导出 JSON 和 SARIF | [四包示例](README.md#批量比较两版-filter-规则) · [`e2381b9` 三平台和 Pages 验收](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/51230903731) |
+| M8b | 声明要求，检查具体包和有限范围，并按报告重放违反预期的包 | [使用示例](README.md#验证具体包和有限范围) · [复测记录](docs/m8b-retest.md) · [三平台与 Pages 验收](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/51297995833) |
 
-在线工作台随通过检查的 `main` 更新。`v0.1.0` 对应 `a91052c`，含部分索引优化，下载附件和库没有随这轮修复更新。复现实验请固定版本。
+在线工作台随通过检查的 `main` 更新。复现实验请固定[正式版附件](docs/release.md)或源码标签。早期 `v0.1.0` 对应 `a91052c`，用于兼容性回归。
 
-[M8a.1 基线](docs/m8a.md#后续实现与验收)保留 11 组双版输入、22 份 JSON 和 SARIF 报告的跨后端对照。[Linux CI](.github/workflows/stable_check.yml)还会检查 M7 边界、历史报告、预算计数和离线工作台。M8b 开发期间继续保留这些回归。
+[M8a.1 基线](docs/m8a.md#后续实现与验收)保留 11 组双版输入、22 份 JSON 和 SARIF 报告的跨后端对照。[Linux CI](.github/workflows/stable_check.yml)还会检查 M7 边界、历史报告、预算计数和离线工作台。后续版本继续保留这些回归。
 
 ### M7 后续建议
 
@@ -69,16 +70,16 @@
 
 ### M8b 开发进度
 
-**2026-12-23 · Issue 清单 3/4 · [跟踪 Issue #15](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/15)**
+**2026-12-23 · 技术验收 4/4 · [跟踪 Issue #15](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/15)**
 
-[开发版用法与限制](docs/m8b.md) · [本轮交接](agent.md#接手状态) · [验证记录](docs/development-log.md)。[回滚标签 `m8b-checkpoint`](https://github.com/Dieci-Faust/Moon-Fwcheck/tree/m8b-checkpoint) 固定审计修复提交 `97853e7`。后续的文档与 M8c 示例随 `main` 交付。稳定标签和下载版保持原样。
+[用法与限制](docs/m8b.md) · [本轮交接](agent.md#接手状态) · [验证记录](docs/development-log.md)。[回滚标签 `m8b-checkpoint`](https://github.com/Dieci-Faust/Moon-Fwcheck/tree/m8b-checkpoint) 固定审计修复提交 `97853e7`。随后补充文档与 M8c 示例，[`45f8284` 的 Windows、macOS、Linux 和 Pages](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/51297995833)全部成功。[M8a.1](https://github.com/Dieci-Faust/Moon-Fwcheck/tree/m8a.1-stable) 保留为 M8b 开发前的基线。
 
 | 阶段 | 进度 | 交付内容 | 验收证据或剩余条件 |
 |---|---|---|---|
 | M8b.1 具体包预期校验 | 本地通过 | [MoonBit 判定](internal/verify/verify.mbt)区分符合、违反、未裁决，保留完整单包追踪 | [最小失败用例](internal/verify/minimal_wbtest.mbt)先失败再通过。[回归](internal/verify/verify_wbtest.mbt)验证 A、B、C 分别有 2、1、0 个违反，覆盖默认策略、`REJECT`、未裁决和无效输入 |
 | M8b.2 命令行与 JSON | 本地通过 | [`verify`](cmd/main/args.mbt) 保留重复包、预期、实际裁决、路径、停止原因和位置，整批输入错误单报 | [13 份具体包报告](scripts/check_m8b.py)在 Wasm 与 Native 一致，覆盖退出码、单包回放和全文件诊断。各命令共享更新后的规则文件限制 |
 | M8b.3 有限范围验证 | 本地通过 | [范围划分](internal/verify/partition.mbt)与[逐条判定](internal/verify/range.mbt)保留覆盖范围、未知区域和可回放反例 | [独立模型](scripts/check_m8b_ranges.py)先穷举 16 个组合。15 份范围报告覆盖指定入口与选表、双栈、闭区间、取反、跨链返回、分区预算和反例优先级。[步数回归](internal/verify/range_wbtest.mbt)保留未验证部分 |
-| M8b.4 独立复核与交付 | 进行中 | 已做独立对照、[14 项定向变异](scripts/check_m8b_mutations.py)、根包接口及[体积复测](docs/m8b.md#本地验收) | [修复复测](docs/m8b-retest.md)后，跨后端验证已加入 [Windows、macOS、Linux 工作流](.github/workflows/stable_check.yml)。以 [`main` 的 Actions 记录](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/workflows/stable_check.yml?query=branch%3Amain)中同一提交的 Windows、macOS、Linux 和 Pages 全部成功为验收条件 |
+| M8b.4 独立复核与交付 | 已通过 | 已做独立对照、[14 项定向变异](scripts/check_m8b_mutations.py)、根包接口及[体积复测](docs/m8b.md#本地验收) | [修复复测](docs/m8b-retest.md)后，三个平台均完成 Native 与 Wasm 对照。[运行 #51](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/51297995833) 的三个检查和 Pages 部署全绿 |
 
 按[项目开发原则](agent.md#开发原则--以-moonbit-为核心)，预期判定、范围计算、证据与关键测试都放在 MoonBit。Python 用于独立对照。首轮沿用现有工作台与报告能力，新的界面、SARIF 扩展和多表追踪另行评估。
 
@@ -119,11 +120,11 @@ COMMIT
 
 每条反例都能从报告读取可重建的包、地址族、所选表及序号、入口链、接口假设、步数上限和实际停止位置。[统一划分](docs/m8b.md#为什么可以追踪代表包)保证同一分区内可能执行的规则匹配结果恒定。分区或步数超限时保留未知区域，已确认的违反优先。
 
-### v0.2.0 发布候选
+### v0.2.0 发布验收
 
-1. M8b.1 先使用内部实现。现有 [CI](.github/workflows/stable_check.yml) 对根包接口逐字比对 `a91052c`。若后续确有公共 API 需求，单独评审兼容性、旧调用方和对照基线，保留已有检查的覆盖范围。
-2. 对比 [M8a.1 体积基线](docs/ecosystem.md#体积与依赖验收)，核对版本清单、CLI 版本、测试和 README。候选源码先跑 [`check_source.py`](scripts/check_source.py) 和[本地发布构建](scripts/build_release.py)，记录产物、校验值与对应提交。
-3. 如果获授权发布 `0.2.0`，待包可用后在仓库根目录运行 `python3 scripts/check_package.py --version 0.2.0`。脚本在无工作区覆盖的空项目中执行 `moon add`。另用网络类型的小型调用方和新 CLI 分别验收。当前 [Mooncakes 包](https://mooncakes.io/docs/Dieci-Faust/moon_fwcheck)与 GitHub 下载版仍为 `0.1.0`。
+1. `verify` 通过内部包实现。现有 [CI](.github/workflows/stable_check.yml) 对根包接口逐字比对 `a91052c`。若后续确有公共 API 需求，单独评审兼容性、旧调用方和对照基线，保留已有检查的覆盖范围。
+2. 对比 [M8a.1 体积基线](docs/ecosystem.md#体积与依赖验收)，核对版本清单、CLI 版本、测试和 README。发布源码先跑 [`check_source.py`](scripts/check_source.py) 和[本地发布构建](scripts/build_release.py)，记录产物、校验值与对应提交。
+3. 在仓库根目录运行 `python3 scripts/check_package.py --version 0.2.0`。脚本在无工作区覆盖的空项目中从 [Mooncakes](https://mooncakes.io/docs/Dieci-Faust/moon_fwcheck) 安装指定版本，核对库版本并执行随包提供的 README 示例。另用[网络类型的小型调用方](docs/ecosystem.md#体积与依赖验收)和[正式版 CLI](docs/release.md)分别验收。
 
 ### M8c · 给多表追踪单独的入口
 

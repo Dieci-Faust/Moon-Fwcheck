@@ -29,15 +29,15 @@
 
 ## 接手状态
 
-**M8a.1 是 M8b 开发前的稳定基线，使用带注释的 Git 标签 `m8a.1-stable` 固定。** 包含双版比较、回放与首轮审查修复，未引入 M8b 实现。标签在同一提交的三平台检查及 Pages 全部成功后创建，标签注释记录验收 SHA 和运行链接。保留该标签，后续修复另建版本。下载附件和 Mooncakes 包仍为 `v0.1.0`。
+**正式版 [v0.2.0](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/tag/v0.2.0)**　`moon.mod`、库与 CLI 版本统一为 `0.2.0`。从通过三平台和 Pages 验收的同一提交构建 GitHub 附件和 [Mooncakes](https://mooncakes.io/docs/Dieci-Faust/moon_fwcheck) 模块。按[发布说明](docs/release.md)核对附件中的 `build.json`、`SHA256SUMS` 与独立项目的安装结果。保留 `m8a.1-stable` 作为 M8b 开发前的基线，`v0.1.0` 用于根接口和历史行为对照。
 
-**M8b 跟踪清单 3/4，M8b.4 的本地复验已通过。** 从 `b334525` 开始，`feat/m8b-verify` 上的 `97853e7` 包含 M8b 实现与审计修复，后一提交补齐 README、M8c 设计与示例。开发版 [`verify`](docs/m8b.md) 已实现具体包和有限范围验证。Windows 和 WSL Ubuntu 24.04 的 Native 与 Wasm 对照了 13 份具体包和 15 份范围报告。四端的 JSON 与退出码一致。详见[修复复测](docs/m8b-retest.md)与[开发日志](docs/development-log.md)。[路线图](ROADMAP.md#m8b-开发进度)按本地结果更新，[Issue #15](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/15) 保持开放。远端验收按 [`main` 对应的 Actions 运行](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/workflows/stable_check.yml?query=branch%3Amain)查看，以包含文档的最终提交为准。
+**M8b 技术验收 4/4。** `97853e7` 包含 [`verify`](docs/m8b.md) 与审计修复，`45f82845b78d6ac81c69c96db09b8a02b53f85fc` 补齐 README、M8c 设计与示例。[运行 #51](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/51297995833) 的三平台检查及 Pages 均通过，三个平台都执行了 28 份 Native 与 Wasm 报告及退出码对照。详见[修复复测](docs/m8b-retest.md)与[路线图](ROADMAP.md#m8b-开发进度)。[Issue #15](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/15) 保持开放，清单状态单独跟踪。
 
 **M8c 设计中，0/4。** [Issue #16](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/16) 与[设计稿](docs/m8c.md)记录入站首包经 `nat/PREROUTING`、给定路由和 `filter/INPUT` 或 `FORWARD` 的计划。当前只有[规则](examples/path/ingress.v4)与[两条手写预期](docs/m8c.md#两条手写预期)，尚未实现 `trace-path`。已有单表入口可复核各段，不能还原改写参数。
 
 **多厂商审计后的修复**　[原候选审计](docs/m8b-cross-audit.md)只描述旧 ZIP。修复、独立复审和复审问题处置均已完成。拒绝孤立 CR 和单行超过 10,238 个 UTF-8 字节的规则。Windows 和 WSL 分别检出 14 项定向变异与 44 项额外变异，已还原并通过正常对照。两系统调试与发布均通过 Wasm 357、Wasm GC 321、JS 332、Native 346 项。Windows 开新 PowerShell 后先执行 `& "$env:LOCALAPPDATA\Programs\MoonBit-MSVC\Enable-MoonBitMSVC.ps1"`，启用已装的用户级 MSVC x64，仅影响当前进程。
 
-**M8b 回滚点**　带注释的标签 [`m8b-checkpoint`](https://github.com/Dieci-Faust/Moon-Fwcheck/tree/m8b-checkpoint) 固定审计修复提交 `97853e7806535ab8d9fe853970de5bb687677b58`。可用 `git rev-parse 'm8b-checkpoint^{commit}'` 核对提交，或用 `git worktree add --detach ../Moon-Fwcheck-m8b m8b-checkpoint` 在独立目录恢复这版源码。若要回到开发前的稳定版本，仍使用 `m8a.1-stable`。本次交付只推送 `main` 与回滚标签，不发布新包。后续先看[复测与交付步骤](#下一位-ai-从这里开始)。
+**M8b 回滚点**　带注释的标签 [`m8b-checkpoint`](https://github.com/Dieci-Faust/Moon-Fwcheck/tree/m8b-checkpoint) 固定审计修复提交 `97853e7806535ab8d9fe853970de5bb687677b58`。可用 `git rev-parse 'm8b-checkpoint^{commit}'` 核对提交，或用 `git worktree add --detach ../Moon-Fwcheck-m8b m8b-checkpoint` 在独立目录恢复这版源码。若要回到开发前的稳定版本，仍使用 `m8a.1-stable`。后续先看[复测与交付步骤](#下一位-ai-从这里开始)。
 
 接手时先读 [AGENTS.md](AGENTS.md)、[README](README.md) 和[最新开发日志](docs/development-log.md)。用以下命令核对基线。需要复现或恢复时，可用最后一条命令在独立工作树中检出已验收版本，保留当前目录中的开发进度。
 
@@ -57,7 +57,7 @@ git worktree add --detach ../Moon-Fwcheck-m8a1 m8a.1-stable
 | M7 修复与基准归档的交付提交 | `38538ef122fbe85147f19aea68c6045bd8268401` 的 [Windows、macOS、Linux 和 Pages](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/51109650997) 全部为 `success`。[在线工作台](https://dieci-faust.github.io/Moon-Fwcheck/) 已核对 10 个新增协议选项 |
 | 三版本复测 | [原始数据与结论](benchmarks/m7/review.md#三版本复测)比较优化前 `d73a0ac`、发布版 `a91052c`、修复后 `399d389`。`7a70cea` 归档数据，后续文档提交未改分析器 |
 | 跨厂商评审 | Opus 和 Neon 评审的是 `4fc09b0`。[反馈、验证依据和行为差异](benchmarks/m7/review.md#跨厂商复核与修复)已归档 |
-| 下载版与库 | [v0.1.0](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/tag/v0.1.0) 的附件和 [Mooncakes 0.1.0](https://mooncakes.io/docs/Dieci-Faust/moon_fwcheck) 保持原版。本轮没有重新发包 |
+| 下载版与库 | [v0.2.0](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/tag/v0.2.0) 的四个附件与 [Mooncakes 0.2.0](https://mooncakes.io/docs/Dieci-Faust/moon_fwcheck) 共用版本号。早期 [v0.1.0](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/tag/v0.1.0) 附件保持原样 |
 
 [M6.5 拆分与验证](docs/adr-001-architecture-split.md)、工作台 [#14](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/14) 分组和 [M7 #7](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/7) 已完成，对应的历史 Issue 均已关闭。
 
@@ -92,6 +92,8 @@ git worktree add --detach ../Moon-Fwcheck-m8a1 m8a.1-stable
 - **M8b 变异判定复核**　[预算对照](scripts/check_m8b.py)逐项核对表、链、代表包、停止位置和全部步骤，包括奇数端口对应的 LOG 命中。[变异脚本](scripts/check_m8b_mutations.py)只接受指定模块、文件和完整用例名下已核实的断言内容及差异。Windows RC1 与 WSL RC3 分别通过 [11 项判定单测](scripts/test_m8b_mutations.py)和 14/14 项 Wasm 变异。改用例名或升级 SDK 时，先在独立副本核实真实失败输出，再调整预期。
 
 - **M8b F4 追踪性能**　[追踪器](trace.mbt)在一次追踪内复用已找到的目标链。前 32 个不同目标按名称逆序查找，再遇到新目标才建整表索引。入口仍取首个同名项，跳转仍取最后一项。[回归](trace_entry_test.mbt)覆盖调用间修改链数组、深层跳转与停止位置。Windows 上 19,000 条未引用链、4,096 个双跳分区已复测。超过 32 个不同目标的路径仍可能逐包建索引，后续评估时保留阈值两侧样本。
+
+- **v0.2.0 版本核对**　[模块清单](moon.mod)、[库与命令行版本](moon_fwcheck.mbt)和[版本测试](moon_fwcheck_test.mbt)已同步。后续升版同时更新三处和 README 安装命令。[本地发布构建](scripts/build_release.py)检查附件 `main.wasm --version`，[独立调用方](scripts/check_package.py)对照实际导入包的 `version()` 与该包清单。历史对照保留 `v0.1.0`。
 
 ## 第一次运行
 
@@ -135,13 +137,17 @@ python3 scripts/check_web.py
 1. 按[检查清单](#按改动选检查)复跑。A 的[四包要求](examples/verify/requirements.json)有 2 个违反，C 全部符合。A 的[范围要求](examples/verify/ranges.json)中，第三条的 `counterexample` 为 0，`203.0.113.8:42000 → 198.51.100.20:22` 仍由第 6 行放行。C 三条均为 `PROVEN`。逐点用[独立模型](scripts/check_m8b_ranges.py)核对，范围判定不依赖静态诊断或比较报告。
 2. 保留[反例优先级](internal/verify/range.mbt)。分区与整批步数若耗尽，记录未覆盖区域。仅在完整覆盖且全部符合时给出证明。具体包模式累计超过 50,000 步则整批拒绝。验证根包接口与 `a91052c` 一致，按[体积复测](docs/m8b.md#本地验收)核对构建产物。若修改单包报告布局，同时检查[双版与验证共用的追踪片段](internal/compare/report.mbt)。
 3. 保留[复测样本和证据范围](docs/m8b-retest.md)。范围按输入顺序共享 50,000 步，重要要求可独立执行。检查报告可选的 `assumptions`，以及等号写法 `--in-iface=-eth0`。涉及分区或追踪的改动复跑双栈逐点、跨链与历史对照。改动工作流时从干净副本检查 `moon check` 产生的接口首行变化。
-4. 检查 [CI](.github/workflows/stable_check.yml) 上远端 `main` 的准确 SHA、三平台和 Pages。按上方月赛要求附运行链接。按授权范围同步 [Issue #15](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/15)，保留讨论和未完成项。M8b.4 完成后再按[发布候选步骤](ROADMAP.md#v020-发布候选)评估版本、验包及配套项目。
+4. 检查 [CI](.github/workflows/stable_check.yml) 上远端 `main` 的准确 SHA、三平台和 Pages。按上方月赛要求附运行链接。按授权范围同步 [Issue #15](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/15)，保留讨论和未完成项。按照[发布验收](ROADMAP.md#v020-发布验收)核对独立调用方，配套项目另行评估。
 
 **工具链与兼容**　[三平台工作流](.github/workflows/stable_check.yml)按独立步骤运行判定器与进程对照。`moon check` 在 RC3 已可能改写接口首行，[接口检查](scripts/check_interfaces.py)以已提交的 HEAD 为对照。在干净检出中执行 `moon info` 和 `moon fmt` 后，运行 `python3 scripts/check_interfaces.py` 检查六份接口。保留与 `a91052c` 的根包逐字节门禁。RC1 无法指定警告 102，三处结构体声明只启用 1–99 号警告。升级最低 SDK 后复核该例外。帮助换行已修复，保留[受信用法与普通错误分开处理](cmd/main/main.mbt)。
 
 ### M8c.1 从四个目标用例开始
 
 在 [M8c.1 目标证据](docs/m8c.md#m8c1-保留目标证据)的四个输入上先写 MoonBit 失败测试。现有单表报告对不同目标、缺值和重复选项可能完全相同。复用词法结果，按表、链和原始位置关联已解析的规则。保持单表命令、根包公开枚举和生成接口不变。完整路径须使用独立预期，过滤段若剩余零步不能直接交给旧 CLI。实现阶段与交付条件见[路线图](ROADMAP.md#m8c--给多表追踪单独的入口)。
+
+### v0.2.0 使用说明与示例
+
+[发布说明](docs/release.md)按附件、库与源码分别列出复核步骤。Windows 隔离副本通过 [README 库调用](scripts/check_source.py)和五条 Wasm 命令。两条 `verify` 换回原规则后均退出 4。复验正式版时，下载同一标签下的四个附件核对摘要，并在独立调用方检查 [Mooncakes 的精确版本](scripts/check_package.py)。
 
 ## M7 本轮结论
 

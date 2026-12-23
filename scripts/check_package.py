@@ -62,9 +62,13 @@ def check_readme(folder, library):
         f'import {{ "{MODULE}", }}\npkgtype(kind: "executable")\n', encoding="utf-8"
     )
     (folder / "main.mbt").write_text(
-        "///|\nfn main {\n" + example[1] + "\nprintln(report)\n}\n", encoding="utf-8"
+        "///|\nfn main {\nprintln(@moon_fwcheck.version())\n"
+        + example[1] + "\nprintln(report)\n}\n", encoding="utf-8"
     )
     output = moon(folder, "run", ".", "--target", "wasm", "--release", "--frozen")
+    banner, _, output = output.partition(b"\n")
+    if banner.rstrip(b"\r") != f"moon-fwcheck {module_version(library)}".encode():
+        raise SystemExit("Library version and moon.mod disagree")
     try:
         report = json.loads(output)
         run, = report["runs"]
@@ -90,7 +94,7 @@ def main():
     args = parser.parse_args()
     version = module_version(ROOT) if args.version is None else args.version
     if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+(?:-[A-Za-z0-9.-]+)?", version):
-        parser.error("expected a version such as 0.1.0")
+        parser.error("expected a version such as 0.2.0")
     try:
         with tempfile.TemporaryDirectory(prefix="fwcheck-consumer-") as tmp:
             check_consumer(Path(tmp).resolve(), version, args.no_update)

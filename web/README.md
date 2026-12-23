@@ -1,6 +1,6 @@
 # Moon-Fwcheck 离线工作台
 
-[直接打开工作台](https://dieci-faust.github.io/Moon-Fwcheck/) · [保存 v0.1.0 离线版](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/download/v0.1.0/index.html) · [发布验收与文件校验](../docs/release.md)
+[直接打开工作台](https://dieci-faust.github.io/Moon-Fwcheck/) · [保存 v0.2.0 离线版](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/download/v0.2.0/index.html) · [发布验收与文件校验](../docs/release.md)
 
 工作台是一个独立的 HTML 文件。可以拷到另一台机器上，用支持 Web Worker 的现代浏览器直接打开。运行时不用启动本地服务，也不用安装 Python、Node.js 或 MoonBit。
 

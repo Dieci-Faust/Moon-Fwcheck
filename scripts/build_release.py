@@ -52,6 +52,9 @@ def main():
         staging.mkdir()
         shutil.copyfile(source / "_build/web/index.html", staging / "index.html")
         shutil.copyfile(wasm, staging / "main.wasm")
+        banner = output("moonrun", "main.wasm", "--", "--version", cwd=staging)
+        if banner.decode("utf-8").splitlines() != [f"moon-fwcheck {version[1]}"]:
+            raise SystemExit("Wasm CLI version and moon.mod disagree")
         report = json.loads(output(
             "moonrun", "main.wasm", "--", "trace", str(source / "examples/ai-order.v4"),
             "--src", "203.0.113.9", "--dst", "198.51.100.20", "--proto", "tcp",

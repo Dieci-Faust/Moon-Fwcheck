@@ -4,7 +4,7 @@
 
 ## 复现
 
-从当前源码运行，下载版 `v0.1.0` 尚无此命令。
+下面的命令在源码目录运行。使用 [v0.2.0 附件](release.md)时，将 `moon run cmd/main --` 换成 `moonrun main.wasm --`，保留同版本的示例文件。
 
 ```sh
 moon run cmd/main -- compare examples/ai-order.v4 examples/compare/after.v4 examples/compare/packets.json

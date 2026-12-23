@@ -4,7 +4,7 @@
 
 ## 运行和回放
 
-下面的命令使用开发源码。先对照 [A 版](../examples/ai-order.v4) 与 [C 版](../examples/compare/after.v4)，再重放 A 的第一个范围反例。A 的两条验证命令都应返回 4，C 的两条均返回 0。
+下面的命令在源码目录运行。使用 [v0.2.0 附件](release.md)时，将 `moon run cmd/main --` 换成 `moonrun main.wasm --`。先对照 [A 版](../examples/ai-order.v4) 与 [C 版](../examples/compare/after.v4)，再重放 A 的第一个范围反例。A 的两条验证命令都应返回 4，C 的两条均返回 0。
 
 ```sh
 moon run cmd/main -- verify examples/ai-order.v4 examples/verify/requirements.json

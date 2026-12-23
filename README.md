@@ -1,21 +1,21 @@
 # Moon-Fwcheck
 
 [![三平台检查](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/workflows/stable_check.yml/badge.svg?branch=main)](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/workflows/stable_check.yml)
-[![稳定源码 M8a.1](https://img.shields.io/badge/source-m8a.1--stable-147d70)](https://github.com/Dieci-Faust/Moon-Fwcheck/tree/m8a.1-stable)
-[![v0.1.0](https://img.shields.io/badge/release-v0.1.0-286bba)](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/tag/v0.1.0)
+[![v0.2.0](https://img.shields.io/badge/release-v0.2.0-286bba)](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/tag/v0.2.0)
+[![Mooncakes 0.2.0](https://img.shields.io/badge/Mooncakes-0.2.0-147d70)](https://mooncakes.io/docs/Dieci-Faust/moon_fwcheck)
 
 **[打开在线工作台](https://dieci-faust.github.io/Moon-Fwcheck/)** · [快速开始](#快速开始) · [比较两版规则](#批量比较两版-filter-规则) · [验证策略](#验证具体包和有限范围) · [报告与退出码](#如何读追踪结果) · [库调用示例](#库调用示例) · [复现测试](#复现测试与交叉验证) · [多表追踪设计](docs/m8c.md) · [路线图](ROADMAP.md#m8b-开发进度)
 
-Moon-Fwcheck 用 **MoonBit** 离线检查 `iptables-save` 和 `ip6tables-save` 规则。它能定位遮蔽、冗余和冲突，逐步追踪模拟包，还能用同一批包比较两版 `filter` 规则，指出路径从哪里开始不同、最终由哪条规则裁决。规则在本地处理，不发包，不修改主机防火墙。
+Moon-Fwcheck 用 **MoonBit** 离线检查 `iptables-save` 和 `ip6tables-save` 规则。它能定位遮蔽、冗余和冲突，逐步追踪模拟包，还能用同一批包比较两版 `filter` 规则，指出路径从哪里开始不同、最终由哪条规则裁决。命令行还能核对一份规则是否满足预期，给出可回放的反例。规则在本地处理，不发包，不修改主机防火墙。
 
 **试用双版对比**　打开工作台，点「双版对比」，再选第 4 个包。两侧都显示 `ACCEPT`，但右侧跳过了第 6 行，直到第 8 行才放行。点「首次不同」和「最终裁决」即可切换定位。
 
 | 使用场景 | 版本与入口 |
 |---|---|
 | 浏览器使用或保存离线版 | [在线工作台](https://dieci-faust.github.io/Moon-Fwcheck/)随通过检查的 `main` 更新。点「保存离线版」下载当前单文件 HTML |
-| 固定版本复现实验 | [稳定源码 `m8a.1-stable`](https://github.com/Dieci-Faust/Moon-Fwcheck/tree/m8a.1-stable) 对应 `e2381b9`，[Windows、macOS、Linux 与 Pages 均已通过](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/51230903731) |
-| 验证单份策略 | `main` 与 [`m8b-checkpoint`](https://github.com/Dieci-Faust/Moon-Fwcheck/tree/m8b-checkpoint) 中的 [`verify`](#验证具体包和有限范围) 支持具体包和有限范围。查看 [M8b 复测结果](docs/m8b-retest.md)与[交付进度](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/15) |
-| 使用已发布附件或库 | [离线 HTML](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/download/v0.1.0/index.html)、[Wasm 与校验值](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/tag/v0.1.0) 和 [Mooncakes](https://mooncakes.io/docs/Dieci-Faust/moon_fwcheck) 仍为 `v0.1.0`，不含双版对比 |
+| 离线复现 v0.2.0 | 下载 [index.html](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/download/v0.2.0/index.html) 直接打开，支持单表追踪和[双版对比](#批量比较两版-filter-规则) |
+| 在命令行验证策略 | 下载 [main.wasm](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/download/v0.2.0/main.wasm)，用 [`verify`](#验证具体包和有限范围) 核对具体包和有限范围。见[附件校验与示例](docs/release.md) |
+| 在 MoonBit 中调用 | `moon add Dieci-Faust/moon_fwcheck@0.2.0` · [Mooncakes 文档](https://mooncakes.io/docs/Dieci-Faust/moon_fwcheck) · [库调用示例](#库调用示例) |
 
 ## 第 7 行明明写了 DROP，Redis 怎么还通？
 
@@ -34,7 +34,7 @@ Moon-Fwcheck 用 **MoonBit** 离线检查 `iptables-save` 和 `ip6tables-save` �
 | `203.0.113.9` → SSH 22 | 第 6 行放行 | 第 3 行默认丢弃 |
 | `192.0.2.10` → SSH 22 | 第 6 行放行 | 第 8 行放行 |
 
-如果要求外部 Redis 和 SSH 必须丢弃，HTTPS 和管理网 SSH 必须放行，原规则有两项不符合，修改后四项都符合。用 [`compare`](#批量比较两版-filter-规则) 查看两版之间的变化，用开发版 [`verify`](#验证具体包和有限范围) 核对每一版是否满足要求。
+如果要求外部 Redis 和 SSH 必须丢弃，HTTPS 和管理网 SSH 必须放行，原规则有两项不符合，修改后四项都符合。用 [`compare`](#批量比较两版-filter-规则) 查看两版之间的变化，用 [`verify`](#验证具体包和有限范围) 核对每一版是否满足要求。
 
 追踪每次只走一张表。遇到缺失的接口、连接状态或未建模的条件，页面可能显示「未裁决」。实际服务是否可达还取决于路由、地址改写和服务监听等因素。
 
@@ -54,7 +54,7 @@ python3 scripts/build_web.py
 
 ### 用命令行分析规则
 
-如果已经下载 [main.wasm](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/download/v0.1.0/main.wasm)，安装 [MoonBit 工具链](https://www.moonbitlang.com/download/) 后运行 `moonrun main.wasm -- analyze rules.v4`。把 `rules.v4` 换成你的规则文件路径。校验值和构建步骤见[发布说明](docs/release.md)。
+下载 [v0.2.0 的 main.wasm](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/download/v0.2.0/main.wasm)，按[发布说明](docs/release.md)核对校验值，安装 [MoonBit 工具链](https://www.moonbitlang.com/download/) 后运行 `moonrun main.wasm -- analyze rules.v4`。把 `rules.v4` 换成你的规则文件路径。要复用下方示例，将 `main.wasm` 放在 [v0.2.0 源码](https://github.com/Dieci-Faust/Moon-Fwcheck/tree/v0.2.0)根目录，把 `moon run cmd/main --` 换为 `moonrun main.wasm --`。
 
 从源码运行时，在仓库根目录执行以下命令。已验证 `moon 0.1.20261126` 和 `moonc v1.0.0-rc1`，需要包含 `core/argparse` 和 `core/async/fs` 的版本。默认使用 Wasm 和随工具链提供的 `moonrun`，不需要 Python、C 编译器或管理员权限。
 
@@ -70,7 +70,7 @@ moon run cmd/main -- trace examples/ai-order.v4 --src 203.0.113.9 --dst 198.51.1
 
 ### 批量比较两版 filter 规则
 
-从当前源码运行下列命令。三个文件依次是[原规则](examples/ai-order.v4)、[修改后规则](examples/compare/after.v4)和[有序测试包](examples/compare/packets.json)。`v0.1.0` 下载版没有此命令。
+`v0.2.0` 新增 `compare`。三个文件依次是[原规则](examples/ai-order.v4)、[修改后规则](examples/compare/after.v4)和[有序测试包](examples/compare/packets.json)。
 
 ```sh
 moon run cmd/main -- compare examples/ai-order.v4 examples/compare/after.v4 examples/compare/packets.json
@@ -84,7 +84,7 @@ moon run cmd/main -- compare examples/ai-order.v4 examples/compare/after.v4 exam
 
 ### 验证具体包和有限范围
 
-从当前开发源码运行。稳定标签 `m8a.1-stable`、下载版和在线工作台均不含此命令。下面先核对[四个具体包](examples/verify/requirements.json)，再验证[两个网段上的三条要求](examples/verify/ranges.json)。
+`v0.2.0` 的 `verify` 仅在命令行提供。下面先核对[四个具体包](examples/verify/requirements.json)，再验证[两个网段上的三条要求](examples/verify/ranges.json)。
 
 ```sh
 moon run cmd/main -- verify examples/compare/after.v4 examples/verify/requirements.json
@@ -148,13 +148,13 @@ moon run cmd/main -- trace examples/docker-bridges.v4 --chain FORWARD --in-iface
 
 ### 输入约定与限制
 
-**协议名**　在线工作台与当前源码新增 `igmp` (2)、`ipencap` (4)、`dccp` (33)、`gre` (47)、`esp` (50)、`ah` (51)、`ospf` (89)、`vrrp` (112)、`sctp` (132) 和 `udplite` (136)。这些名称忽略大小写，报告统一使用协议号。只有 TCP 和 UDP 支持端口匹配。比如 `-p sctp --dport 443` 仍报 `PARSE006`，`-p esp -m esp --espspi 250` 的扩展条件仍可能使追踪未裁决。
+**协议名**　`v0.2.0` 新增 `igmp` (2)、`ipencap` (4)、`dccp` (33)、`gre` (47)、`esp` (50)、`ah` (51)、`ospf` (89)、`vrrp` (112)、`sctp` (132) 和 `udplite` (136)。这些名称忽略大小写，报告统一使用协议号。只有 TCP 和 UDP 支持端口匹配。比如 `-p sctp --dport 443` 仍报 `PARSE006`，`-p esp -m esp --espspi 250` 的扩展条件仍可能使追踪未裁决。
 
 **IPv6 地址**　末 32 位可用点分十进制，`::ffff:192.0.2.1` 和 `::ffff:c000:201` 表示同一 IPv6 地址。
 
 **表与默认策略**　正式表要有 `COMMIT`，被规则使用的内置链要声明默认策略。裸片段自动建立的内置链默认 `ACCEPT`，请勿将这一假设当成主机的实际策略。跳转参数使用空格分隔，如 `-j ACCEPT`。不完整表、同名表、缺省策略与未建模条件的处理见 [审计报告](docs/m5-audit.md)。
 
-开发版 CLI 每份规则最多 4 MiB、20,000 行，拒绝空输入。CLI 和工作台均按 UTF-8 字节计算物理行正文，单行最多 10,238 字节。首行计入可选 BOM，行尾 LF 或 CRLF 不计。拒绝孤立 CR、NUL 和无效 UTF-8。表名、链名、跳转目标、接口名及未建模的模块和选项名最多 128 个码点，不接受控制字符和空白。追踪查询中的表、链和接口名也会校验。
+CLI 每份规则最多 4 MiB、20,000 行，拒绝空输入。CLI 和工作台均按 UTF-8 字节计算物理行正文，单行最多 10,238 字节。首行计入可选 BOM，行尾 LF 或 CRLF 不计。拒绝孤立 CR、NUL 和无效 UTF-8。表名、链名、跳转目标、接口名及未建模的模块和选项名最多 128 个码点，不接受控制字符和空白。追踪查询中的表、链和接口名也会校验。
 
 这些检查用于防止同一文件被不同读取器拆成不同的规则。直接调用根包解析函数的应用需自行校验原始字节。外部工具对 BOM 和 CRLF 的支持可能不同，交换文件时建议使用无 BOM 的 UTF-8 和 LF。见[输入差异复测](docs/m8b-retest.md)。
 
@@ -170,6 +170,8 @@ Text、JSON 和 SARIF 单份报告按 UTF-8 计算，最多 16 MiB。超限时�
 | 追踪和导出 | `Packet::new`、`trace_packet`、`render_report` | 逐步路径、裁决或停止原因，以及 Text、JSON、SARIF 报告 |
 | 浏览器集成 | [桥接包](cmd/web/bridge.mbt) 的 `run(String) -> String` | JSON 请求和响应，见[桥接协议](web/README.md#桥接协议) |
 
+`v0.2.0` 保留 `v0.1.0` 的根包导入路径和公开接口。`compare` 与 `verify` 由命令行提供，库调用方可继续使用 `trace_packet` 追踪单包。
+
 [公开接口清单](pkg.generated.mbti)还列出了 IPv4 / IPv6 地址、CIDR、区间、端口集合、协议、匹配空间和前缀树类型。解析器接受完整的规则表、带行首计数器的导出和裸 `-A` / `-I` 片段，支持 `-g`、仅计数规则和 `multiport`。
 
 <details>
@@ -184,7 +186,7 @@ Text、JSON 和 SARIF 单份报告按 UTF-8 计算，最多 16 MiB。超限时�
 
 ## 库调用示例
 
-在调用方的 MoonBit 模块目录运行 `moon add Dieci-Faust/moon_fwcheck@0.1.0`，并在 `moon.pkg` 中导入 `Dieci-Faust/moon_fwcheck`。下面的例子用 RFC 5737 地址发起一次离线追踪，并将解析、分析和追踪结果写入同一份报告。
+在调用方的 MoonBit 模块目录运行 `moon add Dieci-Faust/moon_fwcheck@0.2.0`，并在 `moon.pkg` 中导入 `Dieci-Faust/moon_fwcheck`。下面的例子用 RFC 5737 地址发起一次离线追踪，并将解析、分析和追踪结果写入同一份报告。
 
 ```moonbit
 let parsed = @moon_fwcheck.parse_iptables_v4(
@@ -286,11 +288,11 @@ python3 benchmarks/m7/check_web_mutations.py
 | M1–M6.1 · 已发布 | [v0.1.0](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/tag/v0.1.0) 包括双栈规则解析、静态诊断、单表追踪、报告导出和离线工作台。可查看[场景集](examples/README.md)和[发布验收](docs/release.md) |
 | M6.5 · 已验收 | [根包拆分](docs/adr-001-architecture-split.md)保留原导入路径和公开接口。[双网桥](examples/docker-bridges.v4#L14-L17)的两条同类 `FW008` 在页面合并显示，展开后可分别定位，导出保留原始证据 |
 | [M7](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/7) · 已验收 | `38538ef` 通过[三平台检查和 Pages 部署](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/51109650997)。已修正[接口通配与混合端口提示](benchmarks/m7/review.md#跨厂商复核与修复)，补齐协议名、IPv6 点分尾部和 [JS、Native 三版本复测](benchmarks/m7/review.md#三版本复测) |
-| M8a、M8a.1 · 稳定基线 | [批量对比](docs/m8a.md)支持双侧回放、首次差异定位、JSON 和 SARIF 导出。M8a.1 修复了高亮错位，降低了大报告的内存占用。[验收脚本](scripts/check_m8a.py)覆盖 11 组双版输入 |
-| [M8b · Issue #15](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/15) · 清单 3/4 | [单表策略验证](docs/m8b.md)已通过本地复核。Windows 和 WSL 的 Native 与 Wasm 对照了 28 份报告及退出码。查看[交付条件](ROADMAP.md#m8b-开发进度)和 [`main` 三平台检查及 Pages 部署记录](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/workflows/stable_check.yml?query=branch%3Amain) |
+| M8a、M8a.1 · v0.2.0 | [批量对比](docs/m8a.md)支持双侧回放、首次差异定位、JSON 和 SARIF 导出。M8a.1 修复了高亮错位，降低了大报告的内存占用。[验收脚本](scripts/check_m8a.py)覆盖 11 组双版输入 |
+| [M8b · Issue #15](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/15) · v0.2.0 | [单表策略验证](docs/m8b.md)支持具体包和有限范围。Windows 和 WSL 的 Native 与 Wasm 对照了 [28 份报告及退出码](docs/m8b-retest.md)。M8b 主线提交 `45f8284` 通过[三平台检查及 Pages 部署](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/51297995833) |
 | [M8c · Issue #16](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/16) · 设计中，0/4 | [入站首包的多表追踪](docs/m8c.md)拟记录 DNAT 前后五元组，按给定路由进入 INPUT 或 FORWARD。缺少证据时解释停在哪一步 |
 
-**后续方向**　主仓优先完成 M8b 交付，再评估 `v0.2.0` 发布。M8c 单独跟踪。nftables 与 Kubernetes NetworkPolicy 仍是独立 MoonBit 项目的候选方向，见[路线图](ROADMAP.md)和[生态边界与外部参考](docs/ecosystem.md)。
+**后续方向**　M8c 单独跟踪，`v0.2.0` 不含 `trace-path`。nftables 与 Kubernetes NetworkPolicy 仍是独立 MoonBit 项目的候选方向，见[路线图](ROADMAP.md)和[生态边界与外部参考](docs/ecosystem.md)。
 
 <details>
 <summary>历史任务与回归基线</summary>
@@ -298,7 +300,7 @@ python3 benchmarks/m7/check_web_mutations.py
 - [M1 地址模型](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/1) · [M2 解析器](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/2) · [M3 静态分析](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/3) · [M4 追踪与导出](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/4)
 - [M5 交叉验证](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/5) · [M5.1 场景集](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/8) · [M6 工作台](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/6) · [M6.5 核心重构](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/9)
 
-M7 的两组历史对照分别与优化前 `d73a0ac`、发布版 `a91052c` 比较，各有 1,528 份完整报告逐字节一致。新增输入的诊断与裁决变化[单独列出](benchmarks/m7/review.md#输入与证据)。[跨链对照](benchmarks/m7/check_flow.py)默认核对审计基线 `86319e1` 的报告和预算计数，并检查相对发布版的已知差异。`--strict` 直接与发布版逐字节比较，会因这些差异而失败。
+M7 的两组历史对照分别与优化前 `d73a0ac`、`v0.1.0` 的 `a91052c` 比较，各有 1,528 份完整报告逐字节一致。新增输入的诊断与裁决变化[单独列出](benchmarks/m7/review.md#输入与证据)。[跨链对照](benchmarks/m7/check_flow.py)默认核对审计基线 `86319e1` 的报告和预算计数，并检查相对 `v0.1.0` 的已知差异。`--strict` 直接与 `v0.1.0` 逐字节比较，会因这些差异而失败。
 
 </details>
 
