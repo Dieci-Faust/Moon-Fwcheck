@@ -19,6 +19,13 @@ from preflight import HERE, OUTPUT
 
 COMMON = ("fixed-src", "sport-mix", "mixed-dport-sport", "wide-sport-same-dst")
 WARMUPS, ROUNDS = 3, 9
+COUNTERS = ("steps", "visits", "cover", "overlap")
+
+
+def cases(mode):
+    for kind in COMMON + (REVIEW_CASES if mode == "library" else ()):
+        for n in ((1000, 5000) if kind in REVIEW_CASES else (5000,)):
+            yield kind, n
 
 
 def build(source, package):
@@ -70,7 +77,7 @@ def measure(executable, mode, kind, path, data):
         line, report = report.split(b"\n", 1)
         elapsed, *counters = line.split(b",")
         ms = float(elapsed)
-        metrics = dict(zip(("steps", "visits", "cover", "overlap"), map(int, counters), strict=True))
+        metrics = dict(zip(COUNTERS, map(int, counters), strict=True))
     obj = json.loads(report)
     if obj["parseDiagnostics"] or not math.isfinite(ms) or ms <= 0:
         raise ValueError(f"Invalid measurement: {kind}, {ms} ms, {obj['parseDiagnostics']}")
@@ -99,6 +106,11 @@ def benchmark(work, binaries, mode, kind, n):
                 reference = report
             if reference != report or counters.setdefault(label, metrics) != metrics:
                 raise ValueError(f"Unstable output or counters: {mode}/{kind}/{n}/{label}")
+            # Index optimizations may change candidate counts, but should
+            # consume the same flow steps on this input and budget.
+            if mode == "library" and metrics["steps"] != counters[order[0]]["steps"]:
+                raise ValueError(f"Flow steps differ for {kind}/{n}: "
+                                 f"{order[0]}={counters[order[0]]['steps']}, {label}={metrics['steps']}")
             if turn >= WARMUPS:
                 samples[label].append(ms)
     for label, times in samples.items():
@@ -130,9 +142,8 @@ def main():
         work = Path(tmp)
         binaries = {k: prepare(work / k, sha) for k, sha in versions.items()}
         for mode in ("library", "cli"):
-            for kind in COMMON + (REVIEW_CASES if mode == "library" else ()):
-                for n in ((1000, 5000) if kind in REVIEW_CASES else (5000,)):
-                    rows.extend(benchmark(work, binaries, mode, kind, n))
+            for kind, n in cases(mode):
+                rows.extend(benchmark(work, binaries, mode, kind, n))
     target = OUTPUT / "degradation" / "native.json"
     target.parent.mkdir(parents=True, exist_ok=True)
     results = dict(environment=environment, versions=versions, order=list(versions),
