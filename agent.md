@@ -1,5 +1,18 @@
 # Moon-Fwcheck 开发交接
 
+## 每位接手者都要亲自写交接和开发日志
+
+**除非用户明确说明本次只读，每位接手任务的人或 AI 都要在交付前亲自更新本文件，并在[开发日志](docs/development-log.md)中写下自己这一轮的记录。** 只改文档、测试或 CI 也一样。只读任务保持仓库不变，直接在对话中报告结论。
+
+接手时先看本页的[接手状态](#接手状态)和最新一条开发日志，再核对工作区和提交。收尾时分别处理两处记录。
+
+- **`agent.md` 写给下一位。** 更新当前状态、验证依据、未解决项和下一步。已完成事项移出待办，保留仍适用的约定与前人的有效结论。
+- **开发日志写本轮经过。** 在顶部新增一条，写明日期、接手者、任务、关键改动及理由、实际验证结果、未验证范围和后续工作。有提交或运行链接时附上。保留旧条目，不把前人的验证写成本轮实测，也不留给下一位代写。
+
+若因阻塞需要交接，照实记录进度与阻塞原因。写交接和日志不代表已获推送、关单或发布授权。
+
+## 月赛提交验收
+
 > **MoonBit 月赛提交要求（项目维护者指定）**
 >
 > 每次最终提交必须全绿。推送后核对远端 `main` 的提交 SHA，确认[该提交的 Actions 运行](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/workflows/stable_check.yml?query=branch%3Amain)中 Windows、macOS、Linux 三项检查和 Pages 部署全部为 `success`。交付时附上 SHA 和运行链接。仅改文档也要复核新提交。
@@ -12,6 +25,7 @@
 
 | 用途 | 固定版本与证据 |
 |---|---|
+| 增量修复与 M8a 方案 | `1ec35391cd29c556bc2f1fcd0c9ae3a84bce02fd` 的 [Windows、macOS、Linux 和 Pages](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/51215698802) 均为 `success`。新增的两个 Linux 验收步骤均通过。后续提交另按上方清单核验 |
 | 增量审查 | [`c09b818` 的检查和部署](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/51113829659)在本轮修复之前。工作台恢复、Native 比较器和 CI 变更的复现见[修复记录](docs/audit-c09b818.md) |
 | M7 修复与基准归档的交付提交 | `38538ef122fbe85147f19aea68c6045bd8268401` 的 [Windows、macOS、Linux 和 Pages](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/51109650997) 全部为 `success`。[在线工作台](https://dieci-faust.github.io/Moon-Fwcheck/) 已核对 10 个新增协议选项 |
 | 三版本复测 | [原始数据与结论](benchmarks/m7/review.md#三版本复测)比较优化前 `d73a0ac`、发布版 `a91052c`、修复后 `399d389`。`7a70cea` 归档数据，后续文档提交未改分析器 |
@@ -35,7 +49,7 @@ moon check --target all --deny-warn
 moon test
 ```
 
-如果 `HEAD` 已变化，先看 `git log --oneline c09b818..HEAD`。准备 M8a 时接着运行 `python3 scripts/check_m8a.py --release`，核对现有结果，再改代码。
+如果 `HEAD` 已变化，先看 `git log --oneline 1ec3539..HEAD`。准备 M8a 时接着运行 `python3 scripts/check_m8a.py --release`，核对现有结果，再改代码。
 
 ## 下一步建议 · M8a
 
@@ -123,7 +137,7 @@ git status --short
 
 [现有 CI](.github/workflows/stable_check.yml) 在 PR、推送到 `main` 或手动触发时运行。普通功能分支单独推送不会触发。Linux 已配置双基线、负例、根包接口、源码调用方、预算对照、JS 探针、浏览器验收和两套变异判定单测。Linux 还会执行 `check_boundaries.py`、`check_m8a.py --release`、`test_measurements.py` 和 `check_measurements.py`。最后两项只运行比较器测试和[归档核验](benchmarks/m7/README.md#核验归档与新测量)。实际变异注入、覆盖率、扩展报告对照和完整基准计时仍需另跑。只有 `main` 的非 PR 检查全部通过后才会[部署工作台](.github/workflows/pages.yml)。
 
-## 留给下一位的记录
+## 提交与复测注意事项
 
 每步保留可独立回退的改动，写清触发场景、对照提交、实际跑过的检查和未验证项。原始大日志放在 `_build/`。**测覆盖率时，把不同版本的源码副本放到仓库外**，否则嵌套的 `.trace.source` 可能导致 `conflicting trace metadata`。若旧构建目录不可读，可在仓库外的干净副本测同一 SHA，避免改动原目录权限。按用户要求保持 Issue 开放，提交可写 `Refs #12`。推送、关单和发布分别按当次授权执行。
 

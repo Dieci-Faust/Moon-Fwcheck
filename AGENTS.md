@@ -5,6 +5,15 @@ This is a [MoonBit](https://docs.moonbitlang.com) project.
 You can browse and install extra skills here:
 <https://github.com/moonbitlang/skills>
 
+## Handoff and development log
+
+For every task, read [agent.md](agent.md) and the latest
+[development log](docs/development-log.md) entry. Before handing off, the
+person or agent responsible for the task must personally update the current
+status in `agent.md` and add their own dated log entry, including for
+documentation-only work. If the user explicitly requests read-only work,
+leave the repository unchanged and report findings in chat.
+
 ## MoonBit monthly contest
 
 The maintainer requires every final submission to be green. After an authorized
