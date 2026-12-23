@@ -19,7 +19,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 WEB = ROOT / "web"
 sys.path.insert(0, str(ROOT / "scripts"))
-from build_web import CASES, build_bridge  # noqa: E402
+import build_web  # noqa: E402
 
 BROWSER_TEST = ROOT / "scripts" / "test_web.cjs"
 POSITIVE = "// Positive case: Docker dual-bridge"
@@ -174,18 +174,14 @@ def test(page, env, expected_line=None):
 
 
 def main():
-    bridge = build_bridge().read_text(encoding="utf-8")
+    samples, examples = build_web.load_samples()
+    bridge = build_web.build_bridge().read_text(encoding="utf-8")
     bridge, n = re.subn(
         r"(?m)^export\s*\{\s*([\w$]+)(?:\s+as\s+run)?\s*\}\s*;?\s*$",
         r"const runBridge = \1;", bridge,
     )
     assert n == 1
     worker = bridge + "\n" + (WEB / "worker.js").read_text(encoding="utf-8")
-    samples, examples = {}, []
-    for filename, *parameters in CASES:
-        file = ROOT / filename
-        samples[file.name] = file.read_text(encoding="utf-8").rstrip()
-        examples.append([file.name, *parameters])
     clean_results = (WEB / "results.js").read_text(encoding="utf-8")
     env = dict(os.environ)
     if os.name == "nt":

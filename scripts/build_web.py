@@ -5,6 +5,7 @@ import hashlib
 import json
 import re
 import subprocess
+from io import BytesIO
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -48,7 +49,39 @@ def read(name):
     return (WEB / name).read_text(encoding="utf-8")
 
 
+def read_sample(path: Path) -> str:
+    # Match cmd/web before normalizing anything. BytesIO splits on LF only,
+    # so a bare CR stays visible and the first line includes any BOM.
+    raw = path.read_bytes()
+    if len(raw) > 256 * 1024:
+        raise SystemExit(f"{path}: sample exceeds 256 KiB")
+    for number, line in enumerate(BytesIO(raw), 1):
+        if number > 2000:
+            raise SystemExit(f"{path}: sample exceeds 2000 lines")
+        body = line.removesuffix(b"\r\n").removesuffix(b"\n")
+        if b"\r" in body:
+            raise SystemExit(f"{path}:{number}: bare CR, use LF or CRLF")
+        if b"\0" in body:
+            raise SystemExit(f"{path}:{number}: unexpected NUL")
+        if len(body) > 10238:
+            raise SystemExit(f"{path}:{number}: line exceeds 10238 UTF-8 bytes")
+    try:
+        return raw.decode("utf-8").replace("\r\n", "\n").rstrip("\n")
+    except UnicodeDecodeError as error:
+        raise SystemExit(f"{path}: invalid UTF-8 at byte {error.start}") from None
+
+
+def load_samples():
+    samples, examples = {}, []
+    for filename, *parameters in CASES:
+        file = ROOT / filename
+        samples[file.name] = read_sample(file)
+        examples.append([file.name, *parameters])
+    return samples, examples
+
+
 def main():
+    samples, examples = load_samples()
     bridge = build_bridge().read_text(encoding="utf-8")
     # Bind the generated ESM entry point inside a self-contained classic worker.
     bridge, n = re.subn(
@@ -58,12 +91,6 @@ def main():
     if n != 1:
         raise SystemExit("Unexpected MoonBit export. Expected one named export 'run'.")
     worker = bridge + "\n" + read("worker.js")
-    samples = {}
-    examples = []
-    for filename, *parameters in CASES:
-        file = ROOT / filename
-        samples[file.name] = file.read_text(encoding="utf-8").rstrip()
-        examples.append([file.name, *parameters])
     bundle = "\n".join([
         '"use strict";',
         "const workerSource = " + json.dumps(worker) + ";",

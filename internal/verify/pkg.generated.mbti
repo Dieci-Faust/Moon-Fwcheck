@@ -1,0 +1,83 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "Dieci-Faust/moon_fwcheck/internal/verify"
+
+import {
+  "Dieci-Faust/moon_fwcheck",
+  "Dieci-Faust/moon_fwcheck/internal/compare",
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub fn evaluate(@moon_fwcheck.ParseResult, Array[Requirement], source_uri~ : String, table_index~ : Int32?, max_total_steps~ : Int32, max_bytes~ : Int32) -> Report raise VerifyError
+
+pub fn evaluate_ranges(@moon_fwcheck.ParseResult, Array[RangeRequirement], source_uri~ : String, table_index~ : Int32?, max_total_steps~ : Int32, max_bytes~ : Int32) -> Report raise VerifyError
+
+pub fn parse_ranges(String, Bool, max_ranges~ : Int32) -> Array[RangeRequirement] raise VerifyError
+
+pub fn parse_requirements(String, Bool, max_packets~ : Int32) -> Array[Requirement] raise VerifyError
+
+pub fn verify(@moon_fwcheck.PolicyFile, Array[Requirement], table_index? : Int32?, max_total_steps? : Int32) -> Array[Check] raise VerifyError
+
+// Errors
+pub(all) suberror VerifyError {
+  Invalid(String)
+}
+
+// Types and methods
+pub struct Check {
+  requirement : Requirement
+  table_index : Int32?
+  trace : @moon_fwcheck.TraceResult
+  actual : @moon_fwcheck.TraceVerdict?
+  status : Status
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Expectation {
+  Exact(@moon_fwcheck.TraceVerdict)
+  NoAccept
+}
+
+#derive(Eq, @debug.Debug)
+type Proof
+
+pub struct RangeRequirement {
+  region : Region
+  proto : @moon_fwcheck.Protocol
+  chain : String
+  in_iface : String?
+  out_iface : String?
+  max_steps : Int32
+  expected : Expectation
+}
+
+#derive(Eq, @debug.Debug)
+pub struct Region {
+  src : @moon_fwcheck.IpRange
+  dst : @moon_fwcheck.IpRange
+  sport : @moon_fwcheck.PortRange
+  dport : @moon_fwcheck.PortRange
+}
+
+pub struct Report {
+  text : String
+  violated : Bool
+  undecided : Bool
+  diagnostics : Array[@moon_fwcheck.Diagnostic]
+}
+
+pub(all) struct Requirement {
+  query : @compare.Query
+  expected : Expectation
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Status {
+  Satisfied
+  Violated
+  Undecided
+}
+
+// Type aliases
+
+// Traits

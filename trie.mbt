@@ -11,6 +11,9 @@ priv struct Ipv4TrieNode[T] {
 ///|
 /// Path-compressed binary Radix Trie indexing IPv4 CIDR prefixes to rule payloads.
 /// Supports O(W) longest-prefix lookup and hierarchical covering/covered prefix queries.
+// Preserve the v0.1.0 pub struct interface. RC3 adds warning 102.
+// RC1 only accepts IDs through 99. Keep those enabled.
+#warnings("-a+1..99")
 pub struct Ipv4Trie[T] {
   priv mut root : Ipv4TrieNode[T]?
   priv mut count : Int32
@@ -29,6 +32,8 @@ priv struct Ipv6TrieNode[T] {
 ///|
 /// Path-compressed binary Radix Trie indexing IPv6 CIDR prefixes to rule payloads.
 /// Path compression avoids allocating 128 linear nodes for sparse `/128` host routes.
+// Same declaration-only compatibility exception as Ipv4Trie.
+#warnings("-a+1..99")
 pub struct Ipv6Trie[T] {
   priv mut root : Ipv6TrieNode[T]?
   priv mut count : Int32

@@ -59,3 +59,25 @@ assert (finding["code"], finding["line"], finding["relatedLine"]) == ("FW008", 3
 assert "unknown effective destination port scope" in finding["message"]
 assert "22/SSH" not in finding["message"]
 print("PASS wildcard calls, dotted IPv6 and mixed port scope")
+
+# Physical byte boundaries are intentionally stricter than the release corpus.
+args = [*command, "analyze", "-", "--format", "json"]
+policy = b"*filter\n:INPUT DROP [0:0]\nCOMMIT"
+for prefix in (b"#" + b"x" * 10237, ("\ufeff#" + "月" * 3411 + " ").encode()):
+    assert len(prefix) == 10238
+    for newline in (b"\n", b"\r\n"):
+        result = subprocess.run(args, input=prefix + newline + policy, capture_output=True, check=True)
+        assert json.loads(result.stdout)["parseDiagnostics"] == [] and not result.stderr
+    result = subprocess.run(args, input=prefix + b"x\n" + policy, capture_output=True)
+    assert result.returncode == 2 and not result.stdout and b"10238 UTF-8 bytes" in result.stderr
+
+# A restore reader can split a long comment at 10239 bytes and expose its tail.
+for prefix in (b"#" + b"x" * 10238, ("#" + "月" * 3412 + "xx").encode()):
+    assert len(prefix) == 10239
+    body = b"*filter\n:INPUT DROP\n" + prefix + b"-A INPUT -j ACCEPT\nCOMMIT\n"
+    result = subprocess.run(args, input=body, capture_output=True)
+    assert result.returncode == 2 and not result.stdout and b"10238 UTF-8 bytes" in result.stderr
+for body in (b"# note\r-A INPUT -j DROP\n", b"#\r\r\n", b"#\r"):
+    result = subprocess.run(args, input=policy + b"\n" + body, capture_output=True)
+    assert result.returncode == 2 and not result.stdout and b"bare CR" in result.stderr
+print("PASS UTF-8 rule lines with BOM, CRLF, bare CR and long comment tails")

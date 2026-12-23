@@ -28,15 +28,27 @@ priv struct CompareOptions {
 }
 
 ///|
+priv struct VerifyOptions {
+  file : String
+  requirements : String
+  ranges : Bool
+  table_index : Int32?
+  ipv6 : Bool
+  fail_on : @lib.Severity?
+}
+
+///|
 priv enum Request {
   Display(String)
   Run(Options)
   Compare(CompareOptions)
+  Verify(VerifyOptions)
 }
 
 ///|
 priv suberror CliError {
   Invalid(String)
+  Usage(String)
 }
 
 ///|
@@ -86,8 +98,14 @@ fn command() -> @argparse.Command {
           ),
           OptionArg("sport", about="TCP/UDP source port (required)"),
           OptionArg("dport", about="TCP/UDP destination port (required)"),
-          OptionArg("in-iface", about="Input interface"),
-          OptionArg("out-iface", about="Output interface"),
+          OptionArg(
+            "in-iface",
+            about="Literal input interface. Use --in-iface=-eth0 for a leading dash.",
+          ),
+          OptionArg(
+            "out-iface",
+            about="Literal output interface. Use --out-iface=-eth0 for a leading dash.",
+          ),
           OptionArg("table", default_values=["filter"]),
           OptionArg("chain", default_values=["INPUT"]),
           OptionArg("max-steps", about="Trace budget (1-100000)", default_values=[
@@ -126,6 +144,32 @@ fn command() -> @argparse.Command {
           OptionArg(
             "right-table-index",
             about="Zero-based filter table index in RIGHT.",
+          ),
+        ],
+      ),
+      Command(
+        "verify",
+        about="Check expected verdicts on one filter table. Use - for at most one input. The batch shares 50000 steps across all queries. Exit 4 for a violation, 3 if undecided without a violation.",
+        positionals=[
+          file,
+          PositionArg(
+            "REQUIREMENTS",
+            num_args=@argparse.ValueRange::single(),
+            about="UTF-8 JSON array (1 MiB). Supply src, dst, proto, expect (ACCEPT, DROP, REJECT or NO_ACCEPT) and, for TCP/UDP, sport and dport. Optional fields include chain, inIface, outIface and maxSteps.",
+          ),
+        ],
+        options=[
+          family,
+          OptionArg("format", about="json", default_values=["json"]),
+          OptionArg(
+            "mode",
+            about="packets (1 to 256 concrete queries) or ranges (1 to 16 queries allowing CIDRs and inclusive [lo,hi] port intervals).",
+            default_values=["packets"],
+          ),
+          fail_on,
+          OptionArg(
+            "table-index",
+            about="Zero-based decimal table index in FILE. Leading zeros are allowed. Defaults to the first filter table.",
           ),
         ],
       ),
@@ -206,9 +250,10 @@ fn parse_args(argv : ArrayView[String]) -> Request raise CliError {
   }
   let (name, m) = match cmd.parse_outcome(argv~) {
     Help(text) | Version(text) => return Display(text)
-    Failed(err) => raise Invalid(err.to_string())
+    // Every argument was checked above, so the newlines here come from argparse.
+    Failed(err) => raise Usage(err.to_string())
     Parsed({ subcommand: Some(sub), .. }) => sub
-    Parsed(_) => raise Invalid("expected analyze, trace or compare")
+    Parsed(_) => raise Invalid("expected analyze, trace, compare or verify")
   }
   for key, values in m.values {
     if values[0].is_empty() {
@@ -222,6 +267,7 @@ fn parse_args(argv : ArrayView[String]) -> Request raise CliError {
   }
   let format : @lib.ReportFormat = match m.values["format"][0] {
     "json" => Json
+    _ if name == "verify" => raise Invalid("verify --format must be json")
     "sarif" => Sarif
     _ if name == "compare" =>
       raise Invalid("compare --format must be json or sarif")
@@ -235,18 +281,37 @@ fn parse_args(argv : ArrayView[String]) -> Request raise CliError {
     "info" => Some(Info)
     _ => raise Invalid("--fail-on must be none, error, warning or info")
   }
+  fn index(key : String) -> Int32? raise CliError {
+    match m.values.get(key) {
+      None => None
+      Some(values) => Some(decimal(values[0], key, 0, 2147483647))
+    }
+  }
+  if name == "verify" {
+    let file = m.values["FILE"][0]
+    let requirements = m.values["REQUIREMENTS"][0]
+    if file == "-" && requirements == "-" {
+      raise Invalid("only one verify input may use stdin")
+    }
+    return Verify({
+      file,
+      requirements,
+      ranges: match m.values["mode"][0] {
+        "packets" => false
+        "ranges" => true
+        _ => raise Invalid("verify --mode must be packets or ranges")
+      },
+      table_index: index("table-index"),
+      ipv6,
+      fail_on,
+    })
+  }
   if name == "compare" {
     let left = m.values["LEFT"][0]
     let right = m.values["RIGHT"][0]
     let packets = m.values["PACKETS"][0]
     if [left, right, packets].filter(path => path == "-").length() > 1 {
       raise Invalid("only one compare input may use stdin")
-    }
-    fn index(key : String) -> Int32? raise CliError {
-      match m.values.get(key) {
-        None => None
-        Some(values) => Some(decimal(values[0], key, 0, 2147483647))
-      }
     }
     return Compare({
       left,

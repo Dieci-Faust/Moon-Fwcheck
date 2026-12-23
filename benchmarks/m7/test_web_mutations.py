@@ -1,6 +1,7 @@
-"""Check the workbench mutation runner's verdicts without starting a browser."""
+"""Check bundled rule samples and mutation verdicts without starting a browser."""
 
 import subprocess
+import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -23,6 +24,61 @@ def failure(line, path="/repo/scripts/test_web.cjs"):
         f"    at checkFw008Grouping ({path}:{line}:10)\n"
         f"    at async test ({path}:688:5) {{\n  code: 'ERR_ASSERTION'\n}}\n"
     )
+
+
+class WebSampleTest(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.path = Path(folder.name) / "sample.v4"
+        cases = mock.patch.object(runner.build_web, "CASES", [(str(self.path), "demo", 22)])
+        cases.start()
+        self.addCleanup(cases.stop)
+
+    def test_line_endings_and_whitespace(self):
+        first = "\ufeff#" + "月" * 3411 + " "
+        self.assertEqual(len(first.encode()), 10238)
+        last = "# end \t\u00a0"
+        for ending in ("", "\n", "\r\n", "\r\n\n"):
+            with self.subTest(ending=ending):
+                self.path.write_bytes((first + "\r\n# next\n" + last + ending).encode())
+                samples, examples = runner.build_web.load_samples()
+                self.assertEqual(samples, {"sample.v4": first + "\n# next\n" + last})
+                self.assertEqual(examples, [["sample.v4", "demo", 22]])
+
+    def test_size_and_line_limits(self):
+        for raw, expected in [
+            (b"#\n" * 2000, "\n".join(["#"] * 2000)),
+            ((b"#" * 1022 + b"\r\n") * 256, "\n".join(["#" * 1022] * 256)),
+        ]:
+            with self.subTest(size=len(raw)):
+                self.path.write_bytes(raw)
+                self.assertEqual(runner.build_web.read_sample(self.path), expected)
+
+    def test_invalid_samples(self):
+        for raw, error in [
+            (b"# hidden\r-A INPUT -j ACCEPT\n", "bare CR"),
+            (b"#\r", "bare CR"),
+            (b"#\r\r\n", "bare CR"),
+            (b"#\n#\0", "NUL"),
+            (b"#\xff", "invalid UTF-8"),
+            (b"#\n" + b"#" * 10238 + b" ", "10238 UTF-8 bytes"),
+            (("\ufeff#" + "月" * 3411 + "  \r\n").encode(), "10238 UTF-8 bytes"),
+            (b"#\n" * 2000 + b"\n", "2000 lines"),
+            ((b"#" * 1022 + b"\r\n") * 256 + b"\n", "256 KiB"),
+        ]:
+            with self.subTest(size=len(raw), error=error):
+                self.path.write_bytes(raw)
+                with self.assertRaisesRegex(SystemExit, "sample.v4.*" + error):
+                    runner.build_web.load_samples()
+
+    def test_both_builds_reject_bare_cr_before_compilation(self):
+        self.path.write_bytes(b"# hidden\r-A INPUT -j ACCEPT\n")
+        with mock.patch.object(runner.build_web, "build_bridge") as compile_js:
+            for build in (runner.build_web.main, runner.main):
+                with self.subTest(module=build.__module__), self.assertRaisesRegex(SystemExit, "bare CR"):
+                    build()
+            compile_js.assert_not_called()
 
 
 class WebMutationVerdictTest(unittest.TestCase):

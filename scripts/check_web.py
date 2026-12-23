@@ -52,7 +52,8 @@ COMMIT
 
 def cases():
     def sample(name, folder="examples"):
-        return (ROOT / folder / name).read_text(encoding="utf-8")
+        # Preserve lone CR for both readers and retain the final newline.
+        return (ROOT / folder / name).read_bytes().decode("utf-8")
 
     def packet(dport, **extra):
         return dict(src="203.0.113.9", dst="198.51.100.20", proto="tcp",

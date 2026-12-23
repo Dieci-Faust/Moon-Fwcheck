@@ -18,7 +18,8 @@ priv struct Probe {
 }
 
 ///|
-fn parse_query(value : Json, ipv6 : Bool) -> Query raise CompareError {
+/// Shared by compare and verify. Preserve source number tokens when decoding.
+pub fn parse_query(value : Json, ipv6 : Bool) -> Query raise CompareError {
   guard value is Object(fields) else { raise Invalid("expected an object") }
   // A typo in a field such as chain or inIface must not silently remove it.
   for key, field in fields {

@@ -135,6 +135,23 @@ test "invalid batch input or stale selection cannot silently use another table" 
   let request = comparison_input()
   request["packets"] = "[{\"src\":\"a\",\"src\":\"b\"}]"
   assert_true(response(Json::object(request)) is { "error": String(_), .. })
+  for side in ["left", "right"] {
+    let request = comparison_input()
+    guard request[side] is Object(fields) else { fail("expected source") }
+    for
+      (rules, reason) in [
+        ("# note\r-A INPUT -j DROP", "单独的 CR"),
+        ("#" + "x".repeat(10238), "10238 个 UTF-8 字节"),
+      ] {
+      fields["rules"] = Json::string(rules)
+      assert_true(
+        response(Json::object(request))
+        is { "error": String(message), "report"? : None, .. } &&
+        message.has_prefix(side) &&
+        message.contains(reason),
+      )
+    }
+  }
 }
 
 ///|

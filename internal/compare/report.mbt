@@ -70,7 +70,7 @@ fn Output::append(self : Output, text : StringView) -> Unit raise CompareError {
 /// from an empty report, then pass through the serialized trace (including
 /// large arrays of steps) without decoding it into a second tree. Reject a
 /// renderer layout change instead of clipping unverified offsets.
-priv struct TraceEnvelope {
+struct TraceEnvelope {
   format : @lib.ReportFormat
   prefix : StringView
   suffix : StringView
@@ -104,6 +104,20 @@ fn TraceEnvelope::item(
     raise Invalid("unexpected trace report layout")
   }
   item
+}
+
+///|
+/// A batch of verification traces shares a single JSON envelope.
+pub fn TraceEnvelope::json() -> TraceEnvelope raise CompareError {
+  envelope(Json)
+}
+
+///|
+pub fn TraceEnvelope::json_trace(
+  self : TraceEnvelope,
+  trace : @lib.TraceResult,
+) -> StringView raise CompareError {
+  self.item(trace)
 }
 
 ///|

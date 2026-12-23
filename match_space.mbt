@@ -9,7 +9,10 @@ pub struct PortRange {
 ///|
 /// Canonical finite union of non-overlapping, non-adjacent closed L4 port intervals.
 /// Internal storage is private so external callers cannot mutate or violate sorted/merged invariants.
+// Keep the v0.1.0 opaque pub struct spelling. RC3 adds warning 102 for
+// this declaration. RC1 only accepts IDs through 99. Keep those enabled.
 #derive(Eq, Debug)
+#warnings("-a+1..99")
 pub struct PortSet {
   priv ranges : Array[PortRange]
 }

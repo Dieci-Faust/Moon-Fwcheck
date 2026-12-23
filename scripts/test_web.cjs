@@ -84,11 +84,62 @@ async function checkInteractions(page) {
   await page.waitForSelector("#manual");
   assert.equal(JSON.parse(await page.inputValue("#manual")).traces[0].outcome.verdict, "DROP");
   await press("Escape");
+  await page.evaluate(() => {
+    navigator.clipboard.writeText = async value => { window.copiedReport = value; };
+  });
 
-  // A delayed read must not replace a newer import, example or manual edit.
+  // Invalid files must leave the last source, trace and exported report intact.
   const file = (name, rules) => page.setInputFiles("#file", {
     name, mimeType:"text/plain", buffer:Buffer.from(rules)
   });
+  const first = "\uFEFF#" + "月".repeat(3411) + " ";
+  const tail = "\r\n*filter\r\n:INPUT DROP [0:0]\r\nCOMMIT";
+  assert.equal(Buffer.byteLength(first), 10238);
+  await file("exact.v4", first + tail);
+  await page.waitForFunction(() => document.querySelector("#filename").textContent === "exact.v4");
+  await ready();
+  await click("#trace");
+  await ready();
+  const previous = await copyReport(page, "json");
+  assert.equal(JSON.parse(previous).traces[0].outcome.verdict, "DROP");
+  for (const [name, rules, message] of [
+    ["bare.v4", "# hidden\r-A INPUT -j ACCEPT", "单独的 CR"],
+    ["nul.v4", "# hidden\0" + tail, "NUL"],
+    ["invalid.v4", Buffer.concat([Buffer.from([0x23, 0xff]), Buffer.from(tail)]), "有效的 UTF-8"],
+  ]) {
+    await file(name, rules);
+    await page.waitForFunction(expected =>
+      document.querySelector("#toast:not([hidden])")?.textContent.includes(expected), message);
+    assert.equal(await page.textContent("#filename"), "exact.v4");
+    assert.equal(await page.inputValue("#rules"), first + tail.replaceAll("\r\n", "\n"));
+    assert.equal(await page.textContent("#state"), "分析完成");
+    assert.equal(await page.textContent("#verdict"), "DROP");
+    assert.equal(await copyReport(page, "json"), previous);
+  }
+  for (const selector of ["#rules", "#leftRules", "#rightRules"]) {
+    const blocked = await page.locator(selector).evaluate(input => {
+      const result = [];
+      for (const type of ["paste", "drop"]) {
+        for (const ending of ["\r", "\r\n", "\n"]) {
+          const data = new DataTransfer();
+          data.setData("text/plain", "# hidden" + ending + "-A INPUT -j ACCEPT");
+          const event = type === "paste"
+            ? new ClipboardEvent(type, {cancelable:true, clipboardData:data})
+            : new DragEvent(type, {cancelable:true, dataTransfer:data});
+          result.push(!input.dispatchEvent(event));
+        }
+      }
+      return result;
+    });
+    assert.deepEqual(blocked, [true, false, false, true, false, false]);
+  }
+  await file("over.v4", first + "x" + tail);
+  await page.waitForSelector("#state.failed");
+  assert.match(await page.textContent("#findings"), /10238 个 UTF-8 字节/);
+  assert(await page.isDisabled("#copy"));
+  console.log("PASS rule imports: BOM, byte limits, CRLF, bare CR, NUL, invalid UTF-8 and report retention");
+
+  // A delayed read must not replace a newer import, example or manual edit.
   await page.evaluate(() => {
     const read = File.prototype.arrayBuffer;
     File.prototype.arrayBuffer = function() {
@@ -222,11 +273,7 @@ async function checkFw008Grouping(page, download) {
   assert.match(summary, /22\/SSH/);
   assert.equal(await page.locator(".finding.child").first().isVisible(), false);
 
-  // Capture both complete reports before expanding. The previous test
-  // deliberately denied clipboard permission, so restore the test clipboard.
-  await page.evaluate(() => {
-    navigator.clipboard.writeText = async value => { window.copiedReport = value; };
-  });
+  // Capture both complete reports before expanding.
   const jsonText = await copy("json");
   const sarifText = await save("sarif");
 

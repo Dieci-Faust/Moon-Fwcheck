@@ -124,15 +124,20 @@ fn parse_rules(
 
 ///|
 fn checked_rules(raw : String) -> String raise RequestError {
-  guard @utf8.encode(raw).length() <= 256 * 1024 else {
+  let bytes = @utf8.encode(raw)
+  guard bytes.length() <= 256 * 1024 else {
     raise Invalid("规则文件不能超过 256 KiB")
   }
-  let rules = raw.strip_prefix("\u{FEFF}").unwrap_or(raw[:]).to_owned()
-  match @terminal.check_input(rules, max_lines=2000) {
+  match @terminal.check_input(bytes, max_lines=2000) {
     Some(TooManyLines) => raise Invalid("规则不能超过 2000 行")
-    Some(LineTooLong) => raise Invalid("单行不能超过 16384 个字符")
+    Some(LineTooLong) =>
+      raise Invalid("单行不能超过 10238 个 UTF-8 字节")
+    Some(BareCr) =>
+      raise Invalid(
+        "规则中含有单独的 CR，请改用 LF 或 CRLF 换行",
+      )
     Some(ContainsNul) => raise Invalid("规则中不能包含 NUL 字符")
-    None => rules
+    None => raw.strip_prefix("\u{FEFF}").unwrap_or(raw[:]).to_owned()
   }
 }
 

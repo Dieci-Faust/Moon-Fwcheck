@@ -16,6 +16,8 @@ pub fn is_decimal(@json.Json) -> Bool
 
 pub fn parse_queries(String, Bool, max_packets~ : Int32) -> Array[Query] raise CompareError
 
+pub fn parse_query(@json.Json, Bool) -> Query raise CompareError
+
 pub fn queries_from_json(@json.Json, Bool, max_packets~ : Int32) -> Array[Query] raise CompareError
 
 pub fn select_table(@moon_fwcheck.PolicyFile, String, Int32?) -> Selection?
@@ -59,6 +61,10 @@ pub struct Selection {
   // private fields
 }
 pub fn Selection::trace(Self, Query) -> @moon_fwcheck.TraceResult
+
+type TraceEnvelope
+pub fn TraceEnvelope::json() -> Self raise CompareError
+pub fn TraceEnvelope::json_trace(Self, @moon_fwcheck.TraceResult) -> StringView raise CompareError
 
 // Type aliases
 

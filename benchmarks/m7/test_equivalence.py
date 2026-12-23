@@ -8,6 +8,14 @@ from check_equivalence import BASELINES, ROOT, build, compare, export_baseline
 
 
 class EquivalenceTest(unittest.TestCase):
+    def test_head_cli_export(self):
+        # Building in the checkout would hide a missing internal package
+        # in the source archive used for the Native comparison.
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(tmp)
+            export_baseline(source, "HEAD")
+            build(source, "HEAD")
+
     def test_changed_sarif_driver(self):
         commit = BASELINES["v0.1.0"]
         output = ROOT / "_build"

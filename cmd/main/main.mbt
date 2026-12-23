@@ -2,6 +2,7 @@
 priv enum InputKind {
   Rules
   Packets
+  Requirements
 }
 
 ///|
@@ -10,6 +11,7 @@ async fn read_input(reader : &@io.BinaryReader, kind : InputKind) -> String {
   let (label, mib) = match kind {
     Rules => ("policy", 4)
     Packets => ("packet list", 1)
+    Requirements => ("requirement list", 1)
   }
   let buf = @buffer.Buffer()
   while reader.read() is Some(chunk) {
@@ -18,20 +20,22 @@ async fn read_input(reader : &@io.BinaryReader, kind : InputKind) -> String {
     }
     buf.write_bytesview(chunk)
   }
-  let text = @utf8.decode(buf.to_bytes(), ignore_bom=true) catch {
+  let bytes = buf.to_bytes()
+  let text = @utf8.decode(bytes, ignore_bom=true) catch {
     _ => raise Invalid("expected a UTF-8 \{label}")
   }
   if kind is Rules {
-    validate_input(text)
+    validate_input(bytes)
   }
   text
 }
 
 ///|
-fn validate_input(rules : String) -> Unit raise CliError {
+fn validate_input(rules : Bytes) -> Unit raise CliError {
   match @terminal.check_input(rules, max_lines=20000) {
     Some(TooManyLines) => raise Invalid("policy exceeds 20000 lines")
-    Some(LineTooLong) => raise Invalid("policy line exceeds 16384 characters")
+    Some(LineTooLong) => raise Invalid("policy line exceeds 10238 UTF-8 bytes")
+    Some(BareCr) => raise Invalid("policy contains a bare CR. Use LF or CRLF.")
     Some(ContainsNul) => raise Invalid("policy contains NUL")
     None => ()
   }
@@ -212,12 +216,15 @@ fn parse_policy(
 ///|
 fn report_status(
   parse_errors~ : Bool,
+  violated~ : Bool = false,
   undecided~ : Bool,
   diagnostics : Array[@lib.Diagnostic],
   fail_on : @lib.Severity?,
 ) -> Int32 {
   if parse_errors {
     2
+  } else if violated {
+    4
   } else if undecided {
     3
   } else if diagnostics.any(d => meets_threshold(d.severity, fail_on)) {
@@ -323,10 +330,84 @@ fn evaluate_comparison(
 }
 
 ///|
+priv enum VerificationBatch {
+  Concrete(Array[@verify.Requirement])
+  Ranges(Array[@verify.RangeRequirement])
+}
+
+///|
+fn parse_verification(
+  opts : VerifyOptions,
+  text : String,
+) -> VerificationBatch raise CliError {
+  try {
+    if opts.ranges {
+      Ranges(@verify.parse_ranges(text, opts.ipv6, max_ranges=16))
+    } else {
+      Concrete(@verify.parse_requirements(text, opts.ipv6, max_packets=256))
+    }
+  } catch {
+    @verify.Invalid(message) => raise Invalid(message)
+  }
+}
+
+///|
+fn evaluate_verification(
+  opts : VerifyOptions,
+  rules : String,
+  requirements : VerificationBatch,
+  max_output_bytes~ : Int32 = 16 * 1024 * 1024,
+) -> (String, Int32) raise CliError {
+  let parsed = parse_policy(rules, opts.ipv6, None, allow_empty_tables=true)
+  let source_uri = file_uri(opts.file)
+  let table_index = opts.table_index
+  let max_total_steps = 50000
+  // Include the final LF written by run().
+  let max_bytes = max_output_bytes - 1
+  let report = try {
+    match requirements {
+      Concrete(batch) =>
+        @verify.evaluate(
+          parsed,
+          batch,
+          source_uri~,
+          table_index~,
+          max_total_steps~,
+          max_bytes~,
+        )
+      Ranges(batch) =>
+        @verify.evaluate_ranges(
+          parsed,
+          batch,
+          source_uri~,
+          table_index~,
+          max_total_steps~,
+          max_bytes~,
+        )
+    }
+  } catch {
+    @verify.Invalid(message) => raise Invalid(message)
+  }
+  let status = report_status(
+    parse_errors=!parsed.diagnostics.is_empty(),
+    violated=report.violated,
+    undecided=report.undecided,
+    report.diagnostics,
+    opts.fail_on,
+  )
+  (report.text, status)
+}
+
+///|
 async fn run(argv : ArrayView[String]) -> Int32 {
   let (text, code) = match parse_args(argv) {
     Display(text) => (text, 0)
     Run(opts) => evaluate(opts, load_input(opts.file, Rules))
+    Verify(opts) => {
+      let text = load_input(opts.requirements, Requirements)
+      let requirements = parse_verification(opts, text)
+      evaluate_verification(opts, load_input(opts.file, Rules), requirements)
+    }
     Compare(opts) => {
       let packets = load_input(opts.packets, Packets)
       let queries = @compare.parse_queries(packets, opts.ipv6, max_packets=256) catch {
@@ -340,18 +421,31 @@ async fn run(argv : ArrayView[String]) -> Int32 {
       )
     }
   }
-  stdout.text.write(text)
-  if !text.has_suffix("\n") {
-    stdout.text.write("\n")
-  }
+  write_output(stdout.text, text)
   code
+}
+
+///|
+async fn write_output(writer : &@io.TextWriter, text : String) -> Unit {
+  writer.write(text)
+  if !text.has_suffix("\n") {
+    writer.write("\n")
+  }
+}
+
+///|
+fn cli_message(error : CliError) -> String {
+  match error {
+    Usage(text) => text.strip_suffix("\n").unwrap_or(text[:]).to_owned()
+    Invalid(message) => escape_cli_controls(message)
+  }
 }
 
 ///|
 async fn main {
   let status = run(@env.args()[1:]) catch {
-    Invalid(message) => {
-      eprintln("moon-fwcheck: \{escape_cli_controls(message)}")
+    CliError::_ as err => {
+      eprintln("moon-fwcheck: \{cli_message(err)}")
       2
     }
     err => {

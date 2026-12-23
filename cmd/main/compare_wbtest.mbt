@@ -37,21 +37,27 @@ test "compare requires three inputs and at most one stream" {
 }
 
 ///|
-async test "packet lists have an independent byte limit before decoding" {
+async test "packet and requirement lists count the BOM toward the byte limit" {
   let full = @utf8.encode("\u{feff}[]" + " ".repeat(1024 * 1024 - 5))
-  let ok = @io.MemoryReader() <| writer => { writer.write(full) }
-  defer ok.close()
-  assert_true(read_input(ok, Packets).has_prefix("[]"))
-  let over = @io.MemoryReader() <| writer => {
-    writer.write(full)
-    writer.write(b" ")
+  for
+    (kind, label) in [
+      (Packets, "packet list"),
+      (Requirements, "requirement list"),
+    ] {
+    let ok = @io.MemoryReader() <| writer => { writer.write(full) }
+    defer ok.close()
+    assert_true(read_input(ok, kind).has_prefix("[]"))
+    let over = @io.MemoryReader() <| writer => {
+      writer.write(full)
+      writer.write(b" ")
+    }
+    defer over.close()
+    let result = read_input(over, kind) catch {
+      Invalid(message) => message
+      error => raise error
+    }
+    assert_eq(result, "\{label} exceeds 1 MiB")
   }
-  defer over.close()
-  let result = read_input(over, Packets) catch {
-    Invalid(message) => message
-    error => raise error
-  }
-  assert_eq(result, "packet list exceeds 1 MiB")
 }
 
 ///|

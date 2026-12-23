@@ -308,6 +308,22 @@ for (const example of examples) {
   button.onclick = () => { closeMenus(); load(name, samples[name], example); };
   $("samples").append(button);
 }
+// Textareas silently convert a bare CR into LF. Reject it while we still
+// have the original file or the plain text provided by the browser.
+function rejectBareCR(source) {
+  if (!/\r(?!\n)/.test(source)) return false;
+  toast("规则中含有单独的 CR，请改用 LF 或 CRLF 换行");
+  return true;
+}
+function checkRuleTransfer(event) {
+  const transfer = event.clipboardData || event.dataTransfer;
+  if (transfer && rejectBareCR(transfer.getData("text/plain")))
+    event.preventDefault();
+}
+for (const input of document.querySelectorAll("textarea.rules")) {
+  input.addEventListener("paste", checkRuleTransfer);
+  input.addEventListener("drop", checkRuleTransfer);
+}
 async function openFile(file) {
   if (!file) return;
   clearFeedback();
@@ -316,7 +332,9 @@ async function openFile(file) {
   try {
     const bytes = await file.arrayBuffer();
     if (version !== sourceVersion) return;
-    const source = new TextDecoder("utf-8",{fatal:true}).decode(bytes);
+    // Keep the BOM for the bridge to count it once against the first line.
+    const source = new TextDecoder("utf-8",{fatal:true, ignoreBOM:true}).decode(bytes);
+    if (rejectBareCR(source)) return;
     if (source.includes("\0")) return toast("规则不能包含 NUL 字符");
     load(file.name,source);
   } catch {

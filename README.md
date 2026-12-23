@@ -4,7 +4,7 @@
 [![稳定源码 M8a.1](https://img.shields.io/badge/source-m8a.1--stable-147d70)](https://github.com/Dieci-Faust/Moon-Fwcheck/tree/m8a.1-stable)
 [![v0.1.0](https://img.shields.io/badge/release-v0.1.0-286bba)](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/tag/v0.1.0)
 
-**[打开在线工作台](https://dieci-faust.github.io/Moon-Fwcheck/)** · [快速开始](#快速开始) · [比较两版规则](#批量比较两版-filter-规则) · [报告与退出码](#如何读追踪结果) · [库调用示例](#库调用示例) · [复现测试](#复现测试与交叉验证) · [路线图与 M8b 进度](ROADMAP.md#m8b-开发进度)
+**[打开在线工作台](https://dieci-faust.github.io/Moon-Fwcheck/)** · [快速开始](#快速开始) · [比较两版规则](#批量比较两版-filter-规则) · [验证策略](#验证具体包和有限范围) · [报告与退出码](#如何读追踪结果) · [库调用示例](#库调用示例) · [复现测试](#复现测试与交叉验证) · [路线图](ROADMAP.md#m8b-开发进度)
 
 Moon-Fwcheck 用 **MoonBit** 离线检查 `iptables-save` 和 `ip6tables-save` 规则。它能定位遮蔽、冗余和冲突，逐步追踪模拟包，还能用同一批包比较两版 `filter` 规则，指出路径从哪里开始不同、最终由哪条规则裁决。规则在本地处理，不发包，不修改主机防火墙。
 
@@ -33,7 +33,7 @@ Moon-Fwcheck 用 **MoonBit** 离线检查 `iptables-save` 和 `ip6tables-save` �
 | `203.0.113.9` → SSH 22 | 第 6 行放行 | 第 3 行默认丢弃 |
 | `192.0.2.10` → SSH 22 | 第 6 行放行 | 第 8 行放行 |
 
-如果要求外部 Redis 和 SSH 必须丢弃，HTTPS 和管理网 SSH 必须放行，原规则有两项不符合，修改后四项都符合。当前 [`compare` 命令](#批量比较两版-filter-规则)报告这四个包的变化，业务预期需要自行核对。[M8b](ROADMAP.md#m8b-开发进度)计划先自动核对具体包，再验证声明的地址和端口范围。
+如果要求外部 Redis 和 SSH 必须丢弃，HTTPS 和管理网 SSH 必须放行，原规则有两项不符合，修改后四项都符合。用 [`compare`](#批量比较两版-filter-规则) 查看两版之间的变化，用开发版 [`verify`](#验证具体包和有限范围) 核对每一版是否满足要求。
 
 追踪每次只走一张表。遇到缺失的接口、连接状态或未建模的条件，页面可能显示「未裁决」。实际服务是否可达还取决于路由、地址改写和服务监听等因素。
 
@@ -81,6 +81,21 @@ moon run cmd/main -- compare examples/ai-order.v4 examples/compare/after.v4 exam
 
 每份规则独立执行下方输入限制。查询数组最多 1 MiB、1 至 256 个包，允许一个开头的 UTF-8 BOM。两侧累计最多 50,000 步，命令行报告含末尾换行最多 16 MiB。三份输入至多一份从 `-` 读取。裁决变化本身不会触发非零退出码。详见[输入、分类和报告](docs/m8a.md)与[工作台双侧回放](web/README.md#比较两版-filter-规则)。
 
+### 验证具体包和有限范围
+
+从当前开发源码运行。稳定标签 `m8a.1-stable`、下载版和在线工作台均不含此命令。下面先核对[四个具体包](examples/verify/requirements.json)，再验证[两个网段上的三条要求](examples/verify/ranges.json)。
+
+```sh
+moon run cmd/main -- verify examples/compare/after.v4 examples/verify/requirements.json
+moon run cmd/main -- verify examples/compare/after.v4 examples/verify/ranges.json --mode ranges
+```
+
+第一条命令应得到 `summary.satisfied = 4`。将文件换为 `examples/ai-order.v4`，第 1、3 个包都在第 6 行意外放行，退出码为 `4`。在 `checks[0].trace` 查看第一个反例。每条查询用 `expect` 指定 `ACCEPT`、`DROP`、`REJECT` 或 `NO_ACCEPT`。最后一项允许丢弃或显式拒绝，未裁决仍需复核。
+
+第二条命令应得到 `summary.proven = 3`。范围模式接受 CIDR 和端口闭区间，示例中三条要求覆盖 16 个组合。确定反例优先判为 `VIOLATED`，没有反例但仍有未知区域时为 `UNKNOWN`。只有整个声明范围都得到符合要求的确定裁决才返回 `PROVEN`。具体包通过只说明这些包符合要求。
+
+两种模式都只检查指定的单张 `filter` 表。先核对报告中可选的 `checks[i].assumptions`，确认默认策略和接口前提符合实际。范围模式按输入顺序共享 50,000 步，关键要求可单独验证。详见[输入限制、退出码、分区和反例回放](docs/m8b.md)。
+
 ### 报告、标准输入和构建产物
 
 ```sh
@@ -99,6 +114,7 @@ moon run cmd/main --target native -- analyze examples/dual-stack.v4
 | `analyze FILE` | 分析文件里的所有表。`-` 读取标准输入。接受 UTF-8 和可选 BOM。 |
 | `trace FILE` | 同时输出静态诊断和一条追踪。必须提供 `--src IP --dst IP --proto PROTO`。 |
 | `compare LEFT RIGHT PACKETS` | 对两份规则使用同一份[有序查询](examples/compare/packets.json)。输出两侧诊断、追踪、变化分类和首次不同位置。 |
+| `verify FILE REQUIREMENTS` | 核对一份规则与一组[预期](examples/verify/requirements.json)，只输出 JSON。默认 `--mode packets`，可改为 `--mode ranges`。用 `--table-index` 指定原文件内从 0 开始的表序号。 |
 | `--family` | 默认 `ipv4`。IPv6 规则需显式选择 `ipv6`，不会根据扩展名推断。 |
 | `--format` | `analyze`、`trace` 默认 `text`，也可选 `json` 或 `sarif`。`compare` 默认 `json`，也可选 `sarif`。报告写入 stdout，参数和读写错误写入 stderr。 |
 | `--sport`、`--dport` | TCP 和 UDP 都必须提供两个十进制端口，范围 0–65535。其他协议省略端口。协议可用名称或数字，不能用通配符。 |
@@ -117,14 +133,15 @@ moon run cmd/main --target native -- analyze examples/dual-stack.v4
 moon run cmd/main -- trace examples/docker-bridges.v4 --chain FORWARD --in-iface eth0 --out-iface br-app --src 203.0.113.9 --dst 198.51.100.20 --proto tcp --sport 42000 --dport 8080 --format json
 ```
 
-退出码按下表从上到下判定。在 CI 中检查“必须放行”时，还要核对 `verdict` 是否为 `ACCEPT`。
+退出码按下表从上到下判定。用 `trace` 检查“必须放行”时，还要核对 `verdict` 是否为 `ACCEPT`。
 
 | 退出码 | 触发条件 |
 |---|---|
 | `2` | 参数、读取、输入限制或解析错误。有解析诊断时仍输出报告 |
-| `3` | 追踪未得出确定裁决，例如上面的 Docker 样例 |
+| `4` | 仅 `verify`，至少有一项确定违反预期 |
+| `3` | 追踪未得出确定裁决，或范围验证仍有未知区域 |
 | `1` | 静态发现达到 `--fail-on` 阈值 |
-| `0` | 其他情况，包括确定的 `ACCEPT`、`DROP` 和 `REJECT` |
+| `0` | 其余情况。`verify` 的要求均符合。单包 `trace` 的确定裁决可以是 `ACCEPT`、`DROP` 或 `REJECT` |
 
 ### 输入约定与限制
 
@@ -134,7 +151,9 @@ moon run cmd/main -- trace examples/docker-bridges.v4 --chain FORWARD --in-iface
 
 **表与默认策略**　正式表要有 `COMMIT`，被规则使用的内置链要声明默认策略。裸片段自动建立的内置链默认 `ACCEPT`，请勿将这一假设当成主机的实际策略。跳转参数使用空格分隔，如 `-j ACCEPT`。不完整表、同名表、缺省策略与未建模条件的处理见 [审计报告](docs/m5-audit.md)。
 
-CLI 每份规则最多 4 MiB、20000 行，单行最多 16384 个 Unicode 码点。空输入、NUL 和无效 UTF-8 均被拒绝。表名、链名、跳转目标、接口名及未建模的模块和选项名最多 128 个码点，不接受控制字符和空白。追踪查询中的表、链和接口名也会校验。
+开发版 CLI 每份规则最多 4 MiB、20,000 行，拒绝空输入。CLI 和工作台均按 UTF-8 字节计算物理行正文，单行最多 10,238 字节。首行计入可选 BOM，行尾 LF 或 CRLF 不计。拒绝孤立 CR、NUL 和无效 UTF-8。表名、链名、跳转目标、接口名及未建模的模块和选项名最多 128 个码点，不接受控制字符和空白。追踪查询中的表、链和接口名也会校验。
+
+这些检查用于防止同一文件被不同读取器拆成不同的规则。直接调用根包解析函数的应用需自行校验原始字节。外部工具对 BOM 和 CRLF 的支持可能不同，交换文件时建议使用无 BOM 的 UTF-8 和 LF。见[输入差异复测](docs/m8b-retest.md)。
 
 Text、JSON 和 SARIF 单份报告按 UTF-8 计算，最多 16 MiB。超限时请缩小输入或查询范围。SARIF 另有重复引用来源 URI 的 16 MiB 合计上限，触发该限制时可改用较短的相对路径或 JSON。
 
@@ -200,6 +219,7 @@ let report = @moon_fwcheck.render_report(
 | 跨链匹配 | [匹配与范围拆分](flow_match.mbt) · [逐条执行](flow_step.mbt) | 直接 `ACCEPT` 和进入子链的 `JUMP`、`GOTO` 共用接口、目的地址、协议和端口的求交逻辑。单独的 `+` 匹配空前缀 |
 | 返回与放行 | [链状态](flow_state.mbt) · [调用与返回](flow_calls.mbt) · [放行证据](flow_accept.mbt) · [入口审计](entry_audit.mbt) | 先处理确定路径，再处理可能路径。保留来源行、条件和端口范围。达到[预算](flow_budget.mbt)上限时明确提示复核 |
 | 追踪与报告 | [单包追踪](trace.mbt) · [报告](report.mbt) · [工作台](web/app.js) | 追踪按选中的表定位。工作台统一处理 Worker 完成、失败和取消，导出错误不会改写上一次分析结果 |
+| 预期与范围 | [逐包判定](internal/verify/verify.mbt) · [分区](internal/verify/partition.mbt) · [范围判定](internal/verify/range.mbt) | 保留未裁决和未覆盖的区间。已知反例必须能重放，优先于未知结果 |
 
 查遮蔽和冗余时，`FW001`、`FW002` 使用完整索引。查冲突时，`FW003` 只查相反裁决。长链可能根据地址和端口分布切换索引轴。[基准报告](benchmarks/m7/review.md)区分候选访问和完整比较次数。
 
@@ -222,6 +242,9 @@ moon coverage analyze -- -f full_summary
 python3 scripts/check_examples.py
 python3 scripts/check_m8a.py --release
 python3 scripts/check_m8a.py --target native --release
+python3 scripts/check_m8b.py --release
+python3 scripts/check_m8b.py --target native --release
+python3 scripts/check_m8b_mutations.py
 python3 benchmarks/m7/check_boundaries.py
 python3 benchmarks/m7/check_measurements.py
 python3 scripts/check_source.py
@@ -239,6 +262,8 @@ python3 benchmarks/m7/check_dense.py
 `--target all` 测试需要 Node.js 和本机 C 工具链。库覆盖 Wasm、Wasm GC、JS、Native，文件 CLI 支持 Wasm 和 Native。脚本使用 Python 3.10+ 标准库，Windows 可把 `python3` 替换为 `py -3`。脚本自动构建一次并直接调用产物。
 
 [场景回放](scripts/check_examples.py) 检查五份文件、七条示例路径、12 次规则修改对照、三种报告和进程退出码。[交叉验证](scripts/crosscheck.py) 先生成规则模型，再分别交给 Python 参考实现与 MoonBit CLI。`--cases` 是每个地址族的策略数，`--packets` 是每套策略附加的随机查询数，另有定向查询。默认种子覆盖 8 套策略、52 条追踪和 `FW001`–`FW008`。失败时输出种子、地址族、序号、数据包和规则文本。参考模型只覆盖生成子集，详细边界见 [审计报告](docs/m5-audit.md)。
+
+改动单表验证后，用[反向检验脚本](scripts/check_m8b_mutations.py)在临时副本中复测 14 项错误，检查选表、入口、追踪、范围覆盖和预算边界。详见[M8b 验收](docs/m8b.md#本地验收)。
 
 改动跨链逻辑后，可用下面的命令跑两组定向变异和扩展报告对照。工作台变异需要先按[浏览器验证说明](web/README.md#验证)配置 Playwright 和 Chrome。
 
@@ -258,7 +283,9 @@ python3 benchmarks/m7/check_web_mutations.py
 | M6.5 · 已验收 | [根包拆分](docs/adr-001-architecture-split.md)保留原导入路径和公开接口。[双网桥](examples/docker-bridges.v4#L14-L17)的两条同类 `FW008` 在页面合并显示，展开后可分别定位，导出保留原始证据 |
 | [M7](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/7) · 已验收 | `38538ef` 通过[三平台检查和 Pages 部署](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/51109650997)。已修正[接口通配与混合端口提示](benchmarks/m7/review.md#跨厂商复核与修复)，补齐协议名、IPv6 点分尾部和 [JS、Native 三版本复测](benchmarks/m7/review.md#三版本复测) |
 | M8a、M8a.1 · 稳定基线 | [批量对比](docs/m8a.md)支持双侧回放、首次差异定位、JSON 和 SARIF 导出。M8a.1 修复了高亮错位，降低了大报告的内存占用。[验收脚本](scripts/check_m8a.py)覆盖 11 组双版输入 |
-| [M8b · Issue #15](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/15) · 已规划 | [开发进度与验收标准](ROADMAP.md#m8b-开发进度)从 MoonBit 单包预期校验开始，后续交付命令行报告、有限范围验证和独立对照。尚未实现 |
+| [M8b · Issue #15](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/15) · 开发中 | [具体包校验和有限范围验证](docs/m8b.md)已在开发源码实现。前三项通过本地验收，第四项仍待[远端检查与部署](ROADMAP.md#m8b-开发进度) |
+
+**后续方向**　主仓优先完成 M8b，再评估 `v0.2.0` 发布和独立的多表追踪入口。nftables 与 Kubernetes NetworkPolicy 计划分别评估为独立的 MoonBit 项目。见[路线图](ROADMAP.md)和[生态边界与外部参考](docs/ecosystem.md)。这些能力尚未交付。
 
 <details>
 <summary>历史任务与回归基线</summary>

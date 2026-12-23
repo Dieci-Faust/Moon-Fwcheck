@@ -21,6 +21,45 @@ test "help and version do not require policy input" {
 }
 
 ///|
+async test "stdout writes a single final LF" {
+  for text in ["{\"value\":\"月\"}", "{\"value\":\"月\"}\n"] {
+    let output = @io.MemoryReader() <| writer => {
+      write_output(@io.Utf8Writer(writer), text)
+    }
+    defer output.close()
+    assert_eq(output.read_all(), @utf8.encode("{\"value\":\"月\"}\n"))
+  }
+}
+
+///|
+test "usage preserves argparse line breaks and escapes untrusted diagnostics" {
+  for args in [["verify", "f"], ["verify", "f", "q", "--wrong"]] {
+    let message = try {
+      ignore(parse_args(args))
+      ""
+    } catch {
+      err => cli_message(err)
+    }
+    assert_true(message.contains("\n\nUsage: moon-fwcheck verify "))
+    assert_true(message.contains("\nOptions:\n"))
+    assert_false(message.has_suffix("\n"))
+  }
+  for arg in ["a\nb", "a\rb", "a\u{1b}b", "a\u{202e}b"] {
+    let message = try {
+      ignore(parse_args(["verify", arg]))
+      ""
+    } catch {
+      err => cli_message(err)
+    }
+    assert_eq(message, "control characters in arguments are not supported")
+  }
+  assert_eq(
+    cli_message(Invalid("field\n\r\u{1b}\u{202e}月")),
+    "field\\u{a}\\u{d}\\u{1b}\\u{202e}月",
+  )
+}
+
+///|
 test "reject missing, conflicting, invalid and ignored CLI arguments" {
   let prefix = tcp_args[:6]
   for
@@ -62,6 +101,9 @@ test "reject missing, conflicting, invalid and ignored CLI arguments" {
 
 ///|
 test "valid packet boundaries and optional interface and chain arguments" {
+  let dashed = options([..tcp_args, "--in-iface=-eth0", "--out-iface=-br0"])
+  assert_eq(dashed.query.unwrap().packet.in_iface, Some("-eth0"))
+  assert_eq(dashed.query.unwrap().packet.out_iface, Some("-br0"))
   let opts = options(
     [
       ..tcp_args, "--in-iface", "lan0", "--out-iface", "eth0", "--chain", "FORWARD",
@@ -119,26 +161,60 @@ test "status precedence keeps malformed and uncertain reports available" {
 }
 
 ///|
-test "policy input counts physical lines and Unicode characters" {
-  validate_input("🧱".repeat(16384))
-  validate_input("A\r\n".repeat(20000))
+test "policy input counts physical lines and UTF-8 bytes" {
+  let full = "x".repeat(10238)
+  let chinese = "#" + "月".repeat(3412) + "x"
+  let emoji = "#🧱".repeat(2047) + "   "
+  let long = "policy line exceeds 10238 UTF-8 bytes"
+  let bare = "policy contains a bare CR. Use LF or CRLF."
+  for line in [full, chinese, emoji] {
+    assert_eq(@utf8.encode(line).length(), 10238)
+    validate_input(@utf8.encode(line + "\r\n" + line + "\n" + line))
+  }
+  validate_input(@utf8.encode("A\r\n".repeat(20000)))
+  validate_input(@utf8.encode("\r\n".repeat(20000)))
   for
     (bad, expected) in [
       ("\u0000", "policy contains NUL"),
-      ("x".repeat(16384) + "\u0000", "policy contains NUL"),
-      ("x".repeat(16385), "policy line exceeds 16384 characters"),
-      ("🧱".repeat(16385), "policy line exceeds 16384 characters"),
+      (full + "\u0000", "policy contains NUL"),
+      (full + "x", long),
+      ("\n" + chinese + "x\r\n", long),
+      (emoji + "x\n", long),
+      ("# note\r-A INPUT -j DROP\n", bare),
+      ("\r\r\n", bare),
+      (full + "\r", bare),
       ("\n".repeat(20001), "policy exceeds 20000 lines"),
-      ("\r".repeat(20001), "policy exceeds 20000 lines"),
       ("\r\n".repeat(20000) + "\u0000", "policy exceeds 20000 lines"),
     ] {
     let message = try {
-      validate_input(bad)
+      validate_input(@utf8.encode(bad))
       ""
     } catch {
       Invalid(message) => message
+      err => raise err
     }
     assert_eq(message, expected)
+  }
+}
+
+///|
+async test "rule reads include BOM bytes in the first line before stripping one BOM" {
+  let first = "#" + "月".repeat(3411) + "x"
+  let rules = "\r\n*filter\r\n:INPUT DROP\r\nCOMMIT"
+  for extra in ["", "x"] {
+    let input = @io.MemoryReader() <| writer => {
+      writer.write(@utf8.encode("\u{FEFF}" + first + extra + rules))
+    }
+    defer input.close()
+    let result = read_input(input, Rules) catch {
+      Invalid(message) => message
+      err => raise err
+    }
+    if extra.is_empty() {
+      assert_eq(result, first + rules)
+    } else {
+      assert_eq(result, "policy line exceeds 10238 UTF-8 bytes")
+    }
   }
 }
 
@@ -195,6 +271,7 @@ test "oversized identifiers and repeated SARIF paths fail before rendering" {
     ""
   } catch {
     Invalid(message) => message
+    err => raise err
   }
   assert_true(message.contains("limited to 128 characters"))
   for

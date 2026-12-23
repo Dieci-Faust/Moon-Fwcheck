@@ -2,7 +2,7 @@
 package "Dieci-Faust/moon_fwcheck/internal/terminal"
 
 // Values
-pub fn check_input(String, max_lines~ : Int32) -> InputIssue?
+pub fn check_input(Bytes, max_lines~ : Int32) -> InputIssue?
 
 pub fn check_name(String) -> NameIssue?
 
@@ -14,6 +14,7 @@ pub fn is_control(Char) -> Bool
 pub enum InputIssue {
   TooManyLines
   LineTooLong
+  BareCr
   ContainsNul
 }
 

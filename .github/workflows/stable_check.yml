@@ -30,6 +30,10 @@ jobs:
       - name: Install MoonBit toolchain
         uses: moonbit-community/setup-moonbit@04293a8a813bfd4b6c2fce22701b52ae1050d100
 
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
       - name: moon version
         run: |
           moon version --all
@@ -37,11 +41,18 @@ jobs:
       - name: moon check
         run: moon check --target all --deny-warn
 
+      - name: Check the committed v0.1.0 root interface before regeneration
+        if: runner.os == 'Linux'
+        run: git diff --exit-code a91052c93dd3eb0881a28e608c5b683d1f0d1899 HEAD -- pkg.generated.mbti
+
       - name: Check generated interfaces and formatting
+        shell: bash
         run: |
+          # RC3 may update the generated banners during other moon commands.
           moon info
           moon fmt
-          git diff --exit-code
+          python scripts/check_interfaces.py
+          git diff --exit-code -- . ':(exclude)*.mbti'
 
       - name: moon test
         run: |
@@ -76,16 +87,21 @@ jobs:
           python3 scripts/check_m8a.py --target native --release
           python3 scripts/crosscheck.py --target native --release
 
+      - name: Test M8b mutation verdicts
+        run: python scripts/test_m8b_mutations.py
+
+      - name: Verify packet and range expectations on Native and Wasm
+        run: python scripts/check_m8b.py --target native --release
+
       - name: Check MoonBit and browser mutation verdicts
         if: runner.os == 'Linux'
         run: |
           python3 benchmarks/m7/test_mutations.py
           python3 benchmarks/m7/test_web_mutations.py
 
-      - name: Check the v0.1.0 interface, source consumer and private JS probe
+      - name: Check source consumer and private JS probe
         if: runner.os == 'Linux'
         run: |
-          git diff --exit-code a91052c93dd3eb0881a28e608c5b683d1f0d1899 -- pkg.generated.mbti
           python3 scripts/check_source.py
           python3 benchmarks/m7/preflight.py --current --build-only
           python3 benchmarks/m7/check_flow.py

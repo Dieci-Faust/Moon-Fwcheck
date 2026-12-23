@@ -259,19 +259,27 @@ test "bad requests never fall back to a successful analysis" {
 }
 
 ///|
-test "browser limits count CRLF once, UTF-8 bytes, and Unicode code points" {
+test "browser limits count CRLF once and use UTF-8 bytes for files and lines" {
   let lines = ":INPUT DROP\r\n" + "#\r\n".repeat(1999)
-  let wide = "#" + "🌙".repeat(16383)
-  let full = ("#" + "🌙".repeat(4095) + "  \n").repeat(16)
-  for rules in [lines, wide, full] {
+  let wide = "#" + "🌙".repeat(2559) + " "
+  let first = "#" + "月".repeat(3411) + " "
+  let full = ("#" + "🌙".repeat(2047) + "  \n").repeat(32)
+  for rules in [lines, wide, wide + "\r\n" + wide + "\n", full] {
     assert_eq(checked_rules(rules), rules)
   }
+  assert_eq(checked_rules("\u{FEFF}" + first), first)
   for
     (rules, expected) in [
       (lines + "#", "规则不能超过 2000 行"),
       (lines + "\u0000", "规则不能超过 2000 行"),
-      (wide + "a", "单行不能超过 16384 个字符"),
+      (wide + "a", "单行不能超过 10238 个 UTF-8 字节"),
+      ("\u{FEFF}" + first + "x\n", "单行不能超过 10238 个 UTF-8 字节"),
+      (
+        "#\r-A INPUT -j DROP", "规则中含有单独的 CR，请改用 LF 或 CRLF 换行",
+      ),
+      ("#\r", "规则中含有单独的 CR，请改用 LF 或 CRLF 换行"),
       (full + "#", "规则文件不能超过 256 KiB"),
+      ("\u{FEFF}" + full, "规则文件不能超过 256 KiB"),
       (":INPUT DROP\n#\u0000", "规则中不能包含 NUL 字符"),
       (wide + "\u0000", "规则中不能包含 NUL 字符"),
     ] {

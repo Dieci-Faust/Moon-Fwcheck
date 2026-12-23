@@ -6,6 +6,8 @@
 
 新增功能优先完善可独立验证的 MoonBit 核心，再按实际需要扩展界面与外围工具。语言占比仅作开发方向参考，保留有效测试和独立验证，不通过修改统计配置或堆砌代码提高占比。
 
+[生态边界与外部参考](docs/ecosystem.md)已整理到仓库中，接手无需本地简报。主仓维护 iptables 语义、稳定网络类型与唯一浏览器工作台。候选配套仓只依赖已发布的主仓公共接口，各自负责语法、语义、测试和外部对照。避免反向依赖、配套仓互相依赖或为转发少数函数拆包。首个配套项目待 M8b 验收和发布包独立安装验证后再评估。
+
 ## 每位接手者都要亲自写交接和开发日志
 
 **除非用户明确说明本次只读，每位接手任务的人或 AI 都要在交付前亲自更新本文件，并在[开发日志](docs/development-log.md)中写下自己这一轮的记录。** 只改文档、测试或 CI 也一样。只读任务保持仓库不变，直接在对话中报告结论。
@@ -29,7 +31,11 @@
 
 **M8a.1 是 M8b 开发前的稳定基线，使用带注释的 Git 标签 `m8a.1-stable` 固定。** 包含双版比较、回放与首轮审查修复，未引入 M8b 实现。标签在同一提交的三平台检查及 Pages 全部成功后创建，标签注释记录验收 SHA 和运行链接。保留该标签，后续修复另建版本。下载附件和 Mooncakes 包仍为 `v0.1.0`。
 
-**M8b 已建立[跟踪 Issue #15](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/15)，四个实现阶段均未验收。** [路线图进度表](ROADMAP.md#m8b-开发进度)与 Issue 清单对应。下一步做 M8b.1，先在 MoonBit 内用现有追踪结果区分符合、违反和未裁决。四包样例与 16 个地址端口组合已用现有命令复核，尚无自动验证命令。
+**M8b 本地进度 3/4，M8b.4 的本地复验已通过，远端待验收。** 从 `b334525` 的工作区接手，保留已有生态规划，在本地分支 `feat/m8b-verify` 推进。开发版 [`verify`](docs/m8b.md) 已实现具体包和有限范围验证。Windows 和 WSL Ubuntu 24.04 的 Native 与 Wasm 对照了 13 份具体包和 15 份范围报告。四端的 JSON 与退出码一致。详见[修复复测](docs/m8b-retest.md)与[开发日志](docs/development-log.md)。[路线图](ROADMAP.md#m8b-开发进度)按本地结果更新，远端 [Issue #15](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/15) 未改。
+
+**多厂商审计后的修复**　[原候选审计](docs/m8b-cross-audit.md)只描述旧 ZIP。修复、独立复审和复审问题处置均已完成。拒绝孤立 CR 和单行超过 10,238 个 UTF-8 字节的规则。Windows 和 WSL 分别检出 14 项定向变异与 44 项额外变异，已还原并通过正常对照。两系统调试与发布均通过 Wasm 357、Wasm GC 321、JS 332、Native 346 项。Windows 开新 PowerShell 后先执行 `& "$env:LOCALAPPDATA\Programs\MoonBit-MSVC\Enable-MoonBitMSVC.ps1"`，启用已装的用户级 MSVC x64，仅影响当前进程。
+
+**M8b 本地回滚点**　带注释的标签 `m8b-checkpoint` 固定本轮 `feat/m8b-verify` 的审计修复提交。可用 `git rev-parse 'm8b-checkpoint^{commit}'` 核对提交，或用 `git worktree add --detach ../Moon-Fwcheck-m8b m8b-checkpoint` 在独立目录恢复这版源码。若要回到开发前的稳定版本，仍使用 `m8a.1-stable`。分支与新标签均未推送，未发包。后续先看[复测与交付步骤](#下一位-ai-从这里开始)。
 
 接手时先读 [AGENTS.md](AGENTS.md)、[README](README.md) 和[最新开发日志](docs/development-log.md)。用以下命令核对基线。需要复现或恢复时，可用最后一条命令在独立工作树中检出已验收版本，保留当前目录中的开发进度。
 
@@ -42,6 +48,7 @@ git worktree add --detach ../Moon-Fwcheck-m8a1 m8a.1-stable
 
 | 用途 | 固定版本与证据 |
 |---|---|
+| M8b 规划起点 | `b33452504ff2d54be5dbbafe51b6a1a0c0d54b3d` 仅在稳定标签之后更新四份文档。[该次检查与部署](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/51233412251)通过。恢复代码时仍使用下方标签 |
 | M8b 开发前的恢复点 | [M8a.1 稳定标签](https://github.com/Dieci-Faust/Moon-Fwcheck/tree/m8a.1-stable)指向 `e2381b9be8bb52c74738c6bdb2b8ec1825eda749`。[该提交的三平台检查及 Pages 部署](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/51230903731)均成功。见[比较与验收说明](docs/m8a.md) |
 | 增量修复与 M8a 方案 | `1ec35391cd29c556bc2f1fcd0c9ae3a84bce02fd` 的 [Windows、macOS、Linux 和 Pages](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/51215698802) 均为 `success`。新增的两个 Linux 验收步骤均通过。后续提交另按上方清单核验 |
 | 增量审查 | [`c09b818` 的检查和部署](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/51113829659)在本轮修复之前。工作台恢复、Native 比较器和 CI 变更的复现见[修复记录](docs/audit-c09b818.md) |
@@ -64,6 +71,26 @@ git worktree add --detach ../Moon-Fwcheck-m8a1 m8a.1-stable
 
 - **M8a.1 命令行**　[路径转换](cmd/main/main.mbt)按主机分隔符处理文件名。POSIX 的反斜线编码为 `%5C`，Windows 扩展长度路径保留盘符和 UNC 主机名。双版报告的 16 MiB 限额包含末尾换行。[路径测试](cmd/main/main_wbtest.mbt)和[字节边界测试](cmd/main/compare_wbtest.mbt)可用 `moon test cmd/main` 复核。
 
+- **M8b.1 判定与 M8b.2 输入**　[验证器](internal/verify/verify.mbt)只从规则裁决和默认策略读取结果，区分单包 `StepLimit` 和整批超限。[最小回归](internal/verify/minimal_wbtest.mbt)固定了禁止放行与必须丢弃的差别，五项反向变异均已检出。[要求解析](internal/verify/input.mbt)先取出 `expect`，再复用 [M8a 单包校验](internal/compare/input.mbt)。后续改动时保留 `compare` 对额外字段的拒绝。
+
+- **M8b.3 范围划分**　[分区器](internal/verify/partition.mbt)已修复 F3、P2-05。按整条要求排除确定不匹配的协议、接口、地址和端口，保留可能未裁决的切点。跳转只有在可能进入目标时才收集子链切点，确定结束当前链时停止扫描。实际追踪仍执行原表。[路径和预算回归](internal/verify/range_wbtest.mbt)保留接口未知、取反、跳过规则的步数及共享预算的两种顺序。[几何](internal/verify/partition_wbtest.mbt)与[报告](internal/verify/report_wbtest.mbt)核对四轴覆盖、IPv6 端点、顶层键和两类预算原因。Windows Wasm 与 Native 的 24,960 点对照一致。扩展追踪器时同步核对字段歧义、返回和跳转语义。分区器没有沿每条调用路径继续缩小要求范围，仍可能保留多余切点。
+
+- **M8b 独立验收**　[进程验收](scripts/check_m8b.py)对照 13 份具体包、15 份范围报告和 34 次范围回放。Windows Native 与 Wasm 发布版的 28 份报告和退出码一致，WSL RC3 Wasm 亦通过。保留显式选表的全文件诊断、第二张同名表的序号和停止原因、`assumptions` 的触发条件与顺序。[范围对照](scripts/check_m8b_ranges.py)逐点检查小范围互斥与覆盖，对 IPv6 `/63` 断言两段 `/64` 的完整区间和四个端点，回放所有违反分区并抽查其余路径。若修改序列化格式，一并调整 16 MiB 见证的填充长度，确认含末尾 LF 恰好达标和多一字节拒绝。
+
+- **M8b 命令与范围输入**　[`verify FILE REQUIREMENTS`](cmd/main/args.mbt) 默认核对至多 256 个具体包，显式 `--mode ranges` 时接受至多 16 项[范围要求](internal/verify/range_input.mbt)。[入口测试](cmd/main/verify_wbtest.mbt)保留退出码顺序 `2 → 4 → 3 → 1 → 0` 与输出字节边界。后续如增加依赖根包的 CLI 内部包，同步更新[探针导出清单](benchmarks/m7/check_equivalence.py)中的 `CLI_HELPERS`，复跑 [Native 库探针](benchmarks/m7/native.py)。
+
+- **M8b 命令回归**　[入口测试](cmd/main/verify_wbtest.mbt)已覆盖 `FORWARD`、误选 `nat`、未选表的解析错误、符合分区的追踪步骤、256/257 项和具体包 50,000/50,001 步边界。[命令行输出](cmd/main/main_wbtest.mbt)保留单个末尾 LF、用法换行和不可信文本转义。Windows Wasm 与 Native 调试和发布各通过 25 项。
+
+- **M8b 输入复核**　[共用检查](internal/terminal/input.mbt)按原始字节拒绝孤立 CR 和单行超过 10,238 个 UTF-8 字节的规则，首行计入 BOM，行尾 LF 或 CRLF 不计。[工作台](web/app.js)在文本框归一化换行前检查导入文件和浏览器提供的粘贴、拖放文本。根包直接解析保持原行为。Windows 双后端已复核 20 组规则的两种验证模式，离线 Chrome 已通过[浏览器回归](scripts/test_web.cjs)。后续跨平台复测保留[长注释和临界字节样本](benchmarks/m7/check_boundaries.py)。
+
+- **M8b 工作台样例**　[正式构建](scripts/build_web.py)和 [M7 变异](benchmarks/m7/check_web_mutations.py)共用样例读取函数，按原始字节校验，保留 BOM、行尾空格和制表符。Windows 已通过[样例与判定器测试](benchmarks/m7/test_web_mutations.py) 9 项及离线 Chrome 回归，10 项浏览器变异均在指定断言检出。后续调整输入限额时同步核对 [MoonBit 桥](cmd/web/bridge.mbt)和样例读取函数，保留拒绝无效 UTF-8、NUL 或孤立 CR 后仍能导出原报告的检查。
+
+- **M8b 审计修复**　[定向变异](scripts/check_m8b_mutations.py)由 8/14 提升至 14/14，Windows 和 WSL 上均使用 Wasm。两组双栈样本共 236,160 个组合，裁剪前后逐点结果一致。只含无关 UDP 规则或未引用链的两条专项回归，各用一个分区证明符合。保留真正需要 257 个分区时的 `regionLimit`。
+
+- **M8b 变异判定复核**　[预算对照](scripts/check_m8b.py)逐项核对表、链、代表包、停止位置和全部步骤，包括奇数端口对应的 LOG 命中。[变异脚本](scripts/check_m8b_mutations.py)只接受指定模块、文件和完整用例名下已核实的断言内容及差异。Windows RC1 与 WSL RC3 分别通过 [11 项判定单测](scripts/test_m8b_mutations.py)和 14/14 项 Wasm 变异。改用例名或升级 SDK 时，先在独立副本核实真实失败输出，再调整预期。
+
+- **M8b F4 追踪性能**　[追踪器](trace.mbt)在一次追踪内复用已找到的目标链。前 32 个不同目标按名称逆序查找，再遇到新目标才建整表索引。入口仍取首个同名项，跳转仍取最后一项。[回归](trace_entry_test.mbt)覆盖调用间修改链数组、深层跳转与停止位置。Windows 上 19,000 条未引用链、4,096 个双跳分区已复测。超过 32 个不同目标的路径仍可能逐包建索引，后续评估时保留阈值两侧样本。
+
 ## 第一次运行
 
 从仓库根目录执行。需要 MoonBit、Git、Python 3.10+，JS 探针还用到 Node.js。下文用 `python3` 表示本机可用的解释器，Windows 先确认它能打印版本号。若只有 `py` 启动器且 `py -3 --version` 失败，改用实际安装的 Python 可执行文件。历史对照需要相应的提交对象，浅克隆缺对象时先补齐对应历史。
@@ -79,9 +106,9 @@ moon check --target all --deny-warn
 moon test
 ```
 
-比较基线之后的改动时，先看 `git log --oneline m8a.1-stable..HEAD`，再检查未提交的文件。执行 `python3 scripts/check_m8a.py --release` 核对单包参考结果和批量命令。
+比较基线之后的改动时，先看 `git log --oneline m8a.1-stable..HEAD`，再检查未提交的文件。执行 `python3 scripts/check_m8a.py --release` 核对单包参考结果和批量命令。 再跑 `python3 scripts/check_m8b.py --release` 复核预期判定和分区。
 
-## M8a.1 验收与下一步
+## M8a.1 基线验收
 
 用 [M8a 样例](docs/m8a.md#第一组验收)从源码复跑。管理网 SSH 的首次差异在第 6 行，右侧最终命中第 8 行。若第 6 行只改了行号或仍匹配所测 HTTPS 包，路径应相同。Docker 连接状态未知仍未裁决，不得默认成 `NEW`。
 
@@ -96,7 +123,19 @@ python3 scripts/check_web.py
 - [双侧对照](scripts/check_m8a.py)含 11 组输入。Native 和 JS 各有 22 份报告与 Wasm 一致，保留 URI 和表序号。单版桥接 34 份报告通过。原有 136 项变异和本次另外注入的 4 项双版错误均检出。根包及两命令入口接口不变，新包见 [internal/compare](internal/compare/pkg.generated.mbti)。
 - [查询校验](internal/compare/input.mbt)依赖 `preserve_number_repr=true` 检查原始十进制数字。工作台支持原始查询文本开头的一个 BOM。[双版来源](cmd/web/compare.mbt)要求已编码的 ASCII URI 引用，错误转义在追踪前拒绝。
 - [报告组装](internal/compare/report.mbt)分段写入，校验完整输出大小后才交付。复用单版紧凑报告的数组边界，调整 [report.mbt](report.mbt) 时复查[转义、步骤顺序与大小边界](internal/compare/report_wbtest.mbt)。仍需在内存中保留整批追踪及最终字符串。满步数 SARIF 的 Windows 进程峰值工作集中位数为 Wasm CLI 97.6 MiB、Node 运行 JS 桥 148.4 MiB，输入与对照方法见[本轮日志](docs/development-log.md)。
-- **后续建议**　从包含本轮规划的检出单独开 M8b 开发分支，保留 `m8a.1-stable` 作为行为对照。按[第一轮验收](ROADMAP.md#第一轮验收)核对三版规则，保留 `compare` 的查询格式和退出码。当前只做离线模拟，未测试真实内核。后续推送按当次授权执行，按新 SHA 检查三平台和 Pages。
+
+## 下一位 AI 从这里开始
+
+先核对当前分支和未提交文件，再读 [M8b 输入、报告和反例回放](docs/m8b.md)。不要把规划提交 `b334525` 的远端检查当成开发版验收。后续新增里程碑继续先写明支持范围、独立依据、接口与体积影响、最小失败用例。
+
+### M8b.4 复测与交付
+
+1. 按[检查清单](#按改动选检查)复跑。A 的[四包要求](examples/verify/requirements.json)有 2 个违反，C 全部符合。A 的[范围要求](examples/verify/ranges.json)中，第三条的 `counterexample` 为 0，`203.0.113.8:42000 → 198.51.100.20:22` 仍由第 6 行放行。C 三条均为 `PROVEN`。逐点用[独立模型](scripts/check_m8b_ranges.py)核对，范围判定不依赖静态诊断或比较报告。
+2. 保留[反例优先级](internal/verify/range.mbt)。分区与整批步数若耗尽，记录未覆盖区域。仅在完整覆盖且全部符合时给出证明。具体包模式累计超过 50,000 步则整批拒绝。验证根包接口与 `a91052c` 一致，按[体积复测](docs/m8b.md#本地验收)核对构建产物。若修改单包报告布局，同时检查[双版与验证共用的追踪片段](internal/compare/report.mbt)。
+3. 保留[复测样本和证据范围](docs/m8b-retest.md)。范围按输入顺序共享 50,000 步，重要要求可独立执行。检查报告可选的 `assumptions`，以及等号写法 `--in-iface=-eth0`。涉及分区或追踪的改动复跑双栈逐点、跨链与历史对照。改动工作流时从干净副本检查 `moon check` 产生的接口首行变化。
+4. 获得推送授权并将开发版集成到 `main` 后，检查 [CI](.github/workflows/stable_check.yml) 上远端 `main` 的准确 SHA、三平台和 Pages。按上方月赛要求附运行链接。按授权范围同步 [Issue #15](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/15)，保留讨论和未完成项。M8b.4 完成后再按[发布候选步骤](ROADMAP.md#v020-发布候选)评估版本、验包及配套项目。
+
+**工具链与兼容**　[三平台工作流](.github/workflows/stable_check.yml)按独立步骤运行判定器与进程对照。`moon check` 在 RC3 已可能改写接口首行，[接口检查](scripts/check_interfaces.py)以已提交的 HEAD 为对照。在干净检出中执行 `moon info` 和 `moon fmt` 后，运行 `python3 scripts/check_interfaces.py` 检查六份接口。保留与 `a91052c` 的根包逐字节门禁。RC1 无法指定警告 102，三处结构体声明只启用 1–99 号警告。升级最低 SDK 后复核该例外。帮助换行已修复，保留[受信用法与普通错误分开处理](cmd/main/main.mbt)。
 
 ## M7 本轮结论
 
@@ -134,6 +173,8 @@ python3 benchmarks/m7/native.py --current-ref 399d389
 
 | 范围 | 从仓库根目录执行 |
 |---|---|
+| 单表策略验证 | `python3 scripts/check_m8b.py --release` 检查具体包、范围及反例回放，`python3 scripts/check_m8b.py --target native --release` 同时对照两端的 JSON 和退出码 |
+| M8b 反向检验 | `python3 scripts/test_m8b_mutations.py` 单测判定逻辑和错误输出。另按需运行 `python3 scripts/check_m8b_mutations.py`，在临时副本逐项注入 14 个错误，核对变异前与还原后的正常结果。若 MoonBit 变更失败格式，先确认指定用例、断言和汇总信息，再更新判定逻辑 |
 | 双版本对比样例 | `python3 scripts/check_m8a.py --release`，再用 `--target native --release` 复跑。`python3 scripts/check_examples.py --release` 另查 A/B/C 的单次报告和诊断 |
 | 分析与追踪 | `python3 scripts/crosscheck.py`，再用 `--target native --release` 复跑 |
 | 索引和长链 | `python3 benchmarks/m7/check_dense.py`，再加 `--target native` 复跑。需要比较性能时运行 `python3 benchmarks/m7/preflight.py --current` |
@@ -172,7 +213,7 @@ git diff --check
 git status --short
 ```
 
-[当前 CI 配置](.github/workflows/stable_check.yml) 在 PR、推送到 `main` 或手动触发时运行。普通功能分支单独推送不会触发。Linux 已配置双基线、负例、根包接口、源码调用方、预算对照、JS 探针、浏览器验收和两套变异判定单测。Linux 还会执行 `check_boundaries.py`、Wasm 和 Native 两次 `check_m8a.py`、`test_measurements.py` 和 `check_measurements.py`。最后两项只运行比较器测试和[归档核验](benchmarks/m7/README.md#核验归档与新测量)。实际变异注入、覆盖率、扩展报告对照和完整基准计时仍需另跑。只有 `main` 的非 PR 检查全部通过后才会[部署工作台](.github/workflows/pages.yml)。
+[当前 CI 配置](.github/workflows/stable_check.yml) 在 PR、推送到 `main` 或手动触发时运行。普通功能分支单独推送不会触发。Linux 已配置双基线、负例、根包接口、源码调用方、预算对照、JS 探针、浏览器验收和两套变异判定单测。Linux 还会执行 `check_boundaries.py`、Wasm 和 Native 两次 `check_m8a.py`、Native 与 Wasm 的 `check_m8b.py` 对照、`test_measurements.py` 和 `check_measurements.py`。最后两项只运行比较器测试和[归档核验](benchmarks/m7/README.md#核验归档与新测量)。实际变异注入、覆盖率、扩展报告对照和完整基准计时仍需另跑。只有 `main` 的非 PR 检查全部通过后才会[部署工作台](.github/workflows/pages.yml)。
 
 ## 提交与复测注意事项
 

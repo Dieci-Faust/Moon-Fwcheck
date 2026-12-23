@@ -13,7 +13,7 @@ import tempfile
 import time
 from pathlib import Path
 
-from check_equivalence import BASELINES, export_baseline
+from check_equivalence import BASELINES, CLI_HELPERS, export_baseline
 from degradation import REVIEW_CASES, generate_cli_workload, resolve_commit
 from preflight import HERE, OUTPUT
 
@@ -49,7 +49,8 @@ def prepare(source, revision):
     # In this temporary export the root becomes an executable. Retire the
     # CLI package so it no longer imports an executable as a library.
     (source / "cmd/main/moon.pkg").unlink()
-    (source / "internal/compare/moon.pkg").unlink(missing_ok=True)
+    for helper in CLI_HELPERS:
+        (source / helper / "moon.pkg").unlink(missing_ok=True)
     shutil.copyfile(HERE / "native_probe.mbt", source / "native_probe.mbt")
     with (source / "moon.pkg").open("a", encoding="utf-8") as pkg:
         pkg.write("""

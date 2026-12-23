@@ -208,7 +208,32 @@ pub fn trace_packet(
   if entry.is_ipv6 != is_ipv6 {
     return finish(FamilyMismatch, entry_chain, Some(entry.span))
   }
-  let chain_index = build_chain_index(selected_table)
+  // Cache only the targets this trace follows. A fixed scan budget keeps
+  // long paths O(chains + steps) while short paths avoid a full index.
+  let mut chain_index : Map[String, Int32] = Map([])
+  let mut complete = false
+  fn resolve(target : String) -> Chain? {
+    if chain_index.get(target) is Some(i) {
+      return Some(selected_table.chains[i])
+    }
+    if complete {
+      return None
+    }
+    if chain_index.length() >= 32 {
+      chain_index = build_chain_index(selected_table)
+      complete = true
+      return chain_index.get(target).map(i => selected_table.chains[i])
+    }
+    // Like build_chain_index, use the last chain with this name.
+    for i = selected_table.chains.length() - 1; i >= 0; i = i - 1 {
+      let chain = selected_table.chains[i]
+      if chain.name == target {
+        chain_index[target] = i
+        return Some(chain)
+      }
+    }
+    None
+  }
   let callers : Array[TraceFrame] = []
   let active : Map[String, Bool] = Map([(entry_chain, true)])
   let mut frame : TraceFrame = {
@@ -265,8 +290,8 @@ pub fn trace_packet(
         if is_builtin_chain_in_table(table, target) {
           return finish(InvalidTarget(target), chain.name, Some(span))
         }
-        let next = match chain_index.get(target) {
-          Some(idx) => selected_table.chains[idx]
+        let next = match resolve(target) {
+          Some(chain) => chain
           None => {
             let outcome = if action is Jump(_) &&
               is_builtin_target_extension(target) {
