@@ -144,7 +144,6 @@ function renderFindings(report, tables = []) {
     badge.append(icon(severity), el("b", items.length), label);
     $("totals").append(badge);
   }
-  markLines(sorted);
   if (!sorted.length) container.append(el("div", "未发现已知规则问题", "empty"));
   const entries = groupFindings(sorted, tables);
   // Dense conflict reports can contain thousands of rows.
@@ -164,6 +163,7 @@ function renderFindings(report, tables = []) {
   }
   more();
   container.scrollTop = 0;
+  return sorted;
 }
 
 function drawTable(table, incomplete) {

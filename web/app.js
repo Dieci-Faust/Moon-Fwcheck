@@ -25,6 +25,47 @@ function cancel() {
   clearTimeout(job.timer);
   job = null;
 }
+// Check data used by the UI before replacing any part of the last report.
+// The bridge returns one trace only when the request included a packet.
+function validReply(data, input) {
+  const {report, tables} = data || {};
+  if (!report || !Array.isArray(tables) || data.error !== undefined) return false;
+  const text = value => typeof value === "string";
+  const list = (items, check) => Array.isArray(items) && items.every(check);
+  if (input.format === "sarif") {
+    const run = report.runs?.[0];
+    return report.version === "2.1.0" && Array.isArray(report.runs) &&
+      report.runs.length === 1 && text(run?.tool?.driver?.name) &&
+      list(run.results, r => text(r?.ruleId) && text(r.message?.text));
+  }
+  const located = item => Number.isInteger(item?.span?.line);
+  const diagnostic = d => located(d) && text(d.message) && text(d.code) &&
+    Object.hasOwn(levels, d.severity);
+  const table = t => text(t?.name) && list(t.chains, c => text(c?.name)) &&
+    list(t.edges, e => text(e?.from) && text(e.to));
+  const step = s => located(s) && text(s.chain) && text(s.event?.kind) &&
+    (s.event.kind === "endOfChain" || text(s.event.action?.kind));
+  const trace = t => {
+    const outcome = t?.outcome;
+    if (!text(outcome?.kind) || !text(outcome.message) || !text(t.stopChain)) return false;
+    const decided = outcome.kind === "ruleVerdict" || outcome.kind === "defaultPolicy";
+    if (decided ? !["ACCEPT","DROP","REJECT"].includes(outcome.verdict) : outcome.verdict !== undefined)
+      return false;
+    return list(t.steps, step);
+  };
+  return tables.every(table) && list(report.parseDiagnostics, diagnostic) &&
+    list(report.diagnostics, diagnostic) && list(report.traces, trace) &&
+    report.traces.length === (input.packet ? 1 : 0);
+}
+function requestFailed(operation, message) {
+  if (operation === "导出") return toast("导出失败：" + message);
+  failedOperation = current ? operation : "分析";
+  if (!current) {
+    $("findings").replaceChildren(el("div", message, "empty"));
+    $("graph").replaceChildren(el("div", "分析失败，暂无拓扑", "empty"));
+  }
+  toast(message);
+}
 function request(operation, input, done) {
   clearFeedback();
   cancel();
@@ -34,14 +75,27 @@ function request(operation, input, done) {
   const finish = data => {
     if (job !== task) return;
     cancel();
-    done(data && typeof data === "object" ? data : {error:"请求或报告格式无效，请检查规则格式。"});
-    renderStatus();
+    try {
+      if (typeof data?.error === "string" && data.error) {
+        requestFailed(operation, data.error);
+      } else if (!validReply(data, input)) {
+        requestFailed(operation, "请求或报告格式无效，请检查规则格式。");
+      } else {
+        done(data);
+      }
+    } catch {
+      requestFailed(operation, "无法显示报告，请重试。");
+    } finally {
+      // A successful analysis may already have started a follow-up trace.
+      renderStatus();
+    }
   };
   const unavailable = () => finish({error:"无法运行离线引擎，请用支持 Web Worker 的浏览器打开。"});
   try {
     task.worker = new Worker(workerURL);
     task.timer = setTimeout(() => finish({error:"计算超时，请缩小输入或使用命令行。"}), 10000);
     task.worker.onmessage = ({data}) => finish(data);
+    task.worker.onmessageerror = () => finish(null);
     task.worker.onerror = unavailable;
     task.worker.postMessage(input);
   } catch { unavailable(); }
@@ -51,13 +105,13 @@ function options(id, values, selected) {
   select.replaceChildren(...values.map(value => new Option(value,value)));
   if (values.includes(selected)) select.value = selected;
 }
-function displayTable(chainName) {
-  const table = current.tables[$("table").selectedIndex];
+function displayTable(chainName, result = current) {
+  const table = result.tables[$("table").selectedIndex];
   const names = table?.chains.map(c => c.name) || [];
   options("chain", names, names.includes(chainName) ? chainName : "INPUT");
-  $("table").disabled = !current.tables.length;
+  $("table").disabled = !result.tables.length;
   $("chain").disabled = !names.length;
-  drawTable(table, current.report.parseDiagnostics.length > 0);
+  drawTable(table, result.report.parseDiagnostics.length > 0);
 }
 function tableStartLine(table) {
   if (typeof table?.line === "number") return table.line;
@@ -84,6 +138,39 @@ function selectTable(tableName, targetLine) {
   select.selectedIndex = chosen;
   select.onchange();
 }
+// Hold the old nodes until the synchronous render succeeds. Reusing them on
+// failure preserves handlers, expanded groups and the selected playback step.
+function saveReportView() {
+  const panels = ["findings","totals","table","chain","graph","graphNote",
+    "steps","verdict","counter","reason"].map(id => {
+    const node = $(id);
+    const children = Array.from(node.childNodes);
+    const {scrollLeft, scrollTop, selectedIndex} = node;
+    return () => {
+      node.replaceChildren(...children);
+      if (selectedIndex !== undefined) node.selectedIndex = selectedIndex;
+      node.scrollLeft = scrollLeft;
+      node.scrollTop = scrollTop;
+    };
+  });
+  const controls = ["table","chain","expand","back","play","next"].map(id => [$(id), $(id).disabled]);
+  const hidden = ["controls","graphNote","reason"].map(id => [$(id), $(id).hidden]);
+  const verdict = $("verdict");
+  const attributes = ["title","data-result"].map(name => [name, verdict.getAttribute(name)]);
+  const line = activeLine, steps = pathSteps, index = cursor;
+  return () => {
+    pathSteps = steps;
+    cursor = index;
+    for (const restore of panels) restore();
+    for (const [node, value] of controls) node.disabled = value;
+    for (const [node, value] of hidden) node.hidden = value;
+    for (const [name, value] of attributes) {
+      if (value === null) verdict.removeAttribute(name);
+      else verdict.setAttribute(name, value);
+    }
+    highlight(line);
+  };
+}
 function analyze(withTrace, afterAnalysis) {
   const input = { rules:editor.value, family };
   const table = $("table").value, chain = $("chain").value;
@@ -100,27 +187,28 @@ function analyze(withTrace, afterAnalysis) {
   pause();
   const operation = withTrace ? "追踪" : "分析";
   request(operation, input, data => {
-    if (data.error) {
-      failedOperation = current ? operation : "分析";
-      if (!current) {
-        $("findings").replaceChildren(el("div", data.error, "empty"));
-        $("graph").replaceChildren(el("div", "分析失败，暂无拓扑", "empty"));
+    const restore = saveReportView();
+    let findings;
+    try {
+      findings = renderFindings(data.report, data.tables);
+      const names = data.tables.map(t => t.name);
+      options("table", names, names.includes(table) ? table : "filter");
+      // Preserve the inspected occurrence after refreshing the report.
+      if (new Set(names).size < names.length) {
+        for (const [i, option] of Array.from($("table").options).entries())
+          option.text = (i + 1) + " · " + names[i];
+        if (names[tableIndex] === table) $("table").selectedIndex = tableIndex;
       }
-      return toast(data.error);
+      displayTable(chain, data);
+      renderTrace(data.report.traces[0]);
+      markLines(findings);
+    } catch (error) {
+      restore();
+      markLines(current?.findings || []);
+      throw error;
     }
     failedOperation = null;
-    current = { ...data, input };
-    renderFindings(data.report, data.tables);
-    const names = data.tables.map(t => t.name);
-    options("table", names, names.includes(table) ? table : "filter");
-    // Preserve the inspected occurrence after refreshing the report.
-    if (new Set(names).size < names.length) {
-      for (const [i, option] of Array.from($("table").options).entries())
-        option.text = (i + 1) + " · " + names[i];
-      if (names[tableIndex] === table) $("table").selectedIndex = tableIndex;
-    }
-    displayTable(chain);
-    renderTrace(data.report.traces[0]);
+    current = { ...data, input, findings };
     afterAnalysis?.();
   });
 }
@@ -247,9 +335,7 @@ $("saveRules").onclick = () => download("rules." + (family === "ipv4" ? "v4" : "
 function share(format, save) {
   closeMenus();
   if (!current || job) return;
-  async function deliver({report, error}) {
-    if (error) return toast("导出失败：" + error);
-    const version = feedbackVersion;
+  async function exportReport(report, version) {
     const content = JSON.stringify(report,null,2);
     if (save) return download("moon-fwcheck." + format,content,"application/json");
     try {
@@ -260,6 +346,12 @@ function share(format, save) {
       if (version !== feedbackVersion) return;
       details("复制报告","浏览器未开放剪贴板，请按 Ctrl / ⌘ + C 复制选中的报告。",content);
     }
+  }
+  function deliver({report}) {
+    const version = feedbackVersion;
+    exportReport(report, version).catch(() => {
+      if (version === feedbackVersion) toast("导出失败：无法保存报告，请重试。");
+    });
   }
   if (format === "json") {
     clearFeedback();

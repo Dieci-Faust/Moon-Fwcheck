@@ -175,6 +175,19 @@ async function checkInteractions(page) {
   console.log("PASS keyboard navigation, delayed imports and clipboard, error recovery, duplicate tables, mobile graph and steps");
 }
 
+async function startCopy(page, format) {
+  await page.evaluate(() => { delete window.copiedReport; });
+  if (format === "json") return page.locator("#copy").click();
+  await page.locator("#formats").click();
+  await page.locator("[data-format=sarif]:not([data-save])").click();
+}
+
+async function copyReport(page, format) {
+  await startCopy(page, format);
+  await page.waitForFunction(() => typeof window.copiedReport === "string");
+  return page.evaluate(() => window.copiedReport);
+}
+
 async function checkFw008Grouping(page, download) {
   const ready = () => page.waitForSelector("#state.ready");
   const text = sel => page.locator(sel).textContent();
@@ -186,17 +199,7 @@ async function checkFw008Grouping(page, download) {
     await ready();
     assert.equal(await text("#verdict"), verdict, title);
   };
-  const startCopy = async format => {
-    await page.evaluate(() => { delete window.copiedReport; });
-    if (format === "json") return click("#copy");
-    await click("#formats");
-    await click("[data-format=sarif]:not([data-save])");
-  };
-  const copy = async format => {
-    await startCopy(format);
-    await page.waitForFunction(() => typeof window.copiedReport === "string");
-    return page.evaluate(() => window.copiedReport);
-  };
+  const copy = format => copyReport(page, format);
   const save = async format => {
     await click("#formats");
     return download("[data-format=" + format + "][data-save]");
@@ -270,7 +273,7 @@ async function checkFw008Grouping(page, download) {
       throw new Error("TEST_WORKER_FAILURE");
     };
   });
-  await startCopy("sarif");
+  await startCopy(page, "sarif");
   await page.waitForSelector("#toast:not([hidden])");
   assert.match(await text("#toast"), /^导出失败：无法运行离线引擎/);
   assert.equal(await page.evaluate(() => window.copiedReport), undefined);
@@ -593,6 +596,171 @@ async function checkFw008Grouping(page, download) {
   }
 }
 
+// Use the same offline SSH example for each retry. Fail exactly one callback
+// after it has changed the UI, so simply re-enabling buttons is insufficient.
+async function checkReportRecovery(page) {
+  const click = selector => page.locator(selector).click();
+  const text = selector => page.locator(selector).textContent();
+  const ready = () => page.waitForSelector("#state.ready");
+  const view = () => page.evaluate(() =>
+    ["totals", "findings", "graph", "steps", "counter", "verdict"].map(id =>
+      document.getElementById(id).textContent));
+  const copy = format => copyReport(page, format);
+  const checkFailure = async (operation, previous) => {
+    await page.waitForFunction(() => !job);
+    assert.equal(await text("#state"), operation + "失败");
+    assert(await page.isVisible("#state.failed"));
+    assert(await page.isVisible("#toast"));
+    assert.doesNotMatch(await text("#toast"), /SECRET_INTERNAL_STACK|TypeError/);
+    assert(await page.isEnabled("#analyze"));
+    assert(await page.isEnabled("#trace"));
+    assert.equal(await page.isEnabled("#copy"), previous);
+    assert.equal(await page.isEnabled("#formats"), previous);
+  };
+  const failRender = () => page.evaluate(() => {
+    const draw = window.renderTrace;
+    window.renderTrace = function(...args) {
+      window.renderTrace = draw;
+      draw(...args);
+      throw new Error("SECRET_INTERNAL_STACK");
+    };
+  });
+  const respondOnce = report => page.evaluate(value => {
+    const send = Worker.prototype.postMessage;
+    Worker.prototype.postMessage = function() {
+      Worker.prototype.postMessage = send;
+      setTimeout(() => this.onmessage({data:{report:value, tables:[]}}), 0);
+    };
+  }, report);
+
+  // After an edit, a trace click first needs static analysis. Keep neither
+  // partial findings nor a pending trace when that first render fails.
+  await page.fill("#rules", await page.inputValue("#rules") + "\n# edited");
+  await failRender();
+  await click("#trace");
+  await checkFailure("分析", false);
+  assert.equal(await page.locator(".finding, #graph .node, #steps button").count(), 0);
+  assert.equal(await text("#totals"), "");
+  assert.equal(await text("#verdict"), "");
+  assert(await page.isDisabled("#chain"));
+  assert(await page.isDisabled("#expand"));
+  // The last render operation also touches the editor outside the panels.
+  await page.evaluate(() => {
+    const original = window.markLines;
+    window.markLines = findings => {
+      window.markLines = original;
+      original(findings);
+      throw new Error("SECRET_INTERNAL_STACK");
+    };
+  });
+  await click("#analyze");
+  await checkFailure("分析", false);
+  assert.equal(await page.locator("#gutter [data-severity], #paint [data-severity]").count(), 0);
+  await click("#trace");
+  await page.waitForSelector("#verdict[data-result=ACCEPT]");
+  await ready();
+  assert(await page.isHidden("#toast"));
+  const before = await view();
+  const json = await copy("json"), sarif = await copy("sarif");
+  assert.equal(JSON.parse(json).traces[0].outcome.verdict, "ACCEPT");
+
+  // Static analysis would clear the trace. Both the report and the visible
+  // playback controls must revert if rendering throws after that change.
+  await click("#back");
+  const paused = await view();
+  const line = await text("#gutter .current");
+  assert.equal(await text(".node.active text"), "PUBLIC");
+  await failRender();
+  await click("#analyze");
+  await checkFailure("分析", true);
+  assert.deepEqual(await view(), paused);
+  assert.equal(await text("#gutter .current"), line);
+  assert.equal(await text(".node.active text"), "PUBLIC");
+  assert.equal(await copy("json"), json);
+  assert.equal(await copy("sarif"), sarif);
+  await click("#next");
+  assert.deepEqual(await view(), before);
+
+  // Even if a cancelled worker reports an error late, a newer trace wins.
+  await page.evaluate(() => {
+    const send = Worker.prototype.postMessage;
+    Worker.prototype.postMessage = function() {
+      Worker.prototype.postMessage = send;
+      window.finishOldTrace = () => this.onmessage({data:{error:"obsolete request"}});
+    };
+  });
+  await click("#trace");
+  await page.fill("#dport", "443");
+  await click("#trace");
+  await ready();
+  await page.evaluate(() => { window.finishOldTrace(); delete window.finishOldTrace; });
+  assert(await page.isHidden("#toast"));
+  assert.equal(await text("#steps .current small"), "L12");
+  assert.equal(JSON.parse(await copy("json")).traces[0].packet.destinationPort, 443);
+  await page.fill("#dport", "22");
+  await click("#trace");
+  await ready();
+
+  // A nominally successful worker envelope may still lack required fields.
+  const incomplete = JSON.parse(json);
+  delete incomplete.traces[0].outcome.verdict;
+  for (const bad of [{}, incomplete, {...incomplete, traces:[]}]) {
+    await respondOnce(bad);
+    await click("#trace");
+    await checkFailure("追踪", true);
+    assert.deepEqual(await view(), before);
+    assert.equal(await copy("json"), json);
+  }
+  await click("#trace");
+  await ready();
+  assert.deepEqual(await view(), before);
+
+  // A valid JSON analysis is not a SARIF result. Never copy it as one.
+  await respondOnce(JSON.parse(json));
+  await startCopy(page, "sarif");
+  await page.waitForSelector("#toast:not([hidden])");
+  assert.match(await text("#toast"), /^导出失败/);
+  assert.equal(await page.evaluate(() => window.copiedReport), undefined);
+  assert.equal(await text("#state.ready"), "分析完成");
+  assert.deepEqual(await view(), before);
+
+  // JSON goes straight to the downloader. SARIF uses another worker first.
+  for (const format of ["json", "sarif"]) {
+    await page.evaluate(() => {
+      const save = window.download;
+      window.download = () => {
+        window.download = save;
+        return Promise.reject(new Error("SECRET_INTERNAL_STACK"));
+      };
+    });
+    await click("#formats");
+    await click("[data-format=" + format + "][data-save]");
+    await page.waitForSelector("#toast:not([hidden])");
+    assert.match(await text("#toast"), /^导出失败/);
+    assert.doesNotMatch(await text("#toast"), /SECRET_INTERNAL_STACK/);
+    assert.equal(await text("#state.ready"), "分析完成");
+    assert.deepEqual(await view(), before);
+    assert.equal(await copy(format), format === "json" ? json : sarif);
+  }
+  // A delayed download failure must not overwrite feedback from a newer copy.
+  await page.evaluate(() => {
+    const save = window.download;
+    window.download = () => {
+      window.download = save;
+      return new Promise((_, reject) => { window.rejectDownload = reject; });
+    };
+  });
+  await click("#formats");
+  await click("[data-format=json][data-save]");
+  assert.equal(await copy("json"), json);
+  await page.evaluate(() => {
+    window.rejectDownload(new Error("SECRET_INTERNAL_STACK"));
+    delete window.rejectDownload;
+  });
+  assert.match(await text("#toast"), /已复制 JSON/);
+  console.log("PASS report recovery: partial render, chained trace, malformed reply, async export and retries");
+}
+
 async function test() {
   const browser = await chromium.launch({executablePath:process.env.CHROME_PATH, headless:true});
   const folder = path.resolve(__dirname, "../_build");
@@ -747,6 +915,8 @@ async function test() {
     assert(await page.evaluate(() => document.body.scrollWidth <= innerWidth));
     await checkInteractions(page);
     await checkFw008Grouping(page, download);
+    await open(workbench);
+    await checkReportRecovery(page);
     assert.deepEqual(errors,[]);
     assert.deepEqual(requests,[]);
     console.log("PASS offline Chromium: 10 scenarios, navigation, trace playback, exports, portable copy, mobile, no network requests");
