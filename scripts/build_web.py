@@ -70,7 +70,7 @@ def main():
         "const samples = " + json.dumps(samples) + ";",
         "const examples = " + json.dumps(examples) + ";",
         read("graph.js"), read("ui.js"), read("editor.js"),
-        read("results.js"), read("trace.js"), read("app.js"),
+        read("results.js"), read("trace.js"), read("compare.js"), read("app.js"),
     ]).replace("</script", r"<\/script")
     digest = base64.b64encode(hashlib.sha256(bundle.encode()).digest()).decode()
     html = (read("index.template.html")

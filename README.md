@@ -28,7 +28,7 @@ Moon-Fwcheck 用 MoonBit 检查 `iptables-save` 和 `ip6tables-save` 规则。�
 | `203.0.113.9` → SSH 22 | 第 6 行放行 | 第 3 行默认丢弃 |
 | `192.0.2.10` → SSH 22 | 第 6 行放行 | 第 8 行放行 |
 
-**管理网段的 SSH 两次都能通过，只有修改后才由第 8 行的网段限制决定。** 在仓库根目录运行 `python3 scripts/check_m8a.py --release` 可以复跑这张表和[未裁决样例](docs/m8a.md)。这是验收脚本，当前 CLI 和工作台仍然一次追踪一个包。
+**管理网段的 SSH 两次都能通过，只有修改后才由第 8 行的网段限制决定。** 在当前源码构建的工作台点「双版对比」，选第 4 个包。右侧「首次不同」指向第 6 行，「最终裁决」指向第 8 行。也可以用下面的 [`compare` 命令](#批量比较两版-filter-规则)一次复现这四个包。
 
 追踪每次只走一张表。遇到缺失的接口、连接状态或未建模的条件，页面可能显示「未裁决」。实际服务是否可达还取决于路由、地址改写和服务监听等因素。
 
@@ -62,6 +62,20 @@ moon run cmd/main -- trace examples/ai-order.v4 --src 203.0.113.9 --dst 198.51.1
 
 预期第 6 行先放行 22 和 6379，触发 `FW007`。第 7 行的拒绝被遮蔽（`FW001`），第 8 行的放行冗余（`FW002`）。追踪在第 6 行返回 `ACCEPT`。这是刻意写错顺序的教学案例。
 
+### 批量比较两版 filter 规则
+
+从当前源码运行下列命令。三个文件依次是[原规则](examples/ai-order.v4)、[修改后规则](examples/compare/after.v4)和[有序测试包](examples/compare/packets.json)。`v0.1.0` 下载版没有此命令。
+
+```sh
+moon run cmd/main -- compare examples/ai-order.v4 examples/compare/after.v4 examples/compare/packets.json
+```
+
+默认返回 JSON。先看 `summary`，应有 2 个裁决改变、1 个路径改变、1 个相同、0 个未裁决。再看 `packets[3].firstDifference` 和 `packets[3].right.stopSpan` 区分首次不同和最终裁决。加 `--format sarif` 时，两个 `run` 按左、右排列，用 `properties.packetIndex` 关联同一个包。
+
+每项填写 `src`、`dst`、`proto`，TCP / UDP 还要填写 `sport` 和 `dport`。可选 `chain`、`inIface`、`outIface`、`maxSteps`。两侧共用 `--family`，默认各选首张 `filter` 表。使用 `--left-table-index` 和 `--right-table-index` 可分别指定原文件中从 0 开始的表序号。重复表仍未裁决。
+
+每份规则独立执行下方输入限制。查询数组最多 1 MiB、1 至 256 个包，允许一个开头的 UTF-8 BOM。两侧累计最多 50,000 步，命令行报告含末尾换行最多 16 MiB。三份输入至多一份从 `-` 读取。裁决变化本身不会触发非零退出码。详见[输入、分类和报告](docs/m8a.md)与[工作台双侧回放](web/README.md#比较两版-filter-规则)。
+
 ### 报告、标准输入和构建产物
 
 ```sh
@@ -80,7 +94,7 @@ moon run cmd/main --target native -- analyze examples/dual-stack.v4
 | `analyze FILE` | 分析文件里的所有表。`-` 读取标准输入。接受 UTF-8 和可选 BOM。 |
 | `trace FILE` | 同时输出静态诊断和一条追踪。必须提供 `--src IP --dst IP --proto PROTO`。 |
 | `--family` | 默认 `ipv4`。IPv6 规则需显式选择 `ipv6`，不会根据扩展名推断。 |
-| `--format` | 默认 `text`，也可选 `json` 或 `sarif`。报告写入 stdout，参数和读写错误写入 stderr。 |
+| `--format` | `analyze`、`trace` 默认 `text`，也可选 `json` 或 `sarif`。`compare` 默认 `json`，也可选 `sarif`。报告写入 stdout，参数和读写错误写入 stderr。 |
 | `--sport`、`--dport` | TCP 和 UDP 都必须提供两个十进制端口，范围 0–65535。其他协议省略端口。协议可用名称或数字，不能用通配符。 |
 | `--table`、`--chain` | 追踪默认从 `filter` 表的 `INPUT` 链开始。 |
 | `--in-iface`、`--out-iface` | 可选的实际接口名。命中依赖未知接口的规则时可能无法继续裁决。 |
@@ -171,7 +185,7 @@ let report = @moon_fwcheck.render_report(
 
 ## 实现流程
 
-命令行和工作台共用 MoonBit 根包。两端先校验输入，再把解析结果交给静态分析或单包追踪，最后由同一套报告代码输出。库调用方自行控制输入和资源上限。
+命令行和工作台共用 MoonBit 根包。两端先校验输入，再把解析结果交给静态分析和追踪。[双版对比](internal/compare/compare.mbt)每侧只解析、分析一次，复用单包追踪和[报告代码](internal/compare/report.mbt)。库调用方自行控制输入和资源上限。
 
 | 修改哪项行为 | 代码入口 | 需要保留的约定 |
 |---|---|---|
@@ -201,6 +215,7 @@ moon test --target all --release
 moon coverage analyze -- -f full_summary
 python3 scripts/check_examples.py
 python3 scripts/check_m8a.py --release
+python3 scripts/check_m8a.py --target native --release
 python3 benchmarks/m7/check_boundaries.py
 python3 benchmarks/m7/check_measurements.py
 python3 scripts/check_source.py
@@ -236,7 +251,7 @@ python3 benchmarks/m7/check_web_mutations.py
 | M1–M6.1 · 已发布 | [v0.1.0](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/tag/v0.1.0) 包括双栈规则解析、静态诊断、单表追踪、报告导出和离线工作台。可查看[场景集](examples/README.md)和[发布验收](docs/release.md) |
 | M6.5 · 已验收 | [根包拆分](docs/adr-001-architecture-split.md)保留原导入路径和公开接口。[双网桥](examples/docker-bridges.v4#L14-L17)的两条同类 `FW008` 在页面合并显示，展开后可分别定位，导出保留原始证据 |
 | [M7](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/7) · 本轮已验收 | `38538ef` 通过[三平台检查和 Pages 部署](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/51109650997)。已修正[接口通配与混合端口提示](benchmarks/m7/review.md#跨厂商复核与修复)，补齐协议名、IPv6 点分尾部和 [JS、Native 三版本复测](benchmarks/m7/review.md#三版本复测) |
-| M8a · 提案 | [参考脚本](scripts/check_m8a.py)已验证裁决改变、路径改变、相同、未裁决四类样例。批量对比与双侧回放尚在[设计阶段](docs/m8a.md#后续实现与验收) |
+| M8a、M8a.1 · 源码可用 | [批量对比](docs/m8a.md)支持双侧回放、首次差异定位、JSON 和 SARIF 导出。M8a.1 修复了停止位置与高亮错位，改进报告内存占用，并[独立核对两侧诊断和路径](scripts/check_m8a.py) |
 
 <details>
 <summary>历史任务与回归基线</summary>

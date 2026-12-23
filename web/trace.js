@@ -16,6 +16,24 @@ function revealStep() {
 }
 // Resizing or changing orientation can hide the selected step without a click.
 new ResizeObserver(revealStep).observe($("steps"));
+function stepTitle(event) {
+  const label = { matched:"命中", skipped:"跳过", endOfChain:"到达链尾", uncertain:"条件未知" }[event.kind];
+  return [label, event.action?.kind.toUpperCase(), event.action?.target].filter(Boolean).join(" ");
+}
+function traceReason(trace) {
+  const {outcome, steps} = trace;
+  const why = { defaultPolicy:"采用入口链默认策略",
+    incompletePolicy:outcome.reason === "missingCommit" ? "规则表缺少 COMMIT" : "规则表不完整，请先修复解析错误",
+    loop:"检测到环路", missingTarget:"跳转目标不存在", invalidTarget:"跳转目标无效",
+    unmodeledTarget:"暂不支持此目标", stepLimit:"已达到步数上限",
+    missingTable:"找不到规则表", missingEntryChain:"找不到入口链",
+    uncertainMatch:"匹配条件未知", noDefaultPolicy:"入口链没有默认策略" };
+  const reasons = (steps.at(-1)?.event.reasons || []).map(r => ({
+    missingInputInterface:"请填写入接口", missingOutputInterface:"请填写出接口",
+    unmodeledMatch:"未建模的匹配条件 " + (r.conditions || []).join(" ")
+  })[r.kind]);
+  return [why[outcome.kind] || outcome.message, outcome.target, ...reasons].filter(Boolean).join(" · ");
+}
 function jumpTo(index, focusLine = true) {
   const current = pathSteps[index];
   if (!current) return;
@@ -26,13 +44,10 @@ function jumpTo(index, focusLine = true) {
     const start = Math.max(0, index - 30);
     list.replaceChildren();
     pathSteps.slice(start, start + 80).forEach((step, i) => {
-      const label = { matched:"命中", skipped:"跳过", endOfChain:"到达链尾", uncertain:"条件未知" }[step.event.kind];
-      const action = step.event.action;
-      const title = [label, action?.kind.toUpperCase(), action?.target].filter(Boolean).join(" ");
       const button = el("button", step.chain);
       button.dataset.kind = step.event.kind;
       button.dataset.index = start + i;
-      button.append(el("small", "L" + step.span.line), el("em", title));
+      button.append(el("small", "L" + step.span.line), el("em", stepTitle(step.event)));
       button.onclick = () => { pause(); jumpTo(start + i); };
       if (i) list.append(icon("arrow"));
       list.append(button);
@@ -89,16 +104,7 @@ function renderTrace(trace) {
   if (pathSteps.length) jumpTo(pathSteps.length - 1, false);
   else $("steps").textContent = "未执行任何规则";
   if (!outcome.verdict || outcome.kind === "defaultPolicy") {
-    const why = { defaultPolicy:"采用入口链默认策略",
-      incompletePolicy:outcome.reason === "missingCommit" ? "规则表缺少 COMMIT" : "规则表不完整，请先修复解析错误",
-      loop:"检测到环路", missingTarget:"跳转目标不存在", invalidTarget:"跳转目标无效",
-      unmodeledTarget:"暂不支持此目标", stepLimit:"已达到步数上限",
-      uncertainMatch:"匹配条件未知", noDefaultPolicy:"入口链没有默认策略" };
-    const reasons = (pathSteps.at(-1)?.event.reasons || []).map(r => ({
-      missingInputInterface:"请填写入接口", missingOutputInterface:"请填写出接口",
-      unmodeledMatch:"未建模的匹配条件 " + (r.conditions || []).join(" ")
-    })[r.kind]);
-    $("reason").textContent = [where, why[outcome.kind] || outcome.message, outcome.target, ...reasons].filter(Boolean).join(" · ");
+    $("reason").textContent = where + " · " + traceReason(trace);
     $("reason").hidden = false;
   }
 }

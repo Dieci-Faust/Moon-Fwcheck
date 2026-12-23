@@ -1,16 +1,32 @@
-# M8a 实施方案与验收草案 · 两版 filter 规则对同一批包的影响
+# M8a · 两版 filter 规则对同一批包的影响
 
-**现在可以复跑样例。** [验收脚本](../scripts/check_m8a.py)逐包调用现有 CLI，对比两份追踪。下文的[批量实现方案](#后续实现与验收)尚未接入 CLI 和工作台。第一版只解释所测包在两张 `filter` 表中的变化，不推断整机连通性、NAT、动态连接状态或策略是否符合业务要求。
+用同一批测试包对照修改前后的规则，查看**哪一步首次不同，最后由哪一行决定**。每侧只追踪一张 `filter` 表。结果限于所测包，不推断整机连通性、NAT、动态连接状态或策略是否符合业务要求。
 
 ## 复现
 
-在仓库根目录使用 MoonBit 和 Python 3.10+ 运行。Windows 可将 `python3` 换为 `py -3`。脚本在内存中编辑样例，无需管理员权限。
+从当前源码运行，下载版 `v0.1.0` 尚无此命令。
 
 ```sh
-python3 scripts/check_m8a.py --release
+moon run cmd/main -- compare examples/ai-order.v4 examples/compare/after.v4 examples/compare/packets.json
+moon run cmd/main -- compare examples/ai-order.v4 examples/compare/after.v4 examples/compare/packets.json --format sarif
 ```
 
-有本机 C 工具链时可加 `--target native`。另用 [check_examples.py](../scripts/check_examples.py) 复核 A、B、C 各自的追踪和静态诊断。
+也可用 `python3 scripts/build_web.py` 构建离线工作台，打开 `_build/web/index.html`，点「双版对比」。选择第 4 个包，从右侧「首次不同」定位到第 6 行，再从「最终裁决」定位到第 8 行。见[双侧回放与导出](../web/README.md#比较两版-filter-规则)。
+
+### 准备自己的输入
+
+`compare LEFT RIGHT PACKETS` 读取两份 UTF-8 规则和一份 UTF-8 JSON 数组，三个路径中最多一个可以用 `-` 从标准输入读取。规则和查询文本开头都允许一个 BOM，计入各自的字节限额。默认 `--family ipv4`，两份 IPv6 规则用 `--family ipv6`。默认 `--format json`，也支持 `--format sarif`。以下是[查询文件](../examples/compare/packets.json)的第 4 个包单独组成的批次。
+
+```json
+[
+  {"src":"192.0.2.10","dst":"198.51.100.20","proto":"tcp","sport":42000,"dport":22}
+]
+```
+
+- `src` 和 `dst` 为所选地址族的具体地址。`proto` 使用协议名或协议号字符串，如 `"tcp"` 或 `"6"`。TCP、UDP 要同时给出 0–65535 的 `sport` 和 `dport`，其他协议须省略端口。
+- `chain` 默认 `INPUT`。可提供实际的 `inIface`、`outIface`。`maxSteps` 默认 10000，范围 1–100000。端口和步数使用无符号十进制整数，不接受小数、指数、字符串或 `null`。拒绝未知字段和重复键。数组保序，重复包单独计数。
+- 每侧默认选该文件首张 `filter` 表。可用 `--left-table-index` 和 `--right-table-index` 单独指定，按原文件中**所有表**从 0 开始计数。若 `nat` 在前，紧随其后的 `filter` 序号为 1。越界或指向其他表会拒绝请求。指定序号只影响定位，重复表仍未裁决。
+- 两侧都保留整份文件的解析诊断和静态诊断。缺少 `filter`、缺入口链、表不完整或单侧追踪到达步数上限时，保留该侧停止原因和另一侧的完整路径。空文件或只有注释时拒绝请求。
 
 ## 先固定输入，再比较结果
 
@@ -48,40 +64,55 @@ python3 scripts/check_m8a.py --release
 - [Docker 双桥](../examples/docker-bridges.v4) 使用 `FORWARD`、`eth0 → br-app` 和外部 TCP 8080。第 12 行需要连接状态，保留 `uncertainMatch` 和该步的 `unmodeledMatch`。无论另一侧是确定丢弃还是同样未知，均为未裁决。没有状态信息时不推断为新连接。
 - 同一文件重复 `*filter` 时，两个表均不能给出确定裁决。按名称查询的 CLI 定位到首表，原因是 `parseErrors`。另一文件若缺少 `COMMIT`，保留它自己的表头位置和 `missingCommit`。即使两边原因不同，分类仍为未裁决。
 
+## 如何读报告
+
+JSON 先看 `summary`。四项之和应等于输入包数。上例四包的汇总如下。
+
+```json
+{"undecided":0,"verdictChanged":2,"pathChanged":1,"same":1}
+```
+
+| 字段 | 复核方法 |
+|---|---|
+| `left`、`right` | 各自保留 `sourceUri`、`tableIndex`、`parseDiagnostics`、`diagnostics`。表不存在时序号为 `null` |
+| `packets[i]` | `index` 从 0 开始，`classification` 使用汇总中的四种标签。包内的 `left` 和 `right` 各为一份与单包 `trace` 相同结构的追踪 |
+| `packets[i].firstDifference` | `index` 为首次不同的零基步骤序号。两侧各有 `kind` 和 `span`。若一侧先结束，对照该侧 `stop` 和另一侧下一步 `step`。仅结束原因或默认裁决改变时，两边都取 `stop`。无位置时 `span` 为 `null` |
+| `packets[i].right.outcome` 等 | 读 `verdict` 或停止原因，按 `stopChain` 和 `stopSpan` 定位。位置的行列从 1 开始。未裁决时还可查看最后一步的 `event.reasons` |
+
+当两侧步骤和停止结果完全相同时，`firstDifference` 为 `null`。两侧都遇到相同未知条件时也可能如此，分类仍为 `undecided`。第 4 个包的首次差异是 `index = 0`，两侧均在第 6 行，最终停止位置分别是第 6、8 行。
+
+**未知条件的边界**　比较会检查追踪实际记录的原因。缺入接口与缺出接口会产生首差。对于未建模的扩展，追踪可能只记录模块和选项名。例如只把 `--ctstate NEW` 改成 `--ctstate ESTABLISHED` 时，两侧仍可能只记录 `conntrack` 与 `--ctstate`，因而都未裁决且没有可定位的首差。此时需要核对原规则，不能据此判定两版等价。
+
+**回放定位**　无首差时，工作台从第一个实际步骤开始，零步时显示停止原因。如果共同的最后一步是 `RETURN` 而入口默认策略不同，点击任一侧「首次不同」会同时定位两侧的入口链声明。若一边已停止而另一边仍有步骤，分别定位停止处和对侧的下一步。
+
+SARIF 2.1.0 按左、右组织两个 `runs`。各自的 `properties` 保留 `side`、`sourceUri`、`tableIndex`。每个包每侧各有一个 `TRACE001`，其 `properties` 另含 `packetIndex`、`classification`、`firstDifference` 和单包停止信息。用包序号关联两侧，即使同一文件与自身比较也能区分方向。主位置记录停止处，`codeFlows` 记录逐步事件。零步骤时省略 `codeFlows`。
+
+命令行按主机文件系统规则转换路径。POSIX 文件名中的反斜线写成 `%5C`，Windows 扩展长度路径先去掉前缀再转换盘符或 UNC 主机名。调用[工作台桥](../web/README.md#批量对比请求)时，`sourceUri` 使用 1–128 字符的 ASCII URI 引用，保留已有的合法转义。例如 `左.v4` 写成 `%E5%B7%A6.v4`，文件名中的百分号写成 `%25`。
+
+### 退出码与资源限制
+
+按[命令行优先级](../README.md#如何读追踪结果)，任一文件有解析诊断时输出报告并返回 2。否则任一包未裁决返回 3，再检查任一侧是否达到 `--fail-on` 阈值，达到时返回 1。其余返回 0，包括预期的裁决改变。查询、索引、读取或批量限制错误返回 2，错误写入 stderr，不输出部分报告。
+
+| 入口 | 每侧规则 | 查询列表 | 双侧累计步骤 | 单份输出 |
+|---|---|---|---|---|
+| CLI | 4 MiB、20000 行 | 1 MiB、1–256 包 | 50000 | 16 MiB，含 stdout 的末尾换行 |
+| 工作台 | 256 KiB、2000 行 | 256 KiB、1–64 包 | 30000 | Worker 回复含表选择信息最多 12 MiB。复制和下载的紧凑报告也各限 12 MiB |
+
+判定一条规则或到达一次链尾计一步。单包步数上限分别作用于两侧。整批按两侧实际执行的步骤相加，先触发整批限制时需要缩小批次。输出按 UTF-8 计，SARIF 会重复记录来源和步骤，超限时可使用较短的路径、减少包数或切换到 JSON。工作台另有 10 秒超时和[重试约定](../web/README.md#分析或追踪失败时)。
+
 ## 后续实现与验收
 
-建议先把上面四个包交给同一次请求，得到两项裁决改变、一项路径改变、一项相同。再从列表选中管理网 SSH，同时看到**首次不同**（第 6 行命中与跳过）和**最终裁决**（第 6 行与第 8 行放行）。这两处位置回答了不同的问题。
+[比较核心](../internal/compare/compare.mbt)和[报告组装](../internal/compare/report.mbt)供 [CLI](../cmd/main/main.mbt) 与[工作台桥](../cmd/web/compare.mbt)共用。每次请求先校验整批查询，每个包只构造一次。每侧只解析和静态分析一次，按原始顺序保留诊断。选中表的原始完整性标记随追踪保留。结构化比较在报告渲染前完成，根包[公开接口](../pkg.generated.mbti)不变。
 
-### 1. 在 MoonBit 内比较两份追踪
+双版报告按片段累计 UTF-8 字节数，整批通过才交给调用方。单包渲染器生成的步骤和 `codeFlows` 直接写入缓冲区，只解析需要补充属性的 SARIF 追踪头。此实现依赖[单包紧凑输出](../report.mbt)中数组的位置。调整字段顺序或空白时，应同时检查[报告组装测试](../internal/compare/report_wbtest.mbt)以及下列脚本，避免丢失步骤或诊断。
 
-建议新增 `internal/compare` 供 [CLI](../cmd/main/main.mbt) 和 [工作台桥](../cmd/web/bridge.mbt) 共用。它依赖根包，保留现有[公开接口](../pkg.generated.mbti)和单包报告。先实现以下流程。
+```sh
+python3 scripts/check_m8a.py --release
+python3 scripts/check_m8a.py --target native --release
+python3 scripts/check_examples.py --release
+python3 scripts/check_web.py
+```
 
-1. 校验整批查询。每个包只构造一次 `Packet`，按输入序号配对，重复的包也保留。无效参数标明包序号，停止该请求。
-2. 每版只解析一次，保留各自的解析诊断。将[桥中的选表逻辑](../cmd/web/bridge.mbt)提取到内部包，分别校验 `tableIndex`，省略时按名称选首张 `filter` 表。索引越界或名称不符属于请求错误。缺表、缺入口或选中表不完整则保留该侧的未裁决结果，继续追踪另一侧。静态分析按需每版做一次，使用原始表顺序。
-3. 对同一包分别调用 [`trace_packet`](../trace.mbt)。比较结构化事件，排除位置和显示文字。按顺序找第一处不一致。若一侧步骤先结束，就对照该侧停止位置和另一侧下一步。若只在结束方式或裁决上有差异，就对照双方停止位置。没有源码位置时只显示原因。
-
-验收时逐包核对批量结果与现有单包追踪，另用 Python 脚本核对分类。交换左右版本后，分类和计数应相同，左右来源与变化方向应对调。加入重复包、空步骤、IPv6 和单侧步数耗尽的用例。
-
-### 2. 先交付 CLI 与 JSON，再接双侧回放和 SARIF
-
-建议为 CLI 增加独立的 `compare` 子命令，读取两个规则文件和一份有序的 JSON 查询列表。桥接沿用 [`run` 单一导出](../scripts/build_web.py)，在请求中显式区分对比和现有单包操作。两端共用以下结果约定。
-
-| 交付项 | 建议结构 | 验收重点 |
-|---|---|---|
-| JSON | 左右各存一次来源、表序号和诊断。每个包保留输入序号、分类、左右完整追踪及首次不同的位置 | 分类沿用脚本的 `undecided`、`verdictChanged`、`pathChanged`、`same`。四类合计等于输入包数。裁决改变本身不代表执行失败 |
-| 工作台 | 先显示四类数量，再按需展开所选包的两条路径。分别提供首次不同和停止位置的跳转 | 左右分别选中不同序号的同名表，均保持未裁决并定位到各自表头。扩展[现有桥接测试](../cmd/web/bridge_wbtest.mbt)和[离线浏览器测试](../scripts/test_web.cjs) |
-| SARIF | 复用[现有报告](../report.mbt)的 `TRACE001` 和 `codeFlows`。建议每侧一个 `run`，在结果属性中保留包序号、侧别、分类和表序号 | 每个包可关联两侧记录。即使文件同名，也能按侧别、URI 和源码位置复核。无步骤时保留停止原因 |
-
-当前[单包工作台](../web/app.js)检查 SARIF 只有一个 `run`。双侧导出建议使用单独的校验入口，检查每一侧的格式和包序号，保留原有单包校验。
-
-用同一组输入对照 Wasm、Native 与 JS 的两侧结果、分类和位置。为双版本报告单独校验来源，避免[现有单包对照](../scripts/check_web.py)对 URI 的归一化掩盖左右互换。
-
-### 3. 验证资源上限与失败恢复
-
-- **区分单包与整批限制。** 两侧各有相同的单包步数上限。某侧达到 `StepLimit` 时，该包归入未裁决，保留已执行的步骤。对整批另计包数、累计步骤和输出字节，按[命令行](../README.md#输入约定与限制)与[工作台](../web/README.md#数据范围和限制)分别校验。先用长链和重复包测量再确定批量上限。超限时提示缩小批次，不输出看似完整的部分结果。
-- **取消与重试。** 修改任一侧规则、表或查询时，让旧结果失效，取消旧任务并忽略迟到响应。收到新结果后先校验两侧结构，准备好视图再一起更新页面与可导出的报告。同一输入重试失败时保留上次完整结果，首次失败则允许直接重试。渲染异常、超时和异步导出失败都要恢复正确的按钮状态，旧任务的清理不能取消新任务。
-- **浏览器回归。** 模拟右侧追踪缺字段、第二侧渲染抛错、取消后旧响应迟到和导出被拒绝。逐一核对两栏、汇总计数及复制内容来自同一次完整请求。每次失败后都能重新运行，导出失败只提示导出错误。
-
-### 分步交付与回退
-
-按比较逻辑、CLI 与 JSON、工作台、SARIF 分开提交，各步附对应测试。接入新内部包时同步检查 [Native 基准的源码导出清单](../benchmarks/m7/check_equivalence.py)，确保历史版本和新版本都能构建。每步复跑原有单包示例和历史报告对照。发现差异先定位到具体包和步骤，必要时回退该步，保留可独立运行的单包入口和参考脚本。
+- [验收脚本](../scripts/check_m8a.py)保留 `--reference-only`，仅运行单包命令与 Python 分类。默认再检查 11 组双版请求，包括双方分别先停止的场景。每侧用 `analyze` 独立核对 JSON 两类诊断与 SARIF 非追踪结果，显式选表也保留整份文件的诊断。另核对每个包的首次不同、事件顺序和源码行列。Native 模式对照 Wasm 的 22 份双版结果。
+- [桥接对照](../scripts/check_web.py)检查相同请求的 JS 与 Wasm 报告，双版对照保留 URI。[浏览器测试](../scripts/test_web.cjs)验证两处定位、断网运行、重试与导出。运行条件见[工作台验证](../web/README.md#验证)。
+- [示例脚本](../scripts/check_examples.py)复核 A、B、C 各自的追踪和静态诊断。后续为具体包声明预期时，仍要分别报告裁决改变和未知状态。未测地址、端口和连接状态不在结论范围内。

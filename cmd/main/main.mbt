@@ -1,18 +1,30 @@
 ///|
+priv enum InputKind {
+  Rules
+  Packets
+}
+
+///|
 /// Bound the input before tokenization, including streams without a known size.
-async fn read_rules(reader : &@io.BinaryReader) -> String {
+async fn read_input(reader : &@io.BinaryReader, kind : InputKind) -> String {
+  let (label, mib) = match kind {
+    Rules => ("policy", 4)
+    Packets => ("packet list", 1)
+  }
   let buf = @buffer.Buffer()
   while reader.read() is Some(chunk) {
-    if chunk.length() > 4 * 1024 * 1024 - buf.length() {
-      raise Invalid("policy exceeds 4 MiB")
+    if chunk.length() > mib * 1024 * 1024 - buf.length() {
+      raise Invalid("\{label} exceeds \{mib} MiB")
     }
     buf.write_bytesview(chunk)
   }
-  let rules = @utf8.decode(buf.to_bytes(), ignore_bom=true) catch {
-    _ => raise Invalid("expected a UTF-8 policy")
+  let text = @utf8.decode(buf.to_bytes(), ignore_bom=true) catch {
+    _ => raise Invalid("expected a UTF-8 \{label}")
   }
-  validate_input(rules)
-  rules
+  if kind is Rules {
+    validate_input(text)
+  }
+  text
 }
 
 ///|
@@ -26,31 +38,48 @@ fn validate_input(rules : String) -> Unit raise CliError {
 }
 
 ///|
-async fn load_rules(path : String) -> String {
+async fn load_input(path : String, kind : InputKind) -> String {
   if path == "-" {
-    return read_rules(stdin)
+    return read_input(stdin, kind)
   }
   let file = @fs.open(path, mode=ReadOnly)
   defer file.close()
-  read_rules(file)
+  read_input(file, kind)
 }
 
 ///|
 /// Encode a filesystem path as a URI reference, never as an arbitrary URL.
-fn file_uri(path : String) -> String {
+fn file_uri(path : String, windows~ : Bool = @path.sep == '\\') -> String {
   if path == "-" {
     return "stdin.iptables"
   }
-  let bytes = @utf8.encode(path.replace_all(old="\\", new="/"))
+  // Backslashes are ordinary file name characters on POSIX. On Windows,
+  // strip the extended-length prefix before recognizing drives and UNC hosts.
+  let normalized = if windows {
+    let slashed = path.replace_all(old="\\", new="/")
+    match slashed.strip_prefix("//?/") {
+      Some(rest) =>
+        if rest.split_once("/") is Some((name, tail)) &&
+          name.to_upper() == "UNC" {
+          "//" + tail.to_owned()
+        } else {
+          rest.to_owned()
+        }
+      None => slashed
+    }
+  } else {
+    path
+  }
+  let bytes = @utf8.encode(normalized)
   let out = StringBuilder::StringBuilder()
   fn letter(b : Byte) -> Bool {
     (b >= b'A' && b <= b'Z') || (b >= b'a' && b <= b'z')
   }
-  let drive = bytes is [first, b':', b'/', ..] && letter(first)
+  let drive = windows && bytes is [first, b':', b'/', ..] && letter(first)
   if drive {
     out.write_string("file:///")
   } else if bytes.has_prefix(b"//") {
-    out.write_string("file:")
+    out.write_string(if windows { "file:" } else { "file://" })
   }
   for i, b in bytes {
     match b {
@@ -156,17 +185,51 @@ fn escape_cli_controls(text : String) -> String {
 }
 
 ///|
-fn evaluate(opts : Options, rules : String) -> (String, Int32) raise CliError {
-  let parsed = if opts.ipv6 {
+fn parse_policy(
+  rules : String,
+  ipv6 : Bool,
+  query : Query?,
+  allow_empty_tables~ : Bool = false,
+) -> @lib.ParseResult raise CliError {
+  let parsed = if ipv6 {
     @lib.parse_iptables_v6(rules)
   } else {
     @lib.parse_iptables_v4(rules)
   }
-  if parsed.diagnostics.is_empty() &&
-    parsed.policy.tables.all(t => t.chains.is_empty()) {
+  // A declared, empty table can still explain a missing entry in a comparison.
+  let empty = if allow_empty_tables {
+    parsed.policy.tables.is_empty()
+  } else {
+    parsed.policy.tables.all(t => t.chains.is_empty())
+  }
+  if parsed.diagnostics.is_empty() && empty {
     raise Invalid("no policy found in input")
   }
-  validate_symbols(parsed.policy, opts.query)
+  validate_symbols(parsed.policy, query)
+  parsed
+}
+
+///|
+fn report_status(
+  parse_errors~ : Bool,
+  undecided~ : Bool,
+  diagnostics : Array[@lib.Diagnostic],
+  fail_on : @lib.Severity?,
+) -> Int32 {
+  if parse_errors {
+    2
+  } else if undecided {
+    3
+  } else if diagnostics.any(d => meets_threshold(d.severity, fail_on)) {
+    1
+  } else {
+    0
+  }
+}
+
+///|
+fn evaluate(opts : Options, rules : String) -> (String, Int32) raise CliError {
+  let parsed = parse_policy(rules, opts.ipv6, opts.query)
   let diagnostics = @lib.analyze_policy(parsed.policy)
   let traces = match opts.query {
     None => []
@@ -181,16 +244,13 @@ fn evaluate(opts : Options, rules : String) -> (String, Int32) raise CliError {
         ),
       ]
   }
-  let status = if !parsed.diagnostics.is_empty() {
-    2
-  } else if traces is [trace] &&
-    !(trace.outcome is (RuleVerdict(_) | DefaultPolicy(_))) {
-    3
-  } else if diagnostics.any(d => meets_threshold(d.severity, opts.fail_on)) {
-    1
-  } else {
-    0
-  }
+  let status = report_status(
+    parse_errors=!parsed.diagnostics.is_empty(),
+    undecided=traces is [trace] &&
+      !(trace.outcome is (RuleVerdict(_) | DefaultPolicy(_))),
+    diagnostics,
+    opts.fail_on,
+  )
   let source_uri = file_uri(opts.file)
   // SARIF repeats the source URI in each primary, related and trace location.
   // Bound that expansion before constructing the JSON tree.
@@ -224,10 +284,61 @@ fn evaluate(opts : Options, rules : String) -> (String, Int32) raise CliError {
 }
 
 ///|
+fn evaluate_comparison(
+  opts : CompareOptions,
+  left_rules : String,
+  right_rules : String,
+  queries : Array[@compare.Query],
+  max_output_bytes~ : Int32 = 16 * 1024 * 1024,
+) -> (String, Int32) raise CliError {
+  let left = parse_policy(left_rules, opts.ipv6, None, allow_empty_tables=true)
+  let right = parse_policy(
+    right_rules,
+    opts.ipv6,
+    None,
+    allow_empty_tables=true,
+  )
+  let report = @compare.evaluate(
+    left,
+    right,
+    queries,
+    left_uri=file_uri(opts.left),
+    right_uri=file_uri(opts.right),
+    left_index=opts.left_index,
+    right_index=opts.right_index,
+    max_total_steps=50000,
+    // run() appends one LF to compact JSON and SARIF.
+    max_bytes=max_output_bytes - 1,
+    format=opts.format,
+  ) catch {
+    @compare.Invalid(message) => raise Invalid(message)
+  }
+  let status = report_status(
+    parse_errors=!left.diagnostics.is_empty() || !right.diagnostics.is_empty(),
+    undecided=report.undecided,
+    report.diagnostics,
+    opts.fail_on,
+  )
+  (report.text, status)
+}
+
+///|
 async fn run(argv : ArrayView[String]) -> Int32 {
   let (text, code) = match parse_args(argv) {
     Display(text) => (text, 0)
-    Run(opts) => evaluate(opts, load_rules(opts.file))
+    Run(opts) => evaluate(opts, load_input(opts.file, Rules))
+    Compare(opts) => {
+      let packets = load_input(opts.packets, Packets)
+      let queries = @compare.parse_queries(packets, opts.ipv6, max_packets=256) catch {
+        @compare.Invalid(message) => raise Invalid(message)
+      }
+      evaluate_comparison(
+        opts,
+        load_input(opts.left, Rules),
+        load_input(opts.right, Rules),
+        queries,
+      )
+    }
   }
   stdout.text.write(text)
   if !text.has_suffix("\n") {

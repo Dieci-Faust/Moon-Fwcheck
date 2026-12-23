@@ -1,5 +1,11 @@
 # Moon-Fwcheck 开发交接
 
+## 开发原则 · 以 MoonBit 为核心
+
+**维护者明确要求以 MoonBit 作为项目的核心开发语言。** 规则解析、匹配、分析、追踪、策略验证、报告语义和关键回归测试优先使用 MoonBit。命令行和工作台共用同一套核心逻辑。Python 保留独立对照、基准和构建职责，JavaScript 负责浏览器交互及其测试。
+
+新增功能优先完善可独立验证的 MoonBit 核心，再按实际需要扩展界面与外围工具。语言占比仅作开发方向参考，保留有效测试和独立验证，不通过修改统计配置或堆砌代码提高占比。
+
 ## 每位接手者都要亲自写交接和开发日志
 
 **除非用户明确说明本次只读，每位接手任务的人或 AI 都要在交付前亲自更新本文件，并在[开发日志](docs/development-log.md)中写下自己这一轮的记录。** 只改文档、测试或 CI 也一样。只读任务保持仓库不变，直接在对话中报告结论。
@@ -21,10 +27,20 @@
 
 ## 接手状态
 
-**已处理 `c09b818` 增量审查的 1 项 P1 和 2 项 P2。下一步建议从 M8a 的双侧追踪与分类开始。** 先读 [AGENTS.md](AGENTS.md)、[README](README.md) 和 [路线图](ROADMAP.md)，再按下方命令确认当前检出。新的提交需要单独核对 Actions。
+**M8a.1 是 M8b 开发前的稳定基线，使用带注释的 Git 标签 `m8a.1-stable` 固定。** 包含双版比较、回放与首轮审查修复，未引入 M8b 实现。标签在同一提交的三平台检查及 Pages 全部成功后创建，标签注释记录验收 SHA 和运行链接。保留该标签，后续修复另建版本。下载附件和 Mooncakes 包仍为 `v0.1.0`。
+
+接手时先读 [AGENTS.md](AGENTS.md)、[README](README.md) 和[最新开发日志](docs/development-log.md)。用以下命令核对基线。需要复现或恢复时，可用最后一条命令在独立工作树中检出已验收版本，保留当前目录中的开发进度。
+
+```sh
+git fetch origin tag m8a.1-stable
+git rev-parse --verify 'm8a.1-stable^{commit}'
+git show --no-patch m8a.1-stable
+git worktree add --detach ../Moon-Fwcheck-m8a1 m8a.1-stable
+```
 
 | 用途 | 固定版本与证据 |
 |---|---|
+| M8b 开发前的恢复点 | [M8a.1 稳定标签](https://github.com/Dieci-Faust/Moon-Fwcheck/tree/m8a.1-stable) · [比较与验收说明](docs/m8a.md) · 以标签指向的提交为准 |
 | 增量修复与 M8a 方案 | `1ec35391cd29c556bc2f1fcd0c9ae3a84bce02fd` 的 [Windows、macOS、Linux 和 Pages](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/51215698802) 均为 `success`。新增的两个 Linux 验收步骤均通过。后续提交另按上方清单核验 |
 | 增量审查 | [`c09b818` 的检查和部署](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/51113829659)在本轮修复之前。工作台恢复、Native 比较器和 CI 变更的复现见[修复记录](docs/audit-c09b818.md) |
 | M7 修复与基准归档的交付提交 | `38538ef122fbe85147f19aea68c6045bd8268401` 的 [Windows、macOS、Linux 和 Pages](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/51109650997) 全部为 `success`。[在线工作台](https://dieci-faust.github.io/Moon-Fwcheck/) 已核对 10 个新增协议选项 |
@@ -33,6 +49,18 @@
 | 下载版与库 | [v0.1.0](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/tag/v0.1.0) 的附件和 [Mooncakes 0.1.0](https://mooncakes.io/docs/Dieci-Faust/moon_fwcheck) 保持原版。本轮没有重新发包 |
 
 [M6.5 拆分与验证](docs/adr-001-architecture-split.md)、工作台 [#14](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/14) 分组和 [M7 #7](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/7) 本轮工程工作已完成。Issue 保持开放。
+
+- **M8a 比较核心**　[双侧追踪](internal/compare/compare.mbt)按零基序号记录首次不同。序号等于某侧步骤数时，取该侧停止位置，缺少位置时只展示原因。[回归](internal/compare/compare_wbtest.mbt)覆盖未裁决优先和未知原因。未建模的参数值可能不在追踪中，`firstDifference: null` 不能证明两版规则等价。
+
+- **M8a 命令行**　[`compare LEFT RIGHT PACKETS`](cmd/main/args.mbt) 默认输出 JSON，可选 SARIF。两侧表序号分别从零开始。退出码按解析错误、未裁决、静态阈值的顺序判定，单纯改变裁决返回 0。[命令行测试](cmd/main/compare_wbtest.mbt)含标准输入、来源、选表和退出码。
+
+- **M8a 双侧回放**　[工作台](web/compare.js)首次打开「双版对比」会回放 A → C。选第 4 包，点右侧「首次不同」和「最终裁决」应分别定位第 6、8 行。[浏览器验收](scripts/test_web.cjs)已通过，复测时保留两侧不同表序号、渲染失败后原报告可导出和窄屏长路径定位。
+
+- **M8a.1 双版验收**　[验收脚本](scripts/check_m8a.py)对两侧分别运行 `analyze`，即便显式选表也要保留完整文件的诊断和顺序。11 组样例包含先停止侧在左、在右两种情况，首次差异分别验证第 3 行停止和第 5 行继续执行。[JS 对照](scripts/check_web.py)沿用同一检查。
+
+- **M8a.1 工作台**　[双侧回放](web/compare.js)首步与停止位置共用同一个进度，点击「首次不同」要同时核对两侧高亮。双版报告使用紧凑 JSON。[浏览器回归](scripts/test_web.cjs)覆盖带 BOM 的查询、协议别名、异常回包和表控件渲染失败后的恢复。
+
+- **M8a.1 命令行**　[路径转换](cmd/main/main.mbt)按主机分隔符处理文件名。POSIX 的反斜线编码为 `%5C`，Windows 扩展长度路径保留盘符和 UNC 主机名。双版报告的 16 MiB 限额包含末尾换行。[路径测试](cmd/main/main_wbtest.mbt)和[字节边界测试](cmd/main/compare_wbtest.mbt)可用 `moon test cmd/main` 复核。
 
 ## 第一次运行
 
@@ -49,17 +77,24 @@ moon check --target all --deny-warn
 moon test
 ```
 
-如果 `HEAD` 已变化，先看 `git log --oneline 1ec3539..HEAD`。准备 M8a 时接着运行 `python3 scripts/check_m8a.py --release`，核对现有结果，再改代码。
+比较基线之后的改动时，先看 `git log --oneline m8a.1-stable..HEAD`，再检查未提交的文件。执行 `python3 scripts/check_m8a.py --release` 核对单包参考结果和批量命令。
 
-## 下一步建议 · M8a
+## M8a.1 验收与下一步
 
-[实施方案](docs/m8a.md#后续实现与验收)分为比较逻辑、CLI 与 JSON、工作台、SARIF 四次交付。`0c0fcad` 引入的[参考脚本](scripts/check_m8a.py)逐包调用现有 CLI，已接入 Linux 检查。正式批量接口、工作台双侧回放、JSON 和 SARIF 双侧定位尚未实现。
+用 [M8a 样例](docs/m8a.md#第一组验收)从源码复跑。管理网 SSH 的首次差异在第 6 行，右侧最终命中第 8 行。若第 6 行只改了行号或仍匹配所测 HTTPS 包，路径应相同。Docker 连接状态未知仍未裁决，不得默认成 `NEW`。
 
-1. **先做双侧追踪。** 每版只解析一次，复用 [`trace_packet`](trace.mbt) 按原顺序处理同一批包。需要静态诊断时每版只算一次。[CLI](cmd/main/main.mbt)和[工作台桥](cmd/web/bridge.mbt)目前每个请求都跑静态分析，直接循环发送请求会重复计算。
-2. **再比较可观察的执行路径。** 任一侧未裁决就保留两侧结果和停止原因。其余先比较裁决，再逐步比较链、事件、动作、跳转目标、停止链和结束方式。保留跳过事件。行列只用于定位。不能从缺失的连接状态推断 `NEW`。
-3. **先验证 CLI 和 JSON，再接入工作台与 SARIF。** 每一侧分别校验表名和 `tableIndex`，同名表和不完整表仍未裁决。页面、JSON、SARIF 都要指向该侧选中的表。先复用[单侧定位测试](cmd/web/bridge_wbtest.mbt)，再补双侧来源和索引不同的场景。借鉴 [`checkReportRecovery`](scripts/test_web.cjs)，确保一侧渲染失败不会留下两次请求的混合结果。
+```sh
+moon run cmd/main -- compare examples/ai-order.v4 examples/compare/after.v4 examples/compare/packets.json
+python3 scripts/check_m8a.py --target native --release
+python3 scripts/build_web.py
+python3 scripts/check_web.py
+```
 
-[规则顺序样例](examples/ai-order.v4#L6-L8)从 A 改为 C 时，外部 Redis、外部 SSH 改变裁决，管理网 SSH 保持放行但由第 6 行改为第 8 行生效，HTTPS 路径相同。另测只加注释、跳转目标改变、显式与默认裁决、Docker 状态未知、重复表和缺少 `COMMIT`。更完整的建议见[路线图](ROADMAP.md#建议的交付顺序)。
+- 本地调试和发布版各通过 Wasm 305、Wasm GC 281、JS 292、Native 294 项。Windows 上测试前三个后端及离线 Chrome，Native 在 WSL Ubuntu 24.04 使用 MoonBit 与 Zig CC。覆盖率在仓库外的独立源码副本测得 4695/4957。未测 Windows Native、macOS 和线上部署。
+- [双侧对照](scripts/check_m8a.py)含 11 组输入。Native 和 JS 各有 22 份报告与 Wasm 一致，保留 URI 和表序号。单版桥接 34 份报告通过。原有 136 项变异和本次另外注入的 4 项双版错误均检出。根包及两命令入口接口不变，新包见 [internal/compare](internal/compare/pkg.generated.mbti)。
+- [查询校验](internal/compare/input.mbt)依赖 `preserve_number_repr=true` 检查原始十进制数字。工作台支持原始查询文本开头的一个 BOM。[双版来源](cmd/web/compare.mbt)要求已编码的 ASCII URI 引用，错误转义在追踪前拒绝。
+- [报告组装](internal/compare/report.mbt)分段写入，校验完整输出大小后才交付。复用单版紧凑报告的数组边界，调整 [report.mbt](report.mbt) 时复查[转义、步骤顺序与大小边界](internal/compare/report_wbtest.mbt)。仍需在内存中保留整批追踪及最终字符串。满步数 SARIF 的 Windows 进程峰值工作集中位数为 Wasm CLI 97.6 MiB、Node 运行 JS 桥 148.4 MiB，输入与对照方法见[本轮日志](docs/development-log.md)。
+- **后续建议**　M8b 从 `m8a.1-stable` 单独开分支。按[路线图](ROADMAP.md#已实现的功能与验收)先以 MoonBit 实现具体包的预期裁决验证，区分未裁决与违反要求，再评估有限范围验证。当前只做离线模拟，未测试真实内核。后续推送按当次授权执行，按新 SHA 检查三平台和 Pages。
 
 ## M7 本轮结论
 
@@ -135,7 +170,7 @@ git diff --check
 git status --short
 ```
 
-[现有 CI](.github/workflows/stable_check.yml) 在 PR、推送到 `main` 或手动触发时运行。普通功能分支单独推送不会触发。Linux 已配置双基线、负例、根包接口、源码调用方、预算对照、JS 探针、浏览器验收和两套变异判定单测。Linux 还会执行 `check_boundaries.py`、`check_m8a.py --release`、`test_measurements.py` 和 `check_measurements.py`。最后两项只运行比较器测试和[归档核验](benchmarks/m7/README.md#核验归档与新测量)。实际变异注入、覆盖率、扩展报告对照和完整基准计时仍需另跑。只有 `main` 的非 PR 检查全部通过后才会[部署工作台](.github/workflows/pages.yml)。
+[当前 CI 配置](.github/workflows/stable_check.yml) 在 PR、推送到 `main` 或手动触发时运行。普通功能分支单独推送不会触发。Linux 已配置双基线、负例、根包接口、源码调用方、预算对照、JS 探针、浏览器验收和两套变异判定单测。Linux 还会执行 `check_boundaries.py`、Wasm 和 Native 两次 `check_m8a.py`、`test_measurements.py` 和 `check_measurements.py`。最后两项只运行比较器测试和[归档核验](benchmarks/m7/README.md#核验归档与新测量)。实际变异注入、覆盖率、扩展报告对照和完整基准计时仍需另跑。只有 `main` 的非 PR 检查全部通过后才会[部署工作台](.github/workflows/pages.yml)。
 
 ## 提交与复测注意事项
 

@@ -20,13 +20,14 @@
       </svg>
       <h1>Moon-Fwcheck</h1>
       <span class="subbrand">防火墙分析工作台</span>
+      <button id="mode" aria-controls="single comparison"><i data-icon="layers"></i><span>双版对比</span></button>
       <div class="spacer"></div>
       <span class="offline"><i data-icon="shield"></i>仅在本地运行</span>
       <button id="saveApp" class="quiet" aria-label="保存离线版" title="保存不含当前规则的离线工作台"><i data-icon="download"></i><span>保存离线版</span></button>
       <button id="help" class="quiet" title="使用说明"><i data-icon="help"></i><span>使用说明</span></button>
     </div>
   </header>
-  <main class="wrap" aria-label="规则分析">
+  <main id="single" class="wrap" aria-label="规则分析">
     <noscript>请开启 JavaScript 以运行离线分析器。</noscript>
     <section id="editor" class="panel">
       <header>
@@ -49,10 +50,10 @@
           <button id="ipv6" aria-pressed="false">IPv6</button>
         </div>
       </div>
-      <div id="codebox">
-        <div id="paint" aria-hidden="true"></div>
-        <textarea id="rules" aria-label="防火墙规则" wrap="off" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" placeholder="在这里粘贴 iptables-save 规则，或拖入文件"></textarea>
-        <div id="gutter" aria-hidden="true"></div>
+      <div id="codebox" class="codebox">
+        <div id="paint" class="paint" aria-hidden="true"></div>
+        <textarea id="rules" class="rules" aria-label="防火墙规则" wrap="off" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" placeholder="在这里粘贴 iptables-save 规则，或拖入文件"></textarea>
+        <div id="gutter" class="gutter" aria-hidden="true"></div>
       </div>
       <footer><span id="state" role="status"></span><span class="spacer"></span><span id="position"></span><span id="lines"></span></footer>
     </section>
@@ -123,6 +124,56 @@
       <div id="reason" role="status" hidden></div>
     </section>
   </main>
+  <main id="comparison" class="wrap" aria-label="双版对比" hidden>
+    <div class="compare-bar">
+      <h2><i data-icon="layers"></i>filter 双版对比</h2>
+      <select id="compareFamily" aria-label="对比地址族">
+        <option value="ipv4">IPv4</option><option value="ipv6">IPv6</option>
+      </select>
+      <span class="spacer"></span>
+      <button id="compareDemo" class="quiet">重置示例</button>
+      <button id="compareRun" class="primary" title="Ctrl / ⌘ + Enter"><i data-icon="run"></i>对比规则</button>
+    </div>
+    <template id="compareSource">
+      <section class="panel">
+        <header>
+          <h2></h2><span class="spacer"></span>
+          <button class="quiet" title="从单版编辑器复制规则到这一侧">从单版载入</button>
+          <select></select>
+        </header>
+        <div class="codebox">
+          <div class="paint" aria-hidden="true"></div>
+          <textarea class="rules" wrap="off" autocapitalize="off" autocorrect="off" placeholder="粘贴 iptables-save 规则"></textarea>
+          <div class="gutter" aria-hidden="true"></div>
+        </div>
+      </section>
+    </template>
+    <details id="queries" class="panel">
+      <summary>编辑测试包 <small>JSON 数组 · 1 至 64 个包</small></summary>
+      <textarea id="comparePackets" wrap="off" aria-label="测试包 JSON 数组" autocapitalize="off" autocorrect="off"></textarea>
+      <p>入口链 chain 默认 INPUT。TCP 和 UDP 需要 sport、dport，可选 inIface、outIface、maxSteps。两侧共用同一组参数。</p>
+    </details>
+    <section id="compareOutput" class="panel">
+      <header>
+        <h2><i data-icon="route"></i>双侧回放</h2>
+        <span id="compareState" role="status"></span>
+        <div class="spacer"></div>
+        <div class="split">
+          <button id="compareCopy"><i data-icon="copy"></i>复制 JSON</button>
+          <div class="drop">
+            <button id="compareFormats" aria-label="更多对比报告操作" aria-expanded="false" aria-controls="compareExports"><i data-icon="down"></i></button>
+            <div id="compareExports" class="menu" hidden>
+              <button value="sarif">复制 SARIF</button>
+              <button value="json" data-save>下载 JSON</button>
+              <button value="sarif" data-save>下载 SARIF</button>
+            </div>
+          </div>
+        </div>
+      </header>
+      <div id="compareResults"></div>
+    </section>
+    <p class="compare-note">只比较所选 filter 表中这些包的实际步骤。未提供的连接状态仍然未知。完整诊断与两侧路径可导出。</p>
+  </main>
   <dialog id="guide" aria-labelledby="guideTitle">
     <header><h2 id="guideTitle"><i data-icon="help"></i>使用说明</h2><button class="icon" aria-label="关闭" data-close><i data-icon="close"></i></button></header>
     <article>
@@ -132,7 +183,9 @@
       <p>按 Ctrl / ⌘ + Enter 分析。点诊断可定位原文和关联行。拓扑图展示所选表内的跳转，虚线表示 GOTO 或无效目标。点击链名回到声明行。</p>
       <h3>03　跟着包走一遍</h3>
       <p>在拓扑区选择表，在追踪区设置入口链和五元组。追踪会重新分析当前文本。点击步骤或播放路径查看命中行。追踪只覆盖单张表，遇到未知接口或连接状态可能无法裁决。</p>
-      <h3>04　保管好报告</h3>
+      <h3>04　对比两版规则</h3>
+      <p>点「双版对比」试用端口修改示例。粘贴两版规则并编辑测试包，点「对比规则」。首次对比默认使用各自第一张 filter 表，之后可以按表头行号改选。点包查看两侧路径，「首次不同」与「最终裁决」可分别定位。只改行号不会改变分类。</p>
+      <h3>05　保管好报告</h3>
       <p>所有运算都在当前页面完成。页面不会上传或自动保存规则，也不会发包。JSON 和 SARIF 可能含地址、链名和规则信息，分享前请脱敏。保存离线版只包含内置示例。</p>
       <p>工作台接受最大 256 KiB、2000 行的规则。更大的文件请使用命令行。</p>
     </article>

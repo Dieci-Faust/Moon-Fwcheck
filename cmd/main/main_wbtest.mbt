@@ -149,8 +149,37 @@ test "report paths are safe URI references" {
     file_uri("fixtures/测试 #?.v4"),
     "fixtures/%E6%B5%8B%E8%AF%95%20%23%3F.v4",
   )
-  assert_eq(file_uri("C:\\lab\\foo%20.v6"), "file:///C:/lab/foo%2520.v6")
+  assert_eq(
+    file_uri("C:\\lab\\foo%20.v6", windows=true),
+    "file:///C:/lab/foo%2520.v6",
+  )
   assert_eq(file_uri("https:local"), "https%3Alocal")
+}
+
+///|
+test "report paths use the host separator and preserve distinct POSIX names" {
+  assert_eq(file_uri("a/b.v4"), "a/b.v4")
+  assert_eq(
+    file_uri("a\\b.v4"),
+    if @path.sep == '\\' {
+      "a/b.v4"
+    } else {
+      "a%5Cb.v4"
+    },
+  )
+  assert_eq(file_uri("a\\b.v4", windows=false), "a%5Cb.v4")
+  assert_eq(file_uri("C:/a.v4", windows=false), "C%3A/a.v4")
+  assert_eq(file_uri("//a/b", windows=false), "file:////a/b")
+  assert_eq(
+    file_uri("\\\\?\\C:\\lab\\月 #%.v4", windows=true),
+    "file:///C:/lab/%E6%9C%88%20%23%25.v4",
+  )
+  for prefix in ["\\\\", "\\\\?\\UNC\\", "\\\\?\\unc\\"] {
+    assert_eq(
+      file_uri(prefix + "server\\share\\a %.v4", windows=true),
+      "file://server/share/a%20%25.v4",
+    )
+  }
 }
 
 ///|

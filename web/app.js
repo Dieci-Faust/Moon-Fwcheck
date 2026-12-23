@@ -10,6 +10,7 @@ function clearFeedback() {
 // Exports only read that state, even if their own worker fails.
 function renderStatus() {
   const busy = Boolean(job);
+  renderCompareStatus(busy);
   $("analyze").disabled = $("trace").disabled = busy;
   $("formats").disabled = $("copy").disabled = busy || !current;
   const [message, css] = job ? ["正在" + job.operation + "…", ""]
@@ -33,6 +34,7 @@ function validReply(data, input) {
   const text = value => typeof value === "string";
   const list = (items, check) => Array.isArray(items) && items.every(check);
   if (input.format === "sarif") {
+    if (input.operation === "compare") return validCompareSarif(report);
     const run = report.runs?.[0];
     return report.version === "2.1.0" && Array.isArray(report.runs) &&
       report.runs.length === 1 && text(run?.tool?.driver?.name) &&
@@ -53,12 +55,17 @@ function validReply(data, input) {
       return false;
     return list(t.steps, step);
   };
+  if (input.operation === "compare") return validComparison(data, input, diagnostic, trace);
   return tables.every(table) && list(report.parseDiagnostics, diagnostic) &&
     list(report.diagnostics, diagnostic) && list(report.traces, trace) &&
     report.traces.length === (input.packet ? 1 : 0);
 }
 function requestFailed(operation, message) {
   if (operation === "导出") return toast("导出失败：" + message);
+  if (operation === "对比") {
+    compareFailed = true;
+    return toast(message);
+  }
   failedOperation = current ? operation : "分析";
   if (!current) {
     $("findings").replaceChildren(el("div", message, "empty"));
@@ -332,12 +339,18 @@ $("codebox").ondrop = e => {
 };
 $("saveRules").onclick = () => download("rules." + (family === "ipv4" ? "v4" : "v6"),editor.value,"text/plain;charset=utf-8");
 
-function share(format, save) {
+function share(format, save, result = current) {
   closeMenus();
-  if (!current || job) return;
+  if (!result || job) return;
   async function exportReport(report, version) {
-    const content = JSON.stringify(report,null,2);
-    if (save) return download("moon-fwcheck." + format,content,"application/json");
+    const batch = result.input.operation === "compare";
+    const content = JSON.stringify(report,null,batch ? 0 : 2);
+    if (batch && new TextEncoder().encode(content).byteLength > 12 * 1024 * 1024) {
+      toast("导出失败：报告超过 12 MiB，请缩小批次。");
+      return;
+    }
+    const name = batch ? "moon-fwcheck-compare" : "moon-fwcheck";
+    if (save) return download(name + "." + format,content,"application/json");
     try {
       await navigator.clipboard.writeText(content);
       if (version !== feedbackVersion) return;
@@ -355,8 +368,8 @@ function share(format, save) {
   }
   if (format === "json") {
     clearFeedback();
-    deliver(current);
-  } else request("导出", {...current.input,format}, deliver);
+    deliver(result);
+  } else request("导出", {...result.input,format}, deliver);
 }
 $("copy").onclick = () => share("json",false);
 for (const button of $("exports").children)

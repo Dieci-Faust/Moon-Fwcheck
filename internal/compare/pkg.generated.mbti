@@ -1,0 +1,65 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "Dieci-Faust/moon_fwcheck/internal/compare"
+
+import {
+  "Dieci-Faust/moon_fwcheck",
+  "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+}
+
+// Values
+pub fn compare(Selection, Selection, Array[Query], max_total_steps~ : Int32) -> Array[Pair]?
+
+pub fn evaluate(@moon_fwcheck.ParseResult, @moon_fwcheck.ParseResult, Array[Query], left_uri~ : String, right_uri~ : String, left_index~ : Int32?, right_index~ : Int32?, max_total_steps~ : Int32, max_bytes~ : Int32, format~ : @moon_fwcheck.ReportFormat) -> Report raise CompareError
+
+pub fn is_decimal(@json.Json) -> Bool
+
+pub fn parse_queries(String, Bool, max_packets~ : Int32) -> Array[Query] raise CompareError
+
+pub fn queries_from_json(@json.Json, Bool, max_packets~ : Int32) -> Array[Query] raise CompareError
+
+pub fn select_table(@moon_fwcheck.PolicyFile, String, Int32?) -> Selection?
+
+// Errors
+pub(all) suberror CompareError {
+  Invalid(String)
+}
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) enum Classification {
+  Undecided
+  VerdictChanged
+  PathChanged
+  Same
+}
+pub fn Classification::to_string(Self) -> String
+
+pub struct Pair {
+  left : @moon_fwcheck.TraceResult
+  right : @moon_fwcheck.TraceResult
+  classification : Classification
+  first_difference : Int32?
+}
+
+pub(all) struct Query {
+  packet : @moon_fwcheck.Packet
+  chain : String
+  max_steps : Int32
+}
+
+pub struct Report {
+  text : String
+  undecided : Bool
+  diagnostics : Array[@moon_fwcheck.Diagnostic]
+}
+
+pub struct Selection {
+  index : Int32?
+  // private fields
+}
+pub fn Selection::trace(Self, Query) -> @moon_fwcheck.TraceResult
+
+// Type aliases
+
+// Traits

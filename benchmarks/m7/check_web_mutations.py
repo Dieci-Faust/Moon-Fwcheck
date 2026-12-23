@@ -114,7 +114,7 @@ def render_html(worker, samples, examples, results_js):
         "const samples = " + json.dumps(samples) + ";",
         "const examples = " + json.dumps(examples) + ";",
         read("graph.js"), read("ui.js"), read("editor.js"),
-        results_js, read("trace.js"), read("app.js"),
+        results_js, read("trace.js"), read("compare.js"), read("app.js"),
     ]).replace("</script", r"<\/script")
     digest = base64.b64encode(hashlib.sha256(bundle.encode()).digest()).decode()
     return (

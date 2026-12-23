@@ -29,7 +29,7 @@ def export_baseline(destination, commit):
     try:
         archive = subprocess.check_output(
             ["git", "archive", "--format=tar", commit, "--", "moon.mod", "moon.pkg",
-             "README.md", "*.mbt", "cmd/main/moon.pkg", "internal/terminal/moon.pkg"],
+             "README.md", "*.mbt", "cmd/main/moon.pkg", "internal/*/moon.pkg"],
             cwd=ROOT, timeout=30,
         )
     except (OSError, subprocess.SubprocessError) as exc:
@@ -38,7 +38,7 @@ def export_baseline(destination, commit):
         for item in tree:
             path = Path(item.name)
             if not item.isfile() or path.parent not in (
-                Path("."), Path("cmd/main"), Path("internal/terminal")
+                Path("."), Path("cmd/main"), Path("internal/terminal"), Path("internal/compare")
             ):
                 continue
             target = destination / path

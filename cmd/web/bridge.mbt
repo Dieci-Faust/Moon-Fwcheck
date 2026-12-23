@@ -43,25 +43,28 @@ pub fn run(request : String) -> String {
 ///|
 fn evaluate(request : String) -> String raise RequestError {
   // The input envelope may contain a six-character JSON escape for every byte.
-  guard request.length() <= 2 * 1024 * 1024 else {
+  guard request.length() <= 5 * 1024 * 1024 else {
     raise Invalid("请求过大")
   }
-  let req : Request = @json.from_json(
-    @json.parse(request, reject_duplicate_keys=true),
+  let input = @json.parse(
+    request,
+    reject_duplicate_keys=true,
+    preserve_number_repr=true,
   ) catch {
     _ => raise Invalid("请检查 JSON 请求中的字段和数据类型")
   }
-  let format : @lib.ReportFormat = match req.format {
-    None | Some("json") => Json
-    Some("sarif") => Sarif
-    _ => raise Invalid("报告格式请选择 JSON 或 SARIF")
+  if input is { "operation": operation, .. } {
+    guard operation is String("compare") else { raise Invalid("未知操作") }
+    return compare_request(input)
   }
-  let rules = checked_rules(req.rules)
-  let parsed = match req.family {
-    "ipv4" => @lib.parse_iptables_v4(rules)
-    "ipv6" => @lib.parse_iptables_v6(rules)
-    _ => raise Invalid("地址族请选择 IPv4 或 IPv6")
+  guard request.length() <= 2 * 1024 * 1024 else {
+    raise Invalid("请求过大")
   }
+  let req : Request = @json.from_json(input) catch {
+    _ => raise Invalid("请检查 JSON 请求中的字段和数据类型")
+  }
+  let format = report_format(req.format)
+  let parsed = parse_rules(req.rules, req.family)
   let policy = parsed.policy
   if parsed.diagnostics.is_empty() &&
     policy.tables.all(t => t.chains.is_empty()) {
@@ -81,6 +84,42 @@ fn evaluate(request : String) -> String raise RequestError {
     traces~,
   )
   "{\"report\":\{report},\"tables\":\{tables.stringify()}}"
+}
+
+///|
+fn report_format(format : String?) -> @lib.ReportFormat raise RequestError {
+  match format {
+    None | Some("json") => Json
+    Some("sarif") => Sarif
+    _ => raise Invalid("报告格式请选择 JSON 或 SARIF")
+  }
+}
+
+///|
+fn parse_rules(
+  raw : String,
+  family : String,
+) -> @lib.ParseResult raise RequestError {
+  let rules = checked_rules(raw)
+  let parsed = match family {
+    "ipv4" => @lib.parse_iptables_v4(rules)
+    "ipv6" => @lib.parse_iptables_v6(rules)
+    _ => raise Invalid("地址族请选择 IPv4 或 IPv6")
+  }
+  for table in parsed.policy.tables {
+    check_name(table.name)
+    for chain in table.chains {
+      check_name(chain.name)
+      for rule in chain.rules {
+        rule.unmodeled_flags.each(check_name)
+        rule.unmodeled_modules.each(check_name)
+        check_optional_name(rule.in_iface)
+        check_optional_name(rule.out_iface)
+        check_optional_name(rule.action.target_chain())
+      }
+    }
+  }
+  parsed
 }
 
 ///|
@@ -109,7 +148,7 @@ fn check_name(name : String) -> Unit raise RequestError {
 }
 
 ///|
-fn check_interface(name : String?) -> Unit raise RequestError {
+fn check_optional_name(name : String?) -> Unit raise RequestError {
   if name is Some(value) {
     check_name(value)
   }
@@ -143,8 +182,8 @@ fn Probe::trace(
   let chain = self.chain.unwrap_or("INPUT")
   check_name(table)
   check_name(chain)
-  check_interface(self.inIface)
-  check_interface(self.outIface)
+  check_optional_name(self.inIface)
+  check_optional_name(self.outIface)
   guard @lib.Packet::new(
       src,
       dst,
@@ -157,34 +196,22 @@ fn Probe::trace(
     is Some(packet) else {
     raise Invalid("协议和地址族不匹配")
   }
-  if self.tableIndex is Some(index) {
-    guard policy.tables.get(index) is Some(selected) && selected.name == table else {
-      raise Invalid(
-        "所选规则表的序号与名称不匹配，请重新分析",
-      )
-    }
-    // The library looks up the first occurrence by name. Expose the requested
-    // table there for this synchronous trace only, preserving its original
-    // parse flags and restoring the request's policy before static analysis.
-    if index != 0 {
-      policy.tables.swap(0, index)
-      defer policy.tables.swap(0, index)
-      return @lib.trace_packet(policy, packet, table, chain)
-    }
+  guard @compare.select_table(policy, table, self.tableIndex) is Some(selected) else {
+    raise Invalid(
+      "所选规则表的序号与名称不匹配，请重新分析",
+    )
   }
-  @lib.trace_packet(policy, packet, table, chain)
+  selected.trace({ packet, chain, max_steps: 10000, })
 }
 
 ///|
 /// Preserve invalid edges so the graph can show where a jump failed. An
 /// extension name denotes a jump target only if a chain with that name exists.
-fn table_graph(table : @lib.Table) -> Json raise RequestError {
-  check_name(table.name)
+fn table_graph(table : @lib.Table) -> Json {
   let chains : Array[Json] = []
   let edges : Array[Json] = []
   let names = Map::from_iter(table.chains.iter().map(c => (c.name, true)))
   for chain in table.chains {
-    check_name(chain.name)
     chains.push({
       "name": Json::string(chain.name),
       "line": Json::number(chain.span.line.to_double()),
@@ -193,12 +220,7 @@ fn table_graph(table : @lib.Table) -> Json raise RequestError {
       "count": Json::number(chain.rules.length().to_double()),
     })
     for rule in chain.rules {
-      rule.unmodeled_flags.each(check_name)
-      rule.unmodeled_modules.each(check_name)
-      check_interface(rule.in_iface)
-      check_interface(rule.out_iface)
       guard rule.action.target_chain() is Some(target) else { continue }
-      check_name(target)
       if rule.action is Jump(_) &&
         !names.contains(target) &&
         @lib.is_builtin_target_extension(target) {

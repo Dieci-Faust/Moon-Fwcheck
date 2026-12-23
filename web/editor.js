@@ -12,9 +12,9 @@ const tone = token => {
   if (/^:?[A-Z]/.test(token)) return "name";
 };
 
-function syncScroll() {
-  $("paint").style.transform = "translate(" + -editor.scrollLeft + "px," + -editor.scrollTop + "px)";
-  $("gutter").style.transform = "translateY(" + -editor.scrollTop + "px)";
+function syncScroll(input) {
+  input.previousElementSibling.style.transform = "translate(" + -input.scrollLeft + "px," + -input.scrollTop + "px)";
+  input.nextElementSibling.style.transform = "translateY(" + -input.scrollTop + "px)";
 }
 function position() {
   const before = editor.value.slice(0, editor.selectionStart);
@@ -22,25 +22,26 @@ function position() {
   const column = Array.from(before.slice(before.lastIndexOf("\n")+1)).length + 1;
   $("position").textContent = "行 " + row + "，列 " + column;
 }
-function highlight(line) {
-  for (const layer of [$("paint"), $("gutter")]) {
-    layer.children[activeLine-1]?.classList.remove("current");
+function highlight(line, input = editor) {
+  for (const layer of [input.previousElementSibling, input.nextElementSibling]) {
+    layer.querySelector(".current")?.classList.remove("current");
     layer.children[line-1]?.classList.add("current");
   }
-  activeLine = line;
+  if (input === editor) activeLine = line;
 }
-function paintSource() {
-  const lines = editor.value.split("\n");
-  $("lines").textContent = lines.length + " 行";
-  position();
-  activeLine = 0;
-  $("paint").replaceChildren();
-  $("gutter").replaceChildren();
-  if (lines.length > 2001 || editor.value.length > 262144) {
-    $("codebox").classList.add("plain");
-    return;
+function paintSource(input = editor) {
+  const lines = input.value.split("\n");
+  if (input === editor) {
+    $("lines").textContent = lines.length + " 行";
+    position();
+    activeLine = 0;
   }
-  $("codebox").classList.remove("plain");
+  const paint = input.previousElementSibling, numbers = input.nextElementSibling;
+  paint.replaceChildren();
+  numbers.replaceChildren();
+  const plain = lines.length > 2001 || input.value.length > 262144;
+  input.parentElement.classList.toggle("plain", plain);
+  if (plain) return;
   const markup = [], gutter = [];
   for (const [i, line] of lines.entries()) {
     let tail = 0, html = "";
@@ -53,9 +54,9 @@ function paintSource() {
     markup.push("<div>" + html + line.slice(tail) + "</div>");
     gutter.push("<div>" + (i+1) + "</div>");
   }
-  $("paint").innerHTML = markup.join("");
-  $("gutter").innerHTML = gutter.join("");
-  syncScroll();
+  paint.innerHTML = markup.join("");
+  numbers.innerHTML = gutter.join("");
+  syncScroll(input);
 }
 function markLines(findings) {
   for (const layer of [$("paint"), $("gutter")]) {
@@ -66,20 +67,20 @@ function markLines(findings) {
     }
   }
 }
-function locate(line) {
+function locate(line, input = editor) {
   if (!line) return;
-  const lines = editor.value.split("\n");
+  const lines = input.value.split("\n");
   if (line > lines.length) return;
   const offset = lines.slice(0, line-1).reduce((sum, value) => sum + value.length + 1, 0);
-  editor.setSelectionRange(offset, offset);
-  const height = parseFloat(getComputedStyle(editor).lineHeight);
-  editor.scrollTop = Math.max(0, height * (line - 0.5) + 10 - editor.clientHeight/2);
-  editor.scrollLeft = 0;
-  syncScroll();
-  highlight(line);
-  position();
+  input.setSelectionRange(offset, offset);
+  const height = parseFloat(getComputedStyle(input).lineHeight);
+  input.scrollTop = Math.max(0, height * (line - 0.5) + 10 - input.clientHeight/2);
+  input.scrollLeft = 0;
+  syncScroll(input);
+  highlight(line, input);
+  if (input === editor) position();
 }
-editor.onscroll = syncScroll;
+editor.onscroll = () => syncScroll(editor);
 editor.onkeyup = editor.onselect = position;
 editor.onclick = () => { highlight(0); position(); };
 editor.onkeydown = e => {

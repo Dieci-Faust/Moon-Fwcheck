@@ -18,7 +18,13 @@
 
 B 已经挡住 Redis，但网段外的 SSH 仍会放行。C 才让第 8 行的管理网段限制生效。三版的 HTTPS 都应放行。确定的 `DROP` 和 `ACCEPT` 默认都返回退出码 0，所以脚本还会核对裁决、命中行和静态诊断的关联行。
 
-[双版本验收样例](../docs/m8a.md)可用 `python3 scripts/check_m8a.py --release` 复跑。脚本比较 A 和 C 的链、事件、动作和结束方式，忽略只影响行号的注释，还会检查任一侧未裁决时的停止原因。
+直接比较 A 和 [C](compare/after.v4) 时，用[同一份查询列表](compare/packets.json)回放四个包。
+
+```sh
+moon run cmd/main -- compare examples/ai-order.v4 examples/compare/after.v4 examples/compare/packets.json
+```
+
+[双版本验收样例](../docs/m8a.md)可用 `python3 scripts/check_m8a.py --release` 复跑。脚本核对 C 只修改了第 6 行，逐包比较链、事件、动作和结束方式，忽略只影响行号的注释，还会检查任一侧未裁决时的停止原因。
 
 ## 复现命令
 

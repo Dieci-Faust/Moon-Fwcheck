@@ -1,5 +1,6 @@
 import {
   "Dieci-Faust/moon_fwcheck" @lib,
+  "Dieci-Faust/moon_fwcheck/internal/compare",
   "Dieci-Faust/moon_fwcheck/internal/terminal",
   "moonbitlang/core/argparse",
   "moonbitlang/core/async/fs",
@@ -7,8 +8,14 @@ import {
   "moonbitlang/core/buffer",
   "moonbitlang/core/encoding/utf8",
   "moonbitlang/core/env",
+  "moonbitlang/core/path",
   "moonbitlang/core/string",
 }
+
+import {
+  "moonbitlang/core/async",
+  "moonbitlang/core/json",
+} for "wbtest"
 
 supported_targets = "native+wasm"
 

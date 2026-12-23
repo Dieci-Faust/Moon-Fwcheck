@@ -761,6 +761,266 @@ async function checkReportRecovery(page) {
   console.log("PASS report recovery: partial render, chained trace, malformed reply, async export and retries");
 }
 
+async function checkComparison(page, download) {
+  const click = selector => page.locator(selector).click();
+  const text = selector => page.locator(selector).textContent();
+  const ready = () => page.waitForSelector("#compareState.ready");
+  const run = async () => { await click("#compareRun"); await ready(); };
+  const copy = async format => {
+    await page.evaluate(() => { delete window.copiedReport; });
+    if (format === "json") await click("#compareCopy");
+    else {
+      await click("#compareFormats");
+      await click('#compareExports button[value="sarif"]:not([data-save])');
+    }
+    await page.waitForFunction(() => typeof window.copiedReport === "string");
+    return page.evaluate(() => JSON.parse(window.copiedReport));
+  };
+  const respondOnce = data => page.evaluate(reply => {
+    const send = Worker.prototype.postMessage;
+    Worker.prototype.postMessage = function() {
+      Worker.prototype.postMessage = send;
+      setTimeout(() => this.onmessage({data:reply}), 0);
+    };
+  }, data);
+  const single = await copyReport(page, "json");
+  await click("#mode");
+  await ready();
+  const demo = await copy("json");
+  assert.deepEqual(demo.summary, {verdictChanged:2,pathChanged:1,same:1,undecided:0});
+  assert.deepEqual(await page.locator(".compare-totals b").allTextContents(), ["2","1","1","0"]);
+  assert.equal(await page.locator(".compare-packets button").count(), 4);
+  await click(".compare-packets button:nth-child(4)");
+  assert.match(await text('[data-side="left"] .compare-difference'), /命中 ACCEPT.*L6/);
+  assert.match(await text('[data-side="right"] .compare-difference'), /跳过 ACCEPT.*L6/);
+  assert.match(await text('[data-side="right"] .compare-stop'), /L8/);
+  await click('[data-side="right"] .compare-stop');
+  assert.equal(await text("#rightRules + .gutter .current"), "8");
+  assert.equal(await text("#leftRules + .gutter .current"), "6");
+  await click('[data-side="right"] .compare-difference');
+  assert.equal(await text("#rightRules + .gutter .current"), "6");
+  await click(".compare-controls button:last-child");
+  assert.equal(await text("#rightRules + .gutter .current"), "7");
+  const previous = await text("#compareResults");
+  const sarif = await copy("sarif");
+  await click("#compareFormats");
+  assert.deepEqual(JSON.parse(await download('#compareExports [value="json"]')), demo);
+
+  // Corrupted evidence, including for packets not currently selected, must
+  // leave the last successful pair and its selected step intact.
+  const tables = ["left","right"].map(side => ({side, name:"filter", index:0, line:2}));
+  for (const corrupt of [
+    r => { delete r.packets[3].right.outcome.verdict; },
+    r => { r.packets[1].right.steps = []; },
+    r => { r.packets[1].left.packet.destinationPort = r.packets[1].right.packet.destinationPort = 321; },
+    r => {
+      r.packets[1].classification = "verdictChanged";
+      r.summary.same--;
+      r.summary.verdictChanged++;
+    },
+    r => { r.packets[0].firstDifference = null; },
+    "render", "table"
+  ]) {
+    if (typeof corrupt === "function") {
+      const malformed = structuredClone(demo);
+      corrupt(malformed);
+      await respondOnce({report:malformed, tables});
+    } else if (corrupt === "render") await page.evaluate(() => {
+      const draw = window.comparePath;
+      window.comparePath = (pair, side, seek) => {
+        const panel = draw(pair, side, seek);
+        if (side === "right") {
+          window.comparePath = draw;
+          throw new Error("SECRET_INTERNAL_STACK");
+        }
+        return panel;
+      };
+    });
+    else await page.evaluate(() => {
+      const table = document.querySelector("#rightTable"), replace = table.replaceChildren;
+      table.replaceChildren = () => {
+        table.replaceChildren = replace;
+        throw new Error("SECRET_INTERNAL_STACK");
+      };
+    });
+    await click("#compareRun");
+    await page.waitForSelector("#compareState.failed");
+    assert(await page.isEnabled("#compareRun"));
+    assert.doesNotMatch(await text("#toast"), /SECRET_INTERNAL_STACK/);
+    assert.equal(await text("#compareResults"), previous);
+    assert.equal(await text("#leftRules + .gutter .current"), "6");
+    assert.equal(await text("#rightRules + .gutter .current"), "7");
+    assert.deepEqual(await copy("json"), demo);
+  }
+  await run();
+  for (const corrupt of [
+    r => { r.properties.packetIndex = 1; },
+    r => { delete r.codeFlows; },
+    r => { r.codeFlows[0].threadFlows[0].locations.pop(); },
+    r => { r.codeFlows[0].threadFlows[0].locations[0].location.physicalLocation.artifactLocation.uri = "left.v4"; },
+    r => { r.codeFlows[0].threadFlows[0].locations[0].properties.event.kind = "matched"; },
+    (_r, data) => { data.runs[0].results = data.runs[0].results.filter(f => f.ruleId === "TRACE001"); }
+  ]) {
+    const badSarif = structuredClone(sarif);
+    corrupt(badSarif.runs[1].results.find(r => r.ruleId === "TRACE001"), badSarif);
+    await respondOnce({report:badSarif,tables});
+    await page.evaluate(() => { delete window.copiedReport; });
+    await click("#compareFormats");
+    await click('#compareExports [value="sarif"]:not([data-save])');
+    await page.waitForSelector("#toast:not([hidden])");
+    assert.match(await text("#toast"), /^导出失败/);
+    assert.equal(await page.evaluate(() => window.copiedReport), undefined);
+  }
+  await page.evaluate(() => {
+    const save = window.download;
+    window.download = () => {
+      window.download = save;
+      return Promise.reject(new Error("SECRET_INTERNAL_STACK"));
+    };
+  });
+  await click("#compareFormats");
+  await click('#compareExports [value="sarif"][data-save]');
+  await page.waitForSelector("#toast:not([hidden])");
+  assert.match(await text("#toast"), /^导出失败：无法保存/);
+  assert.deepEqual(await copy("sarif"), sarif);
+  assert.equal(await page.evaluate(() => window.copiedReport.includes("\n")), false);
+  await click("#compareFormats");
+  assert.equal((await download('#compareExports [value="json"]')).includes("\n"), false);
+
+  // Editing the right policy invalidates *both* paths. A late worker cannot
+  // republish the earlier report after the new input has succeeded.
+  await page.evaluate(data => {
+    const send = Worker.prototype.postMessage;
+    Worker.prototype.postMessage = function() {
+      Worker.prototype.postMessage = send;
+      window.oldBatch = () => this.onmessage({data});
+    };
+  }, {report:demo,tables});
+  await click("#compareRun");
+  await page.fill("#rightRules", "# comment\n" + await page.inputValue("#leftRules"));
+  assert(await page.isDisabled("#compareCopy"));
+  assert.equal(await text("#compareResults"), "");
+  await run();
+  await page.evaluate(() => { window.oldBatch(); delete window.oldBatch; });
+  assert.equal((await copy("json")).summary.same, 4);
+  assert.deepEqual(await page.locator(".compare-totals b").allTextContents(), ["0","0","4","0"]);
+  const lines = () => page.locator("#comparison .gutter .current").allTextContents();
+  const bothRules = async (a,b) => {
+    await page.fill("#leftRules",a);
+    await page.fill("#rightRules",b);
+    await run();
+  };
+  const countThenDrop = ":INPUT DROP\n-A INPUT -j LOG\n-A INPUT -j DROP";
+  await bothRules(countThenDrop, "# moved\n" + countThenDrop);
+  assert.deepEqual(await lines(), ["2","3"]);
+  await click(".compare-packets button:nth-child(2)");
+  assert.equal(await text(".compare-controls span"), "1 / 2");
+  assert.deepEqual(await lines(), ["2","3"]);
+  await click(".compare-controls button:last-child");
+  assert.deepEqual(await lines(), ["3","4"]);
+
+  // Only the default differs. The stop is anchored to the declaration,
+  // not to the last common RETURN step.
+  const policy = "*filter\n:INPUT DROP\n-A INPUT -j LOG\n-A INPUT -j RETURN\nCOMMIT";
+  await bothRules(policy,policy.replace("DROP","ACCEPT"));
+  assert.deepEqual(await lines(), ["2","2"]);
+  for (const side of ["right","left"]) {
+    await click(".compare-controls button:first-of-type");
+    assert.deepEqual(await lines(), ["4","4"]);
+    await click('[data-side="' + side + '"] .compare-difference');
+    assert.deepEqual(await lines(), ["2","2"]);
+    assert.equal(await page.locator(".compare-steps [aria-current]").count(), 0);
+  }
+
+  const missing = "*filter\n:INPUT DROP\n-A INPUT -j A\nCOMMIT";
+  const reached = missing.replace("COMMIT",":A -\n-A A -j ACCEPT\nCOMMIT");
+  await bothRules(missing,reached);
+  assert.deepEqual(await lines(), ["3","5"]);
+  assert.equal(await page.locator('[data-side="left"] [aria-current]').count(), 0);
+  await click('[data-side="left"] .compare-difference');
+  assert.deepEqual(await lines(), ["3","5"]);
+  await click("#queries summary");
+  const packets = await page.inputValue("#comparePackets");
+  await page.fill("#comparePackets", packets.replace('"dport":6379','"dport":22,"dport":6379'));
+  assert(await page.isDisabled("#compareCopy"));
+  await click("#compareRun");
+  await page.waitForSelector("#compareState.failed");
+  assert(await page.isEnabled("#compareRun"));
+  await page.selectOption("#compareFamily","ipv6");
+  const addresses = {src:"::ffff:192.0.2.10", dst:"2001:0DB8:0:0::1"};
+  const probes = ["IPv6-ICMP","GRE","47","58","6","17"].map(proto => ({
+    ...addresses, proto, ...(["6","17"].includes(proto) ? {sport:0,dport:65535} : {})
+  }));
+  await page.fill("#comparePackets", "\ufeff" + JSON.stringify(probes));
+  await bothRules(":INPUT DROP",":INPUT ACCEPT");
+  assert.equal((await copy("json")).summary.verdictChanged, probes.length);
+  assert.equal((await copy("sarif")).runs[1].properties.sourceUri, "right.v6");
+  await page.selectOption("#compareFamily","ipv4");
+  await page.fill("#comparePackets", JSON.stringify([JSON.parse(packets)[0]]));
+  await click("#queries summary");
+  const accept = "*filter\n:INPUT ACCEPT\nCOMMIT\n";
+  await page.fill("#leftRules", accept + "# left\n" + accept);
+  await page.fill("#rightRules", "*nat\n:OUTPUT ACCEPT\nCOMMIT\n" + accept + "# right\n" + accept);
+  await run();
+  await page.selectOption("#leftTable", "1");
+  assert(await page.isDisabled("#compareCopy"));
+  await page.selectOption("#rightTable", "2");
+  await run();
+  const duplicate = await copy("json"), exported = await copy("sarif");
+  assert.equal(duplicate.summary.undecided, 1);
+  for (const [i, side, line] of [[0,"left",5],[1,"right",8]]) {
+    assert.equal(duplicate[side].sourceUri, side + ".v4");
+    assert.equal(duplicate[side].tableIndex, i+1);
+    assert.equal(duplicate.packets[0][side].stopSpan.line, line);
+    assert.equal(duplicate.packets[0][side].steps.length, 0);
+    const r = exported.runs[i].results.find(r => r.ruleId === "TRACE001");
+    assert.equal(r.properties.side, side);
+    assert.equal(r.properties.tableIndex, i+1);
+    assert.equal(r.locations[0].physicalLocation.region.startLine, line);
+    await click('[data-side="' + side + '"] .compare-stop');
+    assert.equal(await text("#" + side + "Rules + .gutter .current"), String(line));
+  }
+  // A missing table has no line to select. A timeout must still let the
+  // user retry an unchanged comparison, without losing either stop reason.
+  await page.fill("#leftRules", "*nat\n:OUTPUT ACCEPT\nCOMMIT");
+  await run();
+  const absent = await copy("json");
+  assert.equal(absent.packets[0].left.outcome.kind, "missingTable");
+  assert.equal(absent.packets[0].left.stopSpan, null);
+  assert.equal(await page.locator('[data-side="left"] button.compare-stop').count(), 0);
+  assert.equal((await copy("sarif")).runs[0].properties.tableIndex, null);
+  await page.evaluate(() => {
+    const timer = window.setTimeout, send = Worker.prototype.postMessage;
+    window.setTimeout = (f, ms, ...args) => {
+      if (ms !== 10000) return timer(f, ms, ...args);
+      window.setTimeout = timer;
+      return timer(f, 0, ...args);
+    };
+    Worker.prototype.postMessage = function() { Worker.prototype.postMessage = send; };
+  });
+  await click("#compareRun");
+  await page.waitForSelector("#compareState.failed");
+  assert.match(await text("#toast"), /计算超时/);
+  assert.deepEqual(await copy("json"), absent);
+  await run();
+  const prefix = "*filter\n:INPUT DROP\n" + "-A INPUT -j LOG\n".repeat(55);
+  await page.fill("#leftRules", prefix + "-A INPUT -j DROP\nCOMMIT");
+  await page.fill("#rightRules", prefix + "-A INPUT -j REJECT\nCOMMIT");
+  await run();
+  assert.equal(await text(".compare-controls span"), "56 / 56");
+  assert.equal(await page.locator(".compare-steps button").count() <= 50, true);
+  await page.setViewportSize({width:320,height:640});
+  assert(await page.evaluate(() => document.body.scrollWidth <= innerWidth));
+  await page.waitForFunction(() => [...document.querySelectorAll(".compare-steps")].every(list => {
+    const rect = list.getBoundingClientRect(), step = list.querySelector("[aria-current]").getBoundingClientRect();
+    return step.left >= rect.left - 1 && step.right <= rect.right + 1;
+  }));
+  await page.setViewportSize({width:1280,height:820});
+  await click("#mode");
+  assert.equal(await copyReport(page,"json"), single);
+  console.log("PASS M8a comparison: paired paths, first difference, selected tables, exports, retries, cancellation and mobile");
+}
+
 async function test() {
   const browser = await chromium.launch({executablePath:process.env.CHROME_PATH, headless:true});
   const folder = path.resolve(__dirname, "../_build");
@@ -917,6 +1177,7 @@ async function test() {
     await checkFw008Grouping(page, download);
     await open(workbench);
     await checkReportRecovery(page);
+    await checkComparison(page, download);
     assert.deepEqual(errors,[]);
     assert.deepEqual(requests,[]);
     console.log("PASS offline Chromium: 10 scenarios, navigation, trace playback, exports, portable copy, mobile, no network requests");

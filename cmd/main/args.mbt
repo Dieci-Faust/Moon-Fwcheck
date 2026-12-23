@@ -16,9 +16,22 @@ priv struct Options {
 }
 
 ///|
+priv struct CompareOptions {
+  left : String
+  right : String
+  packets : String
+  left_index : Int32?
+  right_index : Int32?
+  ipv6 : Bool
+  format : @lib.ReportFormat
+  fail_on : @lib.Severity?
+}
+
+///|
 priv enum Request {
   Display(String)
   Run(Options)
+  Compare(CompareOptions)
 }
 
 ///|
@@ -33,12 +46,18 @@ fn command() -> @argparse.Command {
     num_args=@argparse.ValueRange::single(),
     about="Read UTF-8 rules from FILE or - for stdin.",
   )
+  let family = @argparse.OptionArg("family", about="ipv4 or ipv6", default_values=[
+    "ipv4",
+  ])
+  let fail_on = @argparse.OptionArg(
+    "fail-on",
+    about="Exit 1 at or above info, warning or error.",
+    default_values=["none"],
+  )
   let common : Array[@argparse.OptionArg] = [
-    OptionArg("family", about="ipv4 or ipv6", default_values=["ipv4"]),
+    family,
     OptionArg("format", about="text, json or sarif", default_values=["text"]),
-    OptionArg("fail-on", about="Exit 1 at or above info, warning or error.", default_values=[
-      "none",
-    ]),
+    fail_on,
   ]
   @argparse.Command(
     "moon-fwcheck",
@@ -74,6 +93,40 @@ fn command() -> @argparse.Command {
           OptionArg("max-steps", about="Trace budget (1-100000)", default_values=[
             "10000",
           ]),
+        ],
+      ),
+      Command(
+        "compare",
+        about="Trace the same packets through two filter tables. Use - for at most one input. By default each file uses its first filter table.",
+        positionals=[
+          PositionArg(
+            "LEFT",
+            num_args=@argparse.ValueRange::single(),
+            about="Left UTF-8 rules file.",
+          ),
+          PositionArg(
+            "RIGHT",
+            num_args=@argparse.ValueRange::single(),
+            about="Right UTF-8 rules file.",
+          ),
+          PositionArg(
+            "PACKETS",
+            num_args=@argparse.ValueRange::single(),
+            about="UTF-8 JSON array of 1 to 256 queries (1 MiB). Supply src, dst, proto and, for TCP/UDP, sport and dport. Optional fields include chain, inIface, outIface and maxSteps.",
+          ),
+        ],
+        options=[
+          family,
+          OptionArg("format", about="json or sarif", default_values=["json"]),
+          fail_on,
+          OptionArg(
+            "left-table-index",
+            about="Zero-based filter table index in LEFT.",
+          ),
+          OptionArg(
+            "right-table-index",
+            about="Zero-based filter table index in RIGHT.",
+          ),
         ],
       ),
     ],
@@ -155,7 +208,7 @@ fn parse_args(argv : ArrayView[String]) -> Request raise CliError {
     Help(text) | Version(text) => return Display(text)
     Failed(err) => raise Invalid(err.to_string())
     Parsed({ subcommand: Some(sub), .. }) => sub
-    Parsed(_) => raise Invalid("expected analyze or trace")
+    Parsed(_) => raise Invalid("expected analyze, trace or compare")
   }
   for key, values in m.values {
     if values[0].is_empty() {
@@ -168,9 +221,11 @@ fn parse_args(argv : ArrayView[String]) -> Request raise CliError {
     _ => raise Invalid("--family must be ipv4 or ipv6")
   }
   let format : @lib.ReportFormat = match m.values["format"][0] {
-    "text" => Text
     "json" => Json
     "sarif" => Sarif
+    _ if name == "compare" =>
+      raise Invalid("compare --format must be json or sarif")
+    "text" => Text
     _ => raise Invalid("--format must be text, json or sarif")
   }
   let fail_on : @lib.Severity? = match m.values["fail-on"][0] {
@@ -179,6 +234,30 @@ fn parse_args(argv : ArrayView[String]) -> Request raise CliError {
     "warning" => Some(Warning)
     "info" => Some(Info)
     _ => raise Invalid("--fail-on must be none, error, warning or info")
+  }
+  if name == "compare" {
+    let left = m.values["LEFT"][0]
+    let right = m.values["RIGHT"][0]
+    let packets = m.values["PACKETS"][0]
+    if [left, right, packets].filter(path => path == "-").length() > 1 {
+      raise Invalid("only one compare input may use stdin")
+    }
+    fn index(key : String) -> Int32? raise CliError {
+      match m.values.get(key) {
+        None => None
+        Some(values) => Some(decimal(values[0], key, 0, 2147483647))
+      }
+    }
+    return Compare({
+      left,
+      right,
+      packets,
+      left_index: index("left-table-index"),
+      right_index: index("right-table-index"),
+      ipv6,
+      format,
+      fail_on,
+    })
   }
   let query = if name == "trace" { Some(parse_query(m, ipv6)) } else { None }
   Run({ file: m.values["FILE"][0], ipv6, format, fail_on, query, })

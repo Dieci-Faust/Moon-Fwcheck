@@ -6,6 +6,7 @@ from difflib import unified_diff
 from types import SimpleNamespace
 
 from build_web import build_bridge
+from check_m8a import batch_cases, check_batch
 from cli_runner import ROOT, build
 
 
@@ -131,12 +132,17 @@ def main():
                 request["packet"] = packet
             tests.append((f"{label} {fmt}", request, status))
 
+    batches = list(batch_cases())
     requests = [request for _, request, _ in tests]
+    requests.extend(request | dict(format=fmt) for _, request, _ in batches for fmt in ("json", "sarif"))
     output = subprocess.check_output(
         ["node", "--input-type=module", "-e", NODE, str(bridge)],
         cwd=ROOT, input=json.dumps(requests).encode(), timeout=60)
     seen = set()
-    for (label, request, status), response in zip(tests, json.loads(output), strict=True):
+    responses = json.loads(output)
+    if len(responses) != len(requests):
+        raise ValueError("JS bridge returned an unexpected number of reports")
+    for (label, request, status), response in zip(tests, responses[:len(tests)], strict=True):
         if "error" in response:
             raise ValueError(f"{label}: {response['error']}")
         report = response["report"]
@@ -148,6 +154,17 @@ def main():
     if required - seen:
         raise ValueError(f"Missing diagnostic coverage: {sorted(required - seen)}")
     print(f"PASS JS bridge vs Wasm CLI: {len(tests)} reports, {len(seen)} diagnostic codes")
+    # Validate the Wasm reference independently before comparing the JS reports.
+    # These inputs have identical logical filenames, so preserve every URI.
+    comparisons = iter(responses[len(tests):])
+    for label, request, status in batches:
+        expected = check_batch(command, label, request, status)
+        for fmt, report in zip(("json", "sarif"), expected, strict=True):
+            response = next(comparisons)
+            if "error" in response:
+                raise ValueError(f"{label} {fmt}: {response['error']}")
+            compare(f"{label} {fmt}", report, response["report"])
+    print(f"PASS JS bridge vs Wasm CLI: {2 * len(batches)} comparison reports with source URIs")
 
 
 if __name__ == "__main__":
