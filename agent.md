@@ -29,6 +29,8 @@
 
 **M8a.1 是 M8b 开发前的稳定基线，使用带注释的 Git 标签 `m8a.1-stable` 固定。** 包含双版比较、回放与首轮审查修复，未引入 M8b 实现。标签在同一提交的三平台检查及 Pages 全部成功后创建，标签注释记录验收 SHA 和运行链接。保留该标签，后续修复另建版本。下载附件和 Mooncakes 包仍为 `v0.1.0`。
 
+**M8b 已建立[跟踪 Issue #15](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/15)，四个实现阶段均未验收。** [路线图进度表](ROADMAP.md#m8b-开发进度)与 Issue 清单对应。下一步做 M8b.1，先在 MoonBit 内用现有追踪结果区分符合、违反和未裁决。四包样例与 16 个地址端口组合已用现有命令复核，尚无自动验证命令。
+
 接手时先读 [AGENTS.md](AGENTS.md)、[README](README.md) 和[最新开发日志](docs/development-log.md)。用以下命令核对基线。需要复现或恢复时，可用最后一条命令在独立工作树中检出已验收版本，保留当前目录中的开发进度。
 
 ```sh
@@ -40,7 +42,7 @@ git worktree add --detach ../Moon-Fwcheck-m8a1 m8a.1-stable
 
 | 用途 | 固定版本与证据 |
 |---|---|
-| M8b 开发前的恢复点 | [M8a.1 稳定标签](https://github.com/Dieci-Faust/Moon-Fwcheck/tree/m8a.1-stable) · [比较与验收说明](docs/m8a.md) · 以标签指向的提交为准 |
+| M8b 开发前的恢复点 | [M8a.1 稳定标签](https://github.com/Dieci-Faust/Moon-Fwcheck/tree/m8a.1-stable)指向 `e2381b9be8bb52c74738c6bdb2b8ec1825eda749`。[该提交的三平台检查及 Pages 部署](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/51230903731)均成功。见[比较与验收说明](docs/m8a.md) |
 | 增量修复与 M8a 方案 | `1ec35391cd29c556bc2f1fcd0c9ae3a84bce02fd` 的 [Windows、macOS、Linux 和 Pages](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/51215698802) 均为 `success`。新增的两个 Linux 验收步骤均通过。后续提交另按上方清单核验 |
 | 增量审查 | [`c09b818` 的检查和部署](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/51113829659)在本轮修复之前。工作台恢复、Native 比较器和 CI 变更的复现见[修复记录](docs/audit-c09b818.md) |
 | M7 修复与基准归档的交付提交 | `38538ef122fbe85147f19aea68c6045bd8268401` 的 [Windows、macOS、Linux 和 Pages](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/51109650997) 全部为 `success`。[在线工作台](https://dieci-faust.github.io/Moon-Fwcheck/) 已核对 10 个新增协议选项 |
@@ -48,7 +50,7 @@ git worktree add --detach ../Moon-Fwcheck-m8a1 m8a.1-stable
 | 跨厂商评审 | Opus 和 Neon 评审的是 `4fc09b0`。[反馈、验证依据和行为差异](benchmarks/m7/review.md#跨厂商复核与修复)已归档 |
 | 下载版与库 | [v0.1.0](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/tag/v0.1.0) 的附件和 [Mooncakes 0.1.0](https://mooncakes.io/docs/Dieci-Faust/moon_fwcheck) 保持原版。本轮没有重新发包 |
 
-[M6.5 拆分与验证](docs/adr-001-architecture-split.md)、工作台 [#14](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/14) 分组和 [M7 #7](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/7) 本轮工程工作已完成。Issue 保持开放。
+[M6.5 拆分与验证](docs/adr-001-architecture-split.md)、工作台 [#14](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/14) 分组和 [M7 #7](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/7) 已完成，对应的历史 Issue 均已关闭。
 
 - **M8a 比较核心**　[双侧追踪](internal/compare/compare.mbt)按零基序号记录首次不同。序号等于某侧步骤数时，取该侧停止位置，缺少位置时只展示原因。[回归](internal/compare/compare_wbtest.mbt)覆盖未裁决优先和未知原因。未建模的参数值可能不在追踪中，`firstDifference: null` 不能证明两版规则等价。
 
@@ -90,11 +92,11 @@ python3 scripts/build_web.py
 python3 scripts/check_web.py
 ```
 
-- 本地调试和发布版各通过 Wasm 305、Wasm GC 281、JS 292、Native 294 项。Windows 上测试前三个后端及离线 Chrome，Native 在 WSL Ubuntu 24.04 使用 MoonBit 与 Zig CC。覆盖率在仓库外的独立源码副本测得 4695/4957。未测 Windows Native、macOS 和线上部署。
+- M8a.1 固定前的本地调试和发布版各通过 Wasm 305、Wasm GC 281、JS 292、Native 294 项。Windows 上测试前三个后端及离线 Chrome，Native 在 WSL Ubuntu 24.04 使用 MoonBit 与 Zig CC。覆盖率在仓库外的独立源码副本测得 4695/4957。三平台和部署结果见上方稳定标签记录。
 - [双侧对照](scripts/check_m8a.py)含 11 组输入。Native 和 JS 各有 22 份报告与 Wasm 一致，保留 URI 和表序号。单版桥接 34 份报告通过。原有 136 项变异和本次另外注入的 4 项双版错误均检出。根包及两命令入口接口不变，新包见 [internal/compare](internal/compare/pkg.generated.mbti)。
 - [查询校验](internal/compare/input.mbt)依赖 `preserve_number_repr=true` 检查原始十进制数字。工作台支持原始查询文本开头的一个 BOM。[双版来源](cmd/web/compare.mbt)要求已编码的 ASCII URI 引用，错误转义在追踪前拒绝。
 - [报告组装](internal/compare/report.mbt)分段写入，校验完整输出大小后才交付。复用单版紧凑报告的数组边界，调整 [report.mbt](report.mbt) 时复查[转义、步骤顺序与大小边界](internal/compare/report_wbtest.mbt)。仍需在内存中保留整批追踪及最终字符串。满步数 SARIF 的 Windows 进程峰值工作集中位数为 Wasm CLI 97.6 MiB、Node 运行 JS 桥 148.4 MiB，输入与对照方法见[本轮日志](docs/development-log.md)。
-- **后续建议**　M8b 从 `m8a.1-stable` 单独开分支。按[路线图](ROADMAP.md#已实现的功能与验收)先以 MoonBit 实现具体包的预期裁决验证，区分未裁决与违反要求，再评估有限范围验证。当前只做离线模拟，未测试真实内核。后续推送按当次授权执行，按新 SHA 检查三平台和 Pages。
+- **后续建议**　从包含本轮规划的检出单独开 M8b 开发分支，保留 `m8a.1-stable` 作为行为对照。按[第一轮验收](ROADMAP.md#第一轮验收)核对三版规则，保留 `compare` 的查询格式和退出码。当前只做离线模拟，未测试真实内核。后续推送按当次授权执行，按新 SHA 检查三平台和 Pages。
 
 ## M7 本轮结论
 
@@ -174,7 +176,7 @@ git status --short
 
 ## 提交与复测注意事项
 
-每步保留可独立回退的改动，写清触发场景、对照提交、实际跑过的检查和未验证项。原始大日志放在 `_build/`。**测覆盖率时，把不同版本的源码副本放到仓库外**，否则嵌套的 `.trace.source` 可能导致 `conflicting trace metadata`。若旧构建目录不可读，可在仓库外的干净副本测同一 SHA，避免改动原目录权限。按用户要求保持 Issue 开放，提交可写 `Refs #12`。推送、关单和发布分别按当次授权执行。
+每步保留可独立回退的改动，写清触发场景、对照提交、实际跑过的检查和未验证项。原始大日志放在 `_build/`。**测覆盖率时，把不同版本的源码副本放到仓库外**，否则嵌套的 `.trace.source` 可能导致 `conflicting trace metadata`。若旧构建目录不可读，可在仓库外的干净副本测同一 SHA，避免改动原目录权限。M8b 跟踪 Issue 保持开放，提交可写 `Refs #15`。推送、关单和发布分别按当次授权执行。
 
 ## 对照和复核提交
 

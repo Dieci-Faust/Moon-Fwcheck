@@ -1,15 +1,20 @@
 # Moon-Fwcheck
 
 [![三平台检查](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/workflows/stable_check.yml/badge.svg?branch=main)](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/workflows/stable_check.yml)
+[![稳定源码 M8a.1](https://img.shields.io/badge/source-m8a.1--stable-147d70)](https://github.com/Dieci-Faust/Moon-Fwcheck/tree/m8a.1-stable)
 [![v0.1.0](https://img.shields.io/badge/release-v0.1.0-286bba)](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/tag/v0.1.0)
 
-**[打开在线工作台](https://dieci-faust.github.io/Moon-Fwcheck/)** · [下载 v0.1.0 离线 HTML](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/download/v0.1.0/index.html) · [v0.1.0 Wasm 与校验值](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/tag/v0.1.0) · [Mooncakes 库文档](https://mooncakes.io/docs/Dieci-Faust/moon_fwcheck)
+**[打开在线工作台](https://dieci-faust.github.io/Moon-Fwcheck/)** · [快速开始](#快速开始) · [比较两版规则](#批量比较两版-filter-规则) · [报告与退出码](#如何读追踪结果) · [库调用示例](#库调用示例) · [复现测试](#复现测试与交叉验证) · [路线图与 M8b 进度](ROADMAP.md#m8b-开发进度)
 
-Moon-Fwcheck 用 MoonBit 检查 `iptables-save` 和 `ip6tables-save` 规则。它会标出被遮蔽、冗余或冲突的规则，也能逐步回放模拟数据包经过的规则和链。规则在本地处理，不发包，不修改主机防火墙。支持 Text、JSON 和 SARIF 报告。
+Moon-Fwcheck 用 **MoonBit** 离线检查 `iptables-save` 和 `ip6tables-save` 规则。它能定位遮蔽、冗余和冲突，逐步追踪模拟包，还能用同一批包比较两版 `filter` 规则，指出路径从哪里开始不同、最终由哪条规则裁决。规则在本地处理，不发包，不修改主机防火墙。
 
-**选哪个版本？** [在线工作台](https://dieci-faust.github.io/Moon-Fwcheck/)和 `main` 源码已包含 M7 修复，支持 GRE、ESP 等 10 个新增协议名和 `::ffff:192.0.2.1` 这样的 IPv6 写法。要离线使用当前版本，点页面上的「保存离线版」。GitHub 下载附件和 Mooncakes 库仍为 `v0.1.0`，未包含这些更新。
+**试用双版对比**　打开工作台，点「双版对比」，再选第 4 个包。两侧都显示 `ACCEPT`，但右侧跳过了第 6 行，直到第 8 行才放行。点「首次不同」和「最终裁决」即可切换定位。
 
-[快速开始](#快速开始) · [报告与退出码](#如何读追踪结果) · [库调用示例](#库调用示例) · [复现测试](#复现测试与交叉验证) · [路线图](ROADMAP.md)
+| 使用场景 | 版本与入口 |
+|---|---|
+| 浏览器使用或保存离线版 | [在线工作台](https://dieci-faust.github.io/Moon-Fwcheck/)随通过检查的 `main` 更新。点「保存离线版」下载当前单文件 HTML |
+| 固定版本复现实验 | [稳定源码 `m8a.1-stable`](https://github.com/Dieci-Faust/Moon-Fwcheck/tree/m8a.1-stable) 对应 `e2381b9`，[Windows、macOS、Linux 与 Pages 均已通过](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/51230903731) |
+| 使用已发布附件或库 | [离线 HTML](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/download/v0.1.0/index.html)、[Wasm 与校验值](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/tag/v0.1.0) 和 [Mooncakes](https://mooncakes.io/docs/Dieci-Faust/moon_fwcheck) 仍为 `v0.1.0`，不含双版对比 |
 
 ## 第 7 行明明写了 DROP，Redis 怎么还通？
 
@@ -28,7 +33,7 @@ Moon-Fwcheck 用 MoonBit 检查 `iptables-save` 和 `ip6tables-save` 规则。�
 | `203.0.113.9` → SSH 22 | 第 6 行放行 | 第 3 行默认丢弃 |
 | `192.0.2.10` → SSH 22 | 第 6 行放行 | 第 8 行放行 |
 
-**管理网段的 SSH 两次都能通过，只有修改后才由第 8 行的网段限制决定。** 在当前源码构建的工作台点「双版对比」，选第 4 个包。右侧「首次不同」指向第 6 行，「最终裁决」指向第 8 行。也可以用下面的 [`compare` 命令](#批量比较两版-filter-规则)一次复现这四个包。
+如果要求外部 Redis 和 SSH 必须丢弃，HTTPS 和管理网 SSH 必须放行，原规则有两项不符合，修改后四项都符合。当前 [`compare` 命令](#批量比较两版-filter-规则)报告这四个包的变化，业务预期需要自行核对。[M8b](ROADMAP.md#m8b-开发进度)计划先自动核对具体包，再验证声明的地址和端口范围。
 
 追踪每次只走一张表。遇到缺失的接口、连接状态或未建模的条件，页面可能显示「未裁决」。实际服务是否可达还取决于路由、地址改写和服务监听等因素。
 
@@ -44,7 +49,7 @@ Moon-Fwcheck 用 MoonBit 检查 `iptables-save` 和 `ip6tables-save` 规则。�
 python3 scripts/build_web.py
 ```
 
-打开 `_build/web/index.html`，点第一条 `FW001`，编辑器会定位到看起来应该拦住 SSH 的那一行。再点下方的播放按钮，看看包在哪一步已经被放行了。整个工作台只有这一个文件，可断网使用。同一输入重试失败时，页面和导出均保留上次完整结果，详见[失败恢复说明](web/README.md#分析或追踪失败时)。更多示例、静态部署和验证方法见 [M6 工作台说明](web/README.md)。
+打开 `_build/web/index.html`，点第一条 `FW001`，编辑器会定位到看起来应该拦住 SSH 的那一行。再点下方的播放按钮，看看包在哪一步已经被放行了。整个工作台只有这一个文件，可断网使用。同一输入重试失败时，页面和导出均保留上次完整结果，详见[失败恢复说明](web/README.md#分析或追踪失败时)。更多示例、静态部署和验证方法见[工作台说明](web/README.md)。
 
 ### 用命令行分析规则
 
@@ -93,6 +98,7 @@ moon run cmd/main --target native -- analyze examples/dual-stack.v4
 |---|---|
 | `analyze FILE` | 分析文件里的所有表。`-` 读取标准输入。接受 UTF-8 和可选 BOM。 |
 | `trace FILE` | 同时输出静态诊断和一条追踪。必须提供 `--src IP --dst IP --proto PROTO`。 |
+| `compare LEFT RIGHT PACKETS` | 对两份规则使用同一份[有序查询](examples/compare/packets.json)。输出两侧诊断、追踪、变化分类和首次不同位置。 |
 | `--family` | 默认 `ipv4`。IPv6 规则需显式选择 `ipv6`，不会根据扩展名推断。 |
 | `--format` | `analyze`、`trace` 默认 `text`，也可选 `json` 或 `sarif`。`compare` 默认 `json`，也可选 `sarif`。报告写入 stdout，参数和读写错误写入 stderr。 |
 | `--sport`、`--dport` | TCP 和 UDP 都必须提供两个十进制端口，范围 0–65535。其他协议省略端口。协议可用名称或数字，不能用通配符。 |
@@ -128,7 +134,7 @@ moon run cmd/main -- trace examples/docker-bridges.v4 --chain FORWARD --in-iface
 
 **表与默认策略**　正式表要有 `COMMIT`，被规则使用的内置链要声明默认策略。裸片段自动建立的内置链默认 `ACCEPT`，请勿将这一假设当成主机的实际策略。跳转参数使用空格分隔，如 `-j ACCEPT`。不完整表、同名表、缺省策略与未建模条件的处理见 [审计报告](docs/m5-audit.md)。
 
-CLI 每次接收最多 4 MiB、20000 行，单行最多 16384 个 Unicode 码点。空输入、NUL 和无效 UTF-8 均被拒绝。表名、链名、跳转目标、接口名及未建模的模块和选项名最多 128 个码点，不接受控制字符和空白。追踪查询中的表、链和接口名也会校验。
+CLI 每份规则最多 4 MiB、20000 行，单行最多 16384 个 Unicode 码点。空输入、NUL 和无效 UTF-8 均被拒绝。表名、链名、跳转目标、接口名及未建模的模块和选项名最多 128 个码点，不接受控制字符和空白。追踪查询中的表、链和接口名也会校验。
 
 Text、JSON 和 SARIF 单份报告按 UTF-8 计算，最多 16 MiB。超限时请缩小输入或查询范围。SARIF 另有重复引用来源 URI 的 16 MiB 合计上限，触发该限制时可改用较短的相对路径或 JSON。
 
@@ -250,8 +256,9 @@ python3 benchmarks/m7/check_web_mutations.py
 |---|---|
 | M1–M6.1 · 已发布 | [v0.1.0](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/tag/v0.1.0) 包括双栈规则解析、静态诊断、单表追踪、报告导出和离线工作台。可查看[场景集](examples/README.md)和[发布验收](docs/release.md) |
 | M6.5 · 已验收 | [根包拆分](docs/adr-001-architecture-split.md)保留原导入路径和公开接口。[双网桥](examples/docker-bridges.v4#L14-L17)的两条同类 `FW008` 在页面合并显示，展开后可分别定位，导出保留原始证据 |
-| [M7](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/7) · 本轮已验收 | `38538ef` 通过[三平台检查和 Pages 部署](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/51109650997)。已修正[接口通配与混合端口提示](benchmarks/m7/review.md#跨厂商复核与修复)，补齐协议名、IPv6 点分尾部和 [JS、Native 三版本复测](benchmarks/m7/review.md#三版本复测) |
-| M8a、M8a.1 · 源码可用 | [批量对比](docs/m8a.md)支持双侧回放、首次差异定位、JSON 和 SARIF 导出。M8a.1 修复了停止位置与高亮错位，改进报告内存占用，并[独立核对两侧诊断和路径](scripts/check_m8a.py) |
+| [M7](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/7) · 已验收 | `38538ef` 通过[三平台检查和 Pages 部署](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/51109650997)。已修正[接口通配与混合端口提示](benchmarks/m7/review.md#跨厂商复核与修复)，补齐协议名、IPv6 点分尾部和 [JS、Native 三版本复测](benchmarks/m7/review.md#三版本复测) |
+| M8a、M8a.1 · 稳定基线 | [批量对比](docs/m8a.md)支持双侧回放、首次差异定位、JSON 和 SARIF 导出。M8a.1 修复了高亮错位，降低了大报告的内存占用。[验收脚本](scripts/check_m8a.py)覆盖 11 组双版输入 |
+| [M8b · Issue #15](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/15) · 已规划 | [开发进度与验收标准](ROADMAP.md#m8b-开发进度)从 MoonBit 单包预期校验开始，后续交付命令行报告、有限范围验证和独立对照。尚未实现 |
 
 <details>
 <summary>历史任务与回归基线</summary>
