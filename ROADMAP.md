@@ -4,13 +4,13 @@
 
 [使用与安装](README.md) · [开发交接](agent.md) · [生态与外部参考](docs/ecosystem.md) · [开放的 Issue](https://github.com/Dieci-Faust/Moon-Fwcheck/issues?q=is%3Aissue%20is%3Aopen)
 
-[M8b #15](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/15) 的[四项验收](#m8b-开发进度)均已完成。[M8c #16](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/16) 聚焦入站首包的多表追踪，仍在设计阶段。下表月份仅作规划参考。
+[M8b #15](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/15) 的[四项验收](#m8b-开发进度)均已完成。[M8c #16](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/16) 聚焦入站首包的多表追踪，前三项已在本地通过，待远端验收。下表月份仅作规划参考。
 
 | 顺序 | 发展方向 | 何时推进 |
 |---|---|---|
 | 已验收 | M8b.4 独立复核与交付 | [`45f8284` 的 Windows、macOS、Linux 和 Pages](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/51297995833)均通过。保留跨后端对照、范围独立模型与 M8a.1 回归 |
 | 正式版 | [`v0.2.0` 兼容与验包](#v020-发布验收) | 从同一提交构建附件和 Mooncakes 模块，复核根包接口、体积、独立调用方与 CLI |
-| 下一阶段 | 主仓 [M8c](#m8c--给多表追踪单独的入口) 与 [`moon-nftcheck`](docs/ecosystem.md#moon-nftcheck) | 主仓先核对首包假设和[两条手写路径](docs/m8c.md#两条手写预期)。配套项目以 2027 年 1 月为候选窗口，待可复用的稳定包通过独立安装验收后再启动 |
+| 下一阶段 | 主仓 [M8c](#m8c--给多表追踪单独的入口) 与 [`moon-nftcheck`](docs/ecosystem.md#moon-nftcheck) | 主仓已能回放[两条入站路径](docs/m8c.md#两条手写预期)，待核对同一提交的三平台与 Pages。配套项目以 2027 年 1 月为候选窗口，待可复用的稳定包通过独立安装验收后再启动 |
 | 后续可选 | [`moon-netpol`](docs/ecosystem.md#moon-netpol) | 候选窗口为 2027 年 2 月。先复盘首个配套项目的独立价值与维护成本，再决定是否立项 |
 | 按需 | [M9 集成与 M10 评测](#集成与独立验证) | 等命令与报告约定稳定后接入工具。提前准备脱敏样例，真实内核对照须在获授权的隔离环境中进行 |
 
@@ -128,14 +128,14 @@ COMMIT
 
 ### M8c · 给多表追踪单独的入口
 
-**[跟踪 Issue #16](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/16) · 设计中 0/4**　[设计与验收](docs/m8c.md)拟增加独立的 `trace-path FILE QUERY`。首版聚焦一个显式声明为新连接首包的入站 IPv4 TCP/UDP 包。保留 `trace_packet` 的单表语义。路由由调用方给出，不从单表放行推断服务可达。
+**[跟踪 Issue #16](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/16) · 本地进度 3/4**　开发版 [`trace-path FILE QUERY`](docs/m8c.md) 只处理一个显式声明为新连接首包的入站 IPv4 TCP/UDP 包。保留 `trace_packet` 的单表语义。调用方提供改写后的路由。下表记录源码验收进度，Issue 清单单独跟踪。
 
 | 阶段 | 交付与验收 |
 |---|---|
-| M8c.1 目标与证据 | 从原始词法结果区分两个不同目的、缺值和重复参数。按表序号、链和原始位置关联规则，保留插入顺序和同名链语义 |
-| M8c.2 跨表执行 | 在 `nat/PREROUTING` 保留改写前后五元组。按改写后目的核对路由，再进入 `filter/INPUT` 或 `filter/FORWARD`。用[本机](examples/path/local.json)和[转发](examples/path/forward.json)两例验证共享步数及未知原因 |
-| M8c.3 命令与回放 | 固定 JSON、退出码、阶段停止位置和可重放的查询。全程用新入口重放，过滤段另用现有 `trace` 核对 |
-| M8c.4 独立复核与交付 | [独立模型和变异](docs/m8c.md#m8c4-独立验收)检查 8 组基础预期及边界。保留四个既有命令、根包接口、体积对照、Native 与 Wasm 回归。远端按月赛要求验收 |
+| M8c.1 目标与证据 · 本地通过 | [词元关联](internal/path/evidence.mbt)区分两个目的、缺值和重复参数。保留计数器、插入顺序与同名用户链优先级。缺少分隔或有其他不确定条件时不确认改写 |
+| M8c.2 跨表执行 · 本地通过 | [路径执行](internal/path/path.mbt)核对改写后目的，按给定路由选择过滤入口。NAT 默认 DROP 与规则级 DROP 分开处理。[本机](examples/path/local.json) 3 步、[转发](examples/path/forward.json) 2 步，少一步均停在过滤入口 |
+| M8c.3 命令与回放 · 本地通过 | [JSON 报告](internal/path/report.mbt)列出 `ignoredTables`，可用 `query` 重放全程。每个后端验证了 84 次全程及 45 次过滤段回放、1 MiB 输入与含末尾 LF 的 16 MiB 输出边界 |
+| M8c.4 独立复核与交付 · 待远端验收 | [独立模型](scripts/check_m8c.py)的 8 组得到 2 个 ACCEPT、6 个 DROP。Native 和 Wasm 逐字节对照 85 份报告，另完成[外审复测](docs/m8c-review.md#外审复测)、[18 项变异](scripts/check_m8c_mutations.py)及[接口与体积复测](docs/m8c.md#m8c4-独立验收)。待授权推送后核对同一 SHA 的三平台与 Pages |
 
 ## 集成与独立验证
 

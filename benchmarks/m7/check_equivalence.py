@@ -25,7 +25,7 @@ import crosscheck
 BASELINES = {"m6": BASELINE, "v0.1.0": "a91052c93dd3eb0881a28e608c5b683d1f0d1899"}
 # These CLI dependencies import the root library. Native probes retire them
 # after saving the CLI, before turning the library into an executable.
-CLI_HELPERS = (Path("internal/compare"), Path("internal/verify"))
+CLI_HELPERS = (Path("internal/compare"), Path("internal/verify"), Path("internal/path"))
 
 
 def export_baseline(destination, commit):

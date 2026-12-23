@@ -56,8 +56,8 @@
   {
     "id": "report-lexer-escaped-quote",
     "file": "lexer.mbt",
-    "before": "if next == '\"' || next == '\\\\' {",
-    "after": "if next == '\\\\' {"
+    "before": "if next != '\\n' && next != '\\r' {",
+    "after": "if next != '\\n' && next != '\\r' && next != '\"' {"
   },
   {
     "id": "report-lexer-single-dash-word",

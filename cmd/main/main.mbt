@@ -3,6 +3,7 @@ priv enum InputKind {
   Rules
   Packets
   Requirements
+  PathQuery
 }
 
 ///|
@@ -12,6 +13,7 @@ async fn read_input(reader : &@io.BinaryReader, kind : InputKind) -> String {
     Rules => ("policy", 4)
     Packets => ("packet list", 1)
     Requirements => ("requirement list", 1)
+    PathQuery => ("path query", 1)
   }
   let buf = @buffer.Buffer()
   while reader.read() is Some(chunk) {
@@ -200,7 +202,7 @@ fn parse_policy(
   } else {
     @lib.parse_iptables_v4(rules)
   }
-  // A declared, empty table can still explain a missing entry in a comparison.
+  // A declared, empty table can still explain a missing entry in a trace.
   let empty = if allow_empty_tables {
     parsed.policy.tables.is_empty()
   } else {
@@ -288,6 +290,32 @@ fn evaluate(opts : Options, rules : String) -> (String, Int32) raise CliError {
     )
   }
   (report, status)
+}
+
+///|
+fn evaluate_path(
+  file : String,
+  rules : String,
+  query : String,
+  max_output_bytes~ : Int32 = 16 * 1024 * 1024,
+) -> (String, Int32) raise CliError {
+  let parsed = parse_policy(rules, false, None, allow_empty_tables=true)
+  let report = @ingress.evaluate(
+    rules,
+    parsed,
+    query,
+    source_uri=file_uri(file),
+    max_bytes=max_output_bytes,
+  ) catch {
+    @ingress.Invalid(message) => raise Invalid(message)
+  }
+  let status = report_status(
+    parse_errors=report.parse_errors,
+    undecided=report.undecided,
+    [],
+    None,
+  )
+  (report.text, status)
 }
 
 ///|
@@ -403,6 +431,8 @@ async fn run(argv : ArrayView[String]) -> Int32 {
   let (text, code) = match parse_args(argv) {
     Display(text) => (text, 0)
     Run(opts) => evaluate(opts, load_input(opts.file, Rules))
+    TracePath(file, query) =>
+      evaluate_path(file, load_input(file, Rules), load_input(query, PathQuery))
     Verify(opts) => {
       let text = load_input(opts.requirements, Requirements)
       let requirements = parse_verification(opts, text)

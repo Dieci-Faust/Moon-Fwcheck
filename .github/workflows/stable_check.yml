@@ -93,6 +93,13 @@ jobs:
       - name: Verify packet and range expectations on Native and Wasm
         run: python scripts/check_m8b.py --target native --release
 
+      - name: Replay inbound paths on Native and Wasm
+        run: python scripts/check_m8c.py --target native --release
+
+      - name: Verify inbound path mutation tests on Wasm
+        if: runner.os == 'Linux'
+        run: python3 scripts/check_m8c_mutations.py
+
       - name: Check MoonBit and browser mutation verdicts
         if: runner.os == 'Linux'
         run: |

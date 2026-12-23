@@ -1,5 +1,5 @@
 ///|
-let audit_separators : Array[String] = [" ", "\t", "\u{000B}", "\u{000C}"]
+let audit_separators : Array[String] = [" ", "\t"]
 
 ///|
 /// Every separator occupies one column, so a policy must parse to the same
@@ -39,9 +39,21 @@ test "all inline separators advance one column on LF and CRLF lines" {
 }
 
 ///|
-test "vertical tab and form feed stay literal inside quotes" {
+test "vertical tab and form feed stay literal in unquoted and quoted arguments" {
+  for c in ["\u{000B}", "\u{000C}"] {
+    let word = "ok\{c}-s\{c}10.0.0.1"
+    let tokens = lex_iptables("--comment \{word} -j DROP").tokens
+    assert_eq(tokens.map(t => t.kind), [
+      Flag("--comment"),
+      Word(word),
+      Flag("-j"),
+      Word("DROP"),
+    ])
+    assert_eq(tokens[1].span, SourceSpan::new(1, 11, 14))
+    assert_eq(tokens[2].span.col, 26)
+  }
   let res = lex_iptables(
-    "-m\u{000B}\"a\u{000B}b\u{000C}c\"\u{000C}-j\r\n\"open\u{000B}\u{000C}\r\nCOMMIT\n",
+    "-m \"a\u{000B}b\u{000C}c\" -j\r\n\"open\u{000B}\u{000C}\r\nCOMMIT\n",
   )
   assert_eq(
     res.tokens.map(t => (t.kind, t.span.line, t.span.col, t.span.len)),
@@ -61,6 +73,35 @@ test "vertical tab and form feed stay literal inside quotes" {
       span: { line: 2, col: 1, len: 7, },
     },
   ])
+}
+
+///|
+test "quoted escapes consume one character and preserve the original span" {
+  let src =
+    #|-i "et\h0" -o "et\\h0" -m "a\"b" et\h0 "\月\🌙"
+  let result = lex_iptables(src)
+  assert_eq(result.errors, [])
+  assert_eq(result.tokens.map(t => t.kind), [
+    Flag("-i"),
+    Quoted("eth0"),
+    Flag("-o"),
+    Quoted("et\\h0"),
+    Flag("-m"),
+    Quoted("a\"b"),
+    Word("et\\h0"),
+    Quoted("月🌙"),
+  ])
+  assert_eq(result.tokens[1].span, SourceSpan::new(1, 4, 7))
+  assert_eq(result.tokens[2].span.col, 12)
+  for eol in ["\r\n", "\n", "\r"] {
+    let broken = lex_iptables("\"bad\\" + eol + "COMMIT")
+    assert_eq(broken.errors.length(), 1)
+    assert_eq(broken.errors[0].span, SourceSpan::new(1, 1, 5))
+    assert_true(
+      broken.tokens.last()
+      is Some({ kind: Word("COMMIT"), span: { line: 2, .. }, }),
+    )
+  }
 }
 
 ///|

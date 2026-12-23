@@ -40,9 +40,16 @@ moon run cmd/main -- trace examples/docker-bridges.v4 --chain FORWARD --in-iface
 moon run cmd/main -- trace examples/docker-bridges.v4 --chain FORWARD --in-iface eth0 --out-iface br-app --src 203.0.113.9 --dst 198.51.100.20 --proto tcp --sport 42000 --dport 8080 --format json
 ```
 
-## 入站路径设计样例
+## 入站首包路径
 
-[十行双表规则](path/ingress.v4)配有[本机 SSH](path/local.json)与[转发到 8080](path/forward.json)两个拟议查询。它们供 [M8c 设计与分段回放](../docs/m8c.md#现在可以复核的部分)使用，当前 `verify` 接收的是单表要求数组，不能读取这两份查询。原有 Docker 样例保留连接状态未知的行为。
+用开发版源码追踪[同一份规则](path/ingress.v4)中的[本机 SSH](path/local.json)与[转发到 8080](path/forward.json)。
+
+```sh
+moon run cmd/main -- trace-path examples/path/ingress.v4 examples/path/local.json
+moon run cmd/main -- trace-path examples/path/ingress.v4 examples/path/forward.json
+```
+
+本机包在第 8 行放行，共 3 步。转发包在第 3 行改写，在第 9 行放行，共 2 步。将任一查询的 `maxSteps` 减 1，路由仍已核对，但过滤表没有剩余步数。见[分段回放与停止原因](../docs/m8c.md)。两份查询均为单个对象，`verify` 另用单表要求数组。
 
 ## 来源与假设
 

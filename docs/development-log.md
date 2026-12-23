@@ -4,6 +4,69 @@
 
 记录日期、接手者、任务、改动理由、实际检查及结果、未验证项与下一步。提交和 Actions 只引用已核实的版本。最终提交自己的 SHA 和运行链接随交付回复提供，避免为回填自身 SHA 反复产生新提交。
 
+## 2026-12-23（UTC） · Codex · M8c 提交前复检
+
+本轮获授权提交、推送和验收。提交前确认本地与远端 `main` 均为 `876c25f772bc0362fc7ca1a6282ee8e65fef3080`。复查了 [M8c 实现](m8c.md)、[外审修正](m8c-review.md#外审复测)、新增内部接口和[工作流](../.github/workflows/stable_check.yml)。桌面外审原件和本地构建产物未纳入版本库。
+
+我在 Windows 复跑全目标严格检查、调试和发布测试。两种模式均通过 Wasm 398、Wasm GC 357、JS 368、Native 387 项。Native 与 Wasm 的 85 份报告和退出码相同，各回放 84 组完整查询及 45 个过滤段。18 项变异均由指定断言检出，前后各 65 项正常对照通过。运行 `moon info`、`moon fmt`，根接口与 `a91052c` 相同。M8c.4 等待远端同一 SHA 的三平台和 Pages 检查。此次不操作 Issue、不发布新版本，也不加载内核规则。
+
+## 2026-12-23（UTC） · Codex 主审 · M8c 外审六项复核、修正与回归
+
+我核对了外审附件，用 Windows Native、Wasm 复现垂直制表、换页和引号转义导致的三组错误放行，用 WSL 的 `iptables-restore-translate` 1.8.10 离线检查了参数解释及 NAT 动作。三名复核者分别对照原脚本、空表变异和跨入口行为。六个词法和路径测试在修复前失败。修改[共享词法器](../lexer.mbt)后，三组误放行均改为命中 INPUT 的 DROP，空格、水平制表、双反斜线及未加引号的对照保持预期。同步更新[旧词法变异](../benchmarks/m7/mutations_report.json)。
+
+[路径执行](../internal/path/path.mbt)区分 NAT 规则级 DROP 与默认 DROP。前者在离线转换器中被拒绝，路径保留单表证据并停在 `unsupportedNatAction`。后者仍确定丢弃。[报告](../internal/path/report.mbt)新增 `ignoredTables`，记录双表范围外的表名和文件序号。保留闭引号缺分隔和共享子链出接口缺失时的保守判断。补全[进程对照](../scripts/check_m8c.py)与[变异](../scripts/check_m8c_mutations.py)，包括下方空表分项、目标证据、分词及报告。处置与复现范围见[外审复测](m8c-review.md#外审复测)。
+
+- Windows RC1、WSL Ubuntu RC3 的全目标严格检查、调试及发布均通过。Wasm 398、Wasm GC 357、JS 368、Native 387 项。两系统各自对照 M8a 22、M8b 28、M8c 85 份报告和退出码，M8c 每端全程重放 84 组和过滤段 45 组，含 LF 的 16 MiB 临界样例及多一字节的拒绝路径通过。18 项定向变异全部检出，前后各 65 项正常对照通过。
+- Windows 上 M7 报告组 12 项和 M8b 14 项变异、11 项判定单测通过。M6、v0.1.0 历史固定样本各 142 份相同，工作台 JS 与 Wasm CLI 对照 34 份单版、22 份双版。Wasm 隔离副本覆盖 5,597/5,873。已执行 `moon info`、`moon fmt`，隔离 Git 树核对七份生成接口和 Native 导出构建。根接口与 `a91052c` 一致。[体积复测](m8c.md#m8c4-独立验收)中 Wasm CLI 比 v0.2.0 增加 31,233 字节。
+- 外审脚本以种子 `20261223` 在 Windows 抽查 Native 3,000 次及其前 384 次 Wasm 查询。原模型对新实现分别报 96、3 处差异，均为 NAT 规则级 DROP。在临时副本中只同步该项期望，复测零偏差。未更改原附件，未核实外审所列 109,800 次的原始批次。
+
+当前仍为 `876c25f` 上的工作区改动，未提交、推送、操作 Issue 或发布。没有加载内核规则，未测 macOS、真实连接或峰值内存。M8c 保留 3/4，待授权推送后按同一 SHA 核对三平台和 Pages。
+
+## 2026-12-23（UTC） · Codex 命令行复核分项 · M8c 空表回归 P3-4
+
+我在 Windows 独立副本中移除 `evaluate_path` 的 `allow_empty_tables=true`，仅含 `*nat` 和 `COMMIT` 的输入从退出 3 并报告 `missingEntryChain` 变为退出 2 且无报告。修复前快照的 Wasm 发布版仍通过 `cmd/main` 与 `internal/path` 共 61 项测试及 `check_m8c.py`。补入[空表测试](../cmd/main/path_wbtest.mbt#L112)后，Wasm 和 Native 发布版均在指定断言检出该变异。还原后两端调试与发布各通过 62 项，副本中 `moon info` 和 `moon fmt` 通过。本分项未测其他平台，后续新增测试及整体验收由主审记录。
+
+## 2026-12-23（UTC） · Codex 主审 · M8c 独立复核与修正
+
+我在 `876c25f` 上的 M8c 工作区组织三名只读复核者独立检查路径语义、输入与报告、验收脚本与兼容性，再交换反例。主审用独立构建复现了[三组非规范输入](m8c-review.md#已修正的裁决问题)。Windows Native、Wasm 修复前均能返回 ACCEPT。原来仅在解释最后一条 DNAT 时检查选择器分隔，遗漏了已跳过的规则和普通过滤规则。三个新增 MoonBit 测试先失败，再在[路径执行](../internal/path/path.mbt)与[报告](../internal/path/report.mbt)中修正。反例现在均报 `missingSeparator`、无裁决、退出 3，未访问的行不拦截正常路径。旧入口保留原行为。用 WSL 的 `iptables-restore-translate` 1.8.10 离线对照了六种写法，记录了接受范围的差别。
+
+复核者发现隐式表不能用旧命令等价回放，且对路由未决时的两项人工注错缺少断言。正常版本的证据正确。我分别注错确认新增[路径测试](../internal/path/path_wbtest.mbt)和[独立模型](../scripts/check_m8c.py)都能发现改写证据丢失或改写前的包错误。已扩充跳转、返回、分隔与显式空步骤的回放，并让两端各自重放。[工作流](../.github/workflows/stable_check.yml)增加 Linux 上的 Wasm 定向变异。
+
+- Windows RC1、WSL Ubuntu 24.04 RC3 均通过全目标严格检查，调试与发布分别通过 Wasm 393、Wasm GC 353、JS 364、Native 382 项。每系统的 Native 与 Wasm 对照 M8a 22 份、M8b 28 份、M8c 73 份报告及退出码。M8c 每端回放 72 次查询和 36 个过滤段，16 MiB 及多一字节的检查通过。
+- 两系统各检出 [11 项 M8c 变异](../scripts/check_m8c_mutations.py)，前后各 32 项通过。Windows 另通过 11 项判定单测与 14 项 M8b 变异。仓库外副本测得 Wasm 覆盖 5,591/5,867。重建[五项产物](m8c.md#m8c4-独立验收)，相对 `v0.2.0` 只有 Wasm CLI 增加 30,579 字节。根接口与 `a91052c` 一致。
+
+本轮未提交、推送、操作 Issue、发布或外发源码。[审查建议](m8c-review.md#是否需要三家独立审查)为首次发布前做独立领域复核，当前无需安排三家。未实测 macOS、内核和峰值内存。M8c 保留 3/4，待授权推送后按同一 SHA 核对三平台与 Pages。
+
+## 2026-12-23（UTC） · Codex 主任务 · M8c 跨表执行、报告与本地验收
+
+我从 `v0.2.0`（`876c25f772bc0362fc7ca1a6282ee8e65fef3080`）的干净工作区接手。三名智能体并行负责目标证据、命令与输入、独立进程对照，见下方各自记录。另请一名智能体只读复核。我先在隔离副本中用原报告作占位，确认五个[路径用例](../internal/path/path_wbtest.mbt)均在指定断言失败，再实现[跨表执行](../internal/path/path.mbt)和[报告](../internal/path/report.mbt)。单表追踪仍负责原始事件、跳转、返回和步数。新入口只在 DNAT 证据充分时更新目的，核对路由后把剩余步数交给过滤入口。缺失、重复或隐式的表不会被当作默认放行。
+
+首轮测试发现可选值会被序列化为单元素数组，已显式写出标量或空值。MSVC 发布构建曾因 JSON 测试模式嵌套过深触发 C1061，拆分分段断言后通过。复审发现引号或感叹号与下一选择器相连时仍可能确认改写，我先复现失败，再增加词元分隔检查与四组有无空格的成对回归。更新 [README](../README.md)、[路线图](../ROADMAP.md)、[使用与验收](m8c.md)、场景和发布说明、[工作流](../.github/workflows/stable_check.yml)与 [Native 探针共用清单](../benchmarks/m7/check_equivalence.py)。
+
+- Windows RC1 和 WSL Ubuntu 24.04 RC3 均通过全目标严格检查，调试与发布均通过 Wasm 388、Wasm GC 348、JS 359、Native 377 项。两系统各自的 Native 和 Wasm 均通过 M8a 的 22 份、M8b 的 28 份和 M8c 的 53 份进程对照。新命令另在两个后端分别重放 52 次查询与 25 个过滤段。七项[跨表变异](../scripts/check_m8c_mutations.py)均触发指定断言，两次正常对照各 27 项。复用既有变异判定器后，Windows 的 11 项判定单测及 M8b 的 14 项变异也通过。
+- Windows 两个历史基线各 142 份报告一致，双后端各 52 条参考追踪和 108 条长链追踪通过，JS 预算对照 246 份策略、2,950 组预算通过。工作台 JS 与 Wasm 的 34 份单版和 22 份双版报告一致。旧构建目录中有不可读的暂存目录，未改权限，改在仓库外独立副本测得 Wasm 覆盖 5,569/5,847。
+- 已执行 `moon info`、`moon fmt` 并在隔离 Git 树核对七份生成接口，既有六份未改，根接口与 `a91052c` 一致。Native 探针和命令均可从临时导出构建。独立项目的 README 和 IP 区间入口通过。对照 `97853e7`、`v0.2.0` 重建[五项产物](m8c.md#m8c4-独立验收)，仅 Wasm CLI 增加 28,614 字节。
+
+本轮保留源码开发版，未提交、推送、操作 Issue 或发包。未测 macOS、真实内核和峰值内存。M8c.1–3 已本地通过，M8c.4 待授权推送后核对远端同一 SHA 的三平台与 Pages。
+
+## 2026-12-23（UTC） · Codex 独立进程对照分项 · M8c.4
+
+我在[验收脚本](../scripts/check_m8c.py)中按[十行双表样例](../examples/path/ingress.v4)手写目的改写、给定路由和过滤条件。两种目的端口、两条路由和两个入接口共八组，核对改写前后的包、原始事件、停止位置和两表共享步数，结果为 2 个 ACCEPT、6 个 DROP。旧 `trace` 在四个不同目标输入下仍给出相同的未裁决追踪。原包、只改地址、只改端口送入 FORWARD 均在第 7 行默认 DROP。
+
+Windows 上用发布版 Native 与 Wasm 核对 53 份报告，字节与退出码一致。两种后端分别用报告中的查询重放 52 组，另用旧入口核对 25 条过滤路径。含 BOM 的 1 MiB 查询和含末尾 LF 的 16 MiB 报告均通过，多 1 字节都退出 2 且无部分输出。在带中文和空格的临时路径下，LF 与 CRLF 两版样例的预算检查均通过。本分项未实测 macOS 或内核，三平台与 Pages 待授权推送后按同一提交核对。
+
+## 2026-12-23（UTC） · Codex 命令与输入分项 · M8c.3
+
+我在[命令行](../cmd/main/args.mbt)接入 `trace-path FILE QUERY`，复用规则字节检查、符号限制和退出码判定。[查询解析](../internal/path/input.mbt)在复用单包校验前分别检查三层字段，拒绝重复键、显式空值、把步数写在包内或把出接口写在本机路由等输入。只把顶层步数传给单包校验，沿用其原始数字记号检查及默认值。[输入测试](../internal/path/input_wbtest.mbt)与[命令测试](../cmd/main/path_wbtest.mbt)分别在对应占位实现上出现两项失败，接入后通过。
+
+Windows 隔离副本通过全目标严格检查、`moon info` 与 `moon fmt`，根包和 CLI 接口未变。分项快照的调试和发布版均通过 Wasm 与 Native 的 29 项 CLI 测试，四后端各通过 21 项路径测试。另用临时脚本在两份发布版上各运行 84 组输入，检查 1 MiB 查询、4 MiB 规则、BOM、超长物理行、重复参数、接口名、非整数步数和缺项回放。退出码与 stdout 一致，stderr 统一 CRLF 与 LF 后一致。本分项未测其他系统或远端 CI，16 MiB 实际进程边界与跨表模型另由独立验收复核。
+
+## 2026-12-23（UTC） · Codex 目标证据分项 · M8c.1
+
+我在 `876c25f` 的 Windows 隔离副本中先用占位实现运行[四个目标用例](../internal/path/evidence_wbtest.mbt)。原单表追踪完全相同，四条新断言均失败。随后在[目标识别](../internal/path/evidence.mbt)中用已执行的规则关联原始词元，区分两个不同目的、缺值及重复参数。保留同名用户链的优先级，拒绝附加映射参数和紧跟引号、缺少空格的 `-j`。有其他未建模条件时沿用原追踪的停止原因。
+
+另在临时副本逐项删减证据检查。第一轮移除状态检查后，追踪原因仍能阻止改写。我补测了事件漏记状态或模块的情况，复跑的 10 个 Wasm 变异均触发指定用例断言，变异前后各通过 12 项。合入分项测试时发现 MSVC 发布版编译深层 JSON 模式触发 C1061，主智能体拆分断言后复测通过。该次 `internal/path` 快照含目标证据 12 项，共 21 项，在 Wasm、Wasm GC、JS 与 Native 调试、发布版均通过。已执行 `moon info`、`moon fmt` 和全目标严格检查，根接口未变。未运行远端 CI 或内核对照，整条命令回放及交付由主任务核对。
+
 ## 2026-12-23（UTC） · Codex · v0.2.0 正式发布与验包
 
 我从 [M8b 主线验收提交 `45f8284`](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/51297995833) 接手，核对发布账号与上一版记录，按路线图采用 `0.2.0`。更新[路线图](../ROADMAP.md#v020-发布验收)、交接、复测状态、工作台和用例说明。保留旧标签及开放的 [#15](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/15)。M8c 只含提案与离线示例。

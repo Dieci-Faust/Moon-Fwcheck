@@ -37,12 +37,13 @@ test "compare requires three inputs and at most one stream" {
 }
 
 ///|
-async test "packet and requirement lists count the BOM toward the byte limit" {
+async test "JSON input streams count the BOM toward the byte limit" {
   let full = @utf8.encode("\u{feff}[]" + " ".repeat(1024 * 1024 - 5))
   for
     (kind, label) in [
       (Packets, "packet list"),
       (Requirements, "requirement list"),
+      (PathQuery, "path query"),
     ] {
     let ok = @io.MemoryReader() <| writer => { writer.write(full) }
     defer ok.close()

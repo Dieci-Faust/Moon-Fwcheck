@@ -177,7 +177,9 @@ pub fn lex_iptables(input : String) -> LexResult {
       while i < n && chars[i] != '\n' && chars[i] != '\r' {
         if chars[i] == '\\' && i + 1 < n {
           let next = chars[i + 1]
-          if next == '"' || next == '\\' {
+          // A quoted backslash escapes one character. Physical line ends
+          // must still terminate an unclosed quote and allow recovery.
+          if next != '\n' && next != '\r' {
             sb.write_char(next)
             i += 2
             col += 2
@@ -236,9 +238,10 @@ pub fn lex_iptables(input : String) -> LexResult {
 }
 
 ///|
-/// Field separators each advance one column. CR and LF are handled as newlines.
+/// Only space and horizontal tab separate fields. VT and FF are literal
+/// argument data, including in unquoted comments. CR and LF end a line.
 fn is_inline_space(c : Char) -> Bool {
-  c == ' ' || c == '\t' || c == '\u{000B}' || c == '\u{000C}'
+  c == ' ' || c == '\t'
 }
 
 ///|

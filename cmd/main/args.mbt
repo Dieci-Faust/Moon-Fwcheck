@@ -41,6 +41,7 @@ priv struct VerifyOptions {
 priv enum Request {
   Display(String)
   Run(Options)
+  TracePath(String, String)
   Compare(CompareOptions)
   Verify(VerifyOptions)
 }
@@ -112,6 +113,19 @@ fn command() -> @argparse.Command {
             "10000",
           ]),
         ],
+      ),
+      Command(
+        "trace-path",
+        about="Trace one inbound IPv4 TCP/UDP packet from nat/PREROUTING through a supplied route to filter/INPUT or FORWARD. Use - for at most one input. Exit 3 if undecided.",
+        positionals=[
+          file,
+          PositionArg(
+            "QUERY",
+            num_args=@argparse.ValueRange::single(),
+            about="UTF-8 JSON object (1 MiB). Supply firstPacketOfNewConnection=true, packet (src, dst, proto, sport, dport, optional inIface) and route (kind local or forward, post-NAT dst, optional outIface for forwarding). Optional maxSteps (1-100000, default 10000) covers both tables.",
+          ),
+        ],
+        options=[OptionArg("format", about="json", default_values=["json"])],
       ),
       Command(
         "compare",
@@ -253,12 +267,24 @@ fn parse_args(argv : ArrayView[String]) -> Request raise CliError {
     // Every argument was checked above, so the newlines here come from argparse.
     Failed(err) => raise Usage(err.to_string())
     Parsed({ subcommand: Some(sub), .. }) => sub
-    Parsed(_) => raise Invalid("expected analyze, trace, compare or verify")
+    Parsed(_) =>
+      raise Invalid("expected analyze, trace, trace-path, compare or verify")
   }
   for key, values in m.values {
     if values[0].is_empty() {
       raise Invalid("empty value for \{key}")
     }
+  }
+  if name == "trace-path" {
+    let file = m.values["FILE"][0]
+    let query = m.values["QUERY"][0]
+    if file == "-" && query == "-" {
+      raise Invalid("only one trace-path input may use stdin")
+    }
+    guard m.values["format"][0] == "json" else {
+      raise Invalid("trace-path --format must be json")
+    }
+    return TracePath(file, query)
   }
   let ipv6 = match m.values["family"][0] {
     "ipv4" => false

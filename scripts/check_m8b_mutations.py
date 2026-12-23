@@ -78,7 +78,7 @@ CASES = [
 ]
 
 
-def classify(code, stdout, stderr, title=None):
+def classify(code, stdout, stderr, title=None, *, witnesses=WITNESSES):
     """Only a named assertion failure is evidence. Unexpected output stops the run."""
     # moon test exits 2 for a failed assertion. A compiler error can also
     # return a nonzero code, so require the witness and the entire summary.
@@ -87,9 +87,9 @@ def classify(code, stdout, stderr, title=None):
         summary = re.fullmatch(r"Total tests: ([1-9]\d*), passed: \1, failed: 0\.", lines[0])
         if summary and (title is None or summary[1] == "1"):
             return "pass", int(summary[1])
-    if (not stderr and code == 2 and title in WITNESSES and len(lines) in (2, 4)
+    if (not stderr and code == 2 and title in witnesses and len(lines) in (2, 4)
             and lines[-1] == "Total tests: 1, passed: 0, failed: 1."):
-        file, assertions = WITNESSES[title]
+        file, assertions = witnesses[title]
         header = (re.escape(f"[{MODULE}] test {file}:") + r"[1-9]\d*"
                   + re.escape(f' ("{title}") failed: {file}:') + r"[1-9]\d*:[1-9]\d*-[1-9]\d*:[1-9]\d*"
                   + re.escape(f"@{MODULE} FAILED: "))

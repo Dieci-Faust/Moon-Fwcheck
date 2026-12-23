@@ -2,7 +2,7 @@
 
 [GitHub 正式版](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/tag/v0.2.0) · [源码与示例](https://github.com/Dieci-Faust/Moon-Fwcheck/tree/v0.2.0) · [Mooncakes 库](https://mooncakes.io/docs/Dieci-Faust/moon_fwcheck)
 
-v0.2.0 支持用同一批包[比较两版 `filter` 规则](m8a.md)，也能用命令行[验证一份策略](m8b.md)是否满足具体包和有限范围的要求。两项能力都只模拟单表。多表追踪 `trace-path` 仍在[设计阶段](m8c.md)。
+v0.2.0 支持用同一批包[比较两版 `filter` 规则](m8a.md)，也能用命令行[验证一份策略](m8b.md)是否满足具体包和有限范围的要求。两项能力都只模拟单表。[多表追踪 `trace-path`](m8c.md) 仅在后续开发版源码中提供，v0.2.0 附件不包含此命令。
 
 ## 选哪个文件
 
