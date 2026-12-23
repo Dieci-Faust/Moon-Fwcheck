@@ -4,6 +4,16 @@
 
 记录日期、接手者、任务、改动理由、实际检查及结果、未验证项与下一步。提交和 Actions 只引用已核实的版本。最终提交自己的 SHA 和运行链接随交付回复提供，避免为回填自身 SHA 反复产生新提交。
 
+## 2026-12-23（UTC） · Codex · 提交 MoonBit 占比基线
+
+我将语言统计口径和 M9 的分工写入交接与本日志，保留独立对照。提交前复跑 `moon test`，398 项通过。`moon info` 和 `moon fmt` 后 7 份生成接口通过检查，`.mbti` 无差异。已核对 [M8c #16](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/16) 的四项清单均已勾选，状态为完成。此前 `5aa1812` 的[运行 #55](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/51356505428)四项全绿。本次仅提交两份文档，新提交的三平台和 Pages 结果随交付回复提供。
+
+## 2026-12-23（UTC） · Codex · 核对 MoonBit 占比与 M9 分工
+
+维护者提醒 MoonBit 占比下降。我核对了 [GitHub 语言统计](https://api.github.com/repos/Dieci-Faust/Moon-Fwcheck/languages)与 `git ls-tree -rl` 的文件字节数。查询时 GitHub 报告 MoonBit 864,077 / 1,259,889 字节，约 68.58%。本地将 `.mbt`、`moon.pkg`、`moon.mod` 归入 MoonBit，另计 Python、JavaScript（含 `.cjs` 和 `.mjs`）、CSS 和 HTML，五项均与 `v0.2.0` 的 Git 文件统计吻合。按此口径，`m8a.1-stable` 约为 69.61%，`5aa1812` 约为 68.10%（928,905 / 1,364,101 字节）。这些是本地估算，GitHub 接口未标注统计对应的提交。
+
+相较 `v0.2.0`，MoonBit 增加 64,828 字节，Python 增加 39,384 字节，其中 39,337 字节来自 M8c 独立对照和变异脚本。其余三种语言的字节数未变。已在[交接](../agent.md#接手状态)记录 M9 的分工，沿用现有 MoonBit 测试，保留独立验证。本轮未改源码、统计配置或 CI。
+
 ## 2026-12-23（UTC） · Codex · 提交 M9 规划与核对 M8c 关单范围
 
 维护者同意[M9 规划](m9.md)，授权提交文档并关闭 [M8c #16](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/16)。我与独立复核者对照原清单、[四项验收记录](../ROADMAP.md#m8c--给多表追踪单独的入口)和 [`518ee12` 的运行 #53](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/51349564777)，确认开发版已满足离线首包追踪的四项要求。真实内核试验和正式发版另行安排。M8b #15 保持原状。

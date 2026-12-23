@@ -33,9 +33,11 @@
 
 **M8b 技术验收 4/4。** `97853e7` 包含 [`verify`](docs/m8b.md) 与审计修复，`45f82845b78d6ac81c69c96db09b8a02b53f85fc` 补齐 README、M8c 设计与示例。[运行 #51](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/51297995833) 的三平台检查及 Pages 均通过，三个平台都执行了 28 份 Native 与 Wasm 报告及退出码对照。详见[修复复测](docs/m8b-retest.md)与[路线图](ROADMAP.md#m8b-开发进度)。[Issue #15](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/15) 保持开放，清单状态单独跟踪。
 
-**M8c 技术验收 4/4。** 开发版 [`518ee12`](https://github.com/Dieci-Faust/Moon-Fwcheck/commit/518ee12acb0f5450b0ba99b2dfac22da41009463) 已在 `main` 通过 Windows、macOS、Linux 和 Pages 验收，见[运行 #53](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/51349564777)。[`trace-path FILE QUERY`](docs/m8c.md) 追踪 IPv4 入站首包。先用[本机](examples/path/local.json)与[转发](examples/path/forward.json)查询重放[十行双表规则](examples/path/ingress.v4)。已完成[外审复测与修正](docs/m8c-review.md#外审复测)。[Issue #16](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/16) 的四项要求均已满足，验收范围限于离线模型。正式版 `v0.2.0` 附件仍不含此命令。
+**M8c 技术验收 4/4。** 开发版 [`518ee12`](https://github.com/Dieci-Faust/Moon-Fwcheck/commit/518ee12acb0f5450b0ba99b2dfac22da41009463) 已在 `main` 通过 Windows、macOS、Linux 和 Pages 验收，见[运行 #53](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/51349564777)。[`trace-path FILE QUERY`](docs/m8c.md) 追踪 IPv4 入站首包。先用[本机](examples/path/local.json)与[转发](examples/path/forward.json)查询重放[十行双表规则](examples/path/ingress.v4)。已完成[外审复测与修正](docs/m8c-review.md#外审复测)。[Issue #16](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/16) 已按完成关闭，四项清单均已勾选。验收范围限于离线模型。正式版 `v0.2.0` 附件仍不含此命令。
 
 **主仓下一步 · [M9 规划](docs/m9.md)**　M8c 验收文档 `7a239533d4a91babba331c2bb3b18487aab5518e` 的[运行 #54](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/51350856827)已核实三平台与 Pages 全绿。维护者已确认 M9 的优先顺序。先评估[分词修复的交付](docs/release.md)，并用现有四包制作无特权 CI 示例。三例内核试验为可选项，尚未执行。CI 示例可单独验收。
+
+**M9 的语言分工**　`5aa1812` 已通过[三平台和 Pages 验收](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/51356505428)。该提交的 MoonBit 占比按 Git 文件字节估算为 68.10%，计算口径见[开发日志](docs/development-log.md)。后续功能提交前比较各语言的字节增量。优先在 MoonBit 中补齐 [SARIF 定位](report_test.mbt#L190)、[相对路径](cmd/main/main_wbtest.mbt#L222)与[退出码](cmd/main/verify_wbtest.mbt#L331)回归。Actions 负责调用现有 CLI 和保存报告，避免在脚本中重复实现判定。保留 Python 的独立模型与跨后端检查。
 
 **M8c.1 目标证据**　[内部包](internal/path/evidence.mbt)依据原表序号、链名和指令位置核对停止事件。仅接受规则末尾无引号的 `-j DNAT --to-destination A[:P]`，端口沿用规则的十进制写法，范围 1–65535。后续改词法器或追踪原因时复跑[十三项回归](internal/path/evidence_wbtest.mbt)，保留四例单表追踪相同、插入及计数器、链名冲突、相邻词元缺空格和额外未知条件的检查。Windows 四后端调试及发布均已通过。 [共享词法器](lexer.mbt)按空格与水平制表符分隔字段，垂直制表符和换页符作为参数内容。双引号内反斜线转义紧随的非换行字符。复跑[词法回归](lexer_topology_audit_wbtest.mbt)时保留列宽、连续特殊字符和 LF/CRLF 恢复检查。
 
@@ -152,7 +154,7 @@ python3 scripts/check_web.py
 
 1. 运行下方[按改动选检查](#按改动选检查)和 [M8c 验收](docs/m8c.md#m8c4-独立验收)。Windows RC1 与 WSL RC3 的全目标严格检查、调试及发布均已通过，Wasm 398、Wasm GC 357、JS 368、Native 387 项。两系统各检出 18 项定向变异，前后各 65 项路径和 CLI 正常对照通过。修改序列化或追踪事件时保留原事件和改写证据两者。
 2. 根接口与 `a91052c` 一致。新增的 [`internal/path` 接口](internal/path/pkg.generated.mbti)已随源码提交。历史版本导出和 Native 探针共用 [`CLI_HELPERS`](benchmarks/m7/check_equivalence.py)，增加依赖根包的 CLI 内部包时继续同步更新。
-3. [运行 #53](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/51349564777) 已核实 `518ee12acb0f5450b0ba99b2dfac22da41009463` 的三平台 Native 与 Wasm 入站路径对照、Linux 的 Wasm 定向变异及 Pages 部署。后续每次推送按[月赛提交验收](#月赛提交验收)核对最新 SHA。本轮关单范围仅限 [#16](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/16)。[M8b #15](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/15) 单独跟踪。
+3. [运行 #53](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/51349564777) 已核实 `518ee12acb0f5450b0ba99b2dfac22da41009463` 的三平台 Native 与 Wasm 入站路径对照、Linux 的 Wasm 定向变异及 Pages 部署。后续每次推送按[月赛提交验收](#月赛提交验收)核对最新 SHA。[M8b #15](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/15) 单独跟踪。
 4. [外审六项处置](docs/m8c-review.md#外审复测)已记录。原差分脚本仍按旧语义判断 NAT 规则级 DROP。复测时区分它与默认策略 DROP，按记录单独核对差异。P3-1 和 P3-3 保留保守语义，共享子链的出接口行为待 [M10](ROADMAP.md#集成与独立验证) 核实。
 
 ### M8b 回归参考
