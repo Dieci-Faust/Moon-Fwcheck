@@ -40,6 +40,10 @@ moon run cmd/main -- trace examples/docker-bridges.v4 --chain FORWARD --in-iface
 moon run cmd/main -- trace examples/docker-bridges.v4 --chain FORWARD --in-iface eth0 --out-iface br-app --src 203.0.113.9 --dst 198.51.100.20 --proto tcp --sport 42000 --dport 8080 --format json
 ```
 
+## 入站路径设计样例
+
+[十行双表规则](path/ingress.v4)配有[本机 SSH](path/local.json)与[转发到 8080](path/forward.json)两个拟议查询。它们供 [M8c 设计与分段回放](../docs/m8c.md#现在可以复核的部分)使用，当前 `verify` 接收的是单表要求数组，不能读取这两份查询。原有 Docker 样例保留连接状态未知的行为。
+
 ## 来源与假设
 
 - Docker 案例根据 [Moby #36151 的公开 iptables-save 记录](https://github.com/moby/moby/issues/36151) 中的双桥转发结构脱敏重建，保留用户链、两级隔离和连接状态判断。替换了网桥名、地址、端口、计数器和部分策略，增加了一个用户链拒绝条件，省去 NAT 与同桥放行分支。按 [Docker 的 iptables 说明](https://docs.docker.com/engine/network/firewall-iptables/) 理解转发顺序，测试从 `filter/FORWARD` 开始，使用该位置看见的地址。

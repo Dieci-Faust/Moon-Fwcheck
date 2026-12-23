@@ -4,6 +4,22 @@
 
 记录日期、接手者、任务、改动理由、实际检查及结果、未验证项与下一步。提交和 Actions 只引用已核实的版本。最终提交自己的 SHA 和运行链接随交付回复提供，避免为回填自身 SHA 反复产生新提交。
 
+## 2026-12-23（UTC） · Codex · M8b 主线交付与 M8c 设计提交
+
+我用 `git ls-remote` 和 [Actions 上次运行](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/51233412251)确认，推送前远端 `main` 仍为 `b334525`，当时 `97853e7` 与 [`m8b-checkpoint`](https://github.com/Dieci-Faust/Moon-Fwcheck/tree/m8b-checkpoint) 只在本地。按维护者授权将 README、路线图、交接、[M8c 设计](m8c.md)与[示例](../examples/README.md)单独提交，快进 `main`，随主线推送原标签。保留 [#15](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/15) 开放，不发布新包。
+
+我在 Windows 上执行了全目标严格检查、`moon info`、`moon fmt` 和六份接口检查。根接口与 `a91052c` 一致。发布测试通过 Wasm 357、Wasm GC 321、JS 332、Native 346 项。11 项变异判定器单测通过，Native 与 Wasm 的 28 份报告及退出码一致。M8c 仍处于设计阶段。远端验收按包含本条记录的 `main` 提交核对三平台及 Pages，准确 SHA 与运行链接随交付回复提供。
+
+## 2026-12-23（UTC） · Codex · 同步 M8b 进度并设计 M8c
+
+我核对了本地 `m8b-checkpoint` 和远端 `main`，分别为 `97853e7`、`b334525`。获授权后更新 [#15](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/15) 的本地复测数据与清单，保留原验收样例。另建 [#16](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/16) 跟踪 M8c。回读确认两项均开放，分别为 3/4 和 0/4。
+
+我更新了 [README](../README.md)、[路线图](../ROADMAP.md)和[场景索引](../examples/README.md)，新增 [M8c 提案](m8c.md)、[双表规则](../examples/path/ingress.v4)、[本机查询](../examples/path/local.json)与[转发查询](../examples/path/forward.json)。提案聚焦声明为新连接首包的入站 IPv4 TCP/UDP 场景。首个确定 DNAT 结束 NAT 阶段，路由必须与改写后的目的地址一致，过滤阶段继续使用剩余步数。评审后补充了目标缺失时的不同停止原因，以及旧 CLI 不能接受零步预算的回放限制。
+
+我在 Windows 发布版 Native 和 Wasm 分别运行 27 次既有单表追踪，两端输出相同。两个不同 DNAT 目标、缺值及重复参数产生相同报告。用手算目的分别回放 8 个过滤段，得到 2 个 ACCEPT、6 个 DROP。文档中的两条现有命令分别在第 3 行未裁决、在第 9 行放行。另测零步参数退出 2。全目标严格检查、357 项默认测试、六份接口检查、独立 README 调用和示例回归通过，已执行 `moon info` 与 `moon fmt`。
+
+本轮仅更新跟踪项、设计文档和离线样例。尚未实现或验证完整多表路径。未提交本轮文档，未推送分支或标签，未触发远端 CI。后续保留 M8b.4 远端验收，M8c 从四个目标用例的失败测试开始。
+
 ## 2026-12-23（UTC） · Codex · M8b 本地提交与回滚标签
 
 按维护者要求在 `feat/m8b-verify` 上提交 M8b 开发版和审计修复，用带注释的本地标签 `m8b-checkpoint` 固定该提交。保留开发前的稳定标签 `m8a.1-stable`。两种恢复方式见[交接记录](../agent.md#接手状态)。

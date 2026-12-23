@@ -1,0 +1,10 @@
+*nat
+:PREROUTING ACCEPT [0:0]
+-A PREROUTING -i eth0 -d 198.51.100.9 -p tcp --dport 443 -j DNAT --to-destination 198.51.100.20:8080
+COMMIT
+*filter
+:INPUT DROP [0:0]
+:FORWARD DROP [0:0]
+-A INPUT -i eth0 -p tcp -d 198.51.100.9 --dport 22 -j ACCEPT
+-A FORWARD -i eth0 -o br-app -p tcp -d 198.51.100.20 --dport 8080 -j ACCEPT
+COMMIT

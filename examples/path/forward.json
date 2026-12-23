@@ -1,0 +1,17 @@
+{
+  "firstPacketOfNewConnection": true,
+  "packet": {
+    "src": "203.0.113.9",
+    "sport": 42000,
+    "dst": "198.51.100.9",
+    "dport": 443,
+    "proto": "tcp",
+    "inIface": "eth0"
+  },
+  "route": {
+    "kind": "forward",
+    "dst": "198.51.100.20",
+    "outIface": "br-app"
+  },
+  "maxSteps": 2
+}

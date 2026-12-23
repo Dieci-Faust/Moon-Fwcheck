@@ -4,7 +4,7 @@
 [![稳定源码 M8a.1](https://img.shields.io/badge/source-m8a.1--stable-147d70)](https://github.com/Dieci-Faust/Moon-Fwcheck/tree/m8a.1-stable)
 [![v0.1.0](https://img.shields.io/badge/release-v0.1.0-286bba)](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/tag/v0.1.0)
 
-**[打开在线工作台](https://dieci-faust.github.io/Moon-Fwcheck/)** · [快速开始](#快速开始) · [比较两版规则](#批量比较两版-filter-规则) · [验证策略](#验证具体包和有限范围) · [报告与退出码](#如何读追踪结果) · [库调用示例](#库调用示例) · [复现测试](#复现测试与交叉验证) · [路线图](ROADMAP.md#m8b-开发进度)
+**[打开在线工作台](https://dieci-faust.github.io/Moon-Fwcheck/)** · [快速开始](#快速开始) · [比较两版规则](#批量比较两版-filter-规则) · [验证策略](#验证具体包和有限范围) · [报告与退出码](#如何读追踪结果) · [库调用示例](#库调用示例) · [复现测试](#复现测试与交叉验证) · [多表追踪设计](docs/m8c.md) · [路线图](ROADMAP.md#m8b-开发进度)
 
 Moon-Fwcheck 用 **MoonBit** 离线检查 `iptables-save` 和 `ip6tables-save` 规则。它能定位遮蔽、冗余和冲突，逐步追踪模拟包，还能用同一批包比较两版 `filter` 规则，指出路径从哪里开始不同、最终由哪条规则裁决。规则在本地处理，不发包，不修改主机防火墙。
 
@@ -14,6 +14,7 @@ Moon-Fwcheck 用 **MoonBit** 离线检查 `iptables-save` 和 `ip6tables-save` �
 |---|---|
 | 浏览器使用或保存离线版 | [在线工作台](https://dieci-faust.github.io/Moon-Fwcheck/)随通过检查的 `main` 更新。点「保存离线版」下载当前单文件 HTML |
 | 固定版本复现实验 | [稳定源码 `m8a.1-stable`](https://github.com/Dieci-Faust/Moon-Fwcheck/tree/m8a.1-stable) 对应 `e2381b9`，[Windows、macOS、Linux 与 Pages 均已通过](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/51230903731) |
+| 验证单份策略 | `main` 与 [`m8b-checkpoint`](https://github.com/Dieci-Faust/Moon-Fwcheck/tree/m8b-checkpoint) 中的 [`verify`](#验证具体包和有限范围) 支持具体包和有限范围。查看 [M8b 复测结果](docs/m8b-retest.md)与[交付进度](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/15) |
 | 使用已发布附件或库 | [离线 HTML](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/download/v0.1.0/index.html)、[Wasm 与校验值](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/tag/v0.1.0) 和 [Mooncakes](https://mooncakes.io/docs/Dieci-Faust/moon_fwcheck) 仍为 `v0.1.0`，不含双版对比 |
 
 ## 第 7 行明明写了 DROP，Redis 怎么还通？
@@ -95,6 +96,8 @@ moon run cmd/main -- verify examples/compare/after.v4 examples/verify/ranges.jso
 第二条命令应得到 `summary.proven = 3`。范围模式接受 CIDR 和端口闭区间，示例中三条要求覆盖 16 个组合。确定反例优先判为 `VIOLATED`，没有反例但仍有未知区域时为 `UNKNOWN`。只有整个声明范围都得到符合要求的确定裁决才返回 `PROVEN`。具体包通过只说明这些包符合要求。
 
 两种模式都只检查指定的单张 `filter` 表。先核对报告中可选的 `checks[i].assumptions`，确认默认策略和接口前提符合实际。范围模式按输入顺序共享 50,000 步，关键要求可单独验证。详见[输入限制、退出码、分区和反例回放](docs/m8b.md)。
+
+**如果目的地址被改写了呢？** 例如外部访问 TCP/443，DNAT 后转发到容器的 TCP/8080。今天要用改写后的包核对 `filter/FORWARD`，并自行确认路由和出接口。[M8c 设计](docs/m8c.md)用[同一份十行规则](examples/path/ingress.v4)展示本机接收和转发的区别，附[现有单表命令](docs/m8c.md#现在可以复核的部分)。自动串联两张表的入口尚未实现。
 
 ### 报告、标准输入和构建产物
 
@@ -244,6 +247,7 @@ python3 scripts/check_m8a.py --release
 python3 scripts/check_m8a.py --target native --release
 python3 scripts/check_m8b.py --release
 python3 scripts/check_m8b.py --target native --release
+python3 scripts/test_m8b_mutations.py
 python3 scripts/check_m8b_mutations.py
 python3 benchmarks/m7/check_boundaries.py
 python3 benchmarks/m7/check_measurements.py
@@ -283,9 +287,10 @@ python3 benchmarks/m7/check_web_mutations.py
 | M6.5 · 已验收 | [根包拆分](docs/adr-001-architecture-split.md)保留原导入路径和公开接口。[双网桥](examples/docker-bridges.v4#L14-L17)的两条同类 `FW008` 在页面合并显示，展开后可分别定位，导出保留原始证据 |
 | [M7](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/7) · 已验收 | `38538ef` 通过[三平台检查和 Pages 部署](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/51109650997)。已修正[接口通配与混合端口提示](benchmarks/m7/review.md#跨厂商复核与修复)，补齐协议名、IPv6 点分尾部和 [JS、Native 三版本复测](benchmarks/m7/review.md#三版本复测) |
 | M8a、M8a.1 · 稳定基线 | [批量对比](docs/m8a.md)支持双侧回放、首次差异定位、JSON 和 SARIF 导出。M8a.1 修复了高亮错位，降低了大报告的内存占用。[验收脚本](scripts/check_m8a.py)覆盖 11 组双版输入 |
-| [M8b · Issue #15](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/15) · 开发中 | [具体包校验和有限范围验证](docs/m8b.md)已在开发源码实现。前三项通过本地验收，第四项仍待[远端检查与部署](ROADMAP.md#m8b-开发进度) |
+| [M8b · Issue #15](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/15) · 清单 3/4 | [单表策略验证](docs/m8b.md)已通过本地复核。Windows 和 WSL 的 Native 与 Wasm 对照了 28 份报告及退出码。查看[交付条件](ROADMAP.md#m8b-开发进度)和 [`main` 三平台检查及 Pages 部署记录](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/workflows/stable_check.yml?query=branch%3Amain) |
+| [M8c · Issue #16](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/16) · 设计中，0/4 | [入站首包的多表追踪](docs/m8c.md)拟记录 DNAT 前后五元组，按给定路由进入 INPUT 或 FORWARD。缺少证据时解释停在哪一步 |
 
-**后续方向**　主仓优先完成 M8b，再评估 `v0.2.0` 发布和独立的多表追踪入口。nftables 与 Kubernetes NetworkPolicy 计划分别评估为独立的 MoonBit 项目。见[路线图](ROADMAP.md)和[生态边界与外部参考](docs/ecosystem.md)。这些能力尚未交付。
+**后续方向**　主仓优先完成 M8b 交付，再评估 `v0.2.0` 发布。M8c 单独跟踪。nftables 与 Kubernetes NetworkPolicy 仍是独立 MoonBit 项目的候选方向，见[路线图](ROADMAP.md)和[生态边界与外部参考](docs/ecosystem.md)。
 
 <details>
 <summary>历史任务与回归基线</summary>
