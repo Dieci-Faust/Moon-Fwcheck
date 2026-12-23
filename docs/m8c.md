@@ -1,6 +1,6 @@
 # M8c · 追踪入站首包的目的改写和过滤路径
 
-**开发版源码 · [Issue #16](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/16) · 本地通过 3/4**　`trace-path` 已接入命令行。M8c.4 的[本地验证](#m8c4-独立验收)已完成，等待远端三平台和 Pages 验收。已发布的 `v0.2.0` 附件不含此命令。
+**开发版源码 · [Issue #16](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/16) · 技术验收 4/4**　`trace-path` 已接入命令行。[`518ee12`](https://github.com/Dieci-Faust/Moon-Fwcheck/commit/518ee12acb0f5450b0ba99b2dfac22da41009463) 已通过[本地验证](#m8c4-独立验收)和[三平台与 Pages 验收](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/51349564777)。已发布的 `v0.2.0` 附件不含此命令。
 
 ```sh
 moon run cmd/main -- trace-path examples/path/ingress.v4 examples/path/local.json
@@ -152,6 +152,6 @@ Windows 与 WSL Ubuntu 中，Native 和 Wasm 各对照 85 份报告，内容和�
 | 工作台 JS 桥 | 1,326,925 | 1,326,717 |
 | 离线 HTML | 1,475,503 | 1,475,292 |
 
-Wasm 命令行增加 31,233 字节。共享词法变更也影响工作台产物。报告限额约束输出大小。解析后另做一次词法分析。遇到缺分隔的规则时，按此前已用步数再次追踪以提取可信步骤。序列化时仍会在内存中保留追踪与报告片段，未测峰值内存。[三平台和 Pages](../agent.md#月赛提交验收)待授权推送后核对，真实内核对照按 [M10](../ROADMAP.md#集成与独立验证) 另行安排。
+Wasm 命令行增加 31,233 字节。共享词法变更也影响工作台产物。报告限额约束输出大小。解析后另做一次词法分析。遇到缺分隔的规则时，按此前已用步数再次追踪以提取可信步骤。序列化时仍会在内存中保留追踪与报告片段，未测峰值内存。三平台 CI 仅验证离线模型。真实内核对照按 [M10](../ROADMAP.md#集成与独立验证) 另行安排。
 
 [语义参考与适用范围](ecosystem.md#语义依据与参考实现) · [路线图](../ROADMAP.md#m8c--给多表追踪单独的入口)

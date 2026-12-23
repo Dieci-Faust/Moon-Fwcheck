@@ -4,6 +4,12 @@
 
 记录日期、接手者、任务、改动理由、实际检查及结果、未验证项与下一步。提交和 Actions 只引用已核实的版本。最终提交自己的 SHA 和运行链接随交付回复提供，避免为回填自身 SHA 反复产生新提交。
 
+## 2026-12-23（UTC） · Codex · M8c 技术验收 4/4
+
+我提交并推送了 `518ee12acb0f5450b0ba99b2dfac22da41009463`，核实 `main` 上的[运行 #53](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/51349564777) 对应这一提交。Windows、macOS、Linux 三项检查及 Pages 部署均为 `success`。三个平台均执行了 Native 与 Wasm 入站路径对照，Linux 另执行了 18 项定向变异。已同步 [README](../README.md)、[路线图](../ROADMAP.md#m8c--给多表追踪单独的入口)、[使用说明](m8c.md)、[复核记录](m8c-review.md)与[交接](../agent.md#接手状态)。本次仅验收开发版，未改 Issue、发包或操作真实防火墙。
+
+后续建议在 M9 先用隔离环境验证少量固定样例，M10 保留系统评测。八组离线基线为 2 个 ACCEPT、6 个 DROP。真实验证应单独记录规则能否加载、实际路由和过滤证据，不能凭连接超时认定 DROP。文档提交本身的最终 SHA 和运行链接随交付回复提供。
+
 ## 2026-12-23（UTC） · Codex · M8c 提交前复检
 
 本轮获授权提交、推送和验收。提交前确认本地与远端 `main` 均为 `876c25f772bc0362fc7ca1a6282ee8e65fef3080`。复查了 [M8c 实现](m8c.md)、[外审修正](m8c-review.md#外审复测)、新增内部接口和[工作流](../.github/workflows/stable_check.yml)。桌面外审原件和本地构建产物未纳入版本库。

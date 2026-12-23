@@ -1,6 +1,6 @@
 # M8c 交叉复核与修复记录
 
-2026-12-23（UTC） · 基于 `876c25f772bc0362fc7ca1a6282ee8e65fef3080` 的未提交工作区 · [本地验收](m8c.md#m8c4-独立验收)通过，待远端检查
+2026-12-23（UTC） · 在 `876c25f` 基线上复核开发版，修复随 [`518ee12`](https://github.com/Dieci-Faust/Moon-Fwcheck/commit/518ee12acb0f5450b0ba99b2dfac22da41009463) 提交。[本地验收](m8c.md#m8c4-独立验收)和[远端三平台与 Pages](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/51349564777)均通过。
 
 ## 外审复测
 

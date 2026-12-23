@@ -307,7 +307,7 @@ python3 benchmarks/m7/check_web_mutations.py
 | [M7](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/7) · 已验收 | `38538ef` 通过[三平台检查和 Pages 部署](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/51109650997)。已修正[接口通配与混合端口提示](benchmarks/m7/review.md#跨厂商复核与修复)，补齐协议名、IPv6 点分尾部和 [JS、Native 三版本复测](benchmarks/m7/review.md#三版本复测) |
 | M8a、M8a.1 · v0.2.0 | [批量对比](docs/m8a.md)支持双侧回放、首次差异定位、JSON 和 SARIF 导出。M8a.1 修复了高亮错位，降低了大报告的内存占用。[验收脚本](scripts/check_m8a.py)覆盖 11 组双版输入 |
 | [M8b · Issue #15](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/15) · v0.2.0 | [单表策略验证](docs/m8b.md)支持具体包和有限范围。Windows 和 WSL 的 Native 与 Wasm 对照了 [28 份报告及退出码](docs/m8b-retest.md)。M8b 主线提交 `45f8284` 通过[三平台检查及 Pages 部署](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/51297995833) |
-| [M8c · Issue #16](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/16) · 开发版，3/4 | [入站首包的多表追踪](docs/m8c.md)已支持 DNAT、给定路由和过滤回放。独立模型与双后端对照已在本地通过，待三平台和 Pages 验收 |
+| [M8c · Issue #16](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/16) · 开发版，4/4 | [入站首包的多表追踪](docs/m8c.md)已支持 DNAT、给定路由和过滤回放。[`518ee12` 三平台和 Pages 验收通过](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/51349564777) |
 
 **后续方向**　M8c 单独跟踪，`v0.2.0` 不含 `trace-path`。nftables 与 Kubernetes NetworkPolicy 仍是独立 MoonBit 项目的候选方向，见[路线图](ROADMAP.md)和[生态边界与外部参考](docs/ecosystem.md)。
 
