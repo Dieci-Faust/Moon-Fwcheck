@@ -44,7 +44,7 @@ Moon-Fwcheck 用 MoonBit 检查 `iptables-save` 和 `ip6tables-save` 规则。�
 python3 scripts/build_web.py
 ```
 
-打开 `_build/web/index.html`，点第一条 `FW001`，编辑器会定位到看起来应该拦住 SSH 的那一行。再点下方的播放按钮，看看包在哪一步已经被放行了。整个工作台只有这一个文件，可断网使用。更多示例、静态部署和验证方法见 [M6 工作台说明](web/README.md)。
+打开 `_build/web/index.html`，点第一条 `FW001`，编辑器会定位到看起来应该拦住 SSH 的那一行。再点下方的播放按钮，看看包在哪一步已经被放行了。整个工作台只有这一个文件，可断网使用。同一输入重试失败时，页面和导出均保留上次完整结果，详见[失败恢复说明](web/README.md#分析或追踪失败时)。更多示例、静态部署和验证方法见 [M6 工作台说明](web/README.md)。
 
 ### 用命令行分析规则
 
@@ -201,6 +201,8 @@ moon test --target all --release
 moon coverage analyze -- -f full_summary
 python3 scripts/check_examples.py
 python3 scripts/check_m8a.py --release
+python3 benchmarks/m7/check_boundaries.py
+python3 benchmarks/m7/check_measurements.py
 python3 scripts/check_source.py
 python3 scripts/crosscheck.py --seed 20261219 --cases 4 --packets 4
 python3 scripts/crosscheck.py --target native --release
@@ -234,7 +236,7 @@ python3 benchmarks/m7/check_web_mutations.py
 | M1–M6.1 · 已发布 | [v0.1.0](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/tag/v0.1.0) 包括双栈规则解析、静态诊断、单表追踪、报告导出和离线工作台。可查看[场景集](examples/README.md)和[发布验收](docs/release.md) |
 | M6.5 · 已验收 | [根包拆分](docs/adr-001-architecture-split.md)保留原导入路径和公开接口。[双网桥](examples/docker-bridges.v4#L14-L17)的两条同类 `FW008` 在页面合并显示，展开后可分别定位，导出保留原始证据 |
 | [M7](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/7) · 本轮已验收 | `38538ef` 通过[三平台检查和 Pages 部署](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/51109650997)。已修正[接口通配与混合端口提示](benchmarks/m7/review.md#跨厂商复核与修复)，补齐协议名、IPv6 点分尾部和 [JS、Native 三版本复测](benchmarks/m7/review.md#三版本复测) |
-| M8a · 提案 | [参考脚本](scripts/check_m8a.py)已验证裁决改变、路径改变、相同、未裁决四类样例。批量对比与双侧回放的建议顺序见[路线图](ROADMAP.md#建议的交付顺序) |
+| M8a · 提案 | [参考脚本](scripts/check_m8a.py)已验证裁决改变、路径改变、相同、未裁决四类样例。批量对比与双侧回放尚在[设计阶段](docs/m8a.md#后续实现与验收) |
 
 <details>
 <summary>历史任务与回归基线</summary>

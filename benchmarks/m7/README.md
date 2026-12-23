@@ -82,3 +82,20 @@ python3 benchmarks/m7/native.py --current-ref 399d389
 - [库内探针](native_probe.mbt)只测 `analyze_table_rules_with_budget`，使用 `core/bench` 的单调时钟。解析、构建报告、进程启动和文件读写均在计时外。混合链预算为 151，其余使用默认预算。
 - CLI 使用添加探针前构建的原始程序。计时从 Python 启动 `analyze - --format json` 前，到进程退出且 stdout、stderr 均读取完毕为止，包含标准输入、解析、拓扑、分析和报告输出。CLI 不指定私有预算。
 - 两种模式都跑 5,000 条的 `fixed-src`、`sport-mix`、`mixed-dport-sport` 和 `wide-sport-same-dst`。库内另跑上面的 6 组退化输入，直接复用 [Python 生成器](degradation.py)。跨后端核对输入摘要和比较计数，计时仅在同一后端内比较。
+
+## 核验归档与新测量
+
+[Native 运行器](native.py)逐轮检查同一版本的所有计数是否稳定，并对同一输入、同一预算下的三个库版本比较流分析步数。不同索引可以改变候选访问、覆盖比较和重叠比较次数。CLI 没有这些内部计数，仍按相同输入核对报告。
+
+```sh
+python3 benchmarks/m7/test_measurements.py
+python3 benchmarks/m7/check_measurements.py
+```
+
+[归档校验器](check_measurements.py)默认只读 [review 目录](measurements/review/)，不编译或计时。它重建输入摘要，检查 10 组 Native 库内样本的跨版本步数，再对齐两端共有的 18 对记录。每对须有相同提交、样本、规模、输入摘要和预算，步数及三种候选与比较计数均须一致。缺失、重复、错配或不一致都会失败。不会拿 JS 和 Native 的耗时做相等判断。
+
+核对新测量时，先用相同的 `--current-ref` 分别运行 `degradation.py --review` 和 `native.py`。将 `js-review.jsonl` 与 `native.json` 放在同一目录，再把该目录作为位置参数传给校验器。两次测量在同一工作树完成时可直接运行下方命令。
+
+```sh
+python3 benchmarks/m7/check_measurements.py _build/m7-run/degradation
+```

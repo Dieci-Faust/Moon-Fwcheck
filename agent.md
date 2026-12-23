@@ -6,12 +6,13 @@
 >
 > 若有任务排队、运行中、失败、取消或跳过，先等结果或排查原因。修复后按新的 SHA 重新验收。把失败原因、修复提交和验证结果记入 [CI 失败日志](docs/ci-failures.md)。已删除的运行只保留编号，移除失效链接。
 
-## 接手状态 · 2026-12-22
+## 接手状态
 
-**M7 本轮修复与复测已验收。下一项建议做 M8a 的 `filter` 双版本批量对比。** 先读 [AGENTS.md](AGENTS.md)、[README](README.md) 和 [路线图](ROADMAP.md)，再按下方命令确认当前检出。新的提交需要单独核对 Actions。
+**已处理 `c09b818` 增量审查的 1 项 P1 和 2 项 P2。下一步建议从 M8a 的双侧追踪与分类开始。** 先读 [AGENTS.md](AGENTS.md)、[README](README.md) 和 [路线图](ROADMAP.md)，再按下方命令确认当前检出。新的提交需要单独核对 Actions。
 
 | 用途 | 固定版本与证据 |
 |---|---|
+| 增量审查 | [`c09b818` 的检查和部署](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/51113829659)在本轮修复之前。工作台恢复、Native 比较器和 CI 变更的复现见[修复记录](docs/audit-c09b818.md) |
 | M7 修复与基准归档的交付提交 | `38538ef122fbe85147f19aea68c6045bd8268401` 的 [Windows、macOS、Linux 和 Pages](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/51109650997) 全部为 `success`。[在线工作台](https://dieci-faust.github.io/Moon-Fwcheck/) 已核对 10 个新增协议选项 |
 | 三版本复测 | [原始数据与结论](benchmarks/m7/review.md#三版本复测)比较优化前 `d73a0ac`、发布版 `a91052c`、修复后 `399d389`。`7a70cea` 归档数据，后续文档提交未改分析器 |
 | 跨厂商评审 | Opus 和 Neon 评审的是 `4fc09b0`。[反馈、验证依据和行为差异](benchmarks/m7/review.md#跨厂商复核与修复)已归档 |
@@ -34,15 +35,15 @@ moon check --target all --deny-warn
 moon test
 ```
 
-如果 `HEAD` 已变化，先看 `git log --oneline 38538ef..HEAD`。准备 M8a 时接着运行 `python3 scripts/check_m8a.py --release`，核对现有结果，再改代码。
+如果 `HEAD` 已变化，先看 `git log --oneline c09b818..HEAD`。准备 M8a 时接着运行 `python3 scripts/check_m8a.py --release`，核对现有结果，再改代码。
 
 ## 下一步建议 · M8a
 
-[验收设计](docs/m8a.md)和[参考脚本](scripts/check_m8a.py)已在 `0c0fcad` 提交。脚本逐包调用已有 CLI。正式批量接口、工作台双侧回放、JSON 和 SARIF 双侧定位尚未实现。
+[实施方案](docs/m8a.md#后续实现与验收)分为比较逻辑、CLI 与 JSON、工作台、SARIF 四次交付。`0c0fcad` 引入的[参考脚本](scripts/check_m8a.py)逐包调用现有 CLI，已接入 Linux 检查。正式批量接口、工作台双侧回放、JSON 和 SARIF 双侧定位尚未实现。
 
 1. **先做双侧追踪。** 每版只解析一次，复用 [`trace_packet`](trace.mbt) 按原顺序处理同一批包。需要静态诊断时每版只算一次。[CLI](cmd/main/main.mbt)和[工作台桥](cmd/web/bridge.mbt)目前每个请求都跑静态分析，直接循环发送请求会重复计算。
 2. **再比较可观察的执行路径。** 任一侧未裁决就保留两侧结果和停止原因。其余先比较裁决，再逐步比较链、事件、动作、跳转目标、停止链和结束方式。保留跳过事件。行列只用于定位。不能从缺失的连接状态推断 `NEW`。
-3. **最后接入展示与导出。** 每一侧分别校验表名和 `tableIndex`，同名表和不完整表仍未裁决。页面、JSON、SARIF 都要指向该侧选中的表。先复用[单侧定位测试](cmd/web/bridge_wbtest.mbt)，再补双侧来源和索引不同的场景。
+3. **先验证 CLI 和 JSON，再接入工作台与 SARIF。** 每一侧分别校验表名和 `tableIndex`，同名表和不完整表仍未裁决。页面、JSON、SARIF 都要指向该侧选中的表。先复用[单侧定位测试](cmd/web/bridge_wbtest.mbt)，再补双侧来源和索引不同的场景。借鉴 [`checkReportRecovery`](scripts/test_web.cjs)，确保一侧渲染失败不会留下两次请求的混合结果。
 
 [规则顺序样例](examples/ai-order.v4#L6-L8)从 A 改为 C 时，外部 Redis、外部 SSH 改变裁决，管理网 SSH 保持放行但由第 6 行改为第 8 行生效，HTTPS 路径相同。另测只加注释、跳转目标改变、显式与默认裁决、Docker 状态未知、重复表和缺少 `COMMIT`。更完整的建议见[路线图](ROADMAP.md#建议的交付顺序)。
 
@@ -93,6 +94,8 @@ python3 benchmarks/m7/native.py --current-ref 399d389
 ```sh
 python3 scripts/check_source.py
 python3 benchmarks/m7/test_equivalence.py
+python3 benchmarks/m7/test_measurements.py
+python3 benchmarks/m7/check_measurements.py
 python3 benchmarks/m7/check_flow.py
 python3 benchmarks/m7/preflight.py --current --build-only
 python3 benchmarks/m7/test_mutations.py
@@ -118,7 +121,7 @@ git diff --check
 git status --short
 ```
 
-[现有 CI](.github/workflows/stable_check.yml) 在 PR、推送到 `main` 或手动触发时运行。普通功能分支单独推送不会触发。Linux 已配置双基线、负例、根包接口、源码调用方、预算对照、JS 探针、浏览器验收和两套变异判定单测。实际变异注入、覆盖率、扩展对照、`check_boundaries.py`、`check_m8a.py` 和完整基准测量仍需另跑。只有 `main` 的非 PR 检查全部通过后才会[部署工作台](.github/workflows/pages.yml)。
+[现有 CI](.github/workflows/stable_check.yml) 在 PR、推送到 `main` 或手动触发时运行。普通功能分支单独推送不会触发。Linux 已配置双基线、负例、根包接口、源码调用方、预算对照、JS 探针、浏览器验收和两套变异判定单测。Linux 还会执行 `check_boundaries.py`、`check_m8a.py --release`、`test_measurements.py` 和 `check_measurements.py`。最后两项只运行比较器测试和[归档核验](benchmarks/m7/README.md#核验归档与新测量)。实际变异注入、覆盖率、扩展报告对照和完整基准计时仍需另跑。只有 `main` 的非 PR 检查全部通过后才会[部署工作台](.github/workflows/pages.yml)。
 
 ## 留给下一位的记录
 
