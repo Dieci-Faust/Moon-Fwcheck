@@ -41,7 +41,8 @@
 | M8b 具体包预期 | 先手写[最小用例与四包预期](../ROADMAP.md#第一轮验收)，固定预期、裁决和停止原因。用 `trace` 回放反例 | [`check_m8a.py`](../scripts/check_m8a.py) 比较两版追踪，无法单独验证范围是否完整 |
 | M8b 有限范围 | 先用独立数据模型逐点枚举[16 个组合](../ROADMAP.md#范围验证的判定规则)，预期由声明的要求直接计算。再对照 MoonBit 的分区、覆盖和反例 | [`crosscheck.py`](../scripts/crosscheck.py) 的模型只覆盖其生成子集。跨后端一致也不能排除共享实现的错误 |
 | 外部规则工具 | 在受控测试环境核对 [`nft --check`](https://netfilter.org/projects/nftables/manpage.html)、[`iptables-restore --test`](https://man7.org/linux/man-pages/man8/iptables-restore.8.html) 的接受情况，另用 [`iptables-translate`](https://manpages.debian.org/stable/iptables/iptables-translate.8.en.html) 观察翻译结果 | 区分输入错误、工具或权限不可用、未支持的条件与真实裁决。通过检查或成功翻译都不能证明逐包等价 |
-| M10 运行时行为 | 在另行授权的隔离环境中核对已定义样例，固定内核、后端、模块和路由假设 | 保留失败、未知和超时，分开报告确定率与已确定结果的正确率 |
+| [M9 三例试验](m9.md#内核试验先选三例)（拟议） | 另获授权后，在隔离环境固定内核、后端、模块和路由。逐例核对首包、改写结果、实际入口和裁决依据 | 两条链都可能默认 DROP。最终裁决相同无法证明路径正确，连接超时也不能认定 DROP |
+| [M10 独立评测](../ROADMAP.md#集成与独立验证) | 排除已见配置家族，对留出样本在获授权的隔离环境做跨环境对照 | 报告总数和可比数，保留失败、未知和超时，分开报告确定率与已确定结果的正确率 |
 
 每轮先跑正常对照，再在隔离源码副本中分别注入“未知变通过”“把 REJECT 当成 DROP”“漏掉闭区间右端点”“返回违反但丢失反例”。只有预定断言失败才记为检出。构建失败、超时和其他断言失败单独记录。恢复后重跑正常对照。
 

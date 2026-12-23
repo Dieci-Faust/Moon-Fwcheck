@@ -4,6 +4,22 @@
 
 记录日期、接手者、任务、改动理由、实际检查及结果、未验证项与下一步。提交和 Actions 只引用已核实的版本。最终提交自己的 SHA 和运行链接随交付回复提供，避免为回填自身 SHA 反复产生新提交。
 
+## 2026-12-23（UTC） · Codex · 提交 M9 规划与核对 M8c 关单范围
+
+维护者同意[M9 规划](m9.md)，授权提交文档并关闭 [M8c #16](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/16)。我与独立复核者对照原清单、[四项验收记录](../ROADMAP.md#m8c--给多表追踪单独的入口)和 [`518ee12` 的运行 #53](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/51349564777)，确认开发版已满足离线首包追踪的四项要求。真实内核试验和正式发版另行安排。M8b #15 保持原状。
+
+提交前在 Windows 复跑 `moon test`，398 项通过。M8c 的 5 条文档命令和 M9 的 4 条示例均符合预期。`moon info`、`moon fmt` 后 7 份生成接口通过检查，`.mbti` 无差异。本轮仅提交文档，推送后按同一 SHA 核对三平台与 Pages，再同步 #16 的验收清单和完成状态。最终 SHA、运行链接及关单结果随交付回复提供。
+
+## 2026-12-23（UTC） · Codex · 反方复核 M9 内核验证的优先级
+
+我请一名独立复核者专门质疑“先把八例移到内核，再接入工具”的建议，并自行复跑。固定 `198.51.100.9` 本机接收、`198.51.100.20` 转发时，[八组离线查询](m8c.md#m8c4-独立验收)只有四组符合该路由。两组 `eth1` 输入切换过滤入口后仍是默认 DROP。只看最终裁决会漏掉路径差异。我据此修订了 [README](../README.md#开发里程碑roadmap)、[路线图](../ROADMAP.md#集成与独立验证)与[交接](../agent.md#接手状态)。[M9](m9.md) 先交付无特权 CI 示例，另设三例可选试验，M10 再做独立样本评测。
+
+我在 Windows 从 `v0.2.0` 标签和当前源码构建 Wasm。两版的四包对照一致，`analyze` 达到告警阈值退出 1，`compare` 有两项裁决改变仍退出 0，`verify` 对原版退出 4、修改版退出 0。[三个分词用例](m8c-review.md#分词对照)在标签版 `trace` 均为 ACCEPT，在开发版均为 DROP，普通空格和双反斜线对照不变。已补[已知限制](release.md)，建议优先评估修复版交付。这批差异来自输入解释，不能证明内核行为。
+
+Native 与 Wasm 复跑只改地址的反例，原查询的 2 步预算得到 `stepLimit`，放宽至 3 步才确认 FORWARD 默认 DROP。`moon test` 通过 398 项。[M8c 进程对照](../scripts/check_m8c.py)的 85 份报告和退出码相同，每端重放 84 组查询和 45 个过滤段。复跑 M8c 的 5 条文档命令与 M9 的 4 条 CLI 示例，核对 492 处本地引用。执行 `moon info`、`moon fmt` 后，7 份生成接口均通过检查，`.mbti` 无差异。
+
+我重新核实本轮改动前的 `7a239533d4a91babba331c2bb3b18487aab5518e` 在 [运行 #54](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/51350856827) 的三平台与 Pages 均成功。本轮只修改文档，未执行内核试验、改动 CI、推送或发布。
+
 ## 2026-12-23（UTC） · Codex · M8c 技术验收 4/4
 
 我提交并推送了 `518ee12acb0f5450b0ba99b2dfac22da41009463`，核实 `main` 上的[运行 #53](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/51349564777) 对应这一提交。Windows、macOS、Linux 三项检查及 Pages 部署均为 `success`。三个平台均执行了 Native 与 Wasm 入站路径对照，Linux 另执行了 18 项定向变异。已同步 [README](../README.md)、[路线图](../ROADMAP.md#m8c--给多表追踪单独的入口)、[使用说明](m8c.md)、[复核记录](m8c-review.md)与[交接](../agent.md#接手状态)。本次仅验收开发版，未改 Issue、发包或操作真实防火墙。

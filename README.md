@@ -4,7 +4,7 @@
 [![v0.2.0](https://img.shields.io/badge/release-v0.2.0-286bba)](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/tag/v0.2.0)
 [![Mooncakes 0.2.0](https://img.shields.io/badge/Mooncakes-0.2.0-147d70)](https://mooncakes.io/docs/Dieci-Faust/moon_fwcheck)
 
-**[打开在线工作台](https://dieci-faust.github.io/Moon-Fwcheck/)** · [快速开始](#快速开始) · [比较两版规则](#批量比较两版-filter-规则) · [验证策略](#验证具体包和有限范围) · [报告与退出码](#如何读追踪结果) · [库调用示例](#库调用示例) · [复现测试](#复现测试与交叉验证) · [多表追踪](#追踪入站首包的目的改写) · [路线图](ROADMAP.md#m8c--给多表追踪单独的入口)
+**[打开在线工作台](https://dieci-faust.github.io/Moon-Fwcheck/)** · [快速开始](#快速开始) · [比较两版规则](#批量比较两版-filter-规则) · [验证策略](#验证具体包和有限范围) · [报告与退出码](#如何读追踪结果) · [库调用示例](#库调用示例) · [复现测试](#复现测试与交叉验证) · [多表追踪](#追踪入站首包的目的改写) · [路线图](ROADMAP.md#集成与独立验证)
 
 Moon-Fwcheck 用 **MoonBit** 离线检查 `iptables-save` 和 `ip6tables-save` 规则。它能定位遮蔽、冗余和冲突，逐步追踪模拟包，还能用同一批包比较两版 `filter` 规则，指出路径从哪里开始不同、最终由哪条规则裁决。命令行还能核对一份规则是否满足预期，给出可回放的反例。规则在本地处理，不发包，不修改主机防火墙。
 
@@ -166,7 +166,7 @@ moon run cmd/main -- trace examples/docker-bridges.v4 --chain FORWARD --in-iface
 
 **表与默认策略**　正式表要有 `COMMIT`，被规则使用的内置链要声明默认策略。裸片段自动建立的内置链默认 `ACCEPT`，请勿将这一假设当成主机的实际策略。跳转参数使用空格分隔，如 `-j ACCEPT`。不完整表、同名表、缺省策略与未建模条件的处理见 [审计报告](docs/m5-audit.md)。
 
-**开发版分词约定**　行内字段用空格或水平制表符分隔。垂直制表符和换页符保留在参数中。双引号内的反斜线转义紧随其后的一个非换行字符，例如 `"et\h0"` 表示 `eth0`，`"et\\h0"` 表示含一个反斜线的 `et\h0`。这项[分词修正](docs/m8c-review.md#外审复测)对库、命令行和工作台均生效。
+**开发版分词约定**　行内字段用空格或水平制表符分隔。垂直制表符和换页符保留在参数中。双引号内的反斜线转义紧随其后的一个非换行字符，例如 `"et\h0"` 表示 `eth0`，`"et\\h0"` 表示含一个反斜线的 `et\h0`。这项[分词修正](docs/m8c-review.md#外审复测)对库、命令行和工作台均生效。在[三组复现输入](docs/m8c-review.md#分词对照)上，`v0.2.0` 报告 ACCEPT，修复后的开发版报告 DROP。
 
 CLI 每份规则最多 4 MiB、20,000 行，拒绝空输入。CLI 和工作台均按 UTF-8 字节计算物理行正文，单行最多 10,238 字节。首行计入可选 BOM，行尾 LF 或 CRLF 不计。拒绝孤立 CR、NUL 和无效 UTF-8。表名、链名、跳转目标、接口名及未建模的模块和选项名最多 128 个码点，不接受控制字符和空白。追踪查询中的表、链和接口名也会校验。
 
@@ -307,9 +307,11 @@ python3 benchmarks/m7/check_web_mutations.py
 | [M7](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/7) · 已验收 | `38538ef` 通过[三平台检查和 Pages 部署](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/51109650997)。已修正[接口通配与混合端口提示](benchmarks/m7/review.md#跨厂商复核与修复)，补齐协议名、IPv6 点分尾部和 [JS、Native 三版本复测](benchmarks/m7/review.md#三版本复测) |
 | M8a、M8a.1 · v0.2.0 | [批量对比](docs/m8a.md)支持双侧回放、首次差异定位、JSON 和 SARIF 导出。M8a.1 修复了高亮错位，降低了大报告的内存占用。[验收脚本](scripts/check_m8a.py)覆盖 11 组双版输入 |
 | [M8b · Issue #15](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/15) · v0.2.0 | [单表策略验证](docs/m8b.md)支持具体包和有限范围。Windows 和 WSL 的 Native 与 Wasm 对照了 [28 份报告及退出码](docs/m8b-retest.md)。M8b 主线提交 `45f8284` 通过[三平台检查及 Pages 部署](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/51297995833) |
-| [M8c · Issue #16](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/16) · 开发版，4/4 | [入站首包的多表追踪](docs/m8c.md)已支持 DNAT、给定路由和过滤回放。[`518ee12` 三平台和 Pages 验收通过](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/51349564777) |
+| [M8c · Issue #16](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/16) · 开发版，4/4 | [入站首包的多表追踪](docs/m8c.md)按给定路由离线模拟 DNAT 和过滤，不读取主机路由。[`518ee12` 三平台和 Pages 验收通过](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/51349564777) |
+| [M9 · 规划中](docs/m9.md) | 先用四个包演示 CI 怎样区分静态告警、裁决变化和策略违反。另拟在获授权的隔离环境逐段核对三个首包，尚未进行内核实测 |
+| [M10 · 规划中](ROADMAP.md#集成与独立验证) | 用独立留出样本扩大评测，分别报告可判定比例、已判定结果的正确率和无法核对的原因 |
 
-**后续方向**　M8c 单独跟踪，`v0.2.0` 不含 `trace-path`。nftables 与 Kubernetes NetworkPolicy 仍是独立 MoonBit 项目的候选方向，见[路线图](ROADMAP.md)和[生态边界与外部参考](docs/ecosystem.md)。
+**版本与后续方向**　`v0.2.0` 不含 `trace-path`。nftables 与 Kubernetes NetworkPolicy 仍是独立 MoonBit 项目的候选方向，见[路线图](ROADMAP.md)和[生态边界与外部参考](docs/ecosystem.md)。
 
 <details>
 <summary>历史任务与回归基线</summary>
