@@ -76,7 +76,29 @@ def smoke_test(wasm, source, version):
         if (verify.get("summary") != summary
                 or [(c["index"], c["status"]) for c in verify["checks"]] != checks):
             raise SystemExit(f"Unexpected verification results for {policy}")
-    return "analyze/trace/compare/verify"
+    commands = "analyze/trace/compare/verify"
+    if tuple(map(int, version.split("."))) < (0, 3, 0):
+        return commands
+
+    ranges = report("verify", after, "examples/verify/ranges.json", "--mode", "ranges")
+    if ranges.get("summary") != {"proven": 3, "violated": 0, "unknown": 0}:
+        raise SystemExit("Unexpected verification results for the release ranges")
+    for query, chain, line, steps in (("local", "INPUT", 8, 3), ("forward", "FORWARD", 9, 2)):
+        path = report("trace-path", "examples/path/ingress.v4", f"examples/path/{query}.json")
+        stop = path["stop"]
+        if (path["verdict"], path["stepsUsed"], stop["stage"], stop["chain"], stop["span"]["line"]) != (
+                "ACCEPT", steps, "filter", chain, line):
+            raise SystemExit(f"Unexpected {query} first-packet trace")
+        rewrite = path["nat"].get("rewrite")
+        if query == "local":
+            if rewrite is not None:
+                raise SystemExit("Unexpected DNAT for local input")
+        else:
+            packet = path["filter"]["packet"]
+            if (rewrite["span"]["line"], packet["destinationIp"], packet["destinationPort"]) != (
+                    3, "198.51.100.20", 8080):
+                raise SystemExit("Unexpected DNAT for forwarded input")
+    return commands + "/ranges/trace-path"
 
 
 def main():

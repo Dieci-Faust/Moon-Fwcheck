@@ -1,5 +1,5 @@
 ///|
 /// Returns the current crate version banner.
 pub fn version() -> String {
-  "moon-fwcheck 0.2.0"
+  "moon-fwcheck 0.3.0"
 }

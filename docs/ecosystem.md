@@ -1,6 +1,6 @@
 # Moon-Fwcheck 生态边界与外部参考
 
-本页记录架构取舍和验证方法。开发顺序、状态及验收清单见[路线图](../ROADMAP.md#m8b-开发进度)和 [Issue #15](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/15)。以下游调用方为例，使用 `moon add Dieci-Faust/moon_fwcheck@0.2.0` 固定依赖。体积对照保留 M8a.1 基线。以下配套项目和联动示例均为提案。
+本页记录架构取舍和验证方法。开发顺序、状态及验收清单见[路线图](../ROADMAP.md#m8b-开发进度)和 [Issue #15](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/15)。以下游调用方为例，使用 `moon add Dieci-Faust/moon_fwcheck@0.3.0` 固定依赖。体积对照保留 M8a.1 基线。以下配套项目和联动示例均为提案。
 
 ## 依赖与职责
 

@@ -1,8 +1,8 @@
 # Moon-Fwcheck
 
 [![三平台检查](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/workflows/stable_check.yml/badge.svg?branch=main)](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/workflows/stable_check.yml)
-[![v0.2.0](https://img.shields.io/badge/release-v0.2.0-286bba)](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/tag/v0.2.0)
-[![Mooncakes 0.2.0](https://img.shields.io/badge/Mooncakes-0.2.0-147d70)](https://mooncakes.io/docs/Dieci-Faust/moon_fwcheck)
+[![v0.3.0](https://img.shields.io/badge/release-v0.3.0-286bba)](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/tag/v0.3.0)
+[![Mooncakes 0.3.0](https://img.shields.io/badge/Mooncakes-0.3.0-147d70)](https://mooncakes.io/docs/Dieci-Faust/moon_fwcheck)
 
 **语言：** 简体中文 · [English](README.en.md)
 
@@ -16,10 +16,10 @@ Moon-Fwcheck 用 **MoonBit** 离线检查 `iptables-save` 和 `ip6tables-save` �
 |---|---|
 | 在浏览器里检查规则 | [在线工作台](https://dieci-faust.github.io/Moon-Fwcheck/)跟随通过检查的 `main` 更新。点「保存离线版」下载当前单文件 HTML |
 | 运行当前命令行 | 从[源码](#用命令行分析规则)运行 `analyze`、`trace`、`compare`、`verify` 和 `trace-path`。自动化可参考[固定工具提交的工作流](examples/github-actions/firewall-check.yml) |
-| 复现正式版 `v0.2.0` | 下载 [index.html](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/download/v0.2.0/index.html) 或 [main.wasm](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/download/v0.2.0/main.wasm)，按[发布说明](docs/release.md)校验附件 |
-| 在 MoonBit 中调用 | `moon add Dieci-Faust/moon_fwcheck@0.2.0` · [Mooncakes 文档](https://mooncakes.io/docs/Dieci-Faust/moon_fwcheck) · [库调用示例](#库调用示例) |
+| 复现正式版 `v0.3.0` | 下载 [index.html](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/download/v0.3.0/index.html) 或 [main.wasm](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/download/v0.3.0/main.wasm)，按[发布说明](docs/release.md)校验附件 |
+| 在 MoonBit 中调用 | `moon add Dieci-Faust/moon_fwcheck@0.3.0` · [Mooncakes 文档](https://mooncakes.io/docs/Dieci-Faust/moon_fwcheck) · [库调用示例](#库调用示例) |
 
-> **选版本时请核对提交。** 正式版 `v0.2.0` 早于[分词修复](docs/m8c-review.md#分词对照)，也不含 `trace-path` 和工作台双版诊断提示。开发版也可能显示 `0.2.0`。在 CI 中请固定包含修复的完整源码 SHA。使用附件时，按[发布说明](docs/release.md)将可信的完整 SHA 传给[校验脚本](scripts/check_release_provenance.py)的 `--commit` 参数，核对 `build.json` 和 `SHA256SUMS`。
+> **升级到 v0.3.0**　命令行新增 [`trace-path`](#追踪入站首包的目的改写)，工作台会分别显示两版规则的诊断。[分词修复](docs/m8c-review.md#分词对照)可能改变含特殊空白或引号内转义字符的规则裁决。升级时请按[发布说明](docs/release.md)对照发布提交校验附件，再回放自己的策略。
 
 **[验证与审计总览](docs/VERIFICATION.md)** 收录了 M9 的 405 项 Wasm 测试、M8c 实测的 95.3% MoonBit 代码覆盖率、变异测试，以及 Native 在 5,000 条 `sport-mix` 规则上约 40 倍提速的测量条件。另见[架构](docs/ARCHITECTURE.md)、[技术贡献](docs/CONTRIBUTIONS.md)与[路线图](ROADMAP.md#集成与独立验证)。
 
@@ -72,7 +72,7 @@ moon run cmd/main -- trace examples/ai-order.v4 --src 203.0.113.9 --dst 198.51.1
 
 预期第 6 行先放行 22 和 6379，触发 `FW007`。第 7 行的 `DROP` 被遮蔽（`FW001`），第 8 行的放行冗余（`FW002`）。追踪在第 6 行返回 `ACCEPT`。这是刻意写错顺序的教学案例。
 
-复现 `v0.2.0` 时，将校验过的 `main.wasm` 放到[对应标签的源码](https://github.com/Dieci-Faust/Moon-Fwcheck/tree/v0.2.0)根目录，把上述示例中的 `moon run cmd/main --` 换成 `moonrun main.wasm --`。
+复现 `v0.3.0` 时，将校验过的 `main.wasm` 放到[对应标签的源码](https://github.com/Dieci-Faust/Moon-Fwcheck/tree/v0.3.0)根目录，把上述示例中的 `moon run cmd/main --` 换成 `moonrun main.wasm --`。
 
 ### 批量比较两版 filter 规则
 
@@ -108,7 +108,7 @@ moon run cmd/main -- compare examples/ai-order.v4 examples/compare/after.v4 exam
 
 ### 验证具体包和有限范围
 
-`v0.2.0` 的 `verify` 仅在命令行提供。下面先核对[四个具体包](examples/verify/requirements.json)，再验证[两个网段上的三条要求](examples/verify/ranges.json)。
+`v0.3.0` 的 `verify` 仅在命令行提供。下面先核对[四个具体包](examples/verify/requirements.json)，再验证[两个网段上的三条要求](examples/verify/ranges.json)。
 
 ```sh
 moon run cmd/main -- verify examples/compare/after.v4 examples/verify/requirements.json
@@ -123,7 +123,7 @@ moon run cmd/main -- verify examples/compare/after.v4 examples/verify/ranges.jso
 
 ### 追踪入站首包的目的改写
 
-开发版源码提供 `trace-path`。它追踪一个 IPv4 TCP 或 UDP 入站包。要追踪到过滤阶段，请将 `firstPacketOfNewConnection` 设为 `true`，并提供目的改写后的 `route`。省略首包声明会停在 `missingFirstPacket`，走到路由阶段时缺少 `route` 则停在 `missingRoute`。已发布的 `v0.2.0` 附件和工作台均不含此命令。
+`v0.3.0` 命令行提供 `trace-path`。它追踪一个 IPv4 TCP 或 UDP 入站包。要追踪到过滤阶段，请将 `firstPacketOfNewConnection` 设为 `true`，并提供目的改写后的 `route`。省略首包声明会停在 `missingFirstPacket`，走到路由阶段时缺少 `route` 则停在 `missingRoute`。已发布的 `v0.2.0` 附件和工作台均不含此命令。
 
 ```sh
 moon run cmd/main -- trace-path examples/path/ingress.v4 examples/path/local.json
@@ -151,7 +151,7 @@ moon run cmd/main --target native -- analyze examples/dual-stack.v4
 |---|---|
 | `analyze FILE` | 分析文件里的所有表。`-` 读取标准输入。接受 UTF-8 和可选 BOM。 |
 | `trace FILE` | 同时输出静态诊断和一条追踪。必须提供 `--src IP --dst IP --proto PROTO`。 |
-| `trace-path FILE QUERY` | 开发版。读取一个[路径查询](examples/path/forward.json)，仅输出 JSON。两份输入至多一个用 `-`。两张表共享查询里的 `maxSteps`，不接受 `--family`、`--fail-on` 等单表参数。 |
+| `trace-path FILE QUERY` | 自 `v0.3.0` 提供。读取一个[路径查询](examples/path/forward.json)，仅输出 JSON。两份输入至多一个用 `-`。两张表共享查询里的 `maxSteps`，不接受 `--family`、`--fail-on` 等单表参数。 |
 | `compare LEFT RIGHT PACKETS` | 对两份规则使用同一份[有序查询](examples/compare/packets.json)。输出两侧诊断、追踪、变化分类和首次不同位置。 |
 | `verify FILE REQUIREMENTS` | 核对一份规则与一组[预期](examples/verify/requirements.json)，只输出 JSON。默认 `--mode packets`，可改为 `--mode ranges`。用 `--table-index` 指定原文件内从 0 开始的表序号。 |
 | `--family` | 默认 `ipv4`。IPv6 规则需显式选择 `ipv6`，不会根据扩展名推断。 |
@@ -207,7 +207,7 @@ moon run cmd/main -- trace examples/docker-bridges.v4 --chain FORWARD --in-iface
 
 **表与默认策略**　正式表要有 `COMMIT`，被规则使用的内置链要声明默认策略。裸片段自动建立的内置链默认 `ACCEPT`，请勿将这一假设当成主机的实际策略。跳转参数使用空格分隔，如 `-j ACCEPT`。不完整表、同名表、缺省策略与未建模条件的处理见 [审计报告](docs/m5-audit.md)。
 
-**开发版分词约定**　行内字段用空格或水平制表符分隔。垂直制表符和换页符保留在参数中。双引号内的反斜线转义紧随其后的一个非换行字符，例如 `"et\h0"` 表示 `eth0`，`"et\\h0"` 表示含一个反斜线的 `et\h0`。这项[分词修正](docs/m8c-review.md#外审复测)对库、命令行和工作台均生效。在[三组复现输入](docs/m8c-review.md#分词对照)上，`v0.2.0` 报告 ACCEPT，修复后的开发版报告 DROP。
+**v0.3.0 分词约定**　行内字段用空格或水平制表符分隔。垂直制表符和换页符保留在参数中。双引号内的反斜线转义紧随其后的一个非换行字符，例如 `"et\h0"` 表示 `eth0`，`"et\\h0"` 表示含一个反斜线的 `et\h0`。这项[分词修正](docs/m8c-review.md#外审复测)对库、命令行和工作台均生效。在[三组复现输入](docs/m8c-review.md#分词对照)上，`v0.2.0` 报告 ACCEPT，`v0.3.0` 报告 DROP。
 
 CLI 每份规则最多 4 MiB、20,000 行，拒绝空输入。CLI 和工作台均按 UTF-8 字节计算物理行正文，单行最多 10,238 字节。首行计入可选 BOM，行尾 LF 或 CRLF 不计。拒绝孤立 CR、NUL 和无效 UTF-8。源位置的列号从 1 开始，列号与长度按 Unicode 码点计。MoonBit 中字段为 `SourceSpan.col` 和 `SourceSpan.len`，JSON 中为 `column` 和 `length`。表名、链名、跳转目标、接口名及未建模的模块和选项名最多 128 个码点，不接受控制字符和空白。追踪查询中的表、链和接口名也会校验。
 
@@ -225,7 +225,7 @@ CLI 每份规则最多 4 MiB、20,000 行，拒绝空输入。CLI 和工作台�
 | 追踪和导出 | `Packet::new`、`trace_packet`、`render_report` | 逐步路径、裁决或停止原因，以及 Text、JSON、SARIF 报告 |
 | 浏览器集成 | [桥接包](cmd/web/bridge.mbt) 的 `run(String) -> String` | JSON 请求和响应，见[桥接协议](web/README.md#桥接协议) |
 
-`v0.2.0` 保留 `v0.1.0` 的根包导入路径和公开接口。`compare` 与 `verify` 由命令行提供，库调用方可继续使用 `trace_packet` 追踪单包。
+`v0.3.0` 保留 `v0.1.0` 的根包导入路径和公开接口。`compare`、`verify` 和 `trace-path` 由命令行提供，库调用方可继续使用 `trace_packet` 追踪单包。
 
 [公开接口清单](pkg.generated.mbti)还列出了 IPv4 / IPv6 地址、CIDR、区间、端口集合、协议、匹配空间和前缀树类型。解析器接受完整的规则表、带行首计数器的导出和裸 `-A` / `-I` 片段，支持 `-g`、仅计数规则和 `multiport`。
 
@@ -241,7 +241,7 @@ CLI 每份规则最多 4 MiB、20,000 行，拒绝空输入。CLI 和工作台�
 
 ## 库调用示例
 
-在调用方的 MoonBit 模块目录运行 `moon add Dieci-Faust/moon_fwcheck@0.2.0`，并在 `moon.pkg` 中导入 `Dieci-Faust/moon_fwcheck`。下面的例子用 RFC 5737 地址发起一次离线追踪，并将解析、分析和追踪结果写入同一份报告。
+在调用方的 MoonBit 模块目录运行 `moon add Dieci-Faust/moon_fwcheck@0.3.0`，并在 `moon.pkg` 中导入 `Dieci-Faust/moon_fwcheck`。下面的例子用 RFC 5737 地址发起一次离线追踪，并将解析、分析和追踪结果写入同一份报告。
 
 ```moonbit
 let parsed = @moon_fwcheck.parse_iptables_v4(
@@ -291,7 +291,7 @@ let report = @moon_fwcheck.render_report(
 ## 项目边界
 
 - **分析核心**使用纯 MoonBit 实现。浏览器工作台使用 MoonBit 的 JS 后端，界面用原生 HTML、CSS 和 JavaScript 编写，核心包不依赖浏览器。
-- **分析范围**包括静态 L3/L4 规则、冲突检测和单表模拟。开发版另支持[入站首包路径](docs/m8c.md)，限于单目标 DNAT 和给定路由。程序不读取或修改主机防火墙，不推断真实路由、连接状态或服务可达性。
+- **分析范围**包括静态 L3/L4 规则、冲突检测和单表模拟。命令行另支持[入站首包路径](docs/m8c.md)，限于单目标 DNAT 和给定路由。程序不读取或修改主机防火墙，不推断真实路由、连接状态或服务可达性。
 
 ## 复现测试与交叉验证
 
@@ -351,11 +351,11 @@ python3 benchmarks/m7/check_web_mutations.py
 | [M7](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/7) · 已验收 | `38538ef` 通过[三平台检查和 Pages 部署](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/51109650997)。已修正[接口通配与混合端口提示](benchmarks/m7/review.md#跨厂商复核与修复)，补齐协议名、IPv6 点分尾部和 [JS、Native 三版本复测](benchmarks/m7/review.md#三版本复测) |
 | M8a、M8a.1 · v0.2.0 | [批量对比](docs/m8a.md)支持双侧回放、首次差异定位、JSON 和 SARIF 导出。M8a.1 修复了高亮错位，降低了大报告的内存占用。[验收脚本](scripts/check_m8a.py)覆盖 18 组双版输入（含 7 组词法对照） |
 | [M8b · Issue #15](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/15) · v0.2.0 | [单表策略验证](docs/m8b.md)支持具体包和有限范围。Windows 和 WSL 的 Native 与 Wasm 对照了 [28 份报告及退出码](docs/m8b-retest.md)。M8b 主线提交 `45f8284` 通过[三平台检查及 Pages 部署](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/51297995833) |
-| [M8c · Issue #16](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/16) · 开发版，4/4 | [入站首包的多表追踪](docs/m8c.md)按给定路由离线模拟 DNAT 和过滤，不读取主机路由。[`518ee12` 三平台和 Pages 验收通过](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/51349564777) |
+| [M8c · Issue #16](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/16) · v0.3.0，4/4 | [入站首包的多表追踪](docs/m8c.md)按给定路由离线模拟 DNAT 和过滤，不读取主机路由。[`518ee12` 三平台和 Pages 验收通过](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/51349564777) |
 | [M9 · CI 主线已验收](docs/m9.md#托管验收记录) | 独立接入仓库已验证教学报告、候选规则阻断、失败反例回放和修复后通过。可运行 [`python3 scripts/check_m9.py`](scripts/check_m9.py) 复测。三例可选内核试验尚未执行 |
 | [M10.1 · 离线准备](docs/m10.md) | 已登记 12 份开发文件，按家族排除并演练统计。运行 [`python3 scripts/check_m10.py`](scripts/check_m10.py) 复现。独立留出集尚未封存，暂无可比内核证据 |
 
-**版本与后续方向**　`v0.2.0` 不含 `trace-path`。nftables 与 Kubernetes NetworkPolicy 仍是独立 MoonBit 项目的候选方向，见[路线图](ROADMAP.md)和[生态边界与外部参考](docs/ecosystem.md)。
+**继续阅读**　[学习笔记](docs/security-learning-notes.md)用一个 SSH 反例解释为什么四个包都通过，范围验证仍会失败。两个配套项目的设想见[路线图](ROADMAP.md)和[生态边界](docs/ecosystem.md)。
 
 <details>
 <summary>历史任务与回归基线</summary>

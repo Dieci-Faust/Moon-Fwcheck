@@ -4,6 +4,18 @@
 
 记录日期、接手者、任务、改动理由、实际检查及结果、未验证项与下一步。提交和 Actions 只引用已核实的版本。最终提交自己的 SHA 和运行链接随交付回复提供，避免为回填自身 SHA 反复产生新提交。
 
+## 2026-12-24（UTC） · Codex 主审 · v0.3.0 第一阶段发布准备
+
+维护者要求在 M10.1 后同步文档，并将第一阶段成果发布到 GitHub 和 Mooncakes。我核对了 [M10.1 提交 `a1088692b30696b4b4f43965dbf7e41dccdf80bf`](https://github.com/Dieci-Faust/Moon-Fwcheck/commit/a1088692b30696b4b4f43965dbf7e41dccdf80bf) 的 [Actions #67](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/51588784798)，Windows、macOS、Linux 和 Pages 均成功。另查 Linux 上的 M9 门禁和 M10.1 离线演练，两项均通过。
+
+相对 `v0.2.0`，命令行新增 `trace-path`，工作台增加双版诊断提示，分词修复可能影响旧策略裁决，根包接口保持兼容。我选择次版本 `0.3.0`，同步模块、版本横幅、测试、中英文 README、[发布说明](release.md)、路线图和[交接](../agent.md)。[学习笔记](security-learning-notes.md)保留早期笔记的历史链接，新增三个离线案例。M9 模板沿用已复验的工具提交和摘要。
+
+- **本地验证**　Windows RC1 全目标严格检查通过，调试与发布各通过 Wasm 405、Wasm GC 357、JS 368、Native 394 项。`moon info`、`moon fmt` 和七份接口对照通过，根包公开接口与 `a91052c` 一致。独立源码调用方运行 README 得到 SARIF 2.1.0、`TRACE001`、INPUT 第 3 行 ACCEPT。
+- **发行附件**　我扩展[构建验证](../scripts/build_release.py)，从 `0.3.0` 起检查三条范围证明、INPUT 第 8 行放行和第 3 行 DNAT 后 FORWARD 第 9 行放行。已用本地 Wasm 复跑，溯源负例通过。学习笔记的 SSH 副本验证结果为 `0/4`，反例在第 3 行默认 DROP，恢复后为 `0/0`。
+- **打包预演**　用干净 Git 文件树运行 `moon package --list`、`moon package` 和 `moon publish --dry-run`。候选包中七份 `moon.pkg` 齐全，253 个文件与归档逐字节一致，未混入本地外审原稿或验收目录。正式发布从最终提交重新打包，先核对三平台和 Pages，再回验 GitHub 四个附件及 Mooncakes 独立安装。最终 SHA、运行链接与发布结果随交付回复提供。
+
+本阶段保留 [M10.1](m10.md) 的离线边界，尚无独立留出或内核正确率。暂停功能开发，两个下游仓库尚未创建。
+
 ## 2026-12-24（UTC） · Codex 主审 · M9 与 M10.1 分阶段交付
 
 我按维护者要求先将 M9 的手动接入、外审修正与回归单独提交到主仓 `main`，再交付 [M10.1](m10.md)。M9 提交 [`28fff3701cc0577f8701147b26e5d57a3dc366bc`](https://github.com/Dieci-Faust/Moon-Fwcheck/commit/28fff3701cc0577f8701147b26e5d57a3dc366bc) 的 [Actions #66](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/51587538083) 已通过 Windows、macOS、Linux 和 Pages，Linux 的 M9 接入回归成功。我在与该提交文件树一致的干净副本中通过全目标严格检查、405 项默认测试、10 组门禁、27 项报告与退出码负例、2 项构建负例和 1,285 处相对链接检查。外审原稿和验收归档留在本地。

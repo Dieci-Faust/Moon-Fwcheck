@@ -1,6 +1,6 @@
 # Moon-Fwcheck 总路线图
 
-**[v0.2.0](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/tag/v0.2.0) 包含[双版比较](docs/m8a.md)和[单表策略验证](docs/m8b.md)。** 用 `compare` 查看两版 `filter` 规则对相同流量的影响，用 `verify` 核对具体包或有限范围，定位违反预期的反例。
+**[v0.3.0](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/tag/v0.3.0) 收录[入站首包追踪](docs/m8c.md)、[手动 CI 模板](docs/m9.md)与[离线评测准备](docs/m10.md)。** 阶段一到 M10.1 为止。[双版比较](docs/m8a.md)和[策略验证](docs/m8b.md)仍按单表工作，多表路径由 `trace-path` 单独处理。
 
 [使用与安装](README.md) · [开发交接](agent.md) · [生态与外部参考](docs/ecosystem.md) · [开放的 Issue](https://github.com/Dieci-Faust/Moon-Fwcheck/issues?q=is%3Aissue%20is%3Aopen)
 
@@ -9,11 +9,12 @@
 | 顺序 | 发展方向 | 何时推进 |
 |---|---|---|
 | 已验收 | M8b.4 独立复核与交付 | [`45f8284` 的 Windows、macOS、Linux 和 Pages](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/51297995833)均通过。保留跨后端对照、范围独立模型与 M8a.1 回归 |
-| 正式版 | [`v0.2.0` 兼容与验包](#v020-发布验收) | 从同一提交构建附件和 Mooncakes 模块，复核根包接口、体积、独立调用方与 CLI |
-| 已验收 | [M8c 入站首包追踪](#m8c--给多表追踪单独的入口) | 可从开发版源码回放[本机与转发路径](docs/m8c.md#两条手写预期)。[`518ee12` 的三平台和 Pages](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/51349564777)均已通过 |
+| 历史版 | [`v0.2.0` 兼容与验包](#v020-发布验收) | 从同一提交构建附件和 Mooncakes 模块，复核根包接口、体积、独立调用方与 CLI |
+| 已验收 | [M8c 入站首包追踪](#m8c--给多表追踪单独的入口) | 用 `v0.3.0` 的 CLI 回放[本机与转发路径](docs/m8c.md#两条手写预期)。[`518ee12` 的三平台和 Pages](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/51349564777)均已通过 |
+| 正式版 | [`v0.3.0` 发布与验收](#v030-发布验收) | 同一提交构建 GitHub 四件附件和 Mooncakes 模块，独立下载、安装并回放 |
 | 下一阶段候选 | [`moon-nftcheck`](docs/ecosystem.md#moon-nftcheck) | 以 2027 年 1 月为候选窗口，待可复用的稳定包通过独立安装验收后再启动 |
 | 后续可选 | [`moon-netpol`](docs/ecosystem.md#moon-netpol) | 候选窗口为 2027 年 2 月。先复盘首个配套项目的独立价值与维护成本，再决定是否立项 |
-| 主仓进展 | [M9 集成与 M10 评测](#集成与独立验证) | M9 无特权 CI 已完成托管验收，覆盖候选规则阻断、反例回放和修复。三例内核试验独立可选，M10 再扩大到独立样本和多套环境 |
+| 主仓进展 | [M9 集成与 M10 评测](#集成与独立验证) | M9 无特权 CI 已完成托管验收，覆盖候选规则阻断、反例回放和修复。M10.1 已演练样本初筛和统计，独立留出集和真实内核试验留待后续 |
 
 主仓保留唯一的浏览器工作台。两个候选配套项目各自提供 MoonBit 库、轻量 CLI 和独立测试，只通过已发布的公共接口复用主仓，不互相依赖。具体立项条件与外部实现的适用范围见[生态边界](docs/ecosystem.md#依赖与职责)。
 
@@ -127,9 +128,15 @@ COMMIT
 2. 对比 [M8a.1 体积基线](docs/ecosystem.md#体积与依赖验收)，核对版本清单、CLI 版本、测试和 README。发布源码先跑 [`check_source.py`](scripts/check_source.py) 和[本地发布构建](scripts/build_release.py)，记录产物、校验值与对应提交。
 3. 在仓库根目录运行 `python3 scripts/check_package.py --version 0.2.0`。脚本在无工作区覆盖的空项目中从 [Mooncakes](https://mooncakes.io/docs/Dieci-Faust/moon_fwcheck) 安装指定版本，核对库版本并执行随包提供的 README 示例。另用[网络类型的小型调用方](docs/ecosystem.md#体积与依赖验收)和[正式版 CLI](docs/release.md)分别验收。
 
+### v0.3.0 发布验收
+
+1. 复核 [`v0.3.0` 版本、附件及来源](docs/release.md)。按发布提交核对 Windows、macOS、Linux 和 Pages。保留历史标签及 M9 经独立复验的工具版本。
+2. 用下载的 `main.wasm` 验证范围要求和[两条首包路径](docs/m8c.md#两条手写预期)，再按[学习笔记](docs/security-learning-notes.md)回放 SSH 反例。离线 HTML 验证双版回放和[诊断提示](web/README.md#验收双版诊断)。
+3. 运行 `python3 scripts/check_package.py --version 0.3.0`，在独立项目从 Mooncakes 安装并执行随包 README 中的库调用示例。根包接口仍与 `a91052c` 一致。
+
 ### M8c · 给多表追踪单独的入口
 
-**[Issue #16](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/16) · 技术验收 4/4**　开发版 [`trace-path FILE QUERY`](docs/m8c.md) 只处理一个显式声明为新连接首包的入站 IPv4 TCP/UDP 包。保留 `trace_packet` 的单表语义。调用方提供改写后的路由。下表对应 Issue 的四项验收。内核运行时对照另见 [M9 试验计划](docs/m9.md#内核试验先选三例)。
+**[Issue #16](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/16) · 技术验收 4/4**　`v0.3.0` 的 [`trace-path FILE QUERY`](docs/m8c.md) 只处理一个显式声明为新连接首包的入站 IPv4 TCP/UDP 包。保留 `trace_packet` 的单表语义。调用方提供改写后的路由。下表对应 Issue 的四项验收。内核运行时对照另见 [M9 试验计划](docs/m9.md#内核试验先选三例)。
 
 | 阶段 | 交付与验收 |
 |---|---|
@@ -142,7 +149,7 @@ COMMIT
 
 | 方向 | 可以提前做 | 扩大范围的条件 |
 |---|---|---|
-| M9 · [CI 主线已验收](docs/m9.md#托管验收记录) | [教学模板](examples/github-actions/firewall-check.yml)与[手动门禁](examples/github-actions/firewall-gate.yml)在独立接入仓库实测。已拦住[四包全部相同的 SSH 回归](docs/m9.md#四个包都通过时还会漏掉什么)，从失败报告回放反例，修复后通过 | 并行评估[分词修复](docs/release.md)的版本交付。用脱敏的[离线流量样例](docs/ecosystem.md#离线流量联动)验证查询复用。输入、超时、错误和版本约定稳定后再评估只读 MCP 与 `SKILL.md` |
+| M9 · [CI 主线已验收](docs/m9.md#托管验收记录) | [教学模板](examples/github-actions/firewall-check.yml)与[手动门禁](examples/github-actions/firewall-gate.yml)在独立接入仓库实测。已拦住[四包全部相同的 SSH 回归](docs/m9.md#四个包都通过时还会漏掉什么)，从失败报告回放反例，修复后通过 | [v0.3.0](docs/release.md) 包含分词修复。用脱敏的[离线流量样例](docs/ecosystem.md#离线流量联动)验证查询复用。输入、超时、错误和版本约定稳定后再评估只读 MCP 与 `SKILL.md` |
 | M9 · [可选内核试验](docs/m9.md#内核试验先选三例) | 在另获授权的隔离环境中，固定一套路由，分别核对本机接收、DNAT 转发和只改地址的反例 | 三例的实测证据均与模型逐段一致，且重建环境后可复现，才判定本批通过。独立手动运行，不阻塞工具接入、三平台检查或 Pages |
 | M10.1 · [已见样本与统计演练](docs/m10.md) | 本地登记 12 份开发文件，按 9 个已见家族排除。9 次离线演练无可比内核证据，正确率未计算 | 新家族需逐项复核来源、许可、脱敏和历史接触情况。初筛未命中只进入复核 |
 | M10 · 独立留出评测 | 按家族去重，预先固定代表样本、查询、环境及记录方式，封存独立留出集。先在受控环境评估 `iptables-restore --test` 的规则接受情况 | 在获授权的隔离环境扩大逐包对照，记录系统、后端与模块。保留失败样例，分列总数、可判定数、正确数、错误数、未知、超时和缺少可比证据的原因 |

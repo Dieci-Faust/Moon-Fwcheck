@@ -1,6 +1,6 @@
 # 验证与审计总览
 
-> 一页速览。数字来自仓库内原始记录，统计口径和适用边界见表格与备注；正式版为 `v0.2.0`，M8c 开发版 `518ee12` 已通过三平台和 Pages，最新 `main` 状态见 [Actions](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/workflows/stable_check.yml?query=branch%3Amain)。除特别注明外，下表数字对应 `518ee12` 及其后的文档提交；再次修改代码后需重新测量。
+> 一页速览。数字来自仓库内原始记录，统计口径和适用边界见表格与备注；本版为 [`v0.3.0`](release.md)。M8c 基线 `518ee12` 已通过三平台和 Pages，最新 `main` 状态见 [Actions](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/workflows/stable_check.yml?query=branch%3Amain)。除特别注明外，下表数字对应 `518ee12` 及其后的文档提交；再次修改代码后需重新测量。
 >
 > 相关材料：[架构与关键不变式](ARCHITECTURE.md) · [技术贡献与攻关](CONTRIBUTIONS.md) · [README](../README.md) · [English README](../README.en.md)
 

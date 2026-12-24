@@ -1,6 +1,6 @@
 # M8c · 追踪入站首包的目的改写和过滤路径
 
-**开发版源码 · [Issue #16](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/16) · 技术验收 4/4**　`trace-path` 已接入命令行。[`518ee12`](https://github.com/Dieci-Faust/Moon-Fwcheck/commit/518ee12acb0f5450b0ba99b2dfac22da41009463) 已通过[本地验证](#m8c4-独立验收)和[三平台与 Pages 验收](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/51349564777)。已发布的 `v0.2.0` 附件不含此命令。
+**[v0.3.0 命令行](release.md) · [Issue #16](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/16) · 技术验收 4/4**　`trace-path` 已接入命令行。[`518ee12`](https://github.com/Dieci-Faust/Moon-Fwcheck/commit/518ee12acb0f5450b0ba99b2dfac22da41009463) 已通过[本地验证](#m8c4-独立验收)和[三平台与 Pages 验收](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/51349564777)。已发布的 `v0.2.0` 附件不含此命令。
 
 ```sh
 moon run cmd/main -- trace-path examples/path/ingress.v4 examples/path/local.json

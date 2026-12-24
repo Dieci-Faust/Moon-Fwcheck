@@ -42,7 +42,7 @@ moon run cmd/main -- trace examples/docker-bridges.v4 --chain FORWARD --in-iface
 
 ## 入站首包路径
 
-用开发版源码追踪[同一份规则](path/ingress.v4)中的[本机 SSH](path/local.json)与[转发到 8080](path/forward.json)。
+用 `v0.3.0` 的 `trace-path` 追踪[同一份规则](path/ingress.v4)中的[本机 SSH](path/local.json)与[转发到 8080](path/forward.json)。
 
 ```sh
 moon run cmd/main -- trace-path examples/path/ingress.v4 examples/path/local.json

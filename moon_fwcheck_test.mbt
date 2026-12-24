@@ -16,5 +16,5 @@ test "ipv4 range rejects invalid bounds" {
 
 ///|
 test "version banner" {
-  assert_eq(@moon_fwcheck.version(), "moon-fwcheck 0.2.0")
+  assert_eq(@moon_fwcheck.version(), "moon-fwcheck 0.3.0")
 }

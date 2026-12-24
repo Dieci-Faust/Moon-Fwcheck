@@ -1,8 +1,8 @@
 # Moon-Fwcheck
 
 [![Three-platform checks](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/workflows/stable_check.yml/badge.svg?branch=main)](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/workflows/stable_check.yml)
-[![v0.2.0](https://img.shields.io/badge/release-v0.2.0-286bba)](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/tag/v0.2.0)
-[![Mooncakes 0.2.0](https://img.shields.io/badge/Mooncakes-0.2.0-147d70)](https://mooncakes.io/docs/Dieci-Faust/moon_fwcheck)
+[![v0.3.0](https://img.shields.io/badge/release-v0.3.0-286bba)](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/tag/v0.3.0)
+[![Mooncakes 0.3.0](https://img.shields.io/badge/Mooncakes-0.3.0-147d70)](https://mooncakes.io/docs/Dieci-Faust/moon_fwcheck)
 
 **Language:** English · [简体中文](README.md)
 
@@ -16,10 +16,10 @@ Moon-Fwcheck uses **MoonBit** to inspect `iptables-save` and `ip6tables-save` po
 |---|---|
 | Check rules in your browser | The [online workbench](https://dieci-faust.github.io/Moon-Fwcheck/) follows tested builds of `main`. Click 「保存离线版」 to save a single HTML file |
 | Run the current CLI | [Run from source](#analyze-rules-from-the-command-line) for `analyze`, `trace`, `compare`, `verify`, and `trace-path`. See the [workflow with a pinned CLI revision](examples/github-actions/firewall-check.yml) |
-| Reproduce release `v0.2.0` | Download [index.html](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/download/v0.2.0/index.html) or [main.wasm](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/download/v0.2.0/main.wasm) and follow the [artifact verification instructions](docs/release.md) |
-| Call from MoonBit | `moon add Dieci-Faust/moon_fwcheck@0.2.0` · [Mooncakes docs](https://mooncakes.io/docs/Dieci-Faust/moon_fwcheck) · [Library example](#library-usage-example) |
+| Reproduce release `v0.3.0` | Download [index.html](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/download/v0.3.0/index.html) or [main.wasm](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/download/v0.3.0/main.wasm) and follow the [artifact verification instructions](docs/release.md) |
+| Call from MoonBit | `moon add Dieci-Faust/moon_fwcheck@0.3.0` · [Mooncakes docs](https://mooncakes.io/docs/Dieci-Faust/moon_fwcheck) · [Library example](#library-usage-example) |
 
-> **Check the source commit when choosing a build.** Release `v0.2.0` predates the [lexer fix](docs/m8c-review.md#分词对照), `trace-path`, and the workbench's comparison diagnostic notices. Development builds can also display `0.2.0`. In CI, pin the full SHA of a reviewed revision containing the fix. For downloaded artifacts, pass that trusted SHA to the [verifier](scripts/check_release_provenance.py) with `--commit` to check `build.json` and `SHA256SUMS`. See the [release instructions](docs/release.md).
+> **Upgrading to v0.3.0**　The CLI adds [`trace-path`](#trace-inbound-first-packet-destination-rewrites). The workbench now shows diagnostics for each revision. The [lexer fix](docs/m8c-review.md#分词对照) can change a verdict on rules with unusual whitespace or quoted escapes. [Verify the artifacts](docs/release.md) against the release commit before replaying your policies.
 
 **[Verification and audit overview](docs/VERIFICATION.md)** covers the 405 Wasm tests in M9, the 95.3% MoonBit code coverage measured in M8c, mutation tests, and the Native benchmark that measured a roughly 40× speedup on 5,000 `sport-mix` rules. See also the [architecture](docs/ARCHITECTURE.md), [technical contributions](docs/CONTRIBUTIONS.md), and [roadmap](ROADMAP.md#集成与独立验证).
 
@@ -72,7 +72,7 @@ moon run cmd/main -- trace examples/ai-order.v4 --src 203.0.113.9 --dst 198.51.1
 
 Line 6 accepts both 22 and 6379 first, triggering `FW007`. The `DROP` on line 7 is shadowed (`FW001`), and the accept on line 8 is redundant (`FW002`). The trace returns `ACCEPT` at line 6. The example deliberately puts the rules in the wrong order.
 
-To reproduce `v0.2.0`, put the verified `main.wasm` in the root of the [tagged source tree](https://github.com/Dieci-Faust/Moon-Fwcheck/tree/v0.2.0) and replace `moon run cmd/main --` with `moonrun main.wasm --` in the examples above.
+To reproduce `v0.3.0`, put the verified `main.wasm` in the root of the [tagged source tree](https://github.com/Dieci-Faust/Moon-Fwcheck/tree/v0.3.0) and replace `moon run cmd/main --` with `moonrun main.wasm --` in the examples above.
 
 ### Compare two revisions of filter policies
 
@@ -108,7 +108,7 @@ The query array accepts one leading UTF-8 BOM. The CLI reads at most one of the 
 
 ### Verify concrete packets and bounded ranges
 
-`verify` in `v0.2.0` is available only from the CLI. First check [four concrete packets](examples/verify/requirements.json), then [three requirements over two CIDR ranges](examples/verify/ranges.json).
+`verify` in `v0.3.0` is available only from the CLI. First check [four concrete packets](examples/verify/requirements.json), then [three requirements over two CIDR ranges](examples/verify/ranges.json).
 
 ```sh
 moon run cmd/main -- verify examples/compare/after.v4 examples/verify/requirements.json
@@ -123,7 +123,7 @@ Both modes check one selected `filter` table. Check the optional `checks[i].assu
 
 ### Trace inbound first-packet destination rewrites
 
-The development source provides `trace-path`. It traces one inbound IPv4 TCP or UDP packet. To reach filtering, set `firstPacketOfNewConnection` to `true` and supply the `route` after destination rewriting. Omitting the first-packet declaration stops the trace at `missingFirstPacket`. Reaching the routing stage without a `route` stops it at `missingRoute`. Released `v0.2.0` artifacts and the workbench do not include this command.
+The `v0.3.0` CLI provides `trace-path`. It traces one inbound IPv4 TCP or UDP packet. To reach filtering, set `firstPacketOfNewConnection` to `true` and supply the `route` after destination rewriting. Omitting the first-packet declaration stops the trace at `missingFirstPacket`. Reaching the routing stage without a `route` stops it at `missingRoute`. Released `v0.2.0` artifacts and the workbench do not include this command.
 
 ```sh
 moon run cmd/main -- trace-path examples/path/ingress.v4 examples/path/local.json
@@ -151,7 +151,7 @@ The first `--` after `moonrun` passes the remaining arguments to the program. Wa
 |---|---|
 | `analyze FILE` | Analyze all tables in the file. `-` reads stdin. Accepts UTF-8 and an optional BOM. |
 | `trace FILE` | Emit static diagnostics plus one trace. Requires `--src IP --dst IP --proto PROTO`. |
-| `trace-path FILE QUERY` | Development build. Reads a [path query](examples/path/forward.json) and outputs JSON only. At most one of the two inputs may be `-`. Both tables share the query's `maxSteps`; single-table options such as `--family` and `--fail-on` are not accepted. |
+| `trace-path FILE QUERY` | Available since `v0.3.0`. Reads a [path query](examples/path/forward.json) and outputs JSON only. At most one of the two inputs may be `-`. Both tables share the query's `maxSteps`; single-table options such as `--family` and `--fail-on` are not accepted. |
 | `compare LEFT RIGHT PACKETS` | Use the same [ordered queries](examples/compare/packets.json) against both policies. Outputs diagnostics, traces, change classification, and the first difference position for both sides. |
 | `verify FILE REQUIREMENTS` | Check one policy against a set of [expectations](examples/verify/requirements.json); outputs JSON only. Defaults to `--mode packets`; use `--mode ranges` for ranges. Use `--table-index` for the zero-based table index in the source file. |
 | `--family` | Defaults to `ipv4`. IPv6 rules require an explicit `ipv6`; the extension is never inferred. |
@@ -207,7 +207,7 @@ Scripts and agents should read the report on stdout, errors on stderr, and the [
 
 **Tables and default policies**　A formal table needs `COMMIT`, and built-in chains used by rules must declare their default policy. A built-in chain created automatically for a bare fragment defaults to `ACCEPT`; do not mistake that assumption for the host's real policy. Jump arguments are separated by whitespace, as in `-j ACCEPT`. See the [audit report](docs/m5-audit.md) for incomplete tables, duplicate tables, missing policies, and unmodeled conditions.
 
-**Development tokenization rules**　Fields within a line are separated by spaces or horizontal tabs. Vertical tabs and form feeds remain part of arguments. Inside double quotes, a backslash escapes the following non-newline character; for example, `"et\h0"` denotes `eth0`, and `"et\\h0"` denotes the name `et\h0` containing one backslash. This [tokenizer fix](docs/m8c-review.md#外审复测) applies to the library, CLI, and workbench. On [three reproducing inputs](docs/m8c-review.md#分词对照), `v0.2.0` reports ACCEPT while the fixed development build reports DROP.
+**Tokenization in v0.3.0**　Fields within a line are separated by spaces or horizontal tabs. Vertical tabs and form feeds remain part of arguments. Inside double quotes, a backslash escapes the following non-newline character; for example, `"et\h0"` denotes `eth0`, and `"et\\h0"` denotes the name `et\h0` containing one backslash. This [tokenizer fix](docs/m8c-review.md#外审复测) applies to the library, CLI, and workbench. On [three reproducing inputs](docs/m8c-review.md#分词对照), `v0.2.0` reports ACCEPT while `v0.3.0` reports DROP.
 
 The CLI accepts at most 4 MiB and 20,000 lines per policy and rejects empty input. Both the CLI and the workbench measure each physical line body in UTF-8 bytes, up to 10,238 bytes per line. The first line counts an optional BOM. Trailing LF or CRLF does not count. Isolated CR, NUL, and invalid UTF-8 are rejected. Columns start at 1. Both columns and lengths count Unicode code points. MoonBit uses `SourceSpan.col` and `SourceSpan.len`, which correspond to `column` and `length` in JSON. Table, chain, jump-target, interface, and unmodeled module/option names are limited to 128 code points and reject control characters and whitespace. Table, chain, and interface names in trace queries are validated too.
 
@@ -225,7 +225,7 @@ The CLI limits each text, JSON, or SARIF report to 16 MiB of UTF-8. If it exceed
 | Trace and export | `Packet::new`, `trace_packet`, `render_report` | Step-by-step paths, verdicts or stop reasons, and Text, JSON, and SARIF reports |
 | Browser integration | `run(String) -> String` in the [bridge package](cmd/web/bridge.mbt) | JSON requests and responses; see the [bridge protocol](web/README.md#桥接协议) |
 
-`v0.2.0` preserves the `v0.1.0` root import path and public interface. `compare` and `verify` are provided by the CLI; library callers can keep using `trace_packet` for single-packet tracing.
+`v0.3.0` preserves the `v0.1.0` root import path and public interface. The CLI provides `compare`, `verify`, and `trace-path`. Library callers can keep using `trace_packet` for single-packet tracing.
 
 The [public interface list](pkg.generated.mbti) also includes IPv4/IPv6 addresses, CIDRs, ranges, port sets, protocols, match spaces, and prefix tries. The parser accepts complete policy tables, exports with leading counters, and bare `-A` / `-I` fragments; it supports `-g`, counter-only rules, and `multiport`.
 
@@ -241,7 +241,7 @@ The [public interface list](pkg.generated.mbti) also includes IPv4/IPv6 addresse
 
 ## Library usage example
 
-In the caller's MoonBit module directory, run `moon add Dieci-Faust/moon_fwcheck@0.2.0` and import `Dieci-Faust/moon_fwcheck` in `moon.pkg`. The example below traces one packet with RFC 5737 addresses and writes the parse, analysis, and trace results into one report.
+In the caller's MoonBit module directory, run `moon add Dieci-Faust/moon_fwcheck@0.3.0` and import `Dieci-Faust/moon_fwcheck` in `moon.pkg`. The example below traces one packet with RFC 5737 addresses and writes the parse, analysis, and trace results into one report.
 
 ```moonbit
 let parsed = @moon_fwcheck.parse_iptables_v4(
@@ -291,7 +291,7 @@ For shadowing and redundancy, `FW001` and `FW002` use the full index. For confli
 ## Project boundaries
 
 - **Analysis core** is implemented in pure MoonBit. The browser workbench uses MoonBit's JS backend with a UI written in plain HTML, CSS, and JavaScript; the core package does not depend on the browser.
-- **Analysis scope** covers static L3/L4 rules, conflict detection, and single-table simulation. The development build also supports the [inbound first-packet path](docs/m8c.md), limited to single-target DNAT and a supplied route. The program does not read or modify the host firewall, and it does not infer real routing, connection state, or service reachability.
+- **Analysis scope** covers static L3/L4 rules, conflict detection, and single-table simulation. The CLI also supports the [inbound first-packet path](docs/m8c.md), limited to single-target DNAT and a supplied route. The program does not read or modify the host firewall, and it does not infer real routing, connection state, or service reachability.
 
 ## Reproducing tests and cross-validation
 
@@ -351,11 +351,11 @@ python3 benchmarks/m7/check_web_mutations.py
 | [M7](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/7) · Accepted | `38538ef` passed [three-platform checks and Pages deployment](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/51109650997). [Interface wildcards and mixed-port notices](benchmarks/m7/review.md#跨厂商复核与修复) were fixed, protocol names, dotted IPv6 tails, and [JS/Native three-version retests](benchmarks/m7/review.md#三版本复测) were added |
 | M8a, M8a.1 · v0.2.0 | [Two-revision comparison](docs/m8a.md) supports two-sided replay, first-difference positioning, and JSON/SARIF export. M8a.1 fixed highlight misalignment and reduced memory use for large reports. [Acceptance scripts](scripts/check_m8a.py) cover 18 two-revision inputs, including 7 lexer cases |
 | [M8b · Issue #15](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/15) · v0.2.0 | [Single-table policy verification](docs/m8b.md) supports concrete packets and bounded ranges. Native and Wasm on Windows and WSL matched on [28 reports and exit codes](docs/m8b-retest.md). M8b mainline commit `45f8284` passed [three-platform checks and Pages](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/51297995833) |
-| [M8c · Issue #16](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/16) · Development build, 4/4 | [Multi-table inbound first-packet tracing](docs/m8c.md) simulates DNAT and filtering offline along a supplied route without reading host routing. [`518ee12` passed three-platform and Pages acceptance](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/51349564777) |
+| [M8c · Issue #16](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/16) · v0.3.0, 4/4 | [Multi-table inbound first-packet tracing](docs/m8c.md) simulates DNAT and filtering offline along a supplied route without reading host routing. [`518ee12` passed three-platform and Pages acceptance](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/51349564777) |
 | [M9 · CI verified](docs/m9.md#托管验收记录) | A separate repository hosted the demonstration, blocked a regression, retained a replayable counterexample and passed the fix. Run [`python3 scripts/check_m9.py`](scripts/check_m9.py) locally. The three optional kernel trials remain untested |
 | [M10.1 · Offline preparation](docs/m10.md) | Registered 12 development files for family exclusion. Run [`python3 scripts/check_m10.py`](scripts/check_m10.py) to rehearse scoring. No holdout has been sealed and no comparable kernel observations are available |
 
-**Versions and next directions**　`v0.2.0` does not include `trace-path`. nftables and Kubernetes NetworkPolicy remain candidate directions for independent MoonBit projects; see the [roadmap](ROADMAP.md) and [ecosystem boundaries and external references](docs/ecosystem.md).
+**Further reading**　The [learning notes (Chinese)](docs/security-learning-notes.md) show why four passing packet checks can still miss an SSH regression. See the [roadmap](ROADMAP.md) and [ecosystem proposals](docs/ecosystem.md) for the two proposed downstream projects.
 
 <details>
 <summary>Historical tasks and regression baselines</summary>
