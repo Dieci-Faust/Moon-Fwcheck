@@ -16,10 +16,24 @@ from check_release_provenance import verify_release_dir
 
 
 ROOT = Path(__file__).resolve().parents[1]
+V010_COMMIT = "a91052c93dd3eb0881a28e608c5b683d1f0d1899"
 
 
 def output(*command, cwd=ROOT):
     return subprocess.check_output(command, cwd=cwd, timeout=180)
+
+
+def configure_legacy_warnings(source, commit):
+    # RC3 added a warning for three opaque structs in the original v0.1.0.
+    # Both archived builds use --deny-warn. Older compilers reject the name.
+    if commit != V010_COMMIT:
+        return None
+    warning = "pub_struct_all_private"
+    if warning.encode() not in output("moonc", "build-package", "-warn-help", cwd=source).split():
+        return None
+    with (source / "moon.pkg").open("a", encoding="utf8", newline="\n") as package:
+        package.write(f'\nwarnings = "-{warning}"\n')
+    return f"-{warning}"
 
 
 def smoke_test(wasm, source, version):
@@ -88,6 +102,7 @@ def main():
 
         # Only the archived sources contribute to the output. Ignore the checkout's
         # local HTML, build cache and any policies imported into a browser.
+        warnings = configure_legacy_warnings(source, commit)
         subprocess.run([sys.executable, "scripts/build_web.py"], cwd=source, check=True)
         messages = output("moon", "build", "cmd/main", "--target", "wasm",
                           "--release", "--deny-warn", "--output-json", cwd=source)
@@ -107,6 +122,8 @@ def main():
                           output("moon", "version", "--all", cwd=source).decode().splitlines()
                           if line.startswith(("moonc ", "moon ", "moonrun ")) and ")" in line],
         }
+        if warnings:
+            metadata["rootPackageWarnings"] = warnings
         (staging / "build.json").write_text(json.dumps(metadata, indent=2) + "\n",
                                            encoding="utf8", newline="\n")
         names = ["index.html", "main.wasm", "build.json"]

@@ -67,6 +67,8 @@ python3 scripts/check_release_provenance.py _build/release/v0.2.0 --commit 876c2
 
 这里的 SHA 只用于复现历史版。[构建脚本](../scripts/build_release.py)在临时副本里执行指定提交的 Git 归档中的构建代码，请只传入可信提交。它核对 Wasm 版本、SARIF 相对路径与行号、单包追踪、两版比较和修改前后的策略验证。历史 `v0.1.0` 仅有 `analyze` 和 `trace`，可用同一脚本重建。显式版本标签写入 `_build/release/<标签>/`，`HEAD` 或提交号写入 `_build/release/<完整 SHA>/`。不同文件不会被覆盖。跨编译器或平台重建时产物可能不同。脚本只在本地构建。
 
+重建 `v0.1.0` 时，MoonBit RC3 会对三个字段全部私有的公开结构体发出 `pub_struct_all_private` 告警。仅当源码提交为 `a91052c93dd3eb0881a28e608c5b683d1f0d1899` 且编译器支持这条告警时，脚本才在临时根包中关闭该告警，并在 `build.json` 的 `rootPackageWarnings` 字段记录 `-pub_struct_all_private`。JS 和 Wasm 构建仍使用 `--deny-warn`。历史标签、归档中的 `.mbt` 源码和已发布附件保持原样。
+
 在同一根目录继续运行下面的命令，用历史版本自己的测试验收源码和 HTML。第一条命令只需执行一次，目标目录应尚不存在。浏览器测试需要 Node.js、Playwright 和 Chrome，详见[工作台说明](../web/README.md#验证)。
 
 ```sh

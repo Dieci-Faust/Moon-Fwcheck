@@ -6,7 +6,9 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
+from unittest.mock import patch
 
+from build_release import V010_COMMIT, configure_legacy_warnings
 from check_release_provenance import verify_release_dir
 
 
@@ -53,9 +55,24 @@ def check_cli(folder, *args, status, message):
         raise AssertionError(f"unexpected provenance CLI result: {proc}")
 
 
+def check_legacy_warnings(source):
+    package = source / "moon.pkg"
+    package.write_bytes(b'import {}\n')
+    with patch("build_release.output") as warn_help:
+        assert configure_legacy_warnings(source, COMMIT) is None
+        warn_help.assert_not_called()
+        warn_help.return_value = b"another_warning pub_struct_all_private_extra"
+        assert configure_legacy_warnings(source, V010_COMMIT) is None
+        assert package.read_bytes() == b'import {}\n'
+        warn_help.return_value = b"pub_struct_all_private 102"
+        assert configure_legacy_warnings(source, V010_COMMIT) == "-pub_struct_all_private"
+        assert package.read_bytes() == b'import {}\n\nwarnings = "-pub_struct_all_private"\n'
+
+
 def main():
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
+        check_legacy_warnings(root)
         good = make_release(root / "good")
         meta = verify_release_dir(good, expected_commit=COMMIT, expected_version="0.2.1")
         assert meta["commit"] == COMMIT and meta["version"] == "0.2.1"
@@ -128,7 +145,7 @@ def main():
         write_sums(bad_commit)
         must_reject(bad_commit, "malformed build.json commit")
 
-    print("PASS release provenance rejection fixtures")
+    print("PASS release provenance rejection fixtures and legacy warning scope")
 
 
 if __name__ == "__main__":
