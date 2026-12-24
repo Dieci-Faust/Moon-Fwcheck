@@ -1,0 +1,44 @@
+# 验证与审计总览
+
+> 一页速览。数字来自仓库内原始记录，统计口径和适用边界见表格与备注；正式版为 `v0.2.0`，M8c 开发版 `518ee12` 已通过三平台和 Pages，最新 `main` 状态见 [Actions](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/workflows/stable_check.yml?query=branch%3Amain)。
+
+## 总览表
+
+| 评审关注点 | 已记录结果 | 口径与边界 | 原始证据 |
+|---|---|---|---|
+| 自动测试 | `moon test` **398 项**通过；同轮 Wasm GC 357、JS 368、Native 387 项 | 默认 Wasm 计数；调试与发布版均在 Windows、macOS、Linux CI 执行。覆盖双栈解析、`FW001`–`FW008`、追踪、对比、验证和入站路径 | [开发日志](development-log.md)、[CI 工作流](../.github/workflows/stable_check.yml) |
+| 代码覆盖率 | **5,597 / 5,873 = 95.3%** | Wasm 默认测试，在仓库外隔离副本测得；只统计 MoonBit，外部 Python、Node 和浏览器检查不计入 | [开发日志 M8c 复检](development-log.md)、[M8c 验收](m8c.md#m8c4-独立验收) |
+| 变异锁定 | M7 **136/136**（MoonBit 126 + Web 10）；M8b 14 项定向 + 44 项额外；M8c **18/18** | 每项只改一处，必须由指定断言检出；编译失败、超时或其他失败不算检出，变异前后各跑正常对照 | [ADR 001](adr-001-architecture-split.md#变异测试)、[M8b 复测](m8b-retest.md)、[M8c 验收](m8c.md#m8c4-独立验收) |
+| 性能 | Native 库内 `sport-mix` 5,000 条：815.125 → 20.604 ms（**约 40×**）；`fixed-src` 约 19× | M6 → `399d389` 同机三版本；预热 3 轮、计时 9 轮，报告逐字节一致。**只代表该受测分布**，部分分布会退化 | [M7 审查](../benchmarks/m7/review.md#三版本复测)、[原始数据](../benchmarks/m7/measurements/review/native.json) |
+| 内核语义考证 | 对照 **Linux 6.8** `ip_tables.c`/`x_tables.h`、iptables 1.8.7 源码与 1.8.10 离线翻译 | 校正 `-i +`/`-o +` 空前缀和取反语义；属于源码与离线翻译证据，**尚未向真实内核加载规则** | [M7 跨厂商复核](../benchmarks/m7/review.md#跨厂商复核与修复)、[M9 计划](m9.md) |
+| 跨厂商/独立审计 | Claude Opus、Gemini Neon 评审，Codex 独立复测；M8b 候选审计后修复并复审 | 发现并修复接口通配、词法转义、孤立 CR/行长、范围分区、路径证据等问题；原报告和工具未入库，独立性有限，大样本数字未全部本地复跑 | [M8b 审计](m8b-cross-audit.md)、[M8c 复核](m8c-review.md)、[M7 跨厂商复核](../benchmarks/m7/review.md#跨厂商复核与修复)、[M5 审计](m5-audit.md) |
+
+## 技术亮点摘要
+
+- **宁可不判，也不假判**：未建模条件、缺失接口或表、预算耗尽保留 `UncertainMatch`、`StepLimit` 等原因；退出码按解析错误、策略违反、未裁决、阈值告警的顺序判定。
+- **负向验证成体系**：变异检验、独立 Python 参考模型、Native/Wasm/JS 多后端、历史版本逐字节回放与定向反例互相校验，避免共享实现“自证正确”。M8c 85 份、M8b 28 份、M8a 22 份报告在 Native 与 Wasm 间一致，与 M6/v0.1.0 各 1,528 份历史报告逐字节一致。
+- **输入与报告安全**：限制 4 MiB、20,000 行、单行 10,238 UTF-8 字节、16 MiB 报告和 50,000 步预算；拒绝 NUL、孤立 CR、控制字符和双向文本控制符；16 MiB 含末尾 LF 恰好通过，多 1 字节即拒绝。
+- **性能优化有证据也有边界**：双轴候选索引在源端口互斥等长链上把候选访问降为 0，带来约 40× Native 提速；同时如实记录双轴唯一目的地址在 1,000 条时的退化，以及混合预算回退的额外成本。
+- **明确未验证范围**：三例真实内核试验（M9）尚未执行；真实路由、连接跟踪、服务监听和外部报告的大样本原始批次不在已复现结论内。见 [M9](m9.md) 与 [M10 评测](../ROADMAP.md#集成与独立验证)。
+
+## 一键复现
+
+在仓库根目录复制运行（Linux/macOS/WSL；Windows 将 `python3` 换成 `py -3`）。需要 MoonBit、Python 3.10+、Git；`--target all` 和 Native 另需 Node.js 18+ 与 C 工具链。
+
+```sh
+moon check --target all --deny-warn
+moon test --target all && moon test --target all --release
+python3 scripts/check_examples.py
+python3 scripts/check_m8a.py --target native --release
+python3 scripts/check_m8b.py --target native --release
+python3 scripts/check_m8c.py --target native --release
+python3 scripts/check_m8c_mutations.py
+python3 benchmarks/m7/check_mutations.py
+python3 benchmarks/m7/check_extra_mutations.py
+python3 benchmarks/m7/check_measurements.py
+python3 scripts/test_m8b_mutations.py
+python3 scripts/check_m8b_mutations.py
+```
+
+- 覆盖率（建议在仓库外干净副本）：`moon test --enable-coverage && moon coverage analyze -- -f full_summary`
+- 完整清单（浏览器 Playwright、历史基线、Python 交叉验证与可选内核试验）：[README · 复现测试与交叉验证](../README.md#复现测试与交叉验证) 与 [M9 规划](m9.md)。

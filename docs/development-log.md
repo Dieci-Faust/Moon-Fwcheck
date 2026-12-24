@@ -4,6 +4,12 @@
 
 记录日期、接手者、任务、改动理由、实际检查及结果、未验证项与下一步。提交和 Actions 只引用已核实的版本。最终提交自己的 SHA 和运行链接随交付回复提供，避免为回填自身 SHA 反复产生新提交。
 
+## 2026-12-24（UTC） · OpenSeek · 新增一页验证与审计总览
+
+我新增 [验证与审计总览](VERIFICATION.md)，把 398 项测试、95.3% Wasm 覆盖率、M7/M8b/M8c 变异锁定、Native 约 40× 提速、Linux 6.8 源码核对、跨厂商审计和一键复现命令汇成一页总览表与技术亮点摘要，并在 [README](../README.md) 顶部加入显眼入口与导航链接；同步在 [agent.md](../agent.md) 记录入口。数字均来自既有记录，保留统计口径与证据边界，例如 40× 只指 Native 库内 `sport-mix` 5,000 条分布，内核结论仅来自源码与离线翻译，跨厂商原报告与工具未入库。
+
+本地检查：`moon check --target wasm --deny-warn` 通过；`moon test` 398 项通过；`moon info`、`moon fmt` 成功且未产生 `.mbti` 或源码差异；新页 19 处相对链接均存在。本轮仅改文档，未重跑全目标发布测试、浏览器验收、Python 进程对照、变异与基准脚本。推送后按最终 SHA 核对三平台与 Pages，结果随交付回复提供。
+
 ## 2026-12-23（UTC） · Codex · 提交 MoonBit 占比基线
 
 我将语言统计口径和 M9 的分工写入交接与本日志，保留独立对照。提交前复跑 `moon test`，398 项通过。`moon info` 和 `moon fmt` 后 7 份生成接口通过检查，`.mbti` 无差异。已核对 [M8c #16](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/16) 的四项清单均已勾选，状态为完成。此前 `5aa1812` 的[运行 #55](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/51356505428)四项全绿。本次仅提交两份文档，新提交的三平台和 Pages 结果随交付回复提供。
