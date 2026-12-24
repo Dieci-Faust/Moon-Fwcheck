@@ -11,7 +11,7 @@ from types import SimpleNamespace
 from check_m8b import REPORT_LIMIT, invalid_constant, run, unique_object
 from check_m8b_ranges import expect
 from cli_runner import ROOT, build
-from tokenization_cases import fixture
+from tokenization_cases import check_trace, eol_name, fixture, render
 
 
 EXAMPLES = ROOT / "examples" / "path"
@@ -438,19 +438,25 @@ def check_stops(check):
 
 
 def check_lexing(check):
+    table = fixture()
+    probe = table["packet"]
+    query = REQUEST | dict(packet=probe, route=dict(kind="local", dst=probe["dst"]))
+    nat = "*nat\n:PREROUTING ACCEPT\nCOMMIT\n"
+    offset = nat.count("\n")
+    for ending, item in product(table["lineEndings"], table["cases"]):
+        label = f"tokenization {item['name']} {eol_name(ending)}"
+        rules = nat.replace("\n", ending) + render(table, item, ending)
+        report = check.case(label, query, 0, rules=rules)
+        check_stop(report, "filter", item["outcome"], offset + item["stopLine"], item["verdict"])
+        check_trace(report["filter"], item, line_offset=offset)
+    print(f"PASS tokenization trace-path: {len(table['cases'])} LF/CRLF pairs")
+
     local = REQUEST | dict(route=dict(kind="local", dst=PUBLIC))
-    prefix = "*nat\n:PREROUTING ACCEPT\nCOMMIT\n*filter\n:INPUT ACCEPT\n:FORWARD DROP\n-A INPUT "
-    for item in fixture()["cases"]:
-        label, arg, verdict = item["name"], item["argument"], item["verdict"]
-        report = check.case(label, local, 0, rules=prefix + arg + " -j DROP\nCOMMIT\n")
-        if verdict == "DROP":
-            check_stop(report, "filter", "ruleVerdict", 7, verdict)
-        else:
-            check_stop(report, "filter", "defaultPolicy", 5, verdict)
-    shared = prefix.removesuffix("-A INPUT ") + ":A -\n-A INPUT -j A\n-A A -o eth1 -j DROP\n-A A -j ACCEPT\nCOMMIT\n"
+    shared = (nat + "*filter\n:INPUT ACCEPT\n:FORWARD DROP\n:A -\n-A INPUT -j A\n"
+              "-A A -o eth1 -j DROP\n-A A -j ACCEPT\nCOMMIT\n")
     check_stop(check.case("local output in shared chain", local, 3, rules=shared),
                "filter", "uncertainMatch", 9)
-    print("PASS lexical boundaries, quoted escapes and local output uncertainty")
+    print("PASS local output uncertainty")
 
 
 def check_tables(check):

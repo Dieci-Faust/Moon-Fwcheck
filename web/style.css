@@ -217,9 +217,13 @@ dialog p+p,dialog p+h3 { margin-top:12px }
 #queries p { padding:9px 16px }
 #compareState { color:var(--sub); font-size:12px }
 #compareState.ready { color:var(--accent) }
-#compareState.failed { color:var(--error) }
+#compareState.failed,#compareState.has-errors { color:var(--error) }
 #compareResults { padding:0 16px 14px }
 #compareResults:empty { display:none }
+.compare-diagnostics { display:flex; flex-wrap:wrap; gap:6px; padding-top:10px }
+.compare-diagnostics button { height:auto; padding:4px 8px; font-size:12px; color:var(--info); white-space:normal }
+.compare-diagnostics [data-severity=error] { color:var(--error) }
+.compare-diagnostics [data-severity=warning] { color:var(--warning) }
 .compare-totals { flex-wrap:wrap; padding:11px 0; gap:8px 20px; font-size:13px; color:var(--sub) }
 [data-classification=verdictChanged] { --tone:var(--warning) }
 [data-classification=pathChanged] { --tone:var(--blue) }

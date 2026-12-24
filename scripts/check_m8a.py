@@ -10,7 +10,7 @@ from types import SimpleNamespace
 
 from check_examples import expect
 from cli_runner import ROOT, build
-from tokenization_cases import fixture, render
+from tokenization_cases import check_trace, fixture, render
 
 
 def path(trace):
@@ -52,13 +52,13 @@ def batch_cases():
     packets = json.loads((examples / "compare/packets.json").read_bytes())
     expect(after, source.replace("-m multiport --dports 22,443,6379", "--dport 443"))
 
-    def case(label, left, right, probes, status=0, family="ipv4", indices=(None, None)):
+    def case(label, left, right, probes, status=0, family="ipv4", indices=(None, None), token=None):
         req = dict(operation="compare", family=family, packets=probes)
         for side, rules, index in zip(("left", "right"), (left, right), indices, strict=True):
             req[side] = dict(rules=rules, sourceUri=side + "." + family[-2:])
             if index is not None:
                 req[side]["tableIndex"] = index
-        return label, req, status
+        return label, req, status, token
 
     yield case("A to C", source, after, packets)
     yield case("C to A", after, source, packets)
@@ -83,6 +83,11 @@ def batch_cases():
     v6 = dict(src="2001:db8::1", dst="2001:db8::2", proto="ipv6-icmp")
     yield case("IPv6 limit", "-A INPUT -j REJECT", "-A INPUT -p udp -j ACCEPT\n-A INPUT -j DROP",
                [v6 | dict(maxSteps=1), v6], 3, "ipv6")
+
+    table = fixture()
+    for item in table["cases"]:
+        left, right = (render(table, item, ending) for ending in table["lineEndings"])
+        yield case("tokenization " + item["name"], left, right, [table["packet"]], token=item)
 
 
 def run_batch(command, req, status):
@@ -159,7 +164,7 @@ def check_sarif_traces(side, report, run):
             expect(item["location"]["physicalLocation"], physical_location(meta["sourceUri"], step["span"]))
 
 
-def check_batch(command, label, req, status):
+def check_batch(command, label, req, status, token):
     report = run_batch(command, req, status)
     sarif = run_batch(command, req | dict(format="sarif"), status)
     expect(sarif["version"], "2.1.0")
@@ -203,39 +208,14 @@ def check_batch(command, label, req, status):
         expect(diff["index"], 1)
         expect((diff[stop]["kind"], diff[stop]["span"]["line"]), ("stop", 3))
         expect((diff[step]["kind"], diff[step]["span"]["line"]), ("step", 5))
+    if token is not None:
+        pair, = report["packets"]
+        expect(pair["classification"], "same")
+        expect(pair["firstDifference"], None)
+        for side in ("left", "right"):
+            expect(report[side]["parseDiagnostics"], [])
+            check_trace(pair[side], token)
     return report, sarif
-
-
-def check_tokenization(command):
-    table = fixture()
-    count = 0
-    for case in table["cases"]:
-        left = render(table, case, "\n")
-        right = render(table, case, "\r\n")
-        with tempfile.TemporaryDirectory() as folder:
-            (Path(folder) / "left.v4").write_bytes(left.encode())
-            (Path(folder) / "right.v4").write_bytes(right.encode())
-            proc = subprocess.run([*command, "compare", "left.v4", "right.v4", "-"],
-                                  input=json.dumps([table["packet"]]).encode(), cwd=folder,
-                                  capture_output=True, timeout=30)
-            if proc.returncode != 0 or proc.stderr:
-                raise ValueError(f"tokenization {case['name']}: compare exit {proc.returncode}: "
-                                 f"{proc.stderr[:300]!r}")
-            report = json.loads(proc.stdout)
-            pair, = report["packets"]
-            expect(pair["classification"], "same")
-            expect(pair["firstDifference"], None)
-            expect(report["summary"],
-                   {"verdictChanged": 0, "pathChanged": 0, "same": 1, "undecided": 0})
-            for side in ("left", "right"):
-                expect(report[side]["parseDiagnostics"], [])
-                trace = pair[side]
-                expect(trace["outcome"]["kind"], case["outcome"])
-                expect(trace["outcome"]["verdict"], case["verdict"])
-                expect((trace["stopSpan"]["line"], trace["stopSpan"]["column"]),
-                       (case["stopLine"], case["stopColumn"]))
-        count += 1
-    print(f"PASS tokenization compare: {count} LF/CRLF cases")
 
 
 def main():
@@ -317,17 +297,17 @@ def main():
         expect(result["stopSpan"]["line"], line)
     check(duplicate, incomplete, "undecided")
     print("PASS M8a examples: comments, endings, reject, skipped actions, state and incomplete tables")
-    check_tokenization(command)
     if not args.reference_only:
         batches = list(batch_cases())
         wasm = build(SimpleNamespace(target="wasm", release=args.release)) if args.target == "native" else None
-        for label, req, status in batches:
-            reports = check_batch(command, label, req, status)
+        for label, req, status, token in batches:
+            reports = check_batch(command, label, req, status, token)
             if wasm:
                 for fmt, actual in zip(("json", "sarif"), reports, strict=True):
                     expected = run_batch(wasm, req | dict(format=fmt), status)
                     if actual != expected:
                         raise ValueError(f"{label} {fmt}: Native and Wasm differ")
+        print(f"PASS tokenization compare: {sum(t is not None for *_, t in batches)} LF/CRLF pairs")
         print(f"PASS {args.target} compare: {len(batches)} batches, JSON and SARIF")
         if wasm:
             print(f"PASS Native vs Wasm: {2 * len(batches)} comparison reports with source URIs")

@@ -4,6 +4,29 @@
 
 记录日期、接手者、任务、改动理由、实际检查及结果、未验证项与下一步。提交和 Actions 只引用已核实的版本。最终提交自己的 SHA 和运行链接随交付回复提供，避免为回填自身 SHA 反复产生新提交。
 
+## 2026-12-24（UTC） · Codex · 更新中英文 README 并提交复审修正
+
+维护者授权提交和推送，并要求更新 README。我核对了本地与远端 `main` 的起点 `4d1388e062c9daf92a9ad22f61ee2fab87532b88`，将下方复审修正与[中文](../README.md)、[英文](../README.en.md)说明一起交付。两版都将版本差异放在下载入口旁，补充[实测截图](images/compare-diagnostics.png)、双版输入与输出限制、路径前提、[四包 CI 示例](../examples/github-actions/firewall-check.yml)的退出码和报告文件。已同步[交接](../agent.md)。[M9](m9.md)示例仍为手动使用的模板，单独跟踪托管验收。
+
+Windows 提交前复跑全目标严格检查、调试与发布测试，两种模式各通过 Wasm 398、Wasm GC 357、JS 368、Native 387 项。溯源负例、独立源码调用方、JS 与 Wasm 单版 62 份和双版 36 份对照通过。两版 README 各 123 处相对链接及锚点通过检查，10 个示例代码块逐一相同。Wasm 复跑四包示例得到 1、0、4、0，三条范围要求均获证明，本机和转发查询分别在第 8、9 行放行。执行 `moon info`、`moon fmt` 后七份生成接口核对通过，根接口与 `a91052c` 一致。
+
+按 Git 文件字节估算，相对 `4d1388e`，Python 增加 2,761 字节，JavaScript 增加 2,635 字节，CSS 增加 358 字节，HTML 与 MoonBit 不变。MoonBit 为 928,905 / 1,384,292 字节，约 67.10%，此前约 67.38%。本轮不发版、不改 Issue、不运行内核试验。推送后按新 SHA 核对三平台和 Pages，结果和链接随交付回复提供。
+
+## 2026-12-24（UTC） · Codex 主审 · 复核最新审计修复并补齐验收
+
+我从干净的 `4d1388e062c9daf92a9ad22f61ee2fab87532b88` 接手，组织三名只读复核者分别检查发布流程、词法回归与集成，再复核修正后的差异。我按 GitHub Actions 的任务 SHA 逐项核实了 `9731a8636c3e66c76e550934977cbfff4c2704dd` 的[运行 #61](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/51549396555)和 `4d1388e` 的[运行 #62](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/51550242622)，两次 Windows、macOS、Linux 和 Pages 均成功。
+
+- **发布与校验。** 旧提交夹具在省略 SHA 时返回成功，新增 CLI 用例先失败。[校验脚本](../scripts/check_release_provenance.py)现要求可信完整 `--commit`，拒绝歧义元数据、异常清单分隔和额外目录。[负例](../scripts/test_release_provenance.py)补入缺摘要与命令行路径。[构建脚本](../scripts/build_release.py)原本在重建 `v0.1.0` 时调用当时不存在的 `compare`，已按版本区分命令，并检查 SARIF 相对路径、第 6–8 行及两版 `verify` 的退出码与逐项状态。标签和源码 SHA 分目录保存。按[发布说明](release.md)在当前检出使用新工具，另用旧标签的测试验收旧版页面。
+- **词法回归。** 先前 `trace-path` 只测 LF，停止列只做内部对照。[共享样例](../examples/tokenization-cases.json)改用两种缩进，所有入口核对第 2 或 3 列。入站路径复用包与模板，补三行 NAT 前缀。双版词法样例并入常规 JSON、SARIF 与 JS 对照，`--reference-only` 重新只跑单包。中英文 README 还区分了 MoonBit 的 `col`、`len` 和 JSON 字段名。
+- **双版诊断。** 新浏览器测试复现了未选中表含 `PARSE006` 时仍只显示「对比完成」的旧问题。[工作台](../web/compare.js)按侧显示整份文件的解析错误和静态诊断数量，点击定位该类首条诊断。按[七行样例](../web/README.md#验收双版诊断)实测默认四包路径相同，左侧第 3 行可定位，改正后提示消失。没有改动 MoonBit 裁决或报告格式。
+- **四包示例。** [工作流](../examples/github-actions/firewall-check.yml)把工具固定到 `9731a86` 的完整 SHA，读取触发版本的输入，保存原策略违反报告，失败时也尝试上传已有报告。WSL 独立副本执行 YAML 的 shell 步骤，四条命令依次退出 1、0、4、0。原版第 1、3 项违反，修改版四项满足。规则首行插入空行后，三条 SARIF 定位全部后移一行，URI 不变。
+
+Windows 全目标严格检查通过。调试和发布分别通过 Wasm 398、Wasm GC 357、JS 368、Native 387 项。Native 与 Wasm 对照双版 36 份、策略验证 28 份及另外 14 个词法用例、入站路径 92 份。每端全程重放 91 组、过滤段 52 组，16 MiB 临界与多一字节均通过。18 项 M8c 变异全部检出。JS 与 Wasm 单版 62 份、双版 36 份一致。图布局 7 项、离线 Chrome、项目子路径、工作台变异判定单测 9 项及 10 项变异通过。源码调用方、命令行示例、`moon info`、`moon fmt` 与七份接口核对通过，根接口与 `a91052c` 一致。
+
+Windows 与 WSL Ubuntu 24.04 在独立副本通过溯源负例和 `v0.1.0`、`v0.2.0`、`4d1388e` 的发布构建。Windows 另重建 `9731a86`，确认旧版不能通过开发版 SHA 校验，并通过 `v0.2.0` 自带的源码、示例、对比、验证与浏览器测试。WSL 另通过 Wasm 发布版的 M8a、M8b 和 M8c 检查。发布构建只使用已提交的归档，当前工作台另从工作区构建。原有本地附件未覆盖。
+
+已更新[交接](../agent.md)。本轮等待维护者验收，未提交、推送、部署、发版或操作 Issue。以上远端结果仅对应接手前的提交。本地没有运行 macOS、托管 Actions 的上传步骤、真实内核试验或完整性能基准。
+
 ## 2026-12-24（UTC） · OpenSeek · 修复增量审计 208a216 的问题
 
 处理审计文档 `audit_20261224_208a216.md`：0 P0；P1-01（正式版与开发版同号产物差异与产物溯源）、P2-01（共享词法跨入口回归），并修正结论中再次点名的 README 行宽/列坐标口径冲突。

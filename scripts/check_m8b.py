@@ -10,7 +10,7 @@ from types import SimpleNamespace
 
 from check_m8b_ranges import cases as range_cases, check_fields, check_regions, expect, require_trace
 from cli_runner import ROOT, build
-from tokenization_cases import fixture, render
+from tokenization_cases import check_trace, fixture, render
 
 
 EXAMPLES = ROOT / "examples"
@@ -410,10 +410,7 @@ def check_tokenization(commands, folder):
             check, = report["checks"]
             expect((check["status"], check["actual"]), ("satisfied", case["verdict"]))
             trace = require_trace(check["trace"], f"tokenization {case['name']} trace")
-            expect(trace["outcome"]["kind"], case["outcome"])
-            expect(trace["outcome"]["verdict"], case["verdict"])
-            expect((trace["stopSpan"]["line"], trace["stopSpan"]["column"]),
-                   (case["stopLine"], case["stopColumn"]))
+            check_trace(trace, case)
             count += 1
     print(f"PASS tokenization verify: {count} LF/CRLF cases")
 

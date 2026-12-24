@@ -113,6 +113,6 @@ python3 scripts/check_examples.py --release
 python3 scripts/check_web.py
 ```
 
-- [验收脚本](../scripts/check_m8a.py)保留 `--reference-only`，仅运行单包命令与 Python 分类。默认再检查 11 组双版请求，包括双方分别先停止的场景。每侧用 `analyze` 独立核对 JSON 两类诊断与 SARIF 非追踪结果，显式选表也保留整份文件的诊断。另核对每个包的首次不同、事件顺序和源码行列。Native 模式对照 Wasm 的 22 份双版结果。
+- [验收脚本](../scripts/check_m8a.py)保留 `--reference-only`，仅运行单包命令与 Python 分类。默认再检查 18 组双版请求，包括双方分别先停止的场景，以及 7 组左侧 LF、右侧 CRLF 的[词法对照](../examples/tokenization-cases.json)。每侧用 `analyze` 独立核对 JSON 两类诊断与 SARIF 非追踪结果，显式选表也保留整份文件的诊断。另核对每个包的首次不同、事件顺序和源码行列。Native 模式对照 Wasm 的 36 份双版结果。
 - [桥接对照](../scripts/check_web.py)检查相同请求的 JS 与 Wasm 报告，双版对照保留 URI。[浏览器测试](../scripts/test_web.cjs)验证两处定位、断网运行、重试与导出。运行条件见[工作台验证](../web/README.md#验证)。
 - [示例脚本](../scripts/check_examples.py)复核 A、B、C 各自的追踪和静态诊断。后续为具体包声明预期时，仍要分别报告裁决改变和未知状态。未测地址、端口和连接状态不在结论范围内。

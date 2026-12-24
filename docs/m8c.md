@@ -140,7 +140,7 @@ python3 scripts/check_m8c.py --target native --release
 python3 scripts/check_m8c_mutations.py
 ```
 
-Windows 与 WSL Ubuntu 中，Native 和 Wasm 各对照 85 份报告，内容和退出码均一致。每端全程重放 84 组，用单表命令另查 45 个过滤段。最后一份用 25,460 步测试 16 MiB 输出边界，含末尾 LF 恰好达标，多 1 字节时退出 2 且标准输出为空。
+`518ee12` 验收时，Windows 与 WSL Ubuntu 的 Native 和 Wasm 各对照 85 份报告，内容和退出码均一致。当前脚本用[共享词法表](../examples/tokenization-cases.json)逐项检查 LF 和 CRLF，新增 7 份报告，共 92 份。每端全程重放 91 组，用单表命令另查 52 个过滤段。最后一份用 25,460 步测试 16 MiB 输出边界，含末尾 LF 恰好达标，多 1 字节时退出 2 且标准输出为空。
 
 [定向变异](../scripts/check_m8c_mutations.py)覆盖地址和端口、分链、提前放行、未知转放行、预算、路由及改写证据、分隔与转义、NAT 动作、目标端口和重复选项、忽略表清单和显式空表。18 项均触发指定 MoonBit 断言，前后各 65 项路径和 CLI 测试通过。编译失败、进程异常和超时不计为检出。详见[外审复测](m8c-review.md#外审复测)。
 

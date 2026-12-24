@@ -835,6 +835,7 @@ async function checkComparison(page, download) {
   await ready();
   const demo = await copy("json");
   assert.deepEqual(demo.summary, {verdictChanged:2,pathChanged:1,same:1,undecided:0});
+  assert.match(await text(".compare-diagnostics button"), /左版静态诊断 3/);
   assert.deepEqual(await page.locator(".compare-totals b").allTextContents(), ["2","1","1","0"]);
   assert.equal(await page.locator(".compare-packets button").count(), 4);
   await click(".compare-packets button:nth-child(4)");
@@ -1006,6 +1007,31 @@ async function checkComparison(page, download) {
   await page.fill("#comparePackets", JSON.stringify([JSON.parse(packets)[0]]));
   await click("#queries summary");
   const accept = "*filter\n:INPUT ACCEPT\nCOMMIT\n";
+  // Errors in an unselected table still matter when every tested path is identical.
+  const badRaw = "*raw\n:PREROUTING ACCEPT\n-A PREROUTING -p tcp --dport BAD -j DROP\nCOMMIT\n";
+  await bothRules(badRaw + accept, accept);
+  assert.equal((await copy("json")).summary.same, 1);
+  assert.match(await text("#compareState"), /解析错误/);
+  const notice = page.locator(".compare-diagnostics button").filter({hasText:"解析错误"});
+  assert.deepEqual(await notice.allTextContents(), ["左版解析错误 1 · PARSE006 · L3"]);
+  await notice.click();
+  assert.deepEqual(await lines(), ["3","2"]);
+  const diagnostic = (await copy("sarif")).runs[0].results.find(r => r.ruleId === "PARSE006");
+  assert.equal(diagnostic.locations[0].physicalLocation.region.startLine, 3);
+  await bothRules(accept, badRaw + accept);
+  assert.deepEqual(await notice.allTextContents(), ["右版解析错误 1 · PARSE006 · L3"]);
+  await page.setViewportSize({width:320,height:640});
+  assert(await page.evaluate(() => document.body.scrollWidth <= innerWidth));
+  await notice.click();
+  assert.deepEqual(await lines(), ["2","3"]);
+  await page.setViewportSize({width:1280,height:820});
+  await bothRules(accept, accept);
+  assert.equal(await text("#compareState"), "对比完成");
+  assert.equal(await notice.count(), 0);
+  assert.deepEqual(await page.locator(".compare-diagnostics button").allTextContents(),
+    ["左版静态诊断 1 · FW007 · L2","右版静态诊断 1 · FW007 · L2"]);
+  await bothRules(":INPUT DROP", ":INPUT DROP");
+  assert.equal(await page.locator(".compare-diagnostics").count(), 0);
   await page.fill("#leftRules", accept + "# left\n" + accept);
   await page.fill("#rightRules", "*nat\n:OUTPUT ACCEPT\nCOMMIT\n" + accept + "# right\n" + accept);
   await run();

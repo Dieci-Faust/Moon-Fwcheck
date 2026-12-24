@@ -9,9 +9,13 @@ function renderCompareStatus(busy) {
   $("compareRun").disabled = busy;
   $("compareFormats").disabled = $("compareCopy").disabled = busy || !comparison;
   const progress = busy && !$("comparison").hidden;
-  $("compareState").textContent = progress ? "正在" + job.operation + "…"
-    : compareFailed ? "对比失败" : comparison ? "对比完成" : "等待对比";
-  $("compareState").className = progress ? "" : compareFailed ? "failed" : comparison ? "ready" : "";
+  const errors = comparison && sides.some(side => comparison.report[side].parseDiagnostics.length);
+  const [message, css] = progress ? ["正在" + job.operation + "…", ""]
+    : compareFailed ? ["对比失败", "failed"]
+    : errors ? ["有解析错误", "ready has-errors"]
+    : comparison ? ["对比完成", "ready"] : ["等待对比", ""];
+  $("compareState").textContent = message;
+  $("compareState").className = css;
 }
 
 // The bridge returns canonical protocol names/numbers and IPv6 text. Use the
@@ -260,6 +264,21 @@ function compareReplay(pair) {
 
 function comparisonView(report) {
   const view = document.createDocumentFragment();
+  // Whole-file diagnostics can coexist with identical paths in a valid filter table.
+  const notices = el("div", undefined, "compare-diagnostics");
+  for (const side of sides) {
+    const {parseDiagnostics, diagnostics} = report[side];
+    for (const [label, list] of [["解析错误", parseDiagnostics], ["静态诊断", diagnostics]]) {
+      if (!list.length) continue;
+      const first = list[0];
+      const link = compareLocation(side, sideName[side] + label + " " + list.length + " · " + first.code,
+        first.span, () => locate(first.span.line, $(side + "Rules")));
+      link.title = "定位首条" + label + " · " + first.message;
+      link.dataset.severity = first.severity;
+      notices.append(link);
+    }
+  }
+  if (notices.childElementCount) view.append(notices);
   const totals = el("div", undefined, "compare-totals");
   for (const [kind, title] of Object.entries(comparisonLabels)) {
     const count = el("span", title + " ");

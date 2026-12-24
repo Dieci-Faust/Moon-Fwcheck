@@ -6,20 +6,22 @@
 
 **语言：** 简体中文 · [English](README.en.md)
 
-> **评审入口：验证与审计总览（1 页）**　[398 项测试 · 95.3% 覆盖率 · 变异锁定 · Native 约 40× 提速 · Linux 6.8 源码核对（未加载内核） · 外部审计摘要 · 一键复现](docs/VERIFICATION.md)
+Moon-Fwcheck 用 **MoonBit** 离线检查 `iptables-save` 和 `ip6tables-save` 规则。它能指出哪些规则被遮蔽、冗余或冲突，追踪一个包在哪一步被放行或丢弃，也能比较规则变更前后的路径，验证策略并给出可回放的反例。规则在本地处理，程序不发包，也不修改主机防火墙。
 
-**[打开在线工作台](https://dieci-faust.github.io/Moon-Fwcheck/)** · [验证总览](docs/VERIFICATION.md) · [架构](docs/ARCHITECTURE.md) · [快速开始](#快速开始) · [比较两版规则](#批量比较两版-filter-规则) · [验证策略](#验证具体包和有限范围) · [报告与退出码](#如何读追踪结果) · [库调用示例](#库调用示例) · [复现测试](#复现测试与交叉验证) · [多表追踪](#追踪入站首包的目的改写) · [路线图](ROADMAP.md#集成与独立验证)
+**[打开在线工作台](https://dieci-faust.github.io/Moon-Fwcheck/)** · [快速开始](#快速开始) · [双版对比](#批量比较两版-filter-规则) · [验证策略](#验证具体包和有限范围) · [多表追踪](#追踪入站首包的目的改写) · [退出码](#如何读追踪结果) · [CI 示例](#自动化与-ai-代理) · [库调用](#库调用示例) · [复现测试](#复现测试与交叉验证)
 
-Moon-Fwcheck 用 **MoonBit** 离线检查 `iptables-save` 和 `ip6tables-save` 规则。它能定位遮蔽、冗余和冲突，逐步追踪模拟包，还能用同一批包比较两版 `filter` 规则，指出路径从哪里开始不同、最终由哪条规则裁决。命令行还能核对一份规则是否满足预期，给出可回放的反例。规则在本地处理，不发包，不修改主机防火墙。
+**试用双版对比**　打开工作台，点「双版对比」，再选第 4 个包。两侧都显示 `ACCEPT`。点右侧「首次不同」可看到它跳过了第 6 行，再点「最终裁决」可定位到放行它的第 8 行。
 
-**试用双版对比**　打开工作台，点「双版对比」，再选第 4 个包。两侧都显示 `ACCEPT`，但右侧跳过了第 6 行，直到第 8 行才放行。点「首次不同」和「最终裁决」即可切换定位。
-
-| 使用场景 | 版本与入口 |
+| 你想做什么 | 从哪里开始 |
 |---|---|
-| 浏览器使用或保存离线版 | [在线工作台](https://dieci-faust.github.io/Moon-Fwcheck/)随通过检查的 `main` 更新。点「保存离线版」下载当前单文件 HTML |
-| 离线复现 v0.2.0 | 下载 [index.html](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/download/v0.2.0/index.html) 直接打开，支持单表追踪和[双版对比](#批量比较两版-filter-规则) |
-| 在命令行验证策略 | 下载 [main.wasm](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/download/v0.2.0/main.wasm)，用 [`verify`](#验证具体包和有限范围) 核对具体包和有限范围。见[附件校验与示例](docs/release.md) |
+| 在浏览器里检查规则 | [在线工作台](https://dieci-faust.github.io/Moon-Fwcheck/)跟随通过检查的 `main` 更新。点「保存离线版」下载当前单文件 HTML |
+| 运行当前命令行 | 从[源码](#用命令行分析规则)运行 `analyze`、`trace`、`compare`、`verify` 和 `trace-path`。自动化可参考[固定工具提交的工作流](examples/github-actions/firewall-check.yml) |
+| 复现正式版 `v0.2.0` | 下载 [index.html](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/download/v0.2.0/index.html) 或 [main.wasm](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/download/v0.2.0/main.wasm)，按[发布说明](docs/release.md)校验附件 |
 | 在 MoonBit 中调用 | `moon add Dieci-Faust/moon_fwcheck@0.2.0` · [Mooncakes 文档](https://mooncakes.io/docs/Dieci-Faust/moon_fwcheck) · [库调用示例](#库调用示例) |
+
+> **选版本时请核对提交。** 正式版 `v0.2.0` 早于[分词修复](docs/m8c-review.md#分词对照)，也不含 `trace-path` 和工作台双版诊断提示。开发版也可能显示 `0.2.0`。在 CI 中请固定包含修复的完整源码 SHA。使用附件时，按[发布说明](docs/release.md)将可信的完整 SHA 传给[校验脚本](scripts/check_release_provenance.py)的 `--commit` 参数，核对 `build.json` 和 `SHA256SUMS`。
+
+**[验证与审计总览](docs/VERIFICATION.md)** 收录了 398 项 Wasm 测试、95.3% 的 MoonBit 代码覆盖率、变异测试，以及 Native 在 5,000 条 `sport-mix` 规则上约 40 倍提速的测量条件。另见[架构](docs/ARCHITECTURE.md)、[技术贡献](docs/CONTRIBUTIONS.md)与[路线图](ROADMAP.md#集成与独立验证)。
 
 ## 第 7 行明明写了 DROP，Redis 怎么还通？
 
@@ -40,7 +42,7 @@ Moon-Fwcheck 用 **MoonBit** 离线检查 `iptables-save` 和 `ip6tables-save` �
 
 如果要求外部 Redis 和 SSH 必须丢弃，HTTPS 和管理网 SSH 必须放行，原规则有两项不符合，修改后四项都符合。用 [`compare`](#批量比较两版-filter-规则) 查看两版之间的变化，用 [`verify`](#验证具体包和有限范围) 核对每一版是否满足要求。
 
-工作台和 `trace` 每次只走一张表。遇到缺失的接口、连接状态或未建模的条件，页面可能显示「未裁决」。实际服务是否可达还取决于路由、地址改写和服务监听等因素。
+单包追踪只走选中的一张表，静态分析和解析诊断覆盖整份文件。遇到缺失的接口、连接状态或未建模的条件，页面可能显示「未裁决」。实际服务是否可达还取决于路由、地址改写和服务监听等因素。
 
 ## 快速开始
 
@@ -58,9 +60,7 @@ python3 scripts/build_web.py
 
 ### 用命令行分析规则
 
-下载 [v0.2.0 的 main.wasm](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/download/v0.2.0/main.wasm)，按[发布说明](docs/release.md)核对校验值，安装 [MoonBit 工具链](https://www.moonbitlang.com/download/) 后运行 `moonrun main.wasm -- analyze rules.v4`。把 `rules.v4` 换成你的规则文件路径。要复用下方示例，将 `main.wasm` 放在 [v0.2.0 源码](https://github.com/Dieci-Faust/Moon-Fwcheck/tree/v0.2.0)根目录，把 `moon run cmd/main --` 换为 `moonrun main.wasm --`。
-
-从源码运行时，在仓库根目录执行以下命令。已验证 `moon 0.1.20261126` 和 `moonc v1.0.0-rc1`，需要包含 `core/argparse` 和 `core/async/fs` 的版本。默认使用 Wasm 和随工具链提供的 `moonrun`，不需要 Python、C 编译器或管理员权限。
+安装 [MoonBit 工具链](https://www.moonbitlang.com/download/) 后，在当前源码根目录执行以下命令。默认使用 Wasm 和随工具链提供的 `moonrun`，无需 Python、C 编译器或管理员权限。已验证 `moon 0.1.20261126` 和 `moonc v1.0.0-rc1`，需要包含 `core/argparse` 和 `core/async/fs` 的版本。
 
 ```sh
 moon version --all
@@ -70,7 +70,9 @@ moon run cmd/main -- analyze examples/ai-order.v4
 moon run cmd/main -- trace examples/ai-order.v4 --src 203.0.113.9 --dst 198.51.100.20 --proto tcp --sport 42000 --dport 6379
 ```
 
-预期第 6 行先放行 22 和 6379，触发 `FW007`。第 7 行的拒绝被遮蔽（`FW001`），第 8 行的放行冗余（`FW002`）。追踪在第 6 行返回 `ACCEPT`。这是刻意写错顺序的教学案例。
+预期第 6 行先放行 22 和 6379，触发 `FW007`。第 7 行的 `DROP` 被遮蔽（`FW001`），第 8 行的放行冗余（`FW002`）。追踪在第 6 行返回 `ACCEPT`。这是刻意写错顺序的教学案例。
+
+复现 `v0.2.0` 时，将校验过的 `main.wasm` 放到[对应标签的源码](https://github.com/Dieci-Faust/Moon-Fwcheck/tree/v0.2.0)根目录，把上述示例中的 `moon run cmd/main --` 换成 `moonrun main.wasm --`。
 
 ### 批量比较两版 filter 规则
 
@@ -84,7 +86,25 @@ moon run cmd/main -- compare examples/ai-order.v4 examples/compare/after.v4 exam
 
 每项填写 `src`、`dst`、`proto`，TCP / UDP 还要填写 `sport` 和 `dport`。可选 `chain`、`inIface`、`outIface`、`maxSteps`。两侧共用 `--family`，默认各选首张 `filter` 表。使用 `--left-table-index` 和 `--right-table-index` 可分别指定原文件中从 0 开始的表序号。重复表仍未裁决。
 
-每份规则独立执行下方输入限制。查询数组最多 1 MiB、1 至 256 个包，允许一个开头的 UTF-8 BOM。两侧累计最多 50,000 步，命令行报告含末尾换行最多 16 MiB。三份输入至多一份从 `-` 读取。裁决变化本身不会触发非零退出码。详见[输入、分类和报告](docs/m8a.md)与[工作台双侧回放](web/README.md#比较两版-filter-规则)。
+**路径相同，文件仍可能有错。** 「相同」只说明这个包在两侧所选 `filter` 表中的执行路径和裁决相同。当前工作台会分别显示两份文件的解析错误和静态诊断，点击提示可以定位到该类首条诊断。其他表有解析错误时，CLI 仍会输出报告并退出 `2`。
+
+<details>
+<summary>查看示例 · 四个包路径相同，左版第 3 行仍有解析错误</summary>
+
+[![双版回放显示相同 4，左版 raw 表的 PARSE006 定位到第 3 行](docs/images/compare-diagnostics.png)](docs/images/compare-diagnostics.png)
+
+按[七行样例](web/README.md#验收双版诊断)复现。把左侧第 3 行的 `BAD` 改为 `443`，重新对比后解析错误提示消失。
+
+</details>
+
+| 双版对比上限 | 命令行 | 工作台 |
+|---|---:|---:|
+| 每侧规则文件 | 4 MiB、20,000 行 | 256 KiB、2,000 行 |
+| 查询数组 | 1 MiB、1–256 个包 | 256 KiB、1–64 个包 |
+| 两侧累计步数 | 50,000 | 30,000 |
+| 输出 | 16 MiB，含末尾换行 | 12 MiB，含工作线程响应封装 |
+
+查询数组开头可带一个 UTF-8 BOM。命令行三份输入至多一份从 `-` 读取。裁决变化本身不会触发非零退出码。详见[分类与报告](docs/m8a.md)和[工作台限制](web/README.md#数据范围和限制)。
 
 ### 验证具体包和有限范围
 
@@ -99,11 +119,11 @@ moon run cmd/main -- verify examples/compare/after.v4 examples/verify/ranges.jso
 
 第二条命令应得到 `summary.proven = 3`。范围模式接受 CIDR 和端口闭区间，示例中三条要求覆盖 16 个组合。确定反例优先判为 `VIOLATED`，没有反例但仍有未知区域时为 `UNKNOWN`。只有整个声明范围都得到符合要求的确定裁决才返回 `PROVEN`。具体包通过只说明这些包符合要求。
 
-两种模式都只检查指定的单张 `filter` 表。先核对报告中可选的 `checks[i].assumptions`，确认默认策略和接口前提符合实际。范围模式按输入顺序共享 50,000 步，关键要求可单独验证。详见[输入限制、退出码、分区和反例回放](docs/m8b.md)。
+两种模式都只检查指定的单张 `filter` 表。先核对报告中可选的 `checks[i].assumptions`，确认默认策略和接口前提符合实际。两种模式各有 50,000 步的整批预算。具体包模式超出预算时整批拒绝，退出 `2`。范围模式会记录未覆盖的区域。关键要求可单独验证。详见[输入限制、退出码、分区和反例回放](docs/m8b.md)。
 
 ### 追踪入站首包的目的改写
 
-开发版源码提供 `trace-path`。它追踪一个 IPv4 TCP 或 UDP 入站包。查询中需声明这是新连接的首包，并给出目的改写后的路由决定。已发布的 `v0.2.0` 附件和工作台均不含此命令。
+开发版源码提供 `trace-path`。它追踪一个 IPv4 TCP 或 UDP 入站包。要追踪到过滤阶段，请将 `firstPacketOfNewConnection` 设为 `true`，并提供目的改写后的 `route`。省略首包声明会停在 `missingFirstPacket`，走到路由阶段时缺少 `route` 则停在 `missingRoute`。已发布的 `v0.2.0` 附件和工作台均不含此命令。
 
 ```sh
 moon run cmd/main -- trace-path examples/path/ingress.v4 examples/path/local.json
@@ -164,14 +184,18 @@ moon run cmd/main -- trace examples/docker-bridges.v4 --chain FORWARD --in-iface
 
 ### 自动化与 AI 代理
 
-所有子命令只读文件、写 stdout 报告与 stderr 错误，并返回确定的退出码，适合脚本和 AI 代理组合：
+[GitHub Actions 示例](examples/github-actions/firewall-check.yml)用上面的四个包演示如何检查一次规则变更。将文件复制到本仓库的 `.github/workflows/firewall-check.yml`，合入默认分支后即可在 Actions 中手动运行。工作流固定 CLI 的[源码提交](https://github.com/Dieci-Faust/Moon-Fwcheck/commit/9731a8636c3e66c76e550934977cbfff4c2704dd)，规则和测试包取自你选择的分支或标签。
 
-- 静态门禁：`moon run cmd/main -- analyze rules.v4 --format sarif --fail-on warning`（达到阈值退出 1）
-- 策略门禁：`moon run cmd/main -- verify rules.v4 requirements.json`（违反退出 4，未裁决 3，其余 0）
-- 影响评估：`moon run cmd/main -- compare old.v4 new.v4 packets.json`（JSON 含两侧追踪与分类）
-- `-` 可从标准输入读取一份输入；JSON/SARIF 字段见 [M8a](docs/m8a.md)、[M8b](docs/m8b.md) 和[桥接协议](web/README.md#桥接协议)。
-- 可复制的 GitHub Actions 示例：[examples/github-actions/firewall-check.yml](examples/github-actions/firewall-check.yml)。
-- 使用发布附件时先核对 `build.json` 的完整 `commit` 与 `SHA256SUMS`（[`scripts/check_release_provenance.py`](scripts/check_release_provenance.py)）；不要只凭 `--version` 返回 `0.2.0` 区分旧附件与包含词法修复的版本。
+| 检查 | 预期退出码 | 在 `firewall-reports` 中查看 |
+|---|---:|---|
+| `analyze` 原规则，阈值为 `warning` | `1` | `firewall.sarif` 中 `FW007` 指向第 6 行，`FW001` 指向第 7 行 |
+| `compare` 两版规则 | `0` | `compare.json` 中 `summary.verdictChanged` 为 2 |
+| `verify` 原规则 | `4` | `verify-before.json` 中第 1、3 项违反要求 |
+| `verify` 修改后规则 | `0` | `verify.json` 中 `summary.satisfied` 为 4 |
+
+示例会保存 `fwcheck-commit.txt`，步骤失败时也会尝试上传已有报告。教学规则故意触发 `1` 和 `4`。用于实际门禁时，请按 [M9 说明](docs/m9.md#先验证使用者能否读对报告)移除对这两个预期退出码的特殊处理。
+
+脚本或代理应分别读取标准输出中的报告、标准错误和[退出码](#如何读追踪结果)。`compare` 返回 `0` 时仍可能有裁决变化。要让策略违反使检查失败，请使用 `verify`。每次调用至多一份输入可用 `-` 从标准输入读取。字段定义见[比较报告](docs/m8a.md)、[验证报告](docs/m8b.md)和[桥接协议](web/README.md#桥接协议)。
 
 ### 输入约定与限制
 
@@ -183,11 +207,11 @@ moon run cmd/main -- trace examples/docker-bridges.v4 --chain FORWARD --in-iface
 
 **开发版分词约定**　行内字段用空格或水平制表符分隔。垂直制表符和换页符保留在参数中。双引号内的反斜线转义紧随其后的一个非换行字符，例如 `"et\h0"` 表示 `eth0`，`"et\\h0"` 表示含一个反斜线的 `et\h0`。这项[分词修正](docs/m8c-review.md#外审复测)对库、命令行和工作台均生效。在[三组复现输入](docs/m8c-review.md#分词对照)上，`v0.2.0` 报告 ACCEPT，修复后的开发版报告 DROP。
 
-CLI 每份规则最多 4 MiB、20,000 行，拒绝空输入。CLI 和工作台均按 UTF-8 字节计算物理行正文，单行最多 10,238 字节。首行计入可选 BOM，行尾 LF 或 CRLF 不计。拒绝孤立 CR、NUL 和无效 UTF-8。源位置（`SourceSpan.column` 与 `length`）按 Unicode 码点计。表名、链名、跳转目标、接口名及未建模的模块和选项名最多 128 个码点，不接受控制字符和空白。追踪查询中的表、链和接口名也会校验。
+CLI 每份规则最多 4 MiB、20,000 行，拒绝空输入。CLI 和工作台均按 UTF-8 字节计算物理行正文，单行最多 10,238 字节。首行计入可选 BOM，行尾 LF 或 CRLF 不计。拒绝孤立 CR、NUL 和无效 UTF-8。源位置的列号从 1 开始，列号与长度按 Unicode 码点计。MoonBit 中字段为 `SourceSpan.col` 和 `SourceSpan.len`，JSON 中为 `column` 和 `length`。表名、链名、跳转目标、接口名及未建模的模块和选项名最多 128 个码点，不接受控制字符和空白。追踪查询中的表、链和接口名也会校验。
 
 这些检查用于防止同一文件被不同读取器拆成不同的规则。直接调用根包解析函数的应用需自行校验原始字节。外部工具对 BOM 和 CRLF 的支持可能不同，交换文件时建议使用无 BOM 的 UTF-8 和 LF。见[输入差异复测](docs/m8b-retest.md)。
 
-Text、JSON 和 SARIF 单份报告按 UTF-8 计算，最多 16 MiB。超限时请缩小输入或查询范围。SARIF 另有重复引用来源 URI 的 16 MiB 合计上限，触发该限制时可改用较短的相对路径或 JSON。
+命令行的 Text、JSON 和 SARIF 单份报告按 UTF-8 计算，最多 16 MiB。超限时请缩小输入或查询范围。SARIF 另有重复引用来源 URI 的 16 MiB 合计上限，触发该限制时可改用较短的相对路径或 JSON。
 
 ## 公开接口
 
@@ -269,6 +293,8 @@ let report = @moon_fwcheck.render_report(
 
 ## 复现测试与交叉验证
 
+在仓库根目录运行。历史对照需要本地已有基线提交，建议完整克隆。覆盖率请在其他构建目录之外的干净副本中测量。[共享词法用例](examples/tokenization-cases.json)覆盖 CLI 和工作台桥的 LF、CRLF 输入。当前脚本在 Native 和 Wasm 间核对 36 份双版报告及 92 份入站路径报告。
+
 ```sh
 moon check --target all --deny-warn
 moon test --enable-coverage
@@ -286,6 +312,7 @@ python3 scripts/check_m8c_mutations.py
 python3 benchmarks/m7/check_boundaries.py
 python3 benchmarks/m7/check_measurements.py
 python3 scripts/check_source.py
+python3 scripts/test_release_provenance.py
 python3 scripts/crosscheck.py --seed 20261219 --cases 4 --packets 4
 python3 scripts/crosscheck.py --target native --release
 python3 scripts/build_web.py
@@ -320,10 +347,10 @@ python3 benchmarks/m7/check_web_mutations.py
 | M1–M6.1 · 已发布 | [v0.1.0](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/tag/v0.1.0) 包括双栈规则解析、静态诊断、单表追踪、报告导出和离线工作台。可查看[场景集](examples/README.md)和[发布验收](docs/release.md) |
 | M6.5 · 已验收 | [根包拆分](docs/adr-001-architecture-split.md)保留原导入路径和公开接口。[双网桥](examples/docker-bridges.v4#L14-L17)的两条同类 `FW008` 在页面合并显示，展开后可分别定位，导出保留原始证据 |
 | [M7](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/7) · 已验收 | `38538ef` 通过[三平台检查和 Pages 部署](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/51109650997)。已修正[接口通配与混合端口提示](benchmarks/m7/review.md#跨厂商复核与修复)，补齐协议名、IPv6 点分尾部和 [JS、Native 三版本复测](benchmarks/m7/review.md#三版本复测) |
-| M8a、M8a.1 · v0.2.0 | [批量对比](docs/m8a.md)支持双侧回放、首次差异定位、JSON 和 SARIF 导出。M8a.1 修复了高亮错位，降低了大报告的内存占用。[验收脚本](scripts/check_m8a.py)覆盖 11 组双版输入 |
+| M8a、M8a.1 · v0.2.0 | [批量对比](docs/m8a.md)支持双侧回放、首次差异定位、JSON 和 SARIF 导出。M8a.1 修复了高亮错位，降低了大报告的内存占用。[验收脚本](scripts/check_m8a.py)覆盖 18 组双版输入（含 7 组词法对照） |
 | [M8b · Issue #15](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/15) · v0.2.0 | [单表策略验证](docs/m8b.md)支持具体包和有限范围。Windows 和 WSL 的 Native 与 Wasm 对照了 [28 份报告及退出码](docs/m8b-retest.md)。M8b 主线提交 `45f8284` 通过[三平台检查及 Pages 部署](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/51297995833) |
 | [M8c · Issue #16](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/16) · 开发版，4/4 | [入站首包的多表追踪](docs/m8c.md)按给定路由离线模拟 DNAT 和过滤，不读取主机路由。[`518ee12` 三平台和 Pages 验收通过](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/51349564777) |
-| [M9 · 规划中](docs/m9.md) | 先用四个包演示 CI 怎样区分静态告警、裁决变化和策略违反。另拟在获授权的隔离环境逐段核对三个首包，尚未进行内核实测 |
+| [M9 · 进行中](docs/m9.md) | [四包 CI 示例](examples/github-actions/firewall-check.yml)已提供，命令已在本地复核。示例尚未在托管环境验收，另三例可选内核试验尚未执行 |
 | [M10 · 规划中](ROADMAP.md#集成与独立验证) | 用独立留出样本扩大评测，分别报告可判定比例、已判定结果的正确率和无法核对的原因 |
 
 **版本与后续方向**　`v0.2.0` 不含 `trace-path`。nftables 与 Kubernetes NetworkPolicy 仍是独立 MoonBit 项目的候选方向，见[路线图](ROADMAP.md)和[生态边界与外部参考](docs/ecosystem.md)。

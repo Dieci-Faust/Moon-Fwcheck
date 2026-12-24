@@ -6,7 +6,14 @@ v0.2.0 支持用同一批包[比较两版 `filter` 规则](m8a.md)，也能用�
 
 **已知限制**　`v0.2.0` 对垂直制表符、换页符和双引号内反斜线的处理与后续开发版有差异。在[三组复现输入](m8c-review.md#分词对照)中，正式版源码构建的 `trace` 报告 ACCEPT，含修复的开发版报告 DROP。遇到这类输入，请用包含 [`518ee12`](https://github.com/Dieci-Faust/Moon-Fwcheck/commit/518ee12acb0f5450b0ba99b2dfac22da41009463) 修复的源码复核。
 
-**修复版与产物溯源**　`v0.2.0` 的既有附件保持不变，不会被静默覆盖。在发布包含该词法修复的独立补丁版本前，自动化集成只应使用固定到包含 `518ee12` 的完整源码 SHA，或先用 [`scripts/check_release_provenance.py`](../scripts/check_release_provenance.py) 核对 `build.json.commit` 与 `SHA256SUMS` 的附件；不要只凭 `--version` 返回 `0.2.0` 区分旧附件与修复版。脚本会拒绝旧提交、错误摘要、缺失或额外文件。
+**修复版与产物溯源**　历史附件保持不变。历史版与修复后的开发版都可能返回 `moon-fwcheck 0.2.0`。自动化请固定到已审阅、包含 `518ee12` 的完整源码 SHA。例如[四包工作流](../examples/github-actions/firewall-check.yml)使用 [`9731a86`](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/51549396555)。从当前工具检出构建并复核这一版可运行以下命令。
+
+```sh
+python3 scripts/build_release.py 9731a8636c3e66c76e550934977cbfff4c2704dd
+python3 scripts/check_release_provenance.py _build/release/9731a8636c3e66c76e550934977cbfff4c2704dd --commit 9731a8636c3e66c76e550934977cbfff4c2704dd --version 0.2.0
+```
+
+对已有附件，只需把第二条命令的目录换成存放四个文件的目录。`--commit` 必填，从独立可信的发布记录或已审阅的源码取得。若把历史附件交给上面的命令，提交不符会退出 1。省略 SHA 或提供短 SHA 会退出 2。[校验脚本](../scripts/check_release_provenance.py)核对元数据、文件集合及随附清单中的三个摘要。它不能单独证明发布者身份或二进制确由该提交构建，请使用可信下载渠道。
 
 ## 选哪个文件
 
@@ -49,22 +56,27 @@ moonrun main.wasm -- verify examples/compare/after.v4 examples/verify/ranges.jso
 
 ## 从标签构建
 
-使用干净的 Git 副本和 Python 3.10+，在仓库根目录运行。Windows 可用 `py -3` 代替 `python3`。浏览器验收需要 Node.js、Playwright 和 Chrome，可通过 `CHROME_PATH` 选择浏览器，详见[工作台说明](../web/README.md#验证)。
+在包含新版校验工具的干净 Git 副本根目录运行，保持当前分支。`v0.2.0` 标签中没有这两个溯源脚本。需要 Python 3.10+，Windows 可用 `py -3` 代替 `python3`。
 
 ```sh
 git fetch origin tag v0.2.0
-git switch --detach v0.2.0
-python3 scripts/check_source.py
 python3 scripts/test_release_provenance.py
 python3 scripts/build_release.py v0.2.0
-python3 scripts/check_release_provenance.py _build/release/v0.2.0 --commit "$(git rev-parse v0.2.0^{commit})" --version 0.2.0
-node scripts/test_web.cjs _build/release/v0.2.0/index.html
-python3 scripts/check_examples.py --release
-python3 scripts/check_m8a.py --release
-python3 scripts/check_m8b.py --release
+python3 scripts/check_release_provenance.py _build/release/v0.2.0 --commit 876c25f772bc0362fc7ca1a6282ee8e65fef3080 --version 0.2.0
 ```
 
-[构建脚本](../scripts/build_release.py)使用指定提交的 Git 归档，在临时副本里执行该版本的构建脚本。因此只应传入可信提交。脚本核对 Wasm 版本、`analyze`/`trace`/`compare`/`verify` 旧入口示例以及 `build.json`/`SHA256SUMS` 溯源，将四个文件写到 `_build/release/v0.2.0/`。若目标目录已有内容且摘要不同，脚本停止，避免覆盖原产物。发布验收同时覆盖旧入口与工作台（上面的 `node scripts/test_web.cjs`），不能只检查新增 `trace-path`。构建不会自动发版。跨编译器或平台重建时，二进制可能存在差异。
+这里的 SHA 只用于复现历史版。[构建脚本](../scripts/build_release.py)在临时副本里执行指定提交的 Git 归档中的构建代码，请只传入可信提交。它核对 Wasm 版本、SARIF 相对路径与行号、单包追踪、两版比较和修改前后的策略验证。历史 `v0.1.0` 仅有 `analyze` 和 `trace`，可用同一脚本重建。显式版本标签写入 `_build/release/<标签>/`，`HEAD` 或提交号写入 `_build/release/<完整 SHA>/`。不同文件不会被覆盖。跨编译器或平台重建时产物可能不同。脚本只在本地构建。
+
+在同一根目录继续运行下面的命令，用历史版本自己的测试验收源码和 HTML。第一条命令只需执行一次，目标目录应尚不存在。浏览器测试需要 Node.js、Playwright 和 Chrome，详见[工作台说明](../web/README.md#验证)。
+
+```sh
+git worktree add --detach ../Moon-Fwcheck-v020 v0.2.0
+python3 ../Moon-Fwcheck-v020/scripts/check_source.py
+python3 ../Moon-Fwcheck-v020/scripts/check_examples.py --release
+python3 ../Moon-Fwcheck-v020/scripts/check_m8a.py --release
+python3 ../Moon-Fwcheck-v020/scripts/check_m8b.py --release
+node ../Moon-Fwcheck-v020/scripts/test_web.cjs _build/release/v0.2.0/index.html
+```
 
 ## Pages 部署边界
 

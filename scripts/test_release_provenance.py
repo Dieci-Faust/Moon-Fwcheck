@@ -2,6 +2,8 @@
 
 import hashlib
 import json
+import subprocess
+import sys
 import tempfile
 from pathlib import Path
 
@@ -35,12 +37,20 @@ def make_release(folder, commit=COMMIT, version="0.2.1"):
     return folder
 
 
-def must_reject(folder, label, **kwargs):
+def must_reject(folder, label, *, expected_commit=COMMIT, **kwargs):
     try:
-        verify_release_dir(folder, **kwargs)
+        verify_release_dir(folder, expected_commit=expected_commit, **kwargs)
     except ValueError:
         return
     raise AssertionError(f"accepted invalid release: {label}")
+
+
+def check_cli(folder, *args, status, message):
+    script = Path(__file__).with_name("check_release_provenance.py")
+    proc = subprocess.run([sys.executable, script, folder, *args], capture_output=True,
+                          text=True, timeout=10)
+    if proc.returncode != status or message not in (proc.stderr if status else proc.stdout):
+        raise AssertionError(f"unexpected provenance CLI result: {proc}")
 
 
 def main():
@@ -52,6 +62,12 @@ def main():
 
         old = make_release(root / "old", commit=OLD_COMMIT)
         must_reject(old, "old commit", expected_commit=COMMIT)
+        check_cli(old, status=2, message="--commit")
+        check_cli(old, "--version", "0.2.1", status=2, message="--commit")
+        check_cli(old, "--commit", COMMIT[:7], status=2, message="40-character")
+        check_cli(old, "--commit", COMMIT, status=1, message="does not match expected")
+        check_cli(good, "--commit", COMMIT.upper(), "--version", "0.2.1",
+                  status=0, message=f"commit={COMMIT}")
 
         wrong_version = make_release(root / "version", version="0.2.0")
         must_reject(wrong_version, "wrong version", expected_version="0.2.1")
@@ -76,6 +92,10 @@ def main():
         (extra / "notes.txt").write_text("unexpected\n", encoding="utf-8")
         must_reject(extra, "extra file")
 
+        subdir = make_release(root / "subdir")
+        (subdir / "other").mkdir()
+        must_reject(subdir, "extra directory")
+
         malformed = make_release(root / "malformed")
         (malformed / "SHA256SUMS").write_text("not a checksum\n", encoding="ascii")
         must_reject(malformed, "malformed SHA256SUMS")
@@ -85,6 +105,21 @@ def main():
         first = text.splitlines()[0]
         (duplicate / "SHA256SUMS").write_text(text + first + "\n", encoding="ascii")
         must_reject(duplicate, "duplicate SHA256SUMS entry")
+
+        incomplete = make_release(root / "incomplete")
+        sums = incomplete / "SHA256SUMS"
+        lines = sums.read_text(encoding="ascii").splitlines(keepends=True)
+        sums.write_text("".join(lines[:-1]), encoding="ascii")
+        must_reject(incomplete, "missing build.json digest")
+        sums.write_text("".join(lines).replace("\n", "\v"), encoding="ascii")
+        must_reject(incomplete, "invalid checksum separators")
+
+        ambiguous = make_release(root / "ambiguous")
+        metadata = ambiguous / "build.json"
+        text = metadata.read_text(encoding="utf-8")
+        metadata.write_text('{"commit": "' + OLD_COMMIT + '",' + text[1:], encoding="utf-8")
+        write_sums(ambiguous)
+        must_reject(ambiguous, "duplicate commit in build.json")
 
         bad_commit = make_release(root / "badcommit")
         meta = json.loads((bad_commit / "build.json").read_text(encoding="utf-8"))

@@ -1,10 +1,6 @@
-# Copy this file to .github/workflows/firewall-check.yml in this repository,
-# or adapt the commands for a checkout that vendors Moon-Fwcheck.
-# It uses the same pinned MoonBit setup as .github/workflows/stable_check.yml.
-# Pin this checkout to a reviewed full commit SHA. If you substitute release
-# binaries, verify build.json.commit and SHA256SUMS with
-# scripts/check_release_provenance.py; the historical v0.2.0 release predates
-# the lexer fixes and must not be treated as the fixed build.
+# Copy to .github/workflows/firewall-check.yml. The policy files come from the
+# triggering revision. The CLI is built from a separately reviewed commit.
+# The historical v0.2.0 attachments predate the lexer fixes.
 name: firewall-check-example
 
 on:
@@ -18,27 +14,41 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Dieci-Faust/Moon-Fwcheck
+          ref: 9731a8636c3e66c76e550934977cbfff4c2704dd
+          path: .fwcheck
+          persist-credentials: false
       - uses: moonbit-community/setup-moonbit@04293a8a813bfd4b6c2fce22701b52ae1050d100
       - name: Static analysis to SARIF
-        # The teaching policy intentionally has findings, so exit 1 is accepted
-        # here. In a real gate, remove the `test` line so findings fail the job.
+        # Only the teaching examples expect exits 1 and 4. In a real gate run
+        # each command directly, removing both the exit capture and the test.
         run: |
           mkdir -p reports
-          set +e
-          moon run cmd/main -- analyze examples/ai-order.v4 --format sarif --fail-on warning > reports/firewall.sarif
-          code=$?
-          set -e
+          git -C .fwcheck rev-parse HEAD > reports/fwcheck-commit.txt
+          code=0
+          moon run .fwcheck/cmd/main -- analyze examples/ai-order.v4 --format sarif --fail-on warning > reports/firewall.sarif || code=$?
           echo "analyze exit=$code"
-          test "$code" -eq 0 -o "$code" -eq 1
-      - name: Verify policy requirements
-        run: |
-          mkdir -p reports
-          moon run cmd/main -- verify examples/compare/after.v4 examples/verify/requirements.json > reports/verify.json
+          test "$code" -eq 1
+          test -s reports/firewall.sarif
       - name: Compare two revisions
         run: |
-          mkdir -p reports
-          moon run cmd/main -- compare examples/ai-order.v4 examples/compare/after.v4 examples/compare/packets.json > reports/compare.json
+          moon run .fwcheck/cmd/main -- compare examples/ai-order.v4 examples/compare/after.v4 examples/compare/packets.json > reports/compare.json
+      - name: Verify the original policy and keep its counterexamples
+        run: |
+          code=0
+          moon run .fwcheck/cmd/main -- verify examples/ai-order.v4 examples/verify/requirements.json > reports/verify-before.json || code=$?
+          echo "verify before exit=$code"
+          test "$code" -eq 4
+          test -s reports/verify-before.json
+      - name: Verify the revised policy
+        run: |
+          moon run .fwcheck/cmd/main -- verify examples/compare/after.v4 examples/verify/requirements.json > reports/verify.json
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: firewall-reports
           path: reports/
