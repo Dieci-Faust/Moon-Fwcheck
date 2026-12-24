@@ -4,6 +4,8 @@
 [![v0.2.0](https://img.shields.io/badge/release-v0.2.0-286bba)](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/tag/v0.2.0)
 [![Mooncakes 0.2.0](https://img.shields.io/badge/Mooncakes-0.2.0-147d70)](https://mooncakes.io/docs/Dieci-Faust/moon_fwcheck)
 
+**语言：** 简体中文 · [English](README.en.md)
+
 > **评审入口：验证与审计总览（1 页）**　[398 项测试 · 95.3% 覆盖率 · 变异锁定 · Native 约 40× 提速 · Linux 6.8 内核考证 · 跨厂商审计 · 一键复现](docs/VERIFICATION.md)
 
 **[打开在线工作台](https://dieci-faust.github.io/Moon-Fwcheck/)** · [验证总览](docs/VERIFICATION.md) · [快速开始](#快速开始) · [比较两版规则](#批量比较两版-filter-规则) · [验证策略](#验证具体包和有限范围) · [报告与退出码](#如何读追踪结果) · [库调用示例](#库调用示例) · [复现测试](#复现测试与交叉验证) · [多表追踪](#追踪入站首包的目的改写) · [路线图](ROADMAP.md#集成与独立验证)

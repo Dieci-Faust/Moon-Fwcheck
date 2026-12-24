@@ -33,6 +33,8 @@
 
 **一页验证总览**　[docs/VERIFICATION.md](docs/VERIFICATION.md) 汇总 398 项测试、95.3% Wasm 覆盖率、M7/M8b/M8c 变异锁定、Native 约 40× 提速、Linux 6.8 源码核对、跨厂商审计与一键复现命令；[README](README.md) 顶部已加入显眼入口。各项数字均引用既有记录并标明边界，未新增实测结论。
 
+**英文 README**　新增完整英文入口 [README.en.md](README.en.md)，与 [README.md](README.md) 顶部互链；功能说明、CLI 用法、输入限制、验证总览、路线图和复现命令与中文版同步。
+
 **M8b 技术验收 4/4。** `97853e7` 包含 [`verify`](docs/m8b.md) 与审计修复，`45f82845b78d6ac81c69c96db09b8a02b53f85fc` 补齐 README、M8c 设计与示例。[运行 #51](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/51297995833) 的三平台检查及 Pages 均通过，三个平台都执行了 28 份 Native 与 Wasm 报告及退出码对照。详见[修复复测](docs/m8b-retest.md)与[路线图](ROADMAP.md#m8b-开发进度)。[Issue #15](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/15) 保持开放，清单状态单独跟踪。
 
 **M8c 技术验收 4/4。** 开发版 [`518ee12`](https://github.com/Dieci-Faust/Moon-Fwcheck/commit/518ee12acb0f5450b0ba99b2dfac22da41009463) 已在 `main` 通过 Windows、macOS、Linux 和 Pages 验收，见[运行 #53](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/51349564777)。[`trace-path FILE QUERY`](docs/m8c.md) 追踪 IPv4 入站首包。先用[本机](examples/path/local.json)与[转发](examples/path/forward.json)查询重放[十行双表规则](examples/path/ingress.v4)。已完成[外审复测与修正](docs/m8c-review.md#外审复测)。[Issue #16](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/16) 已按完成关闭，四项清单均已勾选。验收范围限于离线模型。正式版 `v0.2.0` 附件仍不含此命令。
