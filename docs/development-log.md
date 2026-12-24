@@ -4,6 +4,58 @@
 
 记录日期、接手者、任务、改动理由、实际检查及结果、未验证项与下一步。提交和 Actions 只引用已核实的版本。最终提交自己的 SHA 和运行链接随交付回复提供，避免为回填自身 SHA 反复产生新提交。
 
+## 2026-12-24（UTC） · Codex 主审 · M9 三份外审处置和固定版本复验
+
+我核对 Sonnet、DeepSeek、Helium 的三份修订稿及首轮复核包，安排三名智能体分别复测报告兼容性、工具链与 MoonBit 边界。三方未报告 P0/P1，详细分歧、依据与保留项见[外审处置](m9-review.md)。旧版会接受的 13 份受损报告在新版均被拒绝，原件仍通过。候选仅提供规则文件，未发现候选能直接替换工具输出的证据。外审原件与首轮 ZIP 均保留。
+
+- **修正**　我更新[门禁脚本](../examples/github-actions/run_gate.py)、[教学模板](../examples/github-actions/firewall-check.yml)和[门禁模板](../examples/github-actions/firewall-gate.yml)，增加[固定 RC3 安装脚本](../examples/github-actions/setup-moonbit.sh)。两份归档校验通过才解包，运行前再核对 Wasm。工作流配置规则路径与静态阈值，默认 `error`。脚本核对追踪与请求、分区几何、预算和报告摘要，区分解析与输入错误，记录总状态和实际退出码。已更新中英文 README、[接入说明](m9.md)、[验证总览](VERIFICATION.md)、[失败记录](ci-failures.md)和[交接](../agent.md#m9-先做什么)。
+- **托管复验**　我仅推送四个示例工作流和脚本文件到已授权的私有演示仓库，可信提交 `9fbb8a4a546da5db4702db7ee8bd6c653b83d779`。[教学](https://github.com/Dieci-Faust/Moon-Fwcheck-M9-demo/actions/runs/51582817715)留存 `1/0/4/0`。[收窄版](https://github.com/Dieci-Faust/Moon-Fwcheck-M9-demo/actions/runs/51582822546)仅校验步骤按预期失败，批次 `0/4`，上传成功。[恢复版](https://github.com/Dieci-Faust/Moon-Fwcheck-M9-demo/actions/runs/51583033479)批次 `0/0`，使用同一工具链、Wasm 和要求。三份 ZIP 摘要与 GitHub 一致。按实际 Git 对象和固定 CLI 在 WSL 重建，八份报告逐字节一致，重放全部 30 条追踪，含 11 种不同记录。
+- **本地验证**　Windows RC1 全目标严格检查，调试与发布各通过 Wasm 405、Wasm GC 357、JS 368、Native 394 项。WSL RC2 和 RC3 的独立副本通过全目标严格检查与 Wasm 发布 405 项。三种环境均通过[十组接入回归](../scripts/check_m9.py)、27 项报告及退出码负例和两项构建负例。另复测 57 份合法 CLI 输出，包括未选中表、空步骤和两种预算。`moon info`、`moon fmt` 和接口检查通过，七份 `.mbti` 无差异。新版 `_build/m9-acceptance/M9-review-v2.zip` 的 127 份清单文件全部匹配，在独立临时目录复跑通过。未把复核包或外审稿发送到外部。
+
+按原 Git 文件字节口径，相对 `510dd4b` 新增 MoonBit 12,597 字节，Python 26,337 字节，另三种统计语言未变。工作区 MoonBit 约 66.08%（941,502 / 1,424,870），基线约 67.02%。规则解析、分区、裁决和关键测试保持在 MoonBit。主仓本地及远端仍为 `510dd4b2c1c8c556c5b3bf6670f2654f1805d622`，复查[运行 #65](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/51557553464)三平台和 Pages 均通过，仅适用于该旧提交。本轮主仓未提交或推送，未改分支保护，未发布、审计 WASI 或执行真实内核试验。主仓后续获准推送时按新提交重新验收。
+
+## 2026-12-24（UTC） · Codex MoonBit 回归 · M9 分区边界与证据复核
+
+我对照三份外审意见和已有范围测试，新增[三项命令行白盒测试](../cmd/main/m9_bounds_wbtest.mbt)，更新[交接](../agent.md#m9-先做什么)。用 16 条 UDP 多端口规则将每次追踪限制在 17 步以内，单独验证分区预算。目的端口 0 至 255 全部符合时退出 0，扩到 256 时退出 3，仅最后一个分区标记 `regionLimit`，没有虚构的裁决或追踪。我也用真实 CLI 核对这两份报告。另一组四个分区恰好覆盖八个地址与端口组合，逐一回放代表包，定位到第 8 行放行的 SSH 反例。额外放行 TCP 5432 时，SSH 要求仍获证，`FW007` 保留在报告内，`error` 与 `warning` 阈值分别退出 0 和 1。
+
+Windows 全目标严格检查及默认 Wasm 405 项通过。新增三项在 Windows Wasm 和 Native 的调试与发布模式、WSL RC2 独立副本的 Wasm 发布模式均通过。Windows 临时副本中逐项改错分区上限（255 和 257）、未裁决原因、来源上界、端口上界、代表地址、反例索引与告警阈值，Wasm 发布版八项均触发指定断言，前后正常对照各通过三项。执行 `moon info`、`moon fmt` 后七份接口未变。本次未修改业务实现或运行托管工作流。
+
+## 2026-12-24（UTC） · Codex 主审 · M9 接入、正反评审与托管验收
+
+我从主仓 `510dd4b2c1c8c556c5b3bf6670f2654f1805d622` 和已有文档改动接手，安排三名同平台智能体分别负责 MoonBit 回归、正向接入和反方审查。我实现[候选门禁](../examples/github-actions/firewall-gate.yml)与[运行脚本](../examples/github-actions/run_gate.py)，修正[教学模板](../examples/github-actions/firewall-check.yml)，并在[主仓 Linux 检查](../.github/workflows/stable_check.yml)增加临时 Git 仓库回归。已同步中英文 README、路线图、[M9 验收](m9.md#托管验收记录)、[验证总览](VERIFICATION.md)、[预期阻断记录](ci-failures.md)与[交接](../agent.md#m9-先做什么)。
+
+- **评审与修正**　正向验收发现接入仓库旧文件会混入工件，要求文件缺失时还会中断另一批。我改用独立输出目录，分别记录两批结果和错误。反方发现只有汇总、丢失追踪或反例的报告仍可被初稿接受。我补入证据、汇总与退出码一致性检查，保留预算耗尽时允许的空追踪。复审用四份托管报告测试了 30 次删改或错误退出码，全部被拒绝。
+- **托管验收**　仅按本轮授权创建独立私有演示仓库，推送合成示例及相关工作流和脚本。可信提交 `2a763151b787f45102f57480386cedd884c9fb97` 的[教学运行](https://github.com/Dieci-Faust/Moon-Fwcheck-M9-demo/actions/runs/51574308612)通过。[收窄版](https://github.com/Dieci-Faust/Moon-Fwcheck-M9-demo/actions/runs/51574329569)即使放宽其自身要求，仍被可信要求拦截。已核对工件摘要，按固定工具提交重放第 3 行默认 DROP，完整追踪一致。[修复版](https://github.com/Dieci-Faust/Moon-Fwcheck-M9-demo/actions/runs/51574510606)通过，两个工具构建的 Wasm 及两批要求摘要一致。上述链接仅限有权限的用户。
+- **本地复核**　Windows RC1 全目标严格检查、调试和发布测试均通过，每种模式下 Wasm 402、Wasm GC 357、JS 368、Native 391 项。WSL RC2 独立副本的全目标严格检查与 Wasm 发布 402 项通过。两端均通过八组接入回归和受损证据负例。另在 Windows 核对模拟超时、符号链接、缺失路径和字节上限，通过源码调用方及发布溯源负例。已将合成输入、原始工件与正反评审说明整理为本地独立复核包，解压后复跑通过。未提交给其他厂商。
+
+- **兼容性**　Windows 复测 M8b 变异判定单测 11 项、M8b 变异 14 项和 M8c 变异 18 项全部通过，M8c 前后正常对照各 69 项。`moon info` 和 `moon fmt` 后七份生成接口未变。核对本地链接及三个工作流的 YAML。主仓现有 [Actions #65](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/51557553464) 的三平台和 Pages 均成功，该运行仅覆盖接手前的 `510dd4b`。
+
+按 Git 文件字节估算，相对 `510dd4b`，MoonBit 增加 6,859 字节，Python 构建、报告核对与进程回归增加 15,635 字节，另三种统计语言未变。MoonBit 约 66.44%（935,764 / 1,408,430），此前约 67.02%。规则分析和裁决继续由 MoonBit 实现，保留独立对照及全部测试。主仓未提交或推送，未在主仓启用接入模板、自动 PR 保护、发布或执行内核试验。主仓下次获准推送时按新 SHA 复核三平台与 Pages。
+
+## 2026-12-24（UTC） · Codex MoonBit 回归 · M9 命令行正向与反向验证
+
+我在 [M9 白盒测试](../cmd/main/m9_wbtest.mbt)中加入四项回归并更新[交接](../agent.md#m9-先做什么)。测试自带精简输入，兼容 M8b 和 M8c 变异脚本只复制源码的临时目录。空行使三条 SARIF 主位置和两条关联位置同步后移，URI 保持不变，双网桥的同类诊断各保留一条。收窄 SSH 来源后逐个核对四包对比与裁决，首条范围反例在第 3 行默认 DROP，完整追踪与单包回放一致。恢复规则后具体包和范围要求均通过。
+
+Windows 全目标严格检查和默认 Wasm 402 项通过，新增四项在 Wasm、Native 的调试与发布模式分别通过。另在独立临时源码副本中逐项注入关联行号未移动、关联 URI 错误、遗漏第二条网桥诊断、逐包分类错误、反例序号缺失、回放步骤缺失和修复后误阻断，Wasm 发布模式下七项均在指定测试失败，前后正常对照各通过四项。执行 `moon info`、`moon fmt`，七份生成接口无差异。WSL Ubuntu 24.04 RC2 的独立副本通过四项 Wasm 发布测试，该环境未找到 Native 需要的 C 编译器。
+
+我另加[接入仓库回归](../scripts/check_m9.py)，用真实示例创建只含合成提交的临时 Git 仓库，分别在 Windows RC1 和 WSL RC2 上通过七种候选变更与一组空要求输入。各对照 15 份完整 JSON 和一次仅含 stderr 的错误，核对命令退出码、提交号及摘要。候选自带的放宽要求单独运行可使三项都获证，门禁仍使用可信版本，发现第 1 条违反并退出失败。独立枚举 16 个范围组合，按代表包回放后再验收修复。另在 WSL 临时副本逐一改用候选要求、允许任一批通过、丢掉 stderr，三次都由对应断言检出，恢复后八组通过。未改 CLI 实现，未执行托管环境验收。
+
+## 2026-12-24（UTC） · Codex · M9 方向评审与门禁反例复现
+
+我核对本地与远端 `main` 均为 `510dd4b2c1c8c556c5b3bf6670f2654f1805d622`，保留接手时已有的交接和日志改动。我请一名独立智能体只读反驳初稿，随后在 Windows 临时目录用教学模板固定的 `9731a8636c3e66c76e550934977cbfff4c2704dd` 工具、`510dd4b` 的示例复核。重复 HTTPS 放行规则时，四包符合但 `warning` 阈值会因 `FW002` 阻断。新增跳往未定义链的 UDP 规则时，默认阈值会漏过 `FW005`。因此[提案](m9.md#建议的开发顺序)改为单独检查候选规则，建议门禁使用 `verify --fail-on error`。同步更新[交接](../agent.md#m9-先做什么)、[路线图](../ROADMAP.md#集成与独立验证)、中英文 README 和教学模板注释，核实工作流执行内容未变。
+
+我复跑教学命令得到 1、0、4、0。空行使三条 SARIF 主位置移到 7、8、9，两处关联位置移到 7，双网桥的两条 `FW008` 分别保留在 14、17 行。[判定表](m9.md#候选规则如何判定)七组输入的两批退出码均符合预期。将 C 第 8 行收窄至 `192.0.2.10/32` 时，静态无发现、四包对比全部相同且四项符合，范围第 1 项却违反。我逐条执行文档命令，重放得到第 3 行默认 DROP，追踪与范围反例完整一致。恢复 C 后四项符合、三项获证。另测未闭合的 NAT 表导致两批退出 2，空要求数组退出 2 且 stdout 为空。
+
+本轮仅改文档和注释。全目标严格检查、默认 Wasm 测试 398 项、独立源码调用方及本地链接检查通过。执行 `moon info` 和 `moon fmt` 后七份接口及 MoonBit 源码无差异，根接口与 `a91052c` 一致。未实现门禁、触发托管工作流、执行内核试验、推送或发版。下一步先下载并核对托管教学报告，再独立验收候选规则被阻断和修复后的两次运行。
+
+## 2026-12-24（UTC） · Codex · 整理接手入口与 M9 验收步骤
+
+我将[接手状态](../agent.md#接手状态)、首次检查、代码入口和[按改动选检查](../agent.md#按改动选检查)前移，分开当前开发与历史恢复。复核远端 `main` 的 `510dd4b2c1c8c556c5b3bf6670f2654f1805d622` 和 [Actions #65](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/51557553464)，三平台及 Pages 均成功。线上 HTML 的 SHA-256 与此前同一提交的 WSL RC3 构建记录一致。核实 [#15](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/15) 与 [#16](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/16) 均已按完成关闭，各四项已勾选，移除了过时的开放状态和跟踪提醒。
+
+我在 Windows 临时目录用[四包模板](../examples/github-actions/firewall-check.yml)指定的 `9731a86` 工具与 `510dd4b` 输入复跑四条命令，依次退出 1、0、4、0。核对了 SARIF 相对路径与第 6–8 行、两项裁决变化、原版第 1 和第 3 项违反以及修改版四项符合。下一步是[在托管环境核实上传的报告](../agent.md#m9-先做什么)。本轮未启用示例工作流、修改 Issue、发版或执行内核试验。
+
+仅改交接和日志。全目标严格检查、默认 Wasm 398 项测试和发布溯源测试通过。执行 `moon info`、`moon fmt` 后七份接口未变，根接口与 `a91052c` 一致。已检查交接页内的相对链接及其他文档指向交接页的锚点。
+
 ## 2026-12-24（UTC） · Codex · 核验全绿提交并清理 Actions 记录
 
 我逐项核对了 `main` 上 `5a34eb892b5e7cd69573948ac8b649e81a3fa1a3` 的[运行 #64](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/51556081029)，Windows、macOS、Linux 和 Pages 均成功。Windows 从该提交重建的 HTML 通过离线浏览器测试，WSL RC3 依次重建 `v0.1.0`、`v0.2.0` 和该提交，产物校验均通过。线上 HTML 返回 200 并包含双版诊断。

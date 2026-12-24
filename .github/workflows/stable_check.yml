@@ -93,6 +93,10 @@ jobs:
       - name: Verify packet and range expectations on Native and Wasm
         run: python scripts/check_m8b.py --target native --release
 
+      - name: Replay the M9 gate in a temporary Git repository
+        if: runner.os == 'Linux'
+        run: python3 scripts/check_m9.py
+
       - name: Replay inbound paths on Native and Wasm
         run: python scripts/check_m8c.py --target native --release
 

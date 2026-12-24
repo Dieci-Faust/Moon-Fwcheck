@@ -2,6 +2,12 @@
 
 按日期倒序记录。每次写明提交、失败步骤、影响、排查依据和修复验证。月赛交付前按 [agent.md](../agent.md) 核对最终提交。
 
+## 2026-12-24 · M9 独立接入仓库的预期阻断
+
+外审修正后，私有演示仓库可信提交 `9fbb8a4` 使用固定 RC3 和相同候选重跑。[运行 51582822546](https://github.com/Dieci-Faust/Moon-Fwcheck-M9-demo/actions/runs/51582822546) 仅 `Verify packets and ranges` 步骤按预期失败。两批退出 `0/4`，门禁 `blocked/1`，上传成功。下载并核对工件摘要后重放，反例追踪完整一致。[运行 51583033479](https://github.com/Dieci-Faust/Moon-Fwcheck-M9-demo/actions/runs/51583033479) 验证修复版，退出 `0/0`，门禁 `passed/0`。两次使用同一份受审要求及相同的 Wasm。
+
+私有演示仓库的候选 `20ca7a8` 收窄了 SSH 来源，并把自身副本的要求改为 DROP。运行 `51574329569` 在 `Verify packets and ranges` 步骤按预期失败，两批分别退出 0 和 4。上传成功，下载的范围反例重放至第 3 行默认 DROP。恢复示例的候选 `8c7dcf2` 在同一工作流与要求下通过运行 `51574510606`。这组负例独立于主仓月赛检查，详见[完整提交与验收结果](m9.md#托管验收记录)。
+
 ## 2026-12-24 · 旧标签重建复验通过
 
 原运行编号 `51554401309` 已删除。[`07b66a3`](https://github.com/Dieci-Faust/Moon-Fwcheck/commit/07b66a3157dffa0846fffe62a52414cedf08b580) 处理了 MoonBit RC3 重建 `v0.1.0` 时新增的 `pub_struct_all_private` 告警，详见[适用范围与复现步骤](release.md#从标签构建)。[`5a34eb8` 的运行 #64](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/51556081029) 已通过三平台检查及 Pages 部署。

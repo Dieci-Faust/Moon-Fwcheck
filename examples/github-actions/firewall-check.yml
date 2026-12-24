@@ -1,6 +1,5 @@
-# Copy to .github/workflows/firewall-check.yml. The policy files come from the
-# triggering revision. The CLI is built from a separately reviewed commit.
-# The historical v0.2.0 attachments predate the lexer fixes.
+# Copy to .github/workflows/firewall-check.yml in a trusted example repository.
+# The teaching inputs come from the selected revision. Keep the gate separate.
 name: firewall-check-example
 
 on:
@@ -12,43 +11,60 @@ permissions:
 jobs:
   check:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      TOOL_SHA: 9731a8636c3e66c76e550934977cbfff4c2704dd
+      WASM_SHA256: 49264a1798e1f204f58227b4946875edeec7d3ac4c7300418074a83679212afb
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           repository: Dieci-Faust/Moon-Fwcheck
-          ref: 9731a8636c3e66c76e550934977cbfff4c2704dd
+          ref: ${{ env.TOOL_SHA }}
           path: .fwcheck
           persist-credentials: false
-      - uses: moonbit-community/setup-moonbit@04293a8a813bfd4b6c2fce22701b52ae1050d100
-      - name: Static analysis to SARIF
-        # Only the teaching examples expect exits 1 and 4. In a real gate run
-        # each command directly, removing both the exit capture and the test.
+      - name: Install the reviewed MoonBit SDK and core
+        run: bash examples/github-actions/setup-moonbit.sh
+      - name: Collect four reports, including the expected warning and violations
+        shell: bash
         run: |
-          mkdir -p reports
-          git -C .fwcheck rev-parse HEAD > reports/fwcheck-commit.txt
-          code=0
-          moon run .fwcheck/cmd/main -- analyze examples/ai-order.v4 --format sarif --fail-on warning > reports/firewall.sarif || code=$?
-          echo "analyze exit=$code"
-          test "$code" -eq 1
-          test -s reports/firewall.sarif
-      - name: Compare two revisions
-        run: |
-          moon run .fwcheck/cmd/main -- compare examples/ai-order.v4 examples/compare/after.v4 examples/compare/packets.json > reports/compare.json
-      - name: Verify the original policy and keep its counterexamples
-        run: |
-          code=0
-          moon run .fwcheck/cmd/main -- verify examples/ai-order.v4 examples/verify/requirements.json > reports/verify-before.json || code=$?
-          echo "verify before exit=$code"
-          test "$code" -eq 4
-          test -s reports/verify-before.json
-      - name: Verify the revised policy
-        run: |
-          moon run .fwcheck/cmd/main -- verify examples/compare/after.v4 examples/verify/requirements.json > reports/verify.json
-      - uses: actions/upload-artifact@v4
+          set -euo pipefail
+          out="$RUNNER_TEMP/firewall-reports"
+          mkdir "$out"
+          git -C .fwcheck rev-parse HEAD > "$out/fwcheck-commit.txt"
+          test "$(cat "$out/fwcheck-commit.txt")" = "$TOOL_SHA"
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          (cd .fwcheck && moon build cmd/main --target wasm --release)
+          wasm=.fwcheck/_build/wasm/release/build/cmd/main/main.wasm
+          {
+            echo "source $GITHUB_SHA"
+            moon version --all
+            sha256sum "$wasm" examples/ai-order.v4 examples/compare/after.v4 \
+              examples/compare/packets.json examples/verify/requirements.json
+          } > "$out/provenance.txt"
+          echo "$WASM_SHA256  $wasm" | sha256sum -c -
+
+          check_report() {
+            local expected=$1 name=$2 code=0
+            shift 2
+            moonrun "$wasm" -- "$@" > "$out/$name.stdout" || code=$?
+            printf '%s\t%s\n' "$name" "$code" >> "$out/exits.tsv"
+            echo "$name exit=$code (expected $expected)"
+            python3 -I -m json.tool "$out/$name.stdout" > /dev/null
+            mv "$out/$name.stdout" "$out/$name"
+            test "$code" -eq "$expected"
+          }
+
+          check_report 1 firewall.sarif analyze examples/ai-order.v4 --format sarif --fail-on warning
+          check_report 0 compare.json compare examples/ai-order.v4 examples/compare/after.v4 examples/compare/packets.json
+          check_report 4 verify-before.json verify examples/ai-order.v4 examples/verify/requirements.json
+          check_report 0 verify.json verify examples/compare/after.v4 examples/verify/requirements.json
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         if: always()
         with:
           name: firewall-reports
-          path: reports/
+          path: ${{ runner.temp }}/firewall-reports/
+          if-no-files-found: error
+          retention-days: 7

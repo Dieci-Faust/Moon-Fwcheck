@@ -1,0 +1,63 @@
+# Keep this workflow, both scripts and both requirement files on the reviewed
+# default branch. Only the policy blob comes from the selected candidate.
+name: firewall-gate
+run-name: Verify candidate ${{ inputs.candidate_sha }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      candidate_sha:
+        description: Full 40-character commit SHA reachable in this repository
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      CANDIDATE: ${{ inputs.candidate_sha }}
+      POLICY: examples/compare/after.v4
+      FAIL_ON: error
+      TOOL_SHA: 9731a8636c3e66c76e550934977cbfff4c2704dd
+      WASM_SHA256: 49264a1798e1f204f58227b4946875edeec7d3ac4c7300418074a83679212afb
+    steps:
+      - name: Require a reviewed workflow and a full candidate SHA
+        shell: bash
+        env:
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          [[ "$GITHUB_REF" == "refs/heads/$DEFAULT_BRANCH" ]]
+          [[ "$CANDIDATE" =~ ^[0-9a-f]{40}$ ]]
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.sha }}
+          path: trusted
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          repository: Dieci-Faust/Moon-Fwcheck
+          ref: ${{ env.TOOL_SHA }}
+          path: tool
+          persist-credentials: false
+      - name: Install the reviewed MoonBit SDK and core
+        run: bash trusted/examples/github-actions/setup-moonbit.sh
+      - name: Verify packets and ranges
+        shell: bash
+        run: |
+          test "$(git -C trusted rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git -C tool rev-parse HEAD)" = "$TOOL_SHA"
+          python3 -I trusted/examples/github-actions/run_gate.py "$CANDIDATE" \
+            --policy "$POLICY" --fail-on "$FAIL_ON" --expected-wasm "$WASM_SHA256" \
+            --tool tool --out "$RUNNER_TEMP/firewall-gate"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: always()
+        with:
+          name: firewall-gate
+          path: ${{ runner.temp }}/firewall-gate/
+          if-no-files-found: error
+          retention-days: 7

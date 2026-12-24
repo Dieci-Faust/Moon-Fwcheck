@@ -9,6 +9,7 @@
 | 评审关注点 | 已记录结果 | 口径与边界 | 原始证据 |
 |---|---|---|---|
 | 自动测试 | `moon test` **398 项**通过；同轮 Wasm GC 357、JS 368、Native 387 项 | 默认 Wasm 计数；调试与发布版均在 Windows、macOS、Linux CI 执行。覆盖双栈解析、`FW001`–`FW008`、追踪、对比、验证和入站路径 | [开发日志](development-log.md)、[CI 工作流](../.github/workflows/stable_check.yml) |
+| M9 接入验收 | Windows 调试与发布各通过 Wasm 405、Wasm GC 357、JS 368、Native 394 项。私有接入仓库用固定 RC3 构建，手动阻断合成回归，重放反例并复验修复 | 2026-12-24 共新增 7 项命令行测试。Windows RC1 与 WSL RC2、RC3 通过 10 组接入回归、27 项报告及退出码负例、2 项构建负例 | [验收记录](m9.md#托管验收记录)、[外审处置](m9-review.md)、[回放](../cmd/main/m9_wbtest.mbt)、[边界](../cmd/main/m9_bounds_wbtest.mbt)、[进程对照](../scripts/check_m9.py) |
 | 代码覆盖率 | **5,597 / 5,873 = 95.3%** | Wasm 默认测试，在仓库外隔离副本测得；只统计 MoonBit，外部 Python、Node 和浏览器检查不计入 | [开发日志 M8c 复检](development-log.md)、[M8c 验收](m8c.md#m8c4-独立验收) |
 | 变异锁定 | M7 **136/136**（MoonBit 126 + Web 10）；M8b 14 项定向 + 44 项额外；M8c **18/18** | 每项只改一处，必须由指定断言检出；编译失败、超时或其他失败不算检出，变异前后各跑正常对照 | [ADR 001](adr-001-architecture-split.md#变异测试)、[M8b 复测](m8b-retest.md)、[M8c 验收](m8c.md#m8c4-独立验收) |
 | 性能 | Native 库内 `sport-mix` 5,000 条：815.125 → 20.604 ms（**约 40×**）；`fixed-src` 约 19× | M6 → `399d389` 同机三版本；预热 3 轮、计时 9 轮，报告逐字节一致。**只代表该受测分布**，部分分布会退化 | [M7 审查](../benchmarks/m7/review.md#三版本复测)、[原始数据](../benchmarks/m7/measurements/review/native.json) |
@@ -35,6 +36,7 @@ python3 scripts/check_m8a.py --target native --release
 python3 scripts/check_m8b.py --target native --release
 python3 scripts/check_m8c.py --target native --release
 python3 scripts/check_m8c_mutations.py
+python3 scripts/check_m9.py
 python3 benchmarks/m7/check_mutations.py
 python3 benchmarks/m7/check_extra_mutations.py
 python3 benchmarks/m7/check_measurements.py

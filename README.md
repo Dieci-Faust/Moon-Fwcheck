@@ -184,7 +184,7 @@ moon run cmd/main -- trace examples/docker-bridges.v4 --chain FORWARD --in-iface
 
 ### 自动化与 AI 代理
 
-[GitHub Actions 示例](examples/github-actions/firewall-check.yml)用上面的四个包演示如何检查一次规则变更。将文件复制到本仓库的 `.github/workflows/firewall-check.yml`，合入默认分支后即可在 Actions 中手动运行。工作流固定 CLI 的[源码提交](https://github.com/Dieci-Faust/Moon-Fwcheck/commit/9731a8636c3e66c76e550934977cbfff4c2704dd)，规则和测试包取自你选择的分支或标签。
+[GitHub Actions 示例](examples/github-actions/firewall-check.yml)用上面的四个包演示如何检查一次规则变更。将文件复制到 `.github/workflows/firewall-check.yml`，按原路径保留[安装脚本](examples/github-actions/setup-moonbit.sh)和示例输入。合入默认分支后，从可信版本手动运行。工作流固定 CLI 的[源码提交](https://github.com/Dieci-Faust/Moon-Fwcheck/commit/9731a8636c3e66c76e550934977cbfff4c2704dd)，校验工具链、核心库及 Wasm 的 SHA-256。脚本和示例输入取自你选择的分支或标签。
 
 | 检查 | 预期退出码 | 在 `firewall-reports` 中查看 |
 |---|---:|---|
@@ -193,7 +193,9 @@ moon run cmd/main -- trace examples/docker-bridges.v4 --chain FORWARD --in-iface
 | `verify` 原规则 | `4` | `verify-before.json` 中第 1、3 项违反要求 |
 | `verify` 修改后规则 | `0` | `verify.json` 中 `summary.satisfied` 为 4 |
 
-示例会保存 `fwcheck-commit.txt`，步骤失败时也会尝试上传已有报告。教学规则故意触发 `1` 和 `4`。用于实际门禁时，请按 [M9 说明](docs/m9.md#先验证使用者能否读对报告)移除对这两个预期退出码的特殊处理。
+`fwcheck-commit.txt` 记录 CLI 版本，`provenance.txt` 记录输入提交、编译环境与文件摘要，`exits.tsv` 记录各命令的实际退出码。原版故意触发 `1` 和 `4`，直接移除预期退出码处理会在检查修改版前停下。步骤失败时仍尝试上传已有报告。
+
+**要检查候选提交，请使用[独立门禁](examples/github-actions/firewall-gate.yml)。** 按[接入说明](docs/m9.md#接入候选规则门禁)部署工作流、安装脚本、[运行脚本](examples/github-actions/run_gate.py)与两份要求，从默认分支手动输入候选提交的完整 SHA。门禁只读取候选规则，分别验证具体包和范围。即使四包对比全部相同，也能拦住[收窄 SSH 来源的变更](docs/m9.md#四个包都通过时还会漏掉什么)。默认 `FAIL_ON: error` 允许单独的 `FW007` 警告通过。要阻断警告，请在受审工作流中改用 `warning`。运行结果关联工作流提交，核对 `gate.json` 确认候选 SHA。此操作不会自动保护 PR。
 
 脚本或代理应分别读取标准输出中的报告、标准错误和[退出码](#如何读追踪结果)。`compare` 返回 `0` 时仍可能有裁决变化。要让策略违反使检查失败，请使用 `verify`。每次调用至多一份输入可用 `-` 从标准输入读取。字段定义见[比较报告](docs/m8a.md)、[验证报告](docs/m8b.md)和[桥接协议](web/README.md#桥接协议)。
 
@@ -350,7 +352,7 @@ python3 benchmarks/m7/check_web_mutations.py
 | M8a、M8a.1 · v0.2.0 | [批量对比](docs/m8a.md)支持双侧回放、首次差异定位、JSON 和 SARIF 导出。M8a.1 修复了高亮错位，降低了大报告的内存占用。[验收脚本](scripts/check_m8a.py)覆盖 18 组双版输入（含 7 组词法对照） |
 | [M8b · Issue #15](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/15) · v0.2.0 | [单表策略验证](docs/m8b.md)支持具体包和有限范围。Windows 和 WSL 的 Native 与 Wasm 对照了 [28 份报告及退出码](docs/m8b-retest.md)。M8b 主线提交 `45f8284` 通过[三平台检查及 Pages 部署](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/51297995833) |
 | [M8c · Issue #16](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/16) · 开发版，4/4 | [入站首包的多表追踪](docs/m8c.md)按给定路由离线模拟 DNAT 和过滤，不读取主机路由。[`518ee12` 三平台和 Pages 验收通过](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/51349564777) |
-| [M9 · 进行中](docs/m9.md) | [四包 CI 示例](examples/github-actions/firewall-check.yml)已提供，命令已在本地复核。示例尚未在托管环境验收，另三例可选内核试验尚未执行 |
+| [M9 · CI 主线已验收](docs/m9.md#托管验收记录) | 独立接入仓库已验证教学报告、候选规则阻断、失败反例回放和修复后通过。可运行 [`python3 scripts/check_m9.py`](scripts/check_m9.py) 复测。三例可选内核试验尚未执行 |
 | [M10 · 规划中](ROADMAP.md#集成与独立验证) | 用独立留出样本扩大评测，分别报告可判定比例、已判定结果的正确率和无法核对的原因 |
 
 **版本与后续方向**　`v0.2.0` 不含 `trace-path`。nftables 与 Kubernetes NetworkPolicy 仍是独立 MoonBit 项目的候选方向，见[路线图](ROADMAP.md)和[生态边界与外部参考](docs/ecosystem.md)。

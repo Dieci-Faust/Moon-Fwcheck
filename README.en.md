@@ -184,7 +184,7 @@ Exit codes are evaluated from top to bottom. When using `trace` to check a “mu
 
 ### Automation and AI agents
 
-The [GitHub Actions example](examples/github-actions/firewall-check.yml) checks a policy change using the four packets above. Copy the file to `.github/workflows/firewall-check.yml` in this repository. Once it is on the default branch, run it manually from Actions. The workflow pins the [CLI source commit](https://github.com/Dieci-Faust/Moon-Fwcheck/commit/9731a8636c3e66c76e550934977cbfff4c2704dd) and reads rules and test inputs from the branch or tag you select.
+The [GitHub Actions example](examples/github-actions/firewall-check.yml) checks a policy change using the four packets above. Copy the file to `.github/workflows/firewall-check.yml` and keep the [installer](examples/github-actions/setup-moonbit.sh) and example inputs at their original paths. Once the workflow is on the default branch, run it manually from a trusted revision. It pins the [CLI source commit](https://github.com/Dieci-Faust/Moon-Fwcheck/commit/9731a8636c3e66c76e550934977cbfff4c2704dd) and checks SHA-256 digests for the SDK, core library and Wasm binary. The installer and example inputs come from the selected branch or tag.
 
 | Check | Expected exit | What to look for in `firewall-reports` |
 |---|---:|---|
@@ -193,7 +193,9 @@ The [GitHub Actions example](examples/github-actions/firewall-check.yml) checks 
 | `verify` the original policy | `4` | Requirements 1 and 3 fail in `verify-before.json` |
 | `verify` the revised policy | `0` | `verify.json` reports `summary.satisfied` of 4 |
 
-The example records the CLI revision in `fwcheck-commit.txt` and attempts to upload available reports even if a step fails. The teaching policy deliberately triggers exits `1` and `4`. For a production gate, remove the special handling of these two exit codes as described in the [M9 notes](docs/m9.md#先验证使用者能否读对报告).
+The artifact includes the CLI revision in `fwcheck-commit.txt`, the input revision, toolchain and file digests in `provenance.txt`, and actual exit codes in `exits.tsv`. The workflow attempts to upload available reports even if a step fails. The original policy deliberately triggers exits `1` and `4`. Removing the exit checks would stop the workflow before it tests the revision.
+
+**Use the [separate gate](examples/github-actions/firewall-gate.yml) to check a candidate commit.** Copy it to `.github/workflows/firewall-gate.yml` on the reviewed default branch. Keep the installer, [runner](examples/github-actions/run_gate.py), [packet requirements](examples/verify/requirements.json), and [ranges](examples/verify/ranges.json) at their original paths. Run it from that branch with the full candidate SHA. Only `examples/compare/after.v4` comes from the candidate. The range check catches [an SSH regression](docs/m9.md#四个包都通过时还会漏掉什么) even when all four packet comparisons are identical. With `FAIL_ON: error`, an isolated `FW007` warning passes. Set `FAIL_ON` to `warning` in the reviewed workflow to block warnings too. The run belongs to the workflow commit. Check `candidateCommit` in `gate.json`. This manual check does not enforce PR protection.
 
 Scripts and agents should read the report on stdout, errors on stderr, and the [exit code](#how-to-read-trace-results) separately. A `compare` exit of `0` can still mean verdicts changed. Use `verify` to fail a check on policy violations. Each invocation can read one input from stdin using `-`. See the [comparison report](docs/m8a.md), [verification report](docs/m8b.md), and [bridge protocol](web/README.md#桥接协议).
 
@@ -350,7 +352,7 @@ python3 benchmarks/m7/check_web_mutations.py
 | M8a, M8a.1 · v0.2.0 | [Two-revision comparison](docs/m8a.md) supports two-sided replay, first-difference positioning, and JSON/SARIF export. M8a.1 fixed highlight misalignment and reduced memory use for large reports. [Acceptance scripts](scripts/check_m8a.py) cover 18 two-revision inputs, including 7 lexer cases |
 | [M8b · Issue #15](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/15) · v0.2.0 | [Single-table policy verification](docs/m8b.md) supports concrete packets and bounded ranges. Native and Wasm on Windows and WSL matched on [28 reports and exit codes](docs/m8b-retest.md). M8b mainline commit `45f8284` passed [three-platform checks and Pages](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/51297995833) |
 | [M8c · Issue #16](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/16) · Development build, 4/4 | [Multi-table inbound first-packet tracing](docs/m8c.md) simulates DNAT and filtering offline along a supplied route without reading host routing. [`518ee12` passed three-platform and Pages acceptance](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/51349564777) |
-| [M9 · In progress](docs/m9.md) | The [four-packet workflow](examples/github-actions/firewall-check.yml) is available. Its commands have been tested locally. The hosted example and the three optional kernel trials remain untested |
+| [M9 · CI verified](docs/m9.md#托管验收记录) | A separate repository hosted the demonstration, blocked a regression, retained a replayable counterexample and passed the fix. Run [`python3 scripts/check_m9.py`](scripts/check_m9.py) locally. The three optional kernel trials remain untested |
 | [M10 · Planned](ROADMAP.md#集成与独立验证) | Expand evaluation with an independent held-out sample and report decidable rate, accuracy among decided results, and reasons for unverifiable cases separately |
 
 **Versions and next directions**　`v0.2.0` does not include `trace-path`. nftables and Kubernetes NetworkPolicy remain candidate directions for independent MoonBit projects; see the [roadmap](ROADMAP.md) and [ecosystem boundaries and external references](docs/ecosystem.md).
