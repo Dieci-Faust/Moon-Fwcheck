@@ -4,6 +4,14 @@
 
 记录日期、接手者、任务、改动理由、实际检查及结果、未验证项与下一步。提交和 Actions 只引用已核实的版本。最终提交自己的 SHA 和运行链接随交付回复提供，避免为回填自身 SHA 反复产生新提交。
 
+## 2026-12-24（UTC） · Codex · 修正旧标签在 MoonBit RC3 下的构建
+
+中英文 README 与复审修正已随 `61921df` 推送。Windows 上我从该 SHA 重建发布目录，核对元数据、清单及 HTML，并用 Chrome 跑通离线测试。[运行 #63](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/51554401309) 的 Linux 发布检查失败，Pages 跳过。我与只读复核者分别在 WSL 复现了旧版根包的三处编译告警。具体依据及兼容范围见 [CI 失败日志](ci-failures.md)。
+
+我在 [`07b66a3`](https://github.com/Dieci-Faust/Moon-Fwcheck/commit/07b66a3157dffa0846fffe62a52414cedf08b580) 补入构建兼容、范围回归及[发布说明](release.md#从标签构建)。从该提交的干净副本复测，Windows RC1 通过 `v0.1.0` 和 `HEAD`，WSL RC2 通过 `v0.1.0`，WSL RC3 通过两个历史标签和 `HEAD`。均复核了产物的版本、提交、清单及告警设置。未覆盖现有标签目录。
+
+Windows 全目标严格检查、独立源码调用方、JS 与 Wasm 对照均通过，调试和发布各通过 Wasm 398、Wasm GC 357、JS 368、Native 387 项。执行 `moon info` 和 `moon fmt` 后七份生成接口无变化。相对 `61921df`，Python 增加 1,644 字节，其他统计语言未变，MoonBit 为 928,905 / 1,385,936 字节，约 67.02%。未改历史附件或发布新版本。修复与交接一起推送，按最终 SHA 复核三平台及 Pages。
+
 ## 2026-12-24（UTC） · Codex · 更新中英文 README 并提交复审修正
 
 维护者授权提交和推送，并要求更新 README。我核对了本地与远端 `main` 的起点 `4d1388e062c9daf92a9ad22f61ee2fab87532b88`，将下方复审修正与[中文](../README.md)、[英文](../README.en.md)说明一起交付。两版都将版本差异放在下载入口旁，补充[实测截图](images/compare-diagnostics.png)、双版输入与输出限制、路径前提、[四包 CI 示例](../examples/github-actions/firewall-check.yml)的退出码和报告文件。已同步[交接](../agent.md)。[M9](m9.md)示例仍为手动使用的模板，单独跟踪托管验收。
