@@ -35,7 +35,7 @@
 
 **英文 README**　新增完整英文入口 [README.en.md](README.en.md)，与 [README.md](README.md) 顶部互链；功能说明、CLI 用法、输入限制、验证总览、路线图和复现命令与中文版同步。
 
-**架构与技术贡献材料**　新增 [架构与关键不变式](docs/ARCHITECTURE.md)（数据流、模块职责、关键不变式）与 [技术贡献与攻关](docs/CONTRIBUTIONS.md)（五项攻关的取舍与证据）；README 顶部把“内核考证/跨厂商审计”改为“源码核对（未加载内核）/外部审计摘要”，[VERIFICATION](docs/VERIFICATION.md) 标明数字对应的代码状态。删除低增量记录 `docs/security-learning-notes.md` 与 `docs/ui-exploration.md` 并同步清理引用；新增 [GitHub Actions 示例](examples/github-actions/firewall-check.yml) 与自动化/AI 代理说明。
+**架构与技术贡献材料**　新增 [架构与关键不变式](docs/ARCHITECTURE.md)（数据流、模块职责、关键不变式）与 [技术贡献与攻关](docs/CONTRIBUTIONS.md)（五项攻关的取舍与证据）；README 顶部把“内核考证/跨厂商审计”改为“源码核对（未加载内核）/外部审计摘要”，[VERIFICATION](docs/VERIFICATION.md) 标明数字对应的代码状态。删除低增量记录 `docs/security-learning-notes.md` 与 `docs/ui-exploration.md` 并同步清理引用；新增 [GitHub Actions 示例](examples/github-actions/firewall-check.yml) 与自动化/AI 代理说明。另已校正 [技术贡献与攻关](docs/CONTRIBUTIONS.md) 第 2 节的审计链接，改指 [M5 审计](docs/m5-audit.md) 与 [2026-12-21 功能与回归审计](docs/audit-86319e1.md)。
 
 **M8b 技术验收 4/4。** `97853e7` 包含 [`verify`](docs/m8b.md) 与审计修复，`45f82845b78d6ac81c69c96db09b8a02b53f85fc` 补齐 README、M8c 设计与示例。[运行 #51](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/51297995833) 的三平台检查及 Pages 均通过，三个平台都执行了 28 份 Native 与 Wasm 报告及退出码对照。详见[修复复测](docs/m8b-retest.md)与[路线图](ROADMAP.md#m8b-开发进度)。[Issue #15](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/15) 保持开放，清单状态单独跟踪。
 
