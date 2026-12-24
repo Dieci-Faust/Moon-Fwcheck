@@ -1,0 +1,40 @@
+# Copy this file to .github/workflows/firewall-check.yml in this repository,
+# or adapt the commands for a checkout that vendors Moon-Fwcheck.
+# It uses the same pinned MoonBit setup as .github/workflows/stable_check.yml.
+name: firewall-check-example
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: moonbit-community/setup-moonbit@04293a8a813bfd4b6c2fce22701b52ae1050d100
+      - name: Static analysis to SARIF
+        # The teaching policy intentionally has findings, so exit 1 is accepted
+        # here. In a real gate, remove the `test` line so findings fail the job.
+        run: |
+          mkdir -p reports
+          set +e
+          moon run cmd/main -- analyze examples/ai-order.v4 --format sarif --fail-on warning > reports/firewall.sarif
+          code=$?
+          set -e
+          echo "analyze exit=$code"
+          test "$code" -eq 0 -o "$code" -eq 1
+      - name: Verify policy requirements
+        run: |
+          mkdir -p reports
+          moon run cmd/main -- verify examples/compare/after.v4 examples/verify/requirements.json > reports/verify.json
+      - name: Compare two revisions
+        run: |
+          mkdir -p reports
+          moon run cmd/main -- compare examples/ai-order.v4 examples/compare/after.v4 examples/compare/packets.json > reports/compare.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: firewall-reports
+          path: reports/

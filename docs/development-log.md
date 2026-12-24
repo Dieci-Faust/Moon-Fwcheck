@@ -4,6 +4,12 @@
 
 记录日期、接手者、任务、改动理由、实际检查及结果、未验证项与下一步。提交和 Actions 只引用已核实的版本。最终提交自己的 SHA 和运行链接随交付回复提供，避免为回填自身 SHA 反复产生新提交。
 
+## 2026-12-24（UTC） · OpenSeek · 清理低增量文档并补齐架构、攻关与自动化入口
+
+按维护者要求删除剩余价值较低的两份记录：`docs/security-learning-notes.md`（695 行学习笔记，示例与 README 重叠）和 `docs/ui-exploration.md`（一次性 UI 探索记录，关键交互已在 `scripts/test_web.cjs` 回归）；同步移除 README、README.en、web/README 中的链接。新增 [架构与关键不变式](ARCHITECTURE.md)（分层、模块职责、关键不变式、阅读顺序）、[技术贡献与攻关](CONTRIBUTIONS.md)（五项攻关的问题/方案/取舍/证据）和 [GitHub Actions 示例](../examples/github-actions/firewall-check.yml)，在 README 中英文版增加“自动化与 AI 代理”说明；修正顶部“Linux 6.8 源码核对（未加载内核）/外部审计摘要”措辞，并在 [VERIFICATION](VERIFICATION.md) 注明数字对应 `518ee12` 及其后的文档提交。中英文 README 顶部都加入架构入口，英文版注明工作台界面与细节文档仍为中文。
+
+检查：核对 11 份主要文档共 578 处本地链接，无缺失；`moon check --target wasm --deny-warn` 通过；`moon test` 398 项通过；`moon fmt` 无差异，`.mbti` 无变化。本轮仅改文档与示例 YAML，未运行全目标发布测试、浏览器验收、Python 进程对照、变异与基准，也未执行 `moon info`（未改 MoonBit 源码）；推送后按最终 SHA 核对三平台与 Pages。
+
 ## 2026-12-24（UTC） · OpenSeek · 新增英文版 README
 
 我新增完整英文入口 [README.en.md](../README.en.md)，与中文 [README](../README.md) 顶部互链；内容同步当前功能、CLI 用法、输入限制、验证总览、路线图与复现命令，保留全部相对链接和中文文档原有锚点。同步更新 [agent.md](../agent.md) 入口说明。

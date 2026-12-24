@@ -1,6 +1,8 @@
 # 验证与审计总览
 
-> 一页速览。数字来自仓库内原始记录，统计口径和适用边界见表格与备注；正式版为 `v0.2.0`，M8c 开发版 `518ee12` 已通过三平台和 Pages，最新 `main` 状态见 [Actions](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/workflows/stable_check.yml?query=branch%3Amain)。
+> 一页速览。数字来自仓库内原始记录，统计口径和适用边界见表格与备注；正式版为 `v0.2.0`，M8c 开发版 `518ee12` 已通过三平台和 Pages，最新 `main` 状态见 [Actions](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/workflows/stable_check.yml?query=branch%3Amain)。除特别注明外，下表数字对应 `518ee12` 及其后的文档提交；再次修改代码后需重新测量。
+>
+> 相关材料：[架构与关键不变式](ARCHITECTURE.md) · [技术贡献与攻关](CONTRIBUTIONS.md) · [README](../README.md) · [English README](../README.en.md)
 
 ## 总览表
 
@@ -10,7 +12,7 @@
 | 代码覆盖率 | **5,597 / 5,873 = 95.3%** | Wasm 默认测试，在仓库外隔离副本测得；只统计 MoonBit，外部 Python、Node 和浏览器检查不计入 | [开发日志 M8c 复检](development-log.md)、[M8c 验收](m8c.md#m8c4-独立验收) |
 | 变异锁定 | M7 **136/136**（MoonBit 126 + Web 10）；M8b 14 项定向 + 44 项额外；M8c **18/18** | 每项只改一处，必须由指定断言检出；编译失败、超时或其他失败不算检出，变异前后各跑正常对照 | [ADR 001](adr-001-architecture-split.md#变异测试)、[M8b 复测](m8b-retest.md)、[M8c 验收](m8c.md#m8c4-独立验收) |
 | 性能 | Native 库内 `sport-mix` 5,000 条：815.125 → 20.604 ms（**约 40×**）；`fixed-src` 约 19× | M6 → `399d389` 同机三版本；预热 3 轮、计时 9 轮，报告逐字节一致。**只代表该受测分布**，部分分布会退化 | [M7 审查](../benchmarks/m7/review.md#三版本复测)、[原始数据](../benchmarks/m7/measurements/review/native.json) |
-| 内核语义考证 | 对照 **Linux 6.8** `ip_tables.c`/`x_tables.h`、iptables 1.8.7 源码与 1.8.10 离线翻译 | 校正 `-i +`/`-o +` 空前缀和取反语义；属于源码与离线翻译证据，**尚未向真实内核加载规则** | [M7 跨厂商复核](../benchmarks/m7/review.md#跨厂商复核与修复)、[M9 计划](m9.md) |
+| 内核源码核对 | 对照 **Linux 6.8** `ip_tables.c`/`x_tables.h`、iptables 1.8.7 源码与 1.8.10 离线翻译 | 校正 `-i +`/`-o +` 空前缀和取反语义；属于源码与离线翻译证据，**尚未向真实内核加载规则** | [M7 跨厂商复核](../benchmarks/m7/review.md#跨厂商复核与修复)、[M9 计划](m9.md) |
 | 跨厂商/独立审计 | Claude Opus、Gemini Neon 评审，Codex 独立复测；M8b 候选审计后修复并复审 | 发现并修复接口通配、词法转义、孤立 CR/行长、范围分区、路径证据等问题；原报告和工具未入库，独立性有限，大样本数字未全部本地复跑 | [M8b 审计](m8b-cross-audit.md)、[M8c 复核](m8c-review.md)、[M7 跨厂商复核](../benchmarks/m7/review.md#跨厂商复核与修复)、[M5 审计](m5-audit.md) |
 
 ## 技术亮点摘要

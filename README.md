@@ -6,9 +6,9 @@
 
 **语言：** 简体中文 · [English](README.en.md)
 
-> **评审入口：验证与审计总览（1 页）**　[398 项测试 · 95.3% 覆盖率 · 变异锁定 · Native 约 40× 提速 · Linux 6.8 内核考证 · 跨厂商审计 · 一键复现](docs/VERIFICATION.md)
+> **评审入口：验证与审计总览（1 页）**　[398 项测试 · 95.3% 覆盖率 · 变异锁定 · Native 约 40× 提速 · Linux 6.8 源码核对（未加载内核） · 外部审计摘要 · 一键复现](docs/VERIFICATION.md)
 
-**[打开在线工作台](https://dieci-faust.github.io/Moon-Fwcheck/)** · [验证总览](docs/VERIFICATION.md) · [快速开始](#快速开始) · [比较两版规则](#批量比较两版-filter-规则) · [验证策略](#验证具体包和有限范围) · [报告与退出码](#如何读追踪结果) · [库调用示例](#库调用示例) · [复现测试](#复现测试与交叉验证) · [多表追踪](#追踪入站首包的目的改写) · [路线图](ROADMAP.md#集成与独立验证)
+**[打开在线工作台](https://dieci-faust.github.io/Moon-Fwcheck/)** · [验证总览](docs/VERIFICATION.md) · [架构](docs/ARCHITECTURE.md) · [快速开始](#快速开始) · [比较两版规则](#批量比较两版-filter-规则) · [验证策略](#验证具体包和有限范围) · [报告与退出码](#如何读追踪结果) · [库调用示例](#库调用示例) · [复现测试](#复现测试与交叉验证) · [多表追踪](#追踪入站首包的目的改写) · [路线图](ROADMAP.md#集成与独立验证)
 
 Moon-Fwcheck 用 **MoonBit** 离线检查 `iptables-save` 和 `ip6tables-save` 规则。它能定位遮蔽、冗余和冲突，逐步追踪模拟包，还能用同一批包比较两版 `filter` 规则，指出路径从哪里开始不同、最终由哪条规则裁决。命令行还能核对一份规则是否满足预期，给出可回放的反例。规则在本地处理，不发包，不修改主机防火墙。
 
@@ -162,6 +162,16 @@ moon run cmd/main -- trace examples/docker-bridges.v4 --chain FORWARD --in-iface
 | `1` | 静态发现达到 `--fail-on` 阈值 |
 | `0` | 其余情况。`verify` 的要求均符合。`trace` 和 `trace-path` 的确定裁决可以是 `ACCEPT`、`DROP` 或 `REJECT` |
 
+### 自动化与 AI 代理
+
+所有子命令只读文件、写 stdout 报告与 stderr 错误，并返回确定的退出码，适合脚本和 AI 代理组合：
+
+- 静态门禁：`moon run cmd/main -- analyze rules.v4 --format sarif --fail-on warning`（达到阈值退出 1）
+- 策略门禁：`moon run cmd/main -- verify rules.v4 requirements.json`（违反退出 4，未裁决 3，其余 0）
+- 影响评估：`moon run cmd/main -- compare old.v4 new.v4 packets.json`（JSON 含两侧追踪与分类）
+- `-` 可从标准输入读取一份输入；JSON/SARIF 字段见 [M8a](docs/m8a.md)、[M8b](docs/m8b.md) 和[桥接协议](web/README.md#桥接协议)。
+- 可复制的 GitHub Actions 示例：[examples/github-actions/firewall-check.yml](examples/github-actions/firewall-check.yml)。
+
 ### 输入约定与限制
 
 **协议名**　`v0.2.0` 新增 `igmp` (2)、`ipencap` (4)、`dccp` (33)、`gre` (47)、`esp` (50)、`ah` (51)、`ospf` (89)、`vrrp` (112)、`sctp` (132) 和 `udplite` (136)。这些名称忽略大小写，报告统一使用协议号。只有 TCP 和 UDP 支持端口匹配。比如 `-p sctp --dport 443` 仍报 `PARSE006`，`-p esp -m esp --espspi 250` 的扩展条件仍可能使追踪未裁决。
@@ -233,7 +243,7 @@ let report = @moon_fwcheck.render_report(
 
 ## 实现流程
 
-命令行和工作台共用 MoonBit 根包。两端先校验输入，再把解析结果交给静态分析和追踪。[双版对比](internal/compare/compare.mbt)每侧只解析、分析一次，复用单包追踪和[报告代码](internal/compare/report.mbt)。库调用方自行控制输入和资源上限。
+命令行和工作台共用 MoonBit 根包。两端先校验输入，再把解析结果交给静态分析和追踪；完整分层、模块职责和失败语义见[架构与关键不变式](docs/ARCHITECTURE.md)。[双版对比](internal/compare/compare.mbt)每侧只解析、分析一次，复用单包追踪和[报告代码](internal/compare/report.mbt)。库调用方自行控制输入和资源上限。
 
 | 修改哪项行为 | 代码入口 | 需要保留的约定 |
 |---|---|---|
@@ -327,9 +337,10 @@ M7 的两组历史对照分别与优化前 `d73a0ac`、`v0.1.0` 的 `a91052c` �
 
 </details>
 
-## 开发笔记与安全设计
+## 架构、技术攻关与安全设计
 
-- [开发者安全与工程学习笔记](docs/security-learning-notes.md)。可以跟着 [M4 追一次 SSH 丢包](docs/security-learning-notes.md#m4)，再看 [M5 为什么要保留一条「冗余」规则](docs/security-learning-notes.md#m5)，或在 [M6 里对照拓扑和实际路径](docs/security-learning-notes.md#m6)。[M7 审查笔记](docs/security-learning-notes.md#m7) 还原了“比较次数为零，为什么还这么慢”的排查过程。
+- [架构与关键不变式](docs/ARCHITECTURE.md)：分层、数据流、模块职责和失败语义。
+- [技术贡献与攻关](docs/CONTRIBUTIONS.md)：五个核心难点的问题、取舍与验证证据。
 - [M5 审计记录、验证证据和剩余风险](docs/m5-audit.md)
 
 ## 开发与复核

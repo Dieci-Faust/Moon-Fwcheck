@@ -6,9 +6,11 @@
 
 **Language:** English · [简体中文](README.md)
 
-> **Reviewer entry: verification and audit overview (1 page)**　[398 tests · 95.3% coverage · mutation locks · ~40x Native speedup · Linux 6.8 kernel source review · cross-vendor audits · one-command reproduction](docs/VERIFICATION.md)
+> The workbench UI and detailed docs remain in Chinese; UI labels are quoted as they appear.
 
-**[Open the online workbench](https://dieci-faust.github.io/Moon-Fwcheck/)** · [Verification overview](docs/VERIFICATION.md) · [Quick start](#quick-start) · [Compare two revisions](#compare-two-revisions-of-filter-policies) · [Verify policies](#verify-concrete-packets-and-bounded-ranges) · [Reports and exit codes](#how-to-read-trace-results) · [Library usage](#library-usage-example) · [Reproduce tests](#reproducing-tests-and-cross-validation) · [Multi-table tracing](#trace-inbound-first-packet-destination-rewrites) · [Roadmap](ROADMAP.md#集成与独立验证)
+> **Reviewer entry: verification and audit overview (1 page)**　[398 tests · 95.3% coverage · mutation locks · ~40x Native speedup · Linux 6.8 source review (not loaded into kernel) · external audit summaries · one-command reproduction](docs/VERIFICATION.md)
+
+**[Open the online workbench](https://dieci-faust.github.io/Moon-Fwcheck/)** · [Verification overview](docs/VERIFICATION.md) · [Architecture](docs/ARCHITECTURE.md) · [Quick start](#quick-start) · [Compare two revisions](#compare-two-revisions-of-filter-policies) · [Verify policies](#verify-concrete-packets-and-bounded-ranges) · [Reports and exit codes](#how-to-read-trace-results) · [Library usage](#library-usage-example) · [Reproduce tests](#reproducing-tests-and-cross-validation) · [Multi-table tracing](#trace-inbound-first-packet-destination-rewrites) · [Roadmap](ROADMAP.md#集成与独立验证)
 
 Moon-Fwcheck uses **MoonBit** to inspect `iptables-save` and `ip6tables-save` policies offline. It finds shadowing, redundancy, and conflicts, traces simulated packets step by step, compares how two revisions of a `filter` policy treat the same batch of packets, and shows where their paths first diverge and which rule makes the final decision. The CLI can also check whether a policy satisfies expected verdicts and produce replayable counterexamples. Rules are processed locally; no packets are sent and the host firewall is never modified.
 
@@ -162,6 +164,16 @@ Exit codes are evaluated from top to bottom. When using `trace` to check a “mu
 | `1` | Static findings reach the `--fail-on` threshold |
 | `0` | Otherwise. All `verify` requirements are satisfied. A definite `trace` or `trace-path` verdict may be `ACCEPT`, `DROP`, or `REJECT` |
 
+### Automation and AI agents
+
+All subcommands read files, write reports to stdout, send errors to stderr, and return deterministic exit codes, so they compose cleanly in scripts and agent workflows:
+
+- Static gate: `moon run cmd/main -- analyze rules.v4 --format sarif --fail-on warning` (exit 1 when findings reach the threshold)
+- Policy gate: `moon run cmd/main -- verify rules.v4 requirements.json` (exit 4 for violations, 3 for undecided, 0 otherwise)
+- Impact check: `moon run cmd/main -- compare old.v4 new.v4 packets.json` (JSON with both traces and classification)
+- `-` reads one input from stdin; JSON/SARIF fields are documented in [M8a](docs/m8a.md), [M8b](docs/m8b.md), and the [bridge protocol](web/README.md#桥接协议).
+- Copyable GitHub Actions example: [examples/github-actions/firewall-check.yml](examples/github-actions/firewall-check.yml).
+
 ### Input conventions and limits
 
 **Protocol names**　`v0.2.0` adds `igmp` (2), `ipencap` (4), `dccp` (33), `gre` (47), `esp` (50), `ah` (51), `ospf` (89), `vrrp` (112), `sctp` (132), and `udplite` (136). Names are case-insensitive and reports always use protocol numbers. Only TCP and UDP support port matching. For example, `-p sctp --dport 443` still reports `PARSE006`, and extension conditions such as `-p esp -m esp --espspi 250` may still leave a trace undecided.
@@ -233,7 +245,7 @@ Pass `parsed.diagnostics` to `render_report`. If the selected table lacks `COMMI
 
 ## Implementation
 
-The CLI and workbench share the MoonBit root package. Both validate input first, then pass the parsed policy to static analysis and tracing. [Two-revision comparison](internal/compare/compare.mbt) parses and analyzes each side once and reuses single-packet tracing and [report code](internal/compare/report.mbt). Library callers control their own input and resource limits.
+The CLI and workbench share the MoonBit root package. Both validate input first, then pass the parsed policy to static analysis and tracing; see [Architecture and key invariants](docs/ARCHITECTURE.md) for the full layering, module responsibilities, and failure semantics. [Two-revision comparison](internal/compare/compare.mbt) parses and analyzes each side once and reuses single-packet tracing and [report code](internal/compare/report.mbt). Library callers control their own input and resource limits.
 
 | Behavior to change | Code entry points | Conventions to preserve |
 |---|---|---|
@@ -327,9 +339,10 @@ M7's two historical comparisons against pre-optimization `d73a0ac` and `v0.1.0`'
 
 </details>
 
-## Developer notes and security design
+## Architecture, technical contributions, and safety design
 
-- [Developer security and engineering learning notes](docs/security-learning-notes.md). Follow [M4 tracing an SSH drop](docs/security-learning-notes.md#m4), then [M5 why a “redundant” rule is kept](docs/security-learning-notes.md#m5), or [M6 comparing topology with actual paths](docs/security-learning-notes.md#m6). [M7 review notes](docs/security-learning-notes.md#m7) reconstruct the investigation “comparison count is zero, so why is it still slow?”.
+- [Architecture and key invariants](docs/ARCHITECTURE.md) (Chinese): layers, data flow, module responsibilities, and failure semantics.
+- [Technical contributions and hard problems](docs/CONTRIBUTIONS.md) (Chinese): five core problems, tradeoffs, and validation evidence.
 - [M5 audit record, verification evidence, and residual risks](docs/m5-audit.md)
 
 ## Development and review
