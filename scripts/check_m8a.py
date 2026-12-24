@@ -10,6 +10,7 @@ from types import SimpleNamespace
 
 from check_examples import expect
 from cli_runner import ROOT, build
+from tokenization_cases import fixture, render
 
 
 def path(trace):
@@ -205,6 +206,38 @@ def check_batch(command, label, req, status):
     return report, sarif
 
 
+def check_tokenization(command):
+    table = fixture()
+    count = 0
+    for case in table["cases"]:
+        left = render(table, case, "\n")
+        right = render(table, case, "\r\n")
+        with tempfile.TemporaryDirectory() as folder:
+            (Path(folder) / "left.v4").write_bytes(left.encode())
+            (Path(folder) / "right.v4").write_bytes(right.encode())
+            proc = subprocess.run([*command, "compare", "left.v4", "right.v4", "-"],
+                                  input=json.dumps([table["packet"]]).encode(), cwd=folder,
+                                  capture_output=True, timeout=30)
+            if proc.returncode != 0 or proc.stderr:
+                raise ValueError(f"tokenization {case['name']}: compare exit {proc.returncode}: "
+                                 f"{proc.stderr[:300]!r}")
+            report = json.loads(proc.stdout)
+            pair, = report["packets"]
+            expect(pair["classification"], "same")
+            expect(pair["firstDifference"], None)
+            expect(report["summary"],
+                   {"verdictChanged": 0, "pathChanged": 0, "same": 1, "undecided": 0})
+            for side in ("left", "right"):
+                expect(report[side]["parseDiagnostics"], [])
+                trace = pair[side]
+                expect(trace["outcome"]["kind"], case["outcome"])
+                expect(trace["outcome"]["verdict"], case["verdict"])
+                expect((trace["stopSpan"]["line"], trace["stopSpan"]["column"]),
+                       (case["stopLine"], case["stopColumn"]))
+        count += 1
+    print(f"PASS tokenization compare: {count} LF/CRLF cases")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--target", choices=("wasm", "native"), default="wasm")
@@ -284,6 +317,7 @@ def main():
         expect(result["stopSpan"]["line"], line)
     check(duplicate, incomplete, "undecided")
     print("PASS M8a examples: comments, endings, reject, skipped actions, state and incomplete tables")
+    check_tokenization(command)
     if not args.reference_only:
         batches = list(batch_cases())
         wasm = build(SimpleNamespace(target="wasm", release=args.release)) if args.target == "native" else None

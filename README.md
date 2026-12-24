@@ -171,6 +171,7 @@ moon run cmd/main -- trace examples/docker-bridges.v4 --chain FORWARD --in-iface
 - 影响评估：`moon run cmd/main -- compare old.v4 new.v4 packets.json`（JSON 含两侧追踪与分类）
 - `-` 可从标准输入读取一份输入；JSON/SARIF 字段见 [M8a](docs/m8a.md)、[M8b](docs/m8b.md) 和[桥接协议](web/README.md#桥接协议)。
 - 可复制的 GitHub Actions 示例：[examples/github-actions/firewall-check.yml](examples/github-actions/firewall-check.yml)。
+- 使用发布附件时先核对 `build.json` 的完整 `commit` 与 `SHA256SUMS`（[`scripts/check_release_provenance.py`](scripts/check_release_provenance.py)）；不要只凭 `--version` 返回 `0.2.0` 区分旧附件与包含词法修复的版本。
 
 ### 输入约定与限制
 
@@ -182,7 +183,7 @@ moon run cmd/main -- trace examples/docker-bridges.v4 --chain FORWARD --in-iface
 
 **开发版分词约定**　行内字段用空格或水平制表符分隔。垂直制表符和换页符保留在参数中。双引号内的反斜线转义紧随其后的一个非换行字符，例如 `"et\h0"` 表示 `eth0`，`"et\\h0"` 表示含一个反斜线的 `et\h0`。这项[分词修正](docs/m8c-review.md#外审复测)对库、命令行和工作台均生效。在[三组复现输入](docs/m8c-review.md#分词对照)上，`v0.2.0` 报告 ACCEPT，修复后的开发版报告 DROP。
 
-CLI 每份规则最多 4 MiB、20,000 行，拒绝空输入。CLI 和工作台均按 UTF-8 字节计算物理行正文，单行最多 10,238 字节。首行计入可选 BOM，行尾 LF 或 CRLF 不计。拒绝孤立 CR、NUL 和无效 UTF-8。表名、链名、跳转目标、接口名及未建模的模块和选项名最多 128 个码点，不接受控制字符和空白。追踪查询中的表、链和接口名也会校验。
+CLI 每份规则最多 4 MiB、20,000 行，拒绝空输入。CLI 和工作台均按 UTF-8 字节计算物理行正文，单行最多 10,238 字节。首行计入可选 BOM，行尾 LF 或 CRLF 不计。拒绝孤立 CR、NUL 和无效 UTF-8。源位置（`SourceSpan.column` 与 `length`）按 Unicode 码点计。表名、链名、跳转目标、接口名及未建模的模块和选项名最多 128 个码点，不接受控制字符和空白。追踪查询中的表、链和接口名也会校验。
 
 这些检查用于防止同一文件被不同读取器拆成不同的规则。直接调用根包解析函数的应用需自行校验原始字节。外部工具对 BOM 和 CRLF 的支持可能不同，交换文件时建议使用无 BOM 的 UTF-8 和 LF。见[输入差异复测](docs/m8b-retest.md)。
 
@@ -247,7 +248,7 @@ let report = @moon_fwcheck.render_report(
 
 | 修改哪项行为 | 代码入口 | 需要保留的约定 |
 |---|---|---|
-| 输入与解析 | [共用校验](internal/terminal/input.mbt) · [词法](lexer.mbt) · [解析](parser.mbt) | 两端按 Unicode 码点计行宽，CRLF 只换一次行。字节限额、行数限额和提示文案由各端决定。解析失败保留原始行列 |
+| 输入与解析 | [共用校验](internal/terminal/input.mbt) · [词法](lexer.mbt) · [解析](parser.mbt) | 输入行宽上限按 UTF-8 字节计（单行正文至多 10,238 字节）；源位置 `column`/`length` 按 Unicode 码点计，CRLF 只换一次行。字节限额、行数限额和提示文案由各端决定。解析失败保留原始行列 |
 | 链内冲突与拓扑 | [候选索引](candidate_index.mbt) · [冲突判断](rule_conflicts.mbt) · [拓扑](topology.mbt) | 地址和端口索引只筛选候选。最终判断仍按链内执行顺序比较完整条件。无效跳转不参与可达性和环路判断 |
 | 跨链匹配 | [匹配与范围拆分](flow_match.mbt) · [逐条执行](flow_step.mbt) | 直接 `ACCEPT` 和进入子链的 `JUMP`、`GOTO` 共用接口、目的地址、协议和端口的求交逻辑。单独的 `+` 匹配空前缀 |
 | 返回与放行 | [链状态](flow_state.mbt) · [调用与返回](flow_calls.mbt) · [放行证据](flow_accept.mbt) · [入口审计](entry_audit.mbt) | 先处理确定路径，再处理可能路径。保留来源行、条件和端口范围。达到[预算](flow_budget.mbt)上限时明确提示复核 |

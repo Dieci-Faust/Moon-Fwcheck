@@ -10,6 +10,7 @@ from types import SimpleNamespace
 
 from check_m8b_ranges import cases as range_cases, check_fields, check_regions, expect, require_trace
 from cli_runner import ROOT, build
+from tokenization_cases import fixture, render
 
 
 EXAMPLES = ROOT / "examples"
@@ -393,6 +394,30 @@ def check_ranges(commands, folder):
     return count
 
 
+def check_tokenization(commands, folder):
+    table = fixture()
+    count = 0
+    for ending in table["lineEndings"]:
+        for case in table["cases"]:
+            name = "tokenization.v4"
+            (folder / name).write_bytes(render(table, case, ending).encode())
+            request = dict(table["packet"], expect=case["verdict"])
+            args = ["verify", name, "-"]
+            reports = [run(cmd, args, json.dumps([request]).encode(), 0, cwd=folder) for cmd in commands]
+            report = reports[0]
+            for other in reports[1:]:
+                expect(other, report, f"tokenization {case['name']} Native vs Wasm")
+            check, = report["checks"]
+            expect((check["status"], check["actual"]), ("satisfied", case["verdict"]))
+            trace = require_trace(check["trace"], f"tokenization {case['name']} trace")
+            expect(trace["outcome"]["kind"], case["outcome"])
+            expect(trace["outcome"]["verdict"], case["verdict"])
+            expect((trace["stopSpan"]["line"], trace["stopSpan"]["column"]),
+                   (case["stopLine"], case["stopColumn"]))
+            count += 1
+    print(f"PASS tokenization verify: {count} LF/CRLF cases")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--target", choices=("wasm", "native"), default="wasm")
@@ -403,6 +428,7 @@ def main():
         commands.append(build(SimpleNamespace(target="wasm", release=args.release)))
     with tempfile.TemporaryDirectory() as folder:
         count = check_reports(commands, Path(folder))
+        check_tokenization(commands, Path(folder))
         check_input(commands, Path(folder))
         check_errors(commands, Path(folder))
         check_limits(commands, Path(folder))

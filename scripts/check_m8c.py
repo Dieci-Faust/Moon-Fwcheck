@@ -11,6 +11,7 @@ from types import SimpleNamespace
 from check_m8b import REPORT_LIMIT, invalid_constant, run, unique_object
 from check_m8b_ranges import expect
 from cli_runner import ROOT, build
+from tokenization_cases import fixture
 
 
 EXAMPLES = ROOT / "examples" / "path"
@@ -439,15 +440,8 @@ def check_stops(check):
 def check_lexing(check):
     local = REQUEST | dict(route=dict(kind="local", dst=PUBLIC))
     prefix = "*nat\n:PREROUTING ACCEPT\nCOMMIT\n*filter\n:INPUT ACCEPT\n:FORWARD DROP\n-A INPUT "
-    for label, arg, verdict in (
-        ("vertical tab", "-m comment --comment ok\v-s\v10.0.0.1", "DROP"),
-        ("form feed", "-m comment --comment ok\f-s\f10.0.0.1", "DROP"),
-        ("tab", "-m comment --comment ok\t-s\t10.0.0.1", "ACCEPT"),
-        ("space", "-m comment --comment ok -s 10.0.0.1", "ACCEPT"),
-        ("quoted escape", r'-i "et\h0"', "DROP"),
-        ("quoted backslash", r'-i "et\\h0"', "ACCEPT"),
-        ("unquoted backslash", r'-i et\h0', "ACCEPT"),
-    ):
+    for item in fixture()["cases"]:
+        label, arg, verdict = item["name"], item["argument"], item["verdict"]
         report = check.case(label, local, 0, rules=prefix + arg + " -j DROP\nCOMMIT\n")
         if verdict == "DROP":
             check_stop(report, "filter", "ruleVerdict", 7, verdict)

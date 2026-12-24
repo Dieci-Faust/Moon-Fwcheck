@@ -1,6 +1,10 @@
 # Copy this file to .github/workflows/firewall-check.yml in this repository,
 # or adapt the commands for a checkout that vendors Moon-Fwcheck.
 # It uses the same pinned MoonBit setup as .github/workflows/stable_check.yml.
+# Pin this checkout to a reviewed full commit SHA. If you substitute release
+# binaries, verify build.json.commit and SHA256SUMS with
+# scripts/check_release_provenance.py; the historical v0.2.0 release predates
+# the lexer fixes and must not be treated as the fixed build.
 name: firewall-check-example
 
 on:

@@ -4,6 +4,16 @@
 
 记录日期、接手者、任务、改动理由、实际检查及结果、未验证项与下一步。提交和 Actions 只引用已核实的版本。最终提交自己的 SHA 和运行链接随交付回复提供，避免为回填自身 SHA 反复产生新提交。
 
+## 2026-12-24（UTC） · OpenSeek · 修复增量审计 208a216 的问题
+
+处理审计文档 `audit_20261224_208a216.md`：0 P0；P1-01（正式版与开发版同号产物差异与产物溯源）、P2-01（共享词法跨入口回归），并修正结论中再次点名的 README 行宽/列坐标口径冲突。
+
+- **P1-01 产物溯源**　未发布新补丁版本，保留历史 `v0.2.0` 附件，按“固定修复后源码 SHA + 产物溯源”落实：新增 [scripts/check_release_provenance.py](../scripts/check_release_provenance.py) 校验 `build.json` 的完整 commit/version 与 `SHA256SUMS` 及文件集合；[scripts/test_release_provenance.py](../scripts/test_release_provenance.py) 用旧提交、错误版本、篡改文件、错误/缺失/重复摘要、缺失/额外文件夹具断言拒绝；[scripts/build_release.py](../scripts/build_release.py) 冒烟门禁扩展为 `analyze`/`trace`/`compare`/`verify` 与溯源核对；CI Linux 步骤执行溯源负例与 `build_release.py HEAD`。[docs/release.md](release.md)、[docs/m9.md](m9.md)、README 中英文版和 [Actions 示例](../examples/github-actions/firewall-check.yml) 明确不得只凭 `--version` 返回 `0.2.0` 判断修复版。
+- **P2-01 共享词法回归**　新增唯一共享表 [examples/tokenization-cases.json](../examples/tokenization-cases.json) 与读取器 [scripts/tokenization_cases.py](../scripts/tokenization_cases.py)；[check_m8a.py](../scripts/check_m8a.py)（compare）、[check_m8b.py](../scripts/check_m8b.py)（verify）、[check_m8c.py](../scripts/check_m8c.py)（trace-path，删除重复字面表）、[check_web.py](../scripts/check_web.py)（JS 桥）读取同一表，在 LF/CRLF 下分别断言独立预期（裁决、outcome、停止行列、分类/状态）。
+- **口径冲突**　README.md、README.en.md 与 [docs/ARCHITECTURE.md](ARCHITECTURE.md) 明确物理行正文按 UTF-8 字节、单行至多 10,238 字节（首行计入可选 BOM，行尾不计），源位置 `SourceSpan.column`/`length` 按 Unicode 码点计。
+
+检查：`moon check --target wasm --deny-warn` 通过；`moon test` 398 项通过；`moon fmt` 无差异；全仓库 27 份 Markdown 共 1,086 处本地链接无缺失；修改的 Python 脚本 `py_compile` 通过；`test_release_provenance.py` 通过；`build_release.py HEAD` 冒烟与 `check_release_provenance.py` 核对通过；`check_m8a.py --release`（含 7 个 LF/CRLF 词法 compare 用例）、`check_m8b.py --release`（28 份报告与 14 个词法 verify 用例）、`check_m8c.py --release`（84 份报告/回放与 45 个过滤段）、`check_web.py`（62 份单版、22 份双版与 14 个词法桥接用例）通过。上轮跟踪项“web 双版诊断提示”本次审计未展开，未改动对应前端文件；未运行全目标发布测试、Playwright 浏览器验收、变异与基准脚本，未发布新的正式版附件。推送后按最终 SHA 核对三平台与 Pages。
+
 ## 2026-12-24（UTC） · OpenSeek · 修正技术贡献文档的审计链接
 
 修正 [CONTRIBUTIONS.md](CONTRIBUTIONS.md) 第 2 节验证段落的错误引用：原写作 `[M8b 审计](m5-audit.md)`，链接文字、目标与正文均不匹配。现改为 [M5 审计](m5-audit.md) 与 [2026-12-21 功能与回归审计](audit-86319e1.md)；入口上下文丢失、自定义链误作入口和跨入口缓存隔离来自后者，M5 审计也记录了非法内置链上下文与跨入口去重问题。同步在 [agent.md](../agent.md) 状态段注明。

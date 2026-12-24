@@ -129,6 +129,12 @@ jobs:
           node --test web/graph.test.cjs
           python3 scripts/check_web.py
 
+      - name: Smoke-test local release build and release provenance
+        if: runner.os == 'Linux'
+        run: |
+          python3 scripts/test_release_provenance.py
+          python3 scripts/build_release.py HEAD
+
       - name: Test the built HTML offline and under a project subpath
         if: runner.os == 'Linux'
         run: |

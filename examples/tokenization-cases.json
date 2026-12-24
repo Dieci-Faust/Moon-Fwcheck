@@ -1,0 +1,70 @@
+{
+  "policyTemplate": "*filter\n:INPUT ACCEPT [0:0]\n-A INPUT {argument} -j DROP\nCOMMIT\n",
+  "packet": {
+    "src": "203.0.113.9",
+    "dst": "198.51.100.20",
+    "proto": "tcp",
+    "sport": 42000,
+    "dport": 22,
+    "inIface": "eth0"
+  },
+  "lineEndings": ["\n", "\r\n"],
+  "cases": [
+    {
+      "name": "vertical tab",
+      "argument": "-m comment --comment ok\u000b-s\u000b10.0.0.1",
+      "verdict": "DROP",
+      "outcome": "ruleVerdict",
+      "stopLine": 3,
+      "stopColumn": 1
+    },
+    {
+      "name": "form feed",
+      "argument": "-m comment --comment ok\u000c-s\u000c10.0.0.1",
+      "verdict": "DROP",
+      "outcome": "ruleVerdict",
+      "stopLine": 3,
+      "stopColumn": 1
+    },
+    {
+      "name": "tab",
+      "argument": "-m comment --comment ok\t-s\t10.0.0.1",
+      "verdict": "ACCEPT",
+      "outcome": "defaultPolicy",
+      "stopLine": 2,
+      "stopColumn": 1
+    },
+    {
+      "name": "space",
+      "argument": "-m comment --comment ok -s 10.0.0.1",
+      "verdict": "ACCEPT",
+      "outcome": "defaultPolicy",
+      "stopLine": 2,
+      "stopColumn": 1
+    },
+    {
+      "name": "quoted escape",
+      "argument": "-i \"et\\h0\"",
+      "verdict": "DROP",
+      "outcome": "ruleVerdict",
+      "stopLine": 3,
+      "stopColumn": 1
+    },
+    {
+      "name": "quoted backslash",
+      "argument": "-i \"et\\\\h0\"",
+      "verdict": "ACCEPT",
+      "outcome": "defaultPolicy",
+      "stopLine": 2,
+      "stopColumn": 1
+    },
+    {
+      "name": "unquoted backslash",
+      "argument": "-i et\\h0",
+      "verdict": "ACCEPT",
+      "outcome": "defaultPolicy",
+      "stopLine": 2,
+      "stopColumn": 1
+    }
+  ]
+}

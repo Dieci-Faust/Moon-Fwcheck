@@ -6,6 +6,8 @@ v0.2.0 支持用同一批包[比较两版 `filter` 规则](m8a.md)，也能用�
 
 **已知限制**　`v0.2.0` 对垂直制表符、换页符和双引号内反斜线的处理与后续开发版有差异。在[三组复现输入](m8c-review.md#分词对照)中，正式版源码构建的 `trace` 报告 ACCEPT，含修复的开发版报告 DROP。遇到这类输入，请用包含 [`518ee12`](https://github.com/Dieci-Faust/Moon-Fwcheck/commit/518ee12acb0f5450b0ba99b2dfac22da41009463) 修复的源码复核。
 
+**修复版与产物溯源**　`v0.2.0` 的既有附件保持不变，不会被静默覆盖。在发布包含该词法修复的独立补丁版本前，自动化集成只应使用固定到包含 `518ee12` 的完整源码 SHA，或先用 [`scripts/check_release_provenance.py`](../scripts/check_release_provenance.py) 核对 `build.json.commit` 与 `SHA256SUMS` 的附件；不要只凭 `--version` 返回 `0.2.0` 区分旧附件与修复版。脚本会拒绝旧提交、错误摘要、缺失或额外文件。
+
 ## 选哪个文件
 
 | 文件 | 用法 |
@@ -53,14 +55,16 @@ moonrun main.wasm -- verify examples/compare/after.v4 examples/verify/ranges.jso
 git fetch origin tag v0.2.0
 git switch --detach v0.2.0
 python3 scripts/check_source.py
+python3 scripts/test_release_provenance.py
 python3 scripts/build_release.py v0.2.0
+python3 scripts/check_release_provenance.py _build/release/v0.2.0 --commit "$(git rev-parse v0.2.0^{commit})" --version 0.2.0
 node scripts/test_web.cjs _build/release/v0.2.0/index.html
 python3 scripts/check_examples.py --release
 python3 scripts/check_m8a.py --release
 python3 scripts/check_m8b.py --release
 ```
 
-[构建脚本](../scripts/build_release.py)使用指定提交的 Git 归档，在临时副本里执行该版本的构建脚本。因此只应传入可信提交。脚本核对 Wasm 版本和 Redis 示例的裁决，将四个文件写到 `_build/release/v0.2.0/`。若目标目录已有内容且摘要不同，脚本停止，避免覆盖原产物。构建不会自动发版。跨编译器或平台重建时，二进制可能存在差异。
+[构建脚本](../scripts/build_release.py)使用指定提交的 Git 归档，在临时副本里执行该版本的构建脚本。因此只应传入可信提交。脚本核对 Wasm 版本、`analyze`/`trace`/`compare`/`verify` 旧入口示例以及 `build.json`/`SHA256SUMS` 溯源，将四个文件写到 `_build/release/v0.2.0/`。若目标目录已有内容且摘要不同，脚本停止，避免覆盖原产物。发布验收同时覆盖旧入口与工作台（上面的 `node scripts/test_web.cjs`），不能只检查新增 `trace-path`。构建不会自动发版。跨编译器或平台重建时，二进制可能存在差异。
 
 ## Pages 部署边界
 

@@ -6,8 +6,10 @@ from difflib import unified_diff
 from types import SimpleNamespace
 
 from build_web import build_bridge
+from check_examples import expect
 from check_m8a import batch_cases, check_batch
 from cli_runner import ROOT, build
+from tokenization_cases import fixture, render
 
 
 # Load the generated ESM bytes independently of Node's .js defaults.
@@ -86,6 +88,16 @@ def protocol_cases():
     yield "mapped GRE", ":INPUT DROP\n-A INPUT -s ::ffff:192.0.2.0/120 -p gre -j ACCEPT", mapped, 0
 
 
+def tokenization_cases():
+    table = fixture()
+    packet = dict(table["packet"], table="filter", chain="INPUT")
+    names = {"\n": "LF", "\r\n": "CRLF"}
+    for ending in table["lineEndings"]:
+        for case in table["cases"]:
+            request = dict(family="ipv4", rules=render(table, case, ending), packet=packet)
+            yield f"tokenization {case['name']} {names[ending]}", request, 0, case
+
+
 def reference(command, request, status):
     packet = request.get("packet")
     args = ["trace" if packet else "analyze", "-", "--family", request["family"],
@@ -133,6 +145,16 @@ def main():
                 request["packet"] = packet
             tests.append((f"{label} {fmt}", request, status))
 
+    token_expected = {}
+    token_count = 0
+    for label, request, status, case in tokenization_cases():
+        for fmt in ("json", "sarif"):
+            full_label = f"{label} {fmt}"
+            tests.append((full_label, request | dict(format=fmt), status))
+            if fmt == "json":
+                token_expected[full_label] = case
+        token_count += 1
+
     batches = list(batch_cases())
     requests = [request for _, request, _ in tests]
     requests.extend(request | dict(format=fmt) for _, request, _ in batches for fmt in ("json", "sarif"))
@@ -149,11 +171,19 @@ def main():
         report = response["report"]
         expected = reference(command, request, status)
         compare(label, normalize(expected), normalize(report))
+        if label in token_expected:
+            case = token_expected[label]
+            trace, = report["traces"]
+            expect(trace["outcome"]["kind"], case["outcome"])
+            expect(trace["outcome"]["verdict"], case["verdict"])
+            expect((trace["stopSpan"]["line"], trace["stopSpan"]["column"]),
+                   (case["stopLine"], case["stopColumn"]))
         if request["format"] == "json":
             seen.update(d["code"] for d in report["parseDiagnostics"] + report["diagnostics"])
     required = {f"PARSE{i:03}" for i in range(1, 7)} | {f"FW{i:03}" for i in range(1, 9)}
     if required - seen:
         raise ValueError(f"Missing diagnostic coverage: {sorted(required - seen)}")
+    print(f"PASS tokenization bridge: {token_count} LF/CRLF cases")
     print(f"PASS JS bridge vs Wasm CLI: {len(tests)} reports, {len(seen)} diagnostic codes")
     # Validate the Wasm reference independently before comparing the JS reports.
     # These inputs have identical logical filenames, so preserve every URI.

@@ -173,6 +173,7 @@ All subcommands read files, write reports to stdout, send errors to stderr, and 
 - Impact check: `moon run cmd/main -- compare old.v4 new.v4 packets.json` (JSON with both traces and classification)
 - `-` reads one input from stdin; JSON/SARIF fields are documented in [M8a](docs/m8a.md), [M8b](docs/m8b.md), and the [bridge protocol](web/README.md#桥接协议).
 - Copyable GitHub Actions example: [examples/github-actions/firewall-check.yml](examples/github-actions/firewall-check.yml).
+- When using release artifacts, verify `build.json`'s full `commit` and `SHA256SUMS` ([`scripts/check_release_provenance.py`](scripts/check_release_provenance.py)); never rely on `--version` returning `0.2.0` alone to distinguish the old attachment from the fixed lexer build.
 
 ### Input conventions and limits
 
@@ -184,7 +185,7 @@ All subcommands read files, write reports to stdout, send errors to stderr, and 
 
 **Development tokenization rules**　Fields within a line are separated by spaces or horizontal tabs. Vertical tabs and form feeds remain part of arguments. Inside double quotes, a backslash escapes the following non-newline character; for example, `"et\h0"` denotes `eth0`, and `"et\\h0"` denotes the name `et\h0` containing one backslash. This [tokenizer fix](docs/m8c-review.md#外审复测) applies to the library, CLI, and workbench. On [three reproducing inputs](docs/m8c-review.md#分词对照), `v0.2.0` reports ACCEPT while the fixed development build reports DROP.
 
-The CLI accepts at most 4 MiB and 20,000 lines per policy and rejects empty input. Both the CLI and the workbench measure each physical line body in UTF-8 bytes, up to 10,238 bytes per line. The first line counts an optional BOM; trailing LF or CRLF does not count. Isolated CR, NUL, and invalid UTF-8 are rejected. Table, chain, jump-target, interface, and unmodeled module/option names are limited to 128 code points and reject control characters and whitespace. Table, chain, and interface names in trace queries are validated too.
+The CLI accepts at most 4 MiB and 20,000 lines per policy and rejects empty input. Both the CLI and the workbench measure each physical line body in UTF-8 bytes, up to 10,238 bytes per line. The first line counts an optional BOM; trailing LF or CRLF does not count. Isolated CR, NUL, and invalid UTF-8 are rejected. Source positions (`SourceSpan.column` and `length`) are measured in Unicode code points. Table, chain, jump-target, interface, and unmodeled module/option names are limited to 128 code points and reject control characters and whitespace. Table, chain, and interface names in trace queries are validated too.
 
 These checks prevent the same file from being split into different rules by different readers. Applications calling the root package parser directly must validate raw bytes themselves. External tools may support BOM and CRLF differently; prefer UTF-8 without BOM and LF line endings when exchanging files. See the [input-difference retest](docs/m8b-retest.md).
 
@@ -249,7 +250,7 @@ The CLI and workbench share the MoonBit root package. Both validate input first,
 
 | Behavior to change | Code entry points | Conventions to preserve |
 |---|---|---|
-| Input and parsing | [Shared validation](internal/terminal/input.mbt) · [Lexer](lexer.mbt) · [Parser](parser.mbt) | Both ends measure line width in Unicode code points, and CRLF advances the line once. Byte and line limits and messages are decided by each front end. Parse failures preserve original line and column |
+| Input and parsing | [Shared validation](internal/terminal/input.mbt) · [Lexer](lexer.mbt) · [Parser](parser.mbt) | The input line-width limit is measured in UTF-8 bytes (at most 10,238 bytes of line body); source positions use 1-indexed Unicode code-point columns/lengths, and CRLF advances the line once. Byte and line limits and messages are decided by each front end. Parse failures preserve original line and column |
 | Intra-chain conflicts and topology | [Candidate index](candidate_index.mbt) · [Conflict checks](rule_conflicts.mbt) · [Topology](topology.mbt) | Address and port indexes only filter candidates. Final decisions still compare full conditions in chain execution order. Invalid jumps never participate in reachability or cycle detection |
 | Cross-chain matching | [Match and range splitting](flow_match.mbt) · [Rule-by-rule execution](flow_step.mbt) | Direct `ACCEPT` and `JUMP`/`GOTO` into subchains share interface, destination, protocol, and port intersection logic. A bare `+` matches an empty prefix |
 | Returns and acceptance | [Chain state](flow_state.mbt) · [Calls and returns](flow_calls.mbt) · [Accept evidence](flow_accept.mbt) · [Entry audit](entry_audit.mbt) | Process definite paths before possible paths. Keep source lines, conditions, and port ranges. At the [budget](flow_budget.mbt) limit, explicitly flag review |
