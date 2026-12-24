@@ -21,7 +21,7 @@ Moon-Fwcheck 用 **MoonBit** 离线检查 `iptables-save` 和 `ip6tables-save` �
 
 > **选版本时请核对提交。** 正式版 `v0.2.0` 早于[分词修复](docs/m8c-review.md#分词对照)，也不含 `trace-path` 和工作台双版诊断提示。开发版也可能显示 `0.2.0`。在 CI 中请固定包含修复的完整源码 SHA。使用附件时，按[发布说明](docs/release.md)将可信的完整 SHA 传给[校验脚本](scripts/check_release_provenance.py)的 `--commit` 参数，核对 `build.json` 和 `SHA256SUMS`。
 
-**[验证与审计总览](docs/VERIFICATION.md)** 收录了 398 项 Wasm 测试、95.3% 的 MoonBit 代码覆盖率、变异测试，以及 Native 在 5,000 条 `sport-mix` 规则上约 40 倍提速的测量条件。另见[架构](docs/ARCHITECTURE.md)、[技术贡献](docs/CONTRIBUTIONS.md)与[路线图](ROADMAP.md#集成与独立验证)。
+**[验证与审计总览](docs/VERIFICATION.md)** 收录了 M9 的 405 项 Wasm 测试、M8c 实测的 95.3% MoonBit 代码覆盖率、变异测试，以及 Native 在 5,000 条 `sport-mix` 规则上约 40 倍提速的测量条件。另见[架构](docs/ARCHITECTURE.md)、[技术贡献](docs/CONTRIBUTIONS.md)与[路线图](ROADMAP.md#集成与独立验证)。
 
 ## 第 7 行明明写了 DROP，Redis 怎么还通？
 
@@ -353,7 +353,7 @@ python3 benchmarks/m7/check_web_mutations.py
 | [M8b · Issue #15](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/15) · v0.2.0 | [单表策略验证](docs/m8b.md)支持具体包和有限范围。Windows 和 WSL 的 Native 与 Wasm 对照了 [28 份报告及退出码](docs/m8b-retest.md)。M8b 主线提交 `45f8284` 通过[三平台检查及 Pages 部署](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/51297995833) |
 | [M8c · Issue #16](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/16) · 开发版，4/4 | [入站首包的多表追踪](docs/m8c.md)按给定路由离线模拟 DNAT 和过滤，不读取主机路由。[`518ee12` 三平台和 Pages 验收通过](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/51349564777) |
 | [M9 · CI 主线已验收](docs/m9.md#托管验收记录) | 独立接入仓库已验证教学报告、候选规则阻断、失败反例回放和修复后通过。可运行 [`python3 scripts/check_m9.py`](scripts/check_m9.py) 复测。三例可选内核试验尚未执行 |
-| [M10 · 规划中](ROADMAP.md#集成与独立验证) | 用独立留出样本扩大评测，分别报告可判定比例、已判定结果的正确率和无法核对的原因 |
+| [M10.1 · 离线准备](docs/m10.md) | 已登记 12 份开发文件，按家族排除并演练统计。运行 [`python3 scripts/check_m10.py`](scripts/check_m10.py) 复现。独立留出集尚未封存，暂无可比内核证据 |
 
 **版本与后续方向**　`v0.2.0` 不含 `trace-path`。nftables 与 Kubernetes NetworkPolicy 仍是独立 MoonBit 项目的候选方向，见[路线图](ROADMAP.md)和[生态边界与外部参考](docs/ecosystem.md)。
 

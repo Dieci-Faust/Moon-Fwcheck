@@ -1,0 +1,90 @@
+{
+  "environment": "offline",
+  "baseCommit": "510dd4b2c1c8c556c5b3bf6670f2654f1805d622",
+  "families": [
+    {
+      "family": "rule-order",
+      "source": "examples/README.md, scripts/check_examples.py",
+      "license": "Apache-2.0 (repository files)",
+      "handling": "Handwritten A/B/C. Includes the narrower SSH variant and all M9 edits.",
+      "sha256LF": {
+        "examples/ai-order.v4": "44897b9b590df5f2d187f0057fa91aa1000a01a31fa5d88c8fdc9e203e347538",
+        "examples/compare/after.v4": "a921d8867aa66ca01b526feb550a8b7dfbbfb642e77e1ee7f2276dcb7f4bf27d"
+      }
+    },
+    {
+      "family": "admin-ssh",
+      "source": "examples/README.md, web/samples/leading-zero.v4",
+      "license": "Apache-2.0 (repository files)",
+      "handling": "Handwritten dual-stack pair. Conservatively group the similar invalid SSH source example.",
+      "sha256LF": {
+        "examples/dual-stack.v4": "78b042ae0b90438a0269643bef568eaaa2fedc1474423af3be61ddc965e973b6",
+        "examples/dual-stack.v6": "714cc34a8180ad22bdb51617af0e40c8bc9178468c7522ca5bdfadb73aaff191",
+        "web/samples/leading-zero.v4": "3c40efe5725b2dd1b3e7ed1484f3ae3be0e8c63f8b5931b6512b66b9fc04abaf"
+      }
+    },
+    {
+      "family": "docker-bridges",
+      "source": "https://github.com/moby/moby/issues/36151",
+      "license": "Repository example only. Upstream post license unverified.",
+      "handling": "Rebuilt with replacement bridges, addresses, ports and counters. See examples/README.md for policy edits and omissions.",
+      "sha256LF": {
+        "examples/docker-bridges.v4": "3f39b3919a722caf2054703f82ae92510789b5d31a76e1183082100c60df5f52"
+      }
+    },
+    {
+      "family": "ufw-framework",
+      "source": "https://man.archlinux.org/man/ufw-framework.8.en",
+      "license": "Repository example only. No redistribution rights inferred for the manual.",
+      "handling": "Synthetic policy and counters based on documented chain order.",
+      "sha256LF": {
+        "examples/ufw.v4": "f19fc3c33b0570a05700e7216bd80751cea341de8cc051b55d23fd1534044af6"
+      }
+    },
+    {
+      "family": "ingress-dnat",
+      "source": "docs/m8c.md, docs/m9.md",
+      "license": "Apache-2.0 (repository files)",
+      "handling": "Synthetic ingress policy. Includes both route queries and the port-preserving variant.",
+      "sha256LF": {
+        "examples/path/ingress.v4": "7656cf84ce924b82893c45aeffad608d8d6747da914b66330e3c1b71b0f930ed"
+      }
+    },
+    {
+      "family": "web-chain-loop",
+      "source": "scripts/build_web.py, d73a0acc2625b15c606409efc77947e7b31ac8d5",
+      "license": "Apache-2.0 (repository files)",
+      "handling": "Offline workbench example. Individual provenance and redaction history unavailable.",
+      "sha256LF": {
+        "web/samples/chain-loop.v4": "3753ac81df80bc5fdbbd12317aa072e1c918d35b7112b45e04a05e19b961a678"
+      }
+    },
+    {
+      "family": "web-mysql",
+      "source": "scripts/build_web.py, d73a0acc2625b15c606409efc77947e7b31ac8d5",
+      "license": "Apache-2.0 (repository files)",
+      "handling": "Offline workbench example. Individual provenance and redaction history unavailable.",
+      "sha256LF": {
+        "web/samples/mysql.v4": "7746c4e1f6d840332ecf735d4bd6a4e42f87cccaf86a77ced521ac0eb50b6381"
+      }
+    },
+    {
+      "family": "web-ssh-shadow",
+      "source": "scripts/build_web.py, d73a0acc2625b15c606409efc77947e7b31ac8d5",
+      "license": "Apache-2.0 (repository files)",
+      "handling": "Offline workbench example. Individual provenance and redaction history unavailable.",
+      "sha256LF": {
+        "web/samples/ssh-shadow.v4": "5f5ffe74900c665ce14c812547e5c123f9b2cbd9290866e177407529ad61f7b6"
+      }
+    },
+    {
+      "family": "argument-lexing",
+      "source": "examples/tokenization-cases.json, scripts/tokenization_cases.py",
+      "license": "Apache-2.0 (repository files)",
+      "handling": "Synthetic shared policy template. Includes every argument and line-ending variant.",
+      "sha256LF": {
+        "examples/tokenization-cases.json": "56ee15c8db53b5a08f93bf7af37fb82185c14d05fc415c22558d2ccbb2c7ed6b"
+      }
+    }
+  ]
+}

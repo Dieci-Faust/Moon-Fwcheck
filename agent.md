@@ -2,11 +2,12 @@
 
 ## 接手状态
 
-**2026-12-24 · 已核验的代码基线**　[`510dd4b2c1c8c556c5b3bf6670f2654f1805d622`](https://github.com/Dieci-Faust/Moon-Fwcheck/commit/510dd4b2c1c8c556c5b3bf6670f2654f1805d622) 的 [Actions #65](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/51557553464) 已通过 Windows、macOS、Linux 和 Pages。[线上工作台](https://dieci-faust.github.io/Moon-Fwcheck/)的 HTML 与 WSL RC3 从同一提交重建的文件具有相同的 SHA-256。若 `main` 已前移，按[月赛提交验收](#月赛提交验收)核对新 SHA。
+**2026-12-24 · 已核验的代码基线**　M9 [`28fff3701cc0577f8701147b26e5d57a3dc366bc`](https://github.com/Dieci-Faust/Moon-Fwcheck/commit/28fff3701cc0577f8701147b26e5d57a3dc366bc) 的 [Actions #66](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/51587538083) 已通过 Windows、macOS、Linux 和 Pages。Linux 的 M9 接入回归成功。若 `main` 已前移，按[月赛提交验收](#月赛提交验收)核对新 SHA。
 
 | 接手时先确认 | 当前结论 |
 |---|---|
-| 下一步 | [M9 三份外审](docs/m9-review.md)及[私有仓库验收](#m9-先做什么)已完成。主仓按提交 SHA 核对三平台与 Pages。接着交付 M10.1 的离线评测准备 |
+| 停止点 | [M9 外审](docs/m9-review.md)与[手动模板验收](#m9-先做什么)完成。功能开发到 [M10.1 初筛与离线演练](#m10-独立评测)为止。核对三平台、Linux 上的 M9 和 M10 两项回归以及 Pages 后，单独整理文档与发布版本 |
+| 恢复时 | 维护者计划于 2027 年 1 月初再启动[配套项目](#季度赛与配套项目)。等待维护者通知，暂不建仓或扩大评测 |
 | 已完成 | [M8b 策略验证 #15](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/15) 与 [M8c 入站追踪 #16](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/16) 各 4/4，均已按完成关闭。复审修正、中英文 README 和工作台双版诊断均已上线 |
 | 版本选择 | [正式版 v0.2.0](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/tag/v0.2.0) 对应 `876c25f772bc0362fc7ca1a6282ee8e65fef3080`，早于[分词修复](docs/m8c-review.md#分词对照)，不含 `trace-path` 和双版诊断提示。开发版也显示 `0.2.0`，复现请固定完整 SHA |
 | 验收入口 | [中文 README](README.md) · [English](README.en.md) · [验证与审计总览](docs/VERIFICATION.md) · [架构](docs/ARCHITECTURE.md) · [技术贡献](docs/CONTRIBUTIONS.md) · [最新开发日志](docs/development-log.md) |
@@ -14,7 +15,7 @@
 ## 下一位 AI 从这里开始
 
 1. 读 [AGENTS.md](AGENTS.md)、[本页开发原则](#开发原则--以-moonbit-为核心)与[最新一条开发日志](docs/development-log.md)。在仓库根目录执行下方命令，区分本地改动、当前提交与远端分支。需要回到旧版本时再看[历史版本与恢复点](#历史版本与恢复点)。
-2. [第一次运行](#第一次运行)先做严格检查和默认测试。接着按任务看 [M9](#m9-先做什么)、[代码入口](#从哪里继续查代码)或[专项检查](#按改动选检查)。
+2. [第一次运行](#第一次运行)先做严格检查和默认测试。接着按任务看 [M10](#m10-独立评测)、[M9](#m9-先做什么)、[代码入口](#从哪里继续查代码)或[专项检查](#按改动选检查)。
 3. 交付前[更新两处记录](#每位接手者都要亲自写交接和开发日志)。推送后逐项确认同一 SHA 的三平台和 Pages，最终提交号和运行链接随回复提供。
 
 ```sh
@@ -24,9 +25,19 @@ git rev-parse HEAD
 git ls-remote origin refs/heads/main
 ```
 
+### 季度赛与配套项目
+
+**2026-12-24 · 配套项目暂缓。** [生态方案](docs/ecosystem.md)中的 `moon-nftcheck` 和 `moon-netpol` 计划作为自建下游验证主库复用，两者均不单独申报。恢复时先验证已发布模块能在独立工程中安装、调用并复现结果。自建项目可以证明公开接口可复用，不能据此声称第三方已采用。赛季与评分表适用期见[开发日志](docs/development-log.md)。
+
+### M10 独立评测
+
+**2026-12-24 · [M10.1 初筛与统计](docs/m10.md)已在本地验证。** 我将 11 份规则文件和 1 份词法模板按 9 个家族登记为[已见样本](benchmarks/m10/seen.json)，在[初筛](benchmarks/m10/screen.mbtx)和[统计](benchmarks/m10/score.mbtx)中保留家族、证据和分母边界。运行 `python3 scripts/check_m10.py` 显式检查两个独立脚本。9 次离线 CLI 演练没有可比内核证据，正确率为 `null`。尚未封存独立留出集。
+
+后续如恢复独立评测，先核实新来源、许可、脱敏与历史接触记录。初筛不能识别改名并改写的同源样例，`needsReview` 须复核。原件与待封存清单留在仓库外。自动 PR 防护、WASI 权限审计和真实内核试验未启动。
+
 ### M9 先做什么
 
-**2026-12-24 · [外审修正后托管复验通过](docs/m9.md#托管验收记录)。** 我在私有演示仓库可信提交 `9fbb8a4a546da5db4702db7ee8bd6c653b83d779` 复验了[四包教学模板](examples/github-actions/firewall-check.yml)与[候选规则门禁](examples/github-actions/firewall-gate.yml)。两者均手动触发，按原路径保留[固定 RC3 的安装脚本](examples/github-actions/setup-moonbit.sh)。主仓 [`stable_check.yml`](.github/workflows/stable_check.yml) 的 Linux 任务增加临时 Git 仓库回归，不会触发这两个模板。主仓只在 Linux 运行离线接入回归。
+**2026-12-24 · [外审修正后托管复验通过](docs/m9.md#托管验收记录)。** 我在私有演示仓库可信提交 `9fbb8a4a546da5db4702db7ee8bd6c653b83d779` 复验了[四包教学模板](examples/github-actions/firewall-check.yml)与[候选规则门禁](examples/github-actions/firewall-gate.yml)。两者均手动触发，按原路径保留[固定 RC3 的安装脚本](examples/github-actions/setup-moonbit.sh)。主仓 [`stable_check.yml`](.github/workflows/stable_check.yml) 的 Linux 任务在临时 Git 仓库内离线复测门禁，不会触发这两个模板。
 
 - **教学输入**　脚本、规则、包和要求取自触发版本，只在可信版本运行。已下载 `firewall-reports`，核对 `fwcheck-commit.txt` 中的工具 SHA 与 `.fwcheck` 固定的 `9731a8636c3e66c76e550934977cbfff4c2704dd` 一致。`provenance.txt` 记录输入提交、工具链与摘要，`exits.tsv` 记录实测退出码。
 - **报告与退出码**　核对[四包预期](docs/m9.md#先验证使用者能否读对报告)，确认退出 1 和 4 时仍保留报告。另查空行导致的主位置及关联位置移动，以及双网桥的两条 `FW008`。
@@ -46,7 +57,7 @@ git ls-remote origin refs/heads/main
 
 **发布与后续工作**　[分词修复的交付方式](docs/release.md)待维护者确认，尚未发布补丁。[三例内核试验](docs/m9.md#内核试验先选三例)可选，尚未执行。只改地址的离线样例需要 `maxSteps = 3` 才能看到默认 DROP。真实内核试验需另获授权，在隔离环境中进行。M10 的独立评测见[路线图](ROADMAP.md#集成与独立验证)。[跳转回归](scripts/check_m8c.py#L248-L258)含 NAT 子链规则级 DROP，即使测试包不命中，也不能推断整份配置可加载。
 
-**开发分工**　规则分析、验证与关键回归继续放在 MoonBit。维护[门禁脚本](examples/github-actions/run_gate.py)时同步复核[退出码优先级](cmd/main/verify_wbtest.mbt#L331)和报告字段。按[开发日志](docs/development-log.md)中的原 Git 文件字节口径，M9 工作区 MoonBit 约 66.08%（941,502 / 1,424,870），`510dd4b` 约 67.02%。后续功能提交前用同一口径比较增量。
+**开发分工**　规则分析、验证与关键回归继续放在 MoonBit。维护[门禁脚本](examples/github-actions/run_gate.py)时同步复核[退出码优先级](cmd/main/verify_wbtest.mbt#L331)和报告字段。按[开发日志](docs/development-log.md)中的原 Git 文件字节口径，M10.1 工作区 MoonBit 约 65.86%（941,502 / 1,429,574），`510dd4b` 约 67.02%。该口径未计入两个独立 MoonBit `.mbtx` 脚本的 13,088 字节。后续功能提交前用同一口径比较增量。
 
 ## 开发原则 · 以 MoonBit 为核心
 
@@ -107,6 +118,7 @@ moon test
 
 | 范围 | 从仓库根目录执行 |
 |---|---|
+| M10 离线演练 | [`python3 scripts/check_m10.py`](scripts/check_m10.py) 需要含 `510dd4b` 的 Git 历史。核对已见文件、摘要、整族排除和无可比证据时的空值，根目录 `moon test` 不包含脚本测试 |
 | M9 接入 | `moon test cmd/main/m9_wbtest.mbt`、`moon test cmd/main/m9_bounds_wbtest.mbt` 和 `python3 scripts/check_m9.py`。改接入模板时在独立仓库验收教学报告、阻断和修复。核对来源及两批报告，重放下载的反例 |
 | 发布构建与溯源 | 在含完整历史和标签的干净副本执行 `python3 scripts/test_release_provenance.py`，再依次用 `python3 scripts/build_release.py` 构建 `v0.1.0`、`v0.2.0` 和 `HEAD`。旧版验收 `analyze` 和 `trace`，其余两次还检查 `compare`、`verify` 及违反要求时的退出码 4 |
 | 入站首包 | `moon test internal/path cmd/main`，`python3 scripts/check_m8c.py --target native --release`，`python3 scripts/check_m8c.py --release` 和 `python3 scripts/check_m8c_mutations.py`。核对 92 份报告与 18 项指定断言 |

@@ -21,7 +21,7 @@ Moon-Fwcheck uses **MoonBit** to inspect `iptables-save` and `ip6tables-save` po
 
 > **Check the source commit when choosing a build.** Release `v0.2.0` predates the [lexer fix](docs/m8c-review.md#分词对照), `trace-path`, and the workbench's comparison diagnostic notices. Development builds can also display `0.2.0`. In CI, pin the full SHA of a reviewed revision containing the fix. For downloaded artifacts, pass that trusted SHA to the [verifier](scripts/check_release_provenance.py) with `--commit` to check `build.json` and `SHA256SUMS`. See the [release instructions](docs/release.md).
 
-**[Verification and audit overview](docs/VERIFICATION.md)** covers 398 Wasm tests, 95.3% MoonBit code coverage, mutation tests, and the Native benchmark that measured a roughly 40× speedup on 5,000 `sport-mix` rules. See also the [architecture](docs/ARCHITECTURE.md), [technical contributions](docs/CONTRIBUTIONS.md), and [roadmap](ROADMAP.md#集成与独立验证).
+**[Verification and audit overview](docs/VERIFICATION.md)** covers the 405 Wasm tests in M9, the 95.3% MoonBit code coverage measured in M8c, mutation tests, and the Native benchmark that measured a roughly 40× speedup on 5,000 `sport-mix` rules. See also the [architecture](docs/ARCHITECTURE.md), [technical contributions](docs/CONTRIBUTIONS.md), and [roadmap](ROADMAP.md#集成与独立验证).
 
 ## Why does Redis still work when line 7 says DROP?
 
@@ -353,7 +353,7 @@ python3 benchmarks/m7/check_web_mutations.py
 | [M8b · Issue #15](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/15) · v0.2.0 | [Single-table policy verification](docs/m8b.md) supports concrete packets and bounded ranges. Native and Wasm on Windows and WSL matched on [28 reports and exit codes](docs/m8b-retest.md). M8b mainline commit `45f8284` passed [three-platform checks and Pages](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/51297995833) |
 | [M8c · Issue #16](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/16) · Development build, 4/4 | [Multi-table inbound first-packet tracing](docs/m8c.md) simulates DNAT and filtering offline along a supplied route without reading host routing. [`518ee12` passed three-platform and Pages acceptance](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/51349564777) |
 | [M9 · CI verified](docs/m9.md#托管验收记录) | A separate repository hosted the demonstration, blocked a regression, retained a replayable counterexample and passed the fix. Run [`python3 scripts/check_m9.py`](scripts/check_m9.py) locally. The three optional kernel trials remain untested |
-| [M10 · Planned](ROADMAP.md#集成与独立验证) | Expand evaluation with an independent held-out sample and report decidable rate, accuracy among decided results, and reasons for unverifiable cases separately |
+| [M10.1 · Offline preparation](docs/m10.md) | Registered 12 development files for family exclusion. Run [`python3 scripts/check_m10.py`](scripts/check_m10.py) to rehearse scoring. No holdout has been sealed and no comparable kernel observations are available |
 
 **Versions and next directions**　`v0.2.0` does not include `trace-path`. nftables and Kubernetes NetworkPolicy remain candidate directions for independent MoonBit projects; see the [roadmap](ROADMAP.md) and [ecosystem boundaries and external references](docs/ecosystem.md).
 

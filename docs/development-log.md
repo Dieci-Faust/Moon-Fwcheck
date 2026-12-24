@@ -4,6 +4,30 @@
 
 记录日期、接手者、任务、改动理由、实际检查及结果、未验证项与下一步。提交和 Actions 只引用已核实的版本。最终提交自己的 SHA 和运行链接随交付回复提供，避免为回填自身 SHA 反复产生新提交。
 
+## 2026-12-24（UTC） · Codex 主审 · M9 与 M10.1 分阶段交付
+
+我按维护者要求先将 M9 的手动接入、外审修正与回归单独提交到主仓 `main`，再交付 [M10.1](m10.md)。M9 提交 [`28fff3701cc0577f8701147b26e5d57a3dc366bc`](https://github.com/Dieci-Faust/Moon-Fwcheck/commit/28fff3701cc0577f8701147b26e5d57a3dc366bc) 的 [Actions #66](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/51587538083) 已通过 Windows、macOS、Linux 和 Pages，Linux 的 M9 接入回归成功。我在与该提交文件树一致的干净副本中通过全目标严格检查、405 项默认测试、10 组门禁、27 项报告与退出码负例、2 项构建负例和 1,285 处相对链接检查。外审原稿和验收归档留在本地。
+
+我在 Windows 复跑了 M10.1 的初筛与统计脚本，调试和发布各 9 项测试通过。[进程对照](../scripts/check_m10.py)按 9 个家族排除全部 12 份开发文件。9 次离线调用产生 6 次 ACCEPT、2 次 DROP 和 1 次未判定，没有可比内核观测，正确率和可判定比例均为 `null`。`moon info`、`moon fmt`、独立脚本格式与接口检查通过，七份接口无变化。中英文 README 和[验证总览](VERIFICATION.md)区分 M9 的测试数和 M8c 的覆盖率。
+
+本阶段功能开发到 [M10.1](../agent.md#接手状态)为止。独立留出集尚未封存，未进行内核试验。两个[配套项目](ecosystem.md)均未建仓，计划在 2027 年 1 月初维护者恢复工作后再推进。维护者随后要求在核对 M10.1 三平台与 Pages 后单独整理文档并发布 GitHub 和 Mooncakes 版本。
+
+## 2026-12-24（UTC） · Codex · 季度评选与下游复用证据
+
+我核对了[赛事章程](https://bxup9uklfcb.feishu.cn/wiki/Dx4Bwd6D1i3GfHkajQCcF7SznEd)第 4.3 节、[上季官方评分表](https://github.com/moonbitlang/Hackathon2026/blob/9d9c17a92d0b7e285f7ebb61df68f5c1849d732f/src/App.tsx#L789-L796)及[本期赛程](https://moonbitlang.github.io/Hackathon2026/#awards)。四项各 25 分的表明确标注 8 至 10 月。当前赛季度为 2026 年 11 月至 2027 年 1 月，未确认沿用原权重。生态增量可用外部基线、实际场景、采用或独立验证说明。
+
+我查阅 Mooncakes 公开模块元数据与[已发布的根包](https://mooncakes.io/docs/Dieci-Faust/moon_fwcheck@0.2.0)，对照 [MoonPolicyProof](https://github.com/hutingyu-nuist/moonpolicyproof)、[MoonCap](https://github.com/usagi-star/mooncap) 和[候选配套项目](ecosystem.md)。元数据检索不能证明生态内没有同类实现。建议先验证一个下游能独立安装、调用并复现结果，再判断第二个场景是否增加新的复用证据。两项均不单独申报。只更新交接与日志，未创建仓库、修改实现或推送。
+
+## 2026-12-24（UTC） · Codex 主审 · M9 手动模板收口与 M10.1 离线演练
+
+我按维护者认可的方向结束 M9 本轮评审，转到 [M10 独立评测](m10.md)。三名智能体分别只读核对样本谱系、统计反例和独立脚本的工具链兼容性。我登记[已见清单](../benchmarks/m10/seen.json)，用 MoonBit 实现[整族初筛](../benchmarks/m10/screen.mbtx)、[统计演练](../benchmarks/m10/score.mbtx)和 9 项测试。另写[过程对照](../scripts/check_m10.py)核对 Git 基线摘要并调用实际 CLI，在主仓 Linux 检查增加离线步骤，更新中英文 README、路线图、验证总览与[交接](../agent.md#m10-独立评测)。
+
+11 份规则文件和 1 份模板按 9 个开发家族全部排除。工作台前导零例与相似的双栈管理样例保守归组。清单只登记独立文件，改名后再改动内容、内联测试和生成器派生样例还须人工追溯。用 A/C 各四包和双桥未知条件执行 9 次，模型分别给出 6 次 ACCEPT、2 次 DROP 和 1 次未判定。没有内核观测，可比数为 0，正确率和可判定比例均为空值。另用合成数据确认 100 项可比、60 项确定且正确时，确定率为 60%，已判定项正确率为 100%。
+
+Windows RC1、WSL RC2 及固定 RC3 的独立脚本调试和发布测试各 9 项通过，三种环境均通过进程对照。Windows 全目标严格检查通过，调试和发布各通过 Wasm 405、Wasm GC 357、JS 368、Native 394 项，M9 接入回归通过。运行 `moon info`、`moon fmt`、脚本格式检查及接口对照，七份接口无变动。两个文档样例按原文复跑通过。相对 M9 本地版本，独立 MoonBit 脚本增加 13,088 字节，Python 增加 4,704 字节，沿用的语言统计未计入 `.mbtx`。
+
+主仓和演示仓库本轮均未提交或推送。主仓基线 `510dd4b2c1c8c556c5b3bf6670f2654f1805d622` 的[运行 #65](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/51557553464)不覆盖本地变更。后续先核实新来源并独立封存留出样本，真实内核对照另获授权。自动 PR 防护与 WASI 审计未启动。
+
 ## 2026-12-24（UTC） · Codex 主审 · M9 三份外审处置和固定版本复验
 
 我核对 Sonnet、DeepSeek、Helium 的三份修订稿及首轮复核包，安排三名智能体分别复测报告兼容性、工具链与 MoonBit 边界。三方未报告 P0/P1，详细分歧、依据与保留项见[外审处置](m9-review.md)。旧版会接受的 13 份受损报告在新版均被拒绝，原件仍通过。候选仅提供规则文件，未发现候选能直接替换工具输出的证据。外审原件与首轮 ZIP 均保留。

@@ -1,0 +1,289 @@
+----
+import {
+  "moonbitlang/core/async/fs",
+  "moonbitlang/core/env",
+  "moonbitlang/core/json",
+}
+----
+
+///|
+fn valid_id(value : String) -> Bool {
+  !value.is_empty() &&
+  value.length() <= 80 &&
+  value
+  .iter()
+  .all(c => c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+}
+
+///|
+fn valid_hex(value : String, size : Int32) -> Bool {
+  value.length() == size &&
+  value.iter().all(c => c.is_ascii_hexdigit() && !c.is_ascii_uppercase())
+}
+
+///|
+struct Index {
+  base : String
+  families : Map[String, Bool]
+  by_digest : Map[String, String]
+}
+
+///|
+fn registry(data : Json) -> Index raise {
+  guard data
+    is {
+      "baseCommit": String(base),
+      "environment": "offline",
+      "families": Array(groups),
+      ..
+    } &&
+    valid_hex(base, 40) &&
+    !groups.is_empty() else {
+    fail("expected the development inventory")
+  }
+  let families = Map([])
+  let by_digest = Map([])
+  let paths = Map([])
+  for group in groups {
+    guard group
+      is {
+        "family": String(name),
+        "source": String(source),
+        "license": String(license),
+        "handling": String(handling),
+        "sha256LF": Object(files),
+        ..
+      } &&
+      valid_id(name) &&
+      !families.contains(name) &&
+      !source.is_blank() &&
+      !license.is_blank() &&
+      !handling.is_blank() &&
+      !files.is_empty() else {
+      fail("invalid or duplicate development family")
+    }
+    families[name] = true
+    for path, value in files {
+      guard value is String(digest) &&
+        valid_hex(digest, 64) &&
+        !path.is_blank() &&
+        !paths.contains(path) &&
+        !by_digest.contains(digest) else {
+        fail("invalid or duplicate inventory entry")
+      }
+      paths[path] = true
+      by_digest[digest] = name
+    }
+  }
+  { base, families, by_digest, }
+}
+
+///|
+// Only opaque metadata enters this scan. A non-match still needs a human
+// provenance review. Do not select the first submitted variant as a winner.
+fn screen(seen : Index, input : Json) -> Json raise {
+  guard input is Array(rows) else { fail("expected candidate array") }
+  let ids = Map([])
+  let owner = Map([])
+  let overlaps = Map([])
+  let members : Map[String, Array[String]] = Map([])
+  for i, row in rows {
+    guard row is Object(fields) &&
+      fields.length() == 3 &&
+      row
+      is {
+        "id": String(id),
+        "family": String(family),
+        "sha256LF": String(digest),
+        ..
+      } &&
+      valid_id(id) &&
+      valid_id(family) &&
+      valid_hex(digest, 64) &&
+      !ids.contains(id) else {
+      fail("invalid or duplicate candidate at index \{i}")
+    }
+    ids[id] = true
+    if owner.get(digest) is Some(previous) && previous != family {
+      fail("conflicting families for the same content at index \{i}")
+    }
+    owner[digest] = family
+    if seen.by_digest.contains(digest) {
+      overlaps[family] = true
+    }
+    match members.get(family) {
+      Some(group) => group.push(id)
+      None => members[family] = [id]
+    }
+  }
+  let groups : Array[Json] = []
+  let mut excluded = 0
+  for family, group in members {
+    let reason = if seen.families.contains(family) {
+      "seenFamily"
+    } else if overlaps.contains(family) {
+      "seenContent"
+    } else {
+      "needsReview"
+    }
+    if reason != "needsReview" {
+      excluded += group.length()
+    }
+    groups.push({
+      "family": family,
+      "ids": @json.to_json(group),
+      "reason": reason,
+    })
+  }
+  {
+    "baseCommit": seen.base,
+    "candidates": rows.length(),
+    "excluded": excluded,
+    "pending": rows.length() - excluded,
+    "groups": Json::array(groups),
+  }
+}
+
+///|
+async fn main {
+  let report = (async fn() {
+    guard @env.args()[1:] is [path] else {
+      fail("expected a candidate metadata file")
+    }
+    let seen = registry(
+      @json.parse(
+        @fs.read_text("benchmarks/m10/seen.json"),
+        reject_duplicate_keys=true,
+      ),
+    )
+    screen(seen, @json.parse(@fs.read_text(path), reject_duplicate_keys=true))
+  })() catch {
+    err => {
+      eprintln("M10 screening failed: \{err}")
+      @env.exit(2)
+    }
+  }
+  println(report.stringify())
+}
+
+///|
+test "a changed policy still belongs to a seen family" {
+  let seen : Index = {
+    base: "a".repeat(40),
+    families: { "rule-order": true },
+    by_digest: Map([]),
+  }
+  let result = screen(seen, [
+    { "id": "c", "family": "rule-order", "sha256LF": "a".repeat(64) },
+  ])
+  assert_true(
+    result
+    is {
+      "excluded": 1,
+      "pending": 0,
+      "groups": [{ "reason": "seenFamily", .. }],
+      ..
+    },
+  )
+}
+
+///|
+test "late content match excludes the entire renamed family, independent of order" {
+  let known = "a".repeat(64)
+  let seen : Index = {
+    base: "a".repeat(40),
+    families: { "original": true },
+    by_digest: Map([(known, "original")]),
+  }
+  let copy : Json = { "id": "copy", "family": "renamed", "sha256LF": known }
+  let edit : Json = {
+    "id": "edit",
+    "family": "renamed",
+    "sha256LF": "b".repeat(64),
+  }
+  for rows in [[edit, copy], [copy, edit]] {
+    let result = screen(seen, Json::array(rows))
+    assert_true(
+      result
+      is {
+        "excluded": 2,
+        "pending": 0,
+        "groups": [{ "reason": "seenContent", .. }],
+        ..
+      },
+    )
+  }
+}
+
+///|
+test "an unseen family goes to review once and no representative is picked" {
+  let seen : Index = {
+    base: "a".repeat(40),
+    families: Map([]),
+    by_digest: Map([]),
+  }
+  let rows : Json = [
+    { "id": "one", "family": "new", "sha256LF": "a".repeat(64) },
+    { "id": "two", "family": "new", "sha256LF": "b".repeat(64) },
+  ]
+  assert_true(
+    screen(seen, rows)
+    is {
+      "excluded": 0,
+      "pending": 2,
+      "groups": [{ "reason": "needsReview", "ids": ["one", "two"], .. }],
+      ..
+    },
+  )
+}
+
+///|
+test "reject repeated IDs, conflicting families, invalid labels and bad digests" {
+  let seen : Index = {
+    base: "a".repeat(40),
+    families: Map([]),
+    by_digest: Map([]),
+  }
+  let first : Json = { "id": "a", "family": "new", "sha256LF": "a".repeat(64) }
+  let bad : Array[Json] = [
+    first,
+    { "id": "b", "family": "other", "sha256LF": "a".repeat(64) },
+    { "id": "c", "family": " new", "sha256LF": "b".repeat(64) },
+    { "id": "d", "family": "new", "sha256LF": "short" },
+  ]
+  for row in bad {
+    let result = Some(screen(seen, [first, row])) catch { _ => None }
+    assert_true(result is None)
+  }
+}
+
+///|
+test "registry rejects missing provenance and conflicting fingerprints" {
+  let files : Json = { "sample": "e".repeat(64) }
+  let family : Json = {
+    "family": "dev",
+    "source": "manual",
+    "handling": "synthetic",
+    "license": "repository",
+    "sha256LF": files,
+  }
+  let other : Json = {
+    "family": "other",
+    "source": "manual",
+    "handling": "synthetic",
+    "license": "repository",
+    "sha256LF": { "alternate": "e".repeat(64) },
+  }
+  let invalid : Array[Json] = [
+    { "environment": "offline", "families": [family] },
+    {
+      "baseCommit": "a".repeat(40),
+      "environment": "offline",
+      "families": [family, other],
+    },
+  ]
+  for data in invalid {
+    let result = Some(registry(data)) catch { _ => None }
+    assert_true(result is None)
+  }
+}
