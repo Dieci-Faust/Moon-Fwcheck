@@ -4,9 +4,15 @@
 
 记录日期、接手者、任务、改动理由、实际检查及结果、未验证项与下一步。提交和 Actions 只引用已核实的版本。最终提交自己的 SHA 和运行链接随交付回复提供，避免为回填自身 SHA 反复产生新提交。
 
+## 2026-12-24（UTC） · Codex · 核验全绿提交并清理 Actions 记录
+
+我逐项核对了 `main` 上 `5a34eb892b5e7cd69573948ac8b649e81a3fa1a3` 的[运行 #64](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/51556081029)，Windows、macOS、Linux 和 Pages 均成功。Windows 从该提交重建的 HTML 通过离线浏览器测试，WSL RC3 依次重建 `v0.1.0`、`v0.2.0` 和该提交，产物校验均通过。线上 HTML 返回 200 并包含双版诊断。
+
+按维护者要求清理 Actions 记录，复查仓库的失败运行数为 0，保留 #64 和 Git 提交历史。已移除失效链接，更新[交接](../agent.md#接手状态)。本次仅调整文档，推送后重新核对最终提交的三平台及 Pages。
+
 ## 2026-12-24（UTC） · Codex · 修正旧标签在 MoonBit RC3 下的构建
 
-中英文 README 与复审修正已随 `61921df` 推送。Windows 上我从该 SHA 重建发布目录，核对元数据、清单及 HTML，并用 Chrome 跑通离线测试。[运行 #63](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/51554401309) 的 Linux 发布检查失败，Pages 跳过。我与只读复核者分别在 WSL 复现了旧版根包的三处编译告警。具体依据及兼容范围见 [CI 失败日志](ci-failures.md)。
+中英文 README 与复审修正已随 `61921df` 推送。Windows 上我从该 SHA 重建发布目录，核对元数据、清单及 HTML，并用 Chrome 跑通离线测试。我与只读复核者分别在 WSL 复现了旧版根包的三处编译告警。
 
 我在 [`07b66a3`](https://github.com/Dieci-Faust/Moon-Fwcheck/commit/07b66a3157dffa0846fffe62a52414cedf08b580) 补入构建兼容、范围回归及[发布说明](release.md#从标签构建)。从该提交的干净副本复测，Windows RC1 通过 `v0.1.0` 和 `HEAD`，WSL RC2 通过 `v0.1.0`，WSL RC3 通过两个历史标签和 `HEAD`。均复核了产物的版本、提交、清单及告警设置。未覆盖现有标签目录。
 

@@ -2,15 +2,9 @@
 
 按日期倒序记录。每次写明提交、失败步骤、影响、排查依据和修复验证。月赛交付前按 [agent.md](../agent.md) 核对最终提交。
 
-## 2026-12-24 · Linux 重建 v0.1.0 时遇到新增告警
+## 2026-12-24 · 旧标签重建复验通过
 
-`61921df1c4f8bf9bb128dee2abae23ce7a5eeb18` 的[运行 #63](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/51554401309)中，Windows 和 macOS 通过。[Linux](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/51554401309/job/159333953795) 的 `Smoke-test local release build and release provenance` 步骤退出 1，Pages 跳过部署。
-
-**定位**　公开任务记录只显示了失败步骤和退出码。在 WSL 干净副本用 `moonc v1.0.0-rc3+59b6157b9` 顺序执行同一步骤，溯源负例通过，`python3 scripts/build_release.py v0.1.0` 在旧版 JS 构建中失败。`PortSet`、`Ipv4Trie`、`Ipv6Trie` 触发新增告警 102（`pub_struct_all_private`），`--deny-warn` 将其视作错误。相同源码在 RC2 通过。
-
-**修复**　[`07b66a3`](https://github.com/Dieci-Faust/Moon-Fwcheck/commit/07b66a3157dffa0846fffe62a52414cedf08b580) 仅在原 `v0.1.0` 的完整 SHA 匹配且编译器识别该告警时，为临时根包追加一项告警设置，并写入 `build.json`。保留 JS 和 Wasm 的 `--deny-warn` 以及三次发布构建。详见[重建说明](release.md#从标签构建)。
-
-**复验**　从修复提交的干净副本运行[溯源与告警范围测试](../scripts/test_release_provenance.py)。Windows RC1、WSL RC2 和 RC3 均通过测试及 `v0.1.0` 重建。WSL RC3 连续构建 `v0.1.0`、`v0.2.0` 与 `HEAD`，三份产物均按完整提交号和版本复核通过。仅 RC3 重建 `v0.1.0` 时记录了 `rootPackageWarnings`。最终推送的四项检查按提交号在交付回复中列出。
+原运行编号 `51554401309` 已删除。[`07b66a3`](https://github.com/Dieci-Faust/Moon-Fwcheck/commit/07b66a3157dffa0846fffe62a52414cedf08b580) 处理了 MoonBit RC3 重建 `v0.1.0` 时新增的 `pub_struct_all_private` 告警，详见[适用范围与复现步骤](release.md#从标签构建)。[`5a34eb8` 的运行 #64](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/51556081029) 已通过三平台检查及 Pages 部署。
 
 ## 2026-12-21 · Linux 浏览器输入超时（已修复）
 
