@@ -4,6 +4,16 @@
 
 记录日期、接手者、任务、改动理由、实际检查及结果、未验证项与下一步。提交和 Actions 只引用已核实的版本。最终提交自己的 SHA 和运行链接随交付回复提供，避免为回填自身 SHA 反复产生新提交。
 
+## 2026-12-25（UTC） · Codex 主审 · 修正合并分支的清单漏检，阶段一收尾
+
+我核对了 [`7548731`](https://github.com/Dieci-Faust/Moon-Fwcheck/commit/75487310838cff25792368f329dc03b691577c26) 和 [Actions #69](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/51770815346) 的三平台与 Pages 结果。审计提出一项条件性 P2。主仓已有的两次清单变更在两种遍历下相同，临时 Git 仓库却能复现分支登记中间版、删除清单并恢复、合并后被默认路径日志漏掉的问题。
+
+我将[历史核对](../scripts/check_m10.py)改为对 `baseCommit..HEAD` 使用 `--full-history`，按拓扑顺序从父提交开始检查。清单不存在时跳过该提交，相同内容只读一次，其他 Git 错误仍会中止检查。[维护说明](m10.md#同一路径更新时如何保留旧版)明确可达范围。新增合并回归要求保留中间摘要时通过，漏登时给出原提交与样例路径。移除 `--full-history` 后，回归按预期失败。
+
+两名子智能体分别复核历史遍历与合并回归。我按复核意见隔离临时仓库继承的 Git 环境，实测指定外部工作区、索引和 Git 目录后均未写入外部目录。Windows RC1 和 WSL RC2、RC3 均通过合并回归、11 项独立脚本测试和进程对照。仍排除 9 个家族的 12 份文件，9 个离线结果没有可比内核证据。Windows 全目标严格检查、405 项默认测试、`moon info`、`moon fmt` 及七份接口检查通过。
+
+本轮 Python 历史核对和测试增加 3,321 字节。未改 MoonBit 核心、样例、清单内容或版本，未扩大评测或另发版本。按[交接记录](../agent.md#接手状态)暂停开发，本次提交号和 Actions 链接随交付回复提供。
+
 ## 2026-12-25（UTC） · Codex 主审 · 修正 00229a3 增量审计的三项 P2
 
 我以 [`v0.3.0` 提交 `00229a3`](https://github.com/Dieci-Faust/Moon-Fwcheck/commit/00229a37fce219b64696ff517eae9aab92919b41) 为基线。[Actions #68](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/51589664420) 的三平台与 Pages 已通过。本次只修订主分支的离线评测和文档，保留原 CLI、公开接口、版本号、标签及发行产物。

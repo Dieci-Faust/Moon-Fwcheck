@@ -1,7 +1,9 @@
 """Check the seen inventory and rehearse M10 without a kernel or a holdout."""
 
+from functools import partial
 from hashlib import sha256
 import json
+import os
 from pathlib import Path
 import re
 import subprocess
@@ -14,6 +16,7 @@ from cli_runner import ROOT, build
 
 
 M10 = ROOT / "benchmarks/m10"
+MANIFEST = "benchmarks/m10/seen.json"
 BASE = "510dd4b2c1c8c556c5b3bf6670f2654f1805d622"
 
 # Handwritten expectations for collection only. These are never kernel labels.
@@ -24,8 +27,12 @@ EXPECTED = {
 }
 
 
-def git(*args):
-    return subprocess.check_output(["git", *args], cwd=ROOT, timeout=30)
+def git(*args, cwd=ROOT):
+    env = None
+    if cwd != ROOT:
+        # A caller such as a Git hook may export its own worktree or index.
+        env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+    return subprocess.check_output(["git", *args], cwd=cwd, env=env, timeout=30)
 
 
 def digest(data):
@@ -51,24 +58,37 @@ def current_entries(register):
     return {p: (g["family"], h) for g in register["families"] for p, h in g["sha256LF"].items()}
 
 
-def check_versions(entries, history):
+def check_versions(entries, history, *, repo=ROOT, base=BASE):
+    read = partial(git, cwd=repo)
     versions = {path: {sha} for path, (_, sha) in entries.items()}
     for item in history:
         path, commit, sha = item["path"], item["commit"], item["sha256LF"]
         if path not in entries or not re.fullmatch(r"[0-9a-f]{40}", commit):
             raise ValueError(f"invalid history source for {path}")
-        expect(git("cat-file", "-t", commit).strip(), b"commit", f"source for {path}")
-        git("merge-base", "--is-ancestor", commit, "HEAD")
-        expect(digest(git("show", f"{commit}:{path}")), sha, f"history {commit}:{path}")
+        expect(read("cat-file", "-t", commit).strip(), b"commit", f"source for {path}")
+        read("merge-base", "--is-ancestor", commit, "HEAD")
+        expect(digest(read("show", f"{commit}:{path}")), sha, f"history {commit}:{path}")
         versions[path].add(sha)
     for path, (_, sha) in entries.items():
-        expect(digest((ROOT / path).read_bytes()), sha, f"working tree {path}")
-        expect(digest(git("show", f"{BASE}:{path}")) in versions[path], True, f"baseline {path}")
+        expect(digest((repo / path).read_bytes()), sha, f"working tree {path}")
+        expect(digest(read("show", f"{base}:{path}")) in versions[path], True, f"baseline {path}")
 
-    # A second edit must not silently discard the first edit's fingerprint.
-    manifest = "benchmarks/m10/seen.json"
-    for rev in git("log", "--reverse", "--format=%H", f"{BASE}..HEAD", "--", manifest).decode().splitlines():
-        previous = json.loads(git("show", f"{rev}:{manifest}"), object_pairs_hook=unique_object)
+    # A merge can keep one parent's manifest while the other parent has
+    # already reverted a registration. Walk both sides, oldest parents first.
+    revisions = read("rev-list", "--full-history", "--topo-order", "--reverse",
+                     f"{base}..HEAD", "--", MANIFEST)
+    checked = set()
+    for rev in revisions.decode().splitlines():
+        entry = read("ls-tree", rev, "--", MANIFEST)
+        if not entry:  # Not yet created or deleted. Git errors still propagate.
+            continue
+        mode, kind, blob = entry.split(b"\t", 1)[0].decode().split()
+        if kind != "blob" or mode not in ("100644", "100755"):
+            raise ValueError(f"expected a regular file at {rev}:{MANIFEST}")
+        if blob in checked:
+            continue
+        checked.add(blob)
+        previous = json.loads(read("cat-file", "blob", blob), object_pairs_hook=unique_object)
         for path, (family, sha) in current_entries(previous).items():
             expect(path in entries, True, f"lost path {rev}:{path}")
             expect(entries[path][0], family, f"family {rev}:{path}")
@@ -80,8 +100,58 @@ def check_versions(entries, history):
     return versions
 
 
+def check_merge_history():
+    """A merged branch may have registered content absent from both merge parents."""
+    with tempfile.TemporaryDirectory(prefix="m10-merge-") as folder:
+        repo = Path(folder)
+        local = partial(git, "-c", "user.name=M10 Test", "-c", "user.email=m10@example.invalid",
+                        "-c", "commit.gpgSign=false", "-c", "core.autocrlf=false",
+                        "-c", "core.hooksPath=.no-hooks", cwd=repo)
+        local("init", "-q", "--initial-branch=main", "--object-format=sha1")
+        path = "sample.v4"
+        manifest = repo / MANIFEST
+
+        def commit(label):
+            local("commit", "-qm", label)
+            return local("rev-parse", "HEAD").decode().strip()
+
+        def register(content, history):
+            (repo / path).write_bytes(content)
+            group = {"family": "dev", "sha256LF": {path: digest(content)}}
+            manifest.parent.mkdir(parents=True, exist_ok=True)
+            manifest.write_text(json.dumps({"families": [group], "history": history}), encoding="utf8")
+            local("add", "--", path, MANIFEST)
+            return commit(content.decode())
+
+        (repo / path).write_bytes(b"original")
+        local("add", "--", path)
+        base = commit("before inventory")
+        original = dict(path=path, commit=base, sha256LF=digest(b"original"))
+        register(b"original", [])
+        local("switch", "-qc", "side")
+        side = register(b"intermediate", [original])
+        local("rm", "-q", "--", MANIFEST)
+        commit("temporarily remove inventory")
+        register(b"original", [])
+        local("switch", "-q", "main")
+        register(b"current", [original])
+        local("merge", "-q", "--no-ff", "-m", "merge restored inventory", "side")
+
+        entries = {path: ("dev", digest(b"current"))}
+        prior = dict(path=path, commit=side, sha256LF=digest(b"intermediate"))
+        check_versions(entries, [original, prior], repo=repo, base=base)
+        try:
+            check_versions(entries, [original], repo=repo, base=base)
+        except ValueError as exc:
+            if not str(exc).startswith(f"lost version {side}:{path}:"):
+                raise
+        else:
+            raise ValueError("merged branch lost its intermediate version without detection")
+    print("PASS merged inventory retains intermediate content across deletion and restoration")
+
+
 def check_inventory():
-    register = json.loads((M10 / "seen.json").read_bytes(), object_pairs_hook=unique_object)
+    register = json.loads((ROOT / MANIFEST).read_bytes(), object_pairs_hook=unique_object)
     expect(register["baseCommit"], BASE, "fixed inventory baseline")
     tracked = set(git("ls-files", "--", "*.v4", "*.v6", "examples/tokenization-cases.json").decode().splitlines())
     entries = current_entries(register)
@@ -178,5 +248,6 @@ if __name__ == "__main__":
         script = M10 / f"{name}.mbtx"
         subprocess.run(["moon", "fmt", script, "--check"], cwd=ROOT, check=True)
         subprocess.run(["moon", "test", script, "--deny-warn", "--target", "wasm"], cwd=ROOT, check=True)
+    check_merge_history()
     check_inventory()
     rehearse()
