@@ -35,6 +35,7 @@ fn registry(data : Json) -> Index raise {
       "baseCommit": String(base),
       "environment": "offline",
       "families": Array(groups),
+      "history": Array(history),
       ..
     } &&
     valid_hex(base, 40) &&
@@ -71,9 +72,29 @@ fn registry(data : Json) -> Index raise {
         !by_digest.contains(digest) else {
         fail("invalid or duplicate inventory entry")
       }
-      paths[path] = true
+      paths[path] = name
       by_digest[digest] = name
     }
+  }
+  // Old bytes inherit the family of the same registered path. Git provenance
+  // is checked independently by check_m10.py, outside this metadata scan.
+  for revision in history {
+    guard revision is Object(fields) &&
+      fields.length() == 3 &&
+      revision
+      is {
+        "path": String(path),
+        "commit": String(commit),
+        "sha256LF": String(digest),
+        ..
+      } &&
+      paths.get(path) is Some(family) &&
+      valid_hex(commit, 40) &&
+      valid_hex(digest, 64) &&
+      !by_digest.contains(digest) else {
+      fail("invalid or duplicate historical inventory entry")
+    }
+    by_digest[digest] = family
   }
   { base, families, by_digest, }
 }
@@ -275,15 +296,91 @@ test "registry rejects missing provenance and conflicting fingerprints" {
     "sha256LF": { "alternate": "e".repeat(64) },
   }
   let invalid : Array[Json] = [
-    { "environment": "offline", "families": [family] },
+    { "environment": "offline", "families": [family], "history": [] },
     {
       "baseCommit": "a".repeat(40),
       "environment": "offline",
       "families": [family, other],
+      "history": [],
     },
   ]
   for data in invalid {
     let result = Some(registry(data)) catch { _ => None }
+    assert_true(result is None)
+  }
+}
+
+///|
+fn revised_inventory(history : Json) -> Json {
+  {
+    "baseCommit": "a".repeat(40),
+    "environment": "offline",
+    "families": [
+      {
+        "family": "dev",
+        "source": "manual",
+        "handling": "synthetic",
+        "license": "repository",
+        "sha256LF": { "sample.v4": "c".repeat(64) },
+      },
+    ],
+    "history": history,
+  }
+}
+
+///|
+test "renamed copies of every revision are excluded even after two edits" {
+  let seen = registry(
+    revised_inventory([
+      {
+        "path": "sample.v4",
+        "commit": "a".repeat(40),
+        "sha256LF": "a".repeat(64),
+      },
+      {
+        "path": "sample.v4",
+        "commit": "b".repeat(40),
+        "sha256LF": "b".repeat(64),
+      },
+    ]),
+  )
+  for label in ["a", "b", "c"] {
+    let result = screen(seen, [
+      { "id": "copy", "family": label, "sha256LF": label.repeat(64) },
+    ])
+    assert_true(
+      result
+      is {
+        "excluded": 1,
+        "pending": 0,
+        "groups": [{ "reason": "seenContent", .. }],
+        ..
+      },
+    )
+  }
+  assert_true(
+    screen(seen, [
+      { "id": "later", "family": "new", "sha256LF": "d".repeat(64) },
+    ])
+    is { "pending": 1, "groups": [{ "reason": "needsReview", .. }], .. },
+  )
+}
+
+///|
+test "history rejects orphan paths, malformed provenance and repeated content" {
+  let commit = "a".repeat(40)
+  let sha = "a".repeat(64)
+  let old : Json = { "path": "sample.v4", "commit": commit, "sha256LF": sha }
+  let invalid : Array[Json] = [
+    {},
+    [old, old],
+    [{ "path": "absent.v4", "commit": commit, "sha256LF": sha }],
+    [{ "path": "sample.v4", "commit": "bad", "sha256LF": sha }],
+    [{ "path": "sample.v4", "commit": commit, "sha256LF": "bad" }],
+    [{ "path": "sample.v4", "commit": commit, "sha256LF": "c".repeat(64) }],
+  ]
+  for history in invalid {
+    let result = Some(registry(revised_inventory(history))) catch { _ => None }
     assert_true(result is None)
   }
 }

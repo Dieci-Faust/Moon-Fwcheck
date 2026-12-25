@@ -4,6 +4,16 @@
 
 记录日期、接手者、任务、改动理由、实际检查及结果、未验证项与下一步。提交和 Actions 只引用已核实的版本。最终提交自己的 SHA 和运行链接随交付回复提供，避免为回填自身 SHA 反复产生新提交。
 
+## 2026-12-25（UTC） · Codex 主审 · 修正 00229a3 增量审计的三项 P2
+
+我以 [`v0.3.0` 提交 `00229a3`](https://github.com/Dieci-Faust/Moon-Fwcheck/commit/00229a37fce219b64696ff517eae9aab92919b41) 为基线。[Actions #68](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/51589664420) 的三平台与 Pages 已通过。本次只修订主分支的离线评测和文档，保留原 CLI、公开接口、版本号、标签及发行产物。
+
+- **P2-01**　我在隔离副本复现了前两个修改版裁决互换后总数不变、旧检查仍通过的问题。[进程对照](../scripts/check_m10.py)现在先检查两份四包报告的整数索引与顺序、唯一的双桥未判定记录，再按 9 个 ID 对照手写结果和 `offline` 标记。6 个负例覆盖裁决交换、记录换序、布尔索引、重复、缺项和多项。三次 CLI 调用仍得到 6 次 ACCEPT、2 次 DROP、1 次未判定，可比数为 0，正确率和可判定比例均为 `null`。
+- **P2-02**　[MoonBit 初筛](../benchmarks/m10/screen.mbtx)按路径继承家族，将历史与现行摘要一并排除。[清单](../benchmarks/m10/seen.json)保留 9 个家族、12 份现行文件，历史表初始为空。我在独立 Git 副本连续两次更新同一路径，另补录一个版本，再恢复初版。新旧内容全部命中，删除基线、中间版、仅补录的历史条目或伪造摘要都会失败。[维护步骤](m10.md#同一路径更新时如何保留旧版)说明了来源提交和回退方式。
+- **P2-03**　[验证总览](VERIFICATION.md#技术亮点摘要)区分文件、物理行和名称字段的检查，注明 CLI 与工作台各自的容量限制及命令预算。保留注释和普通参数原有的分词行为。
+
+三名子智能体分别检查采集、历史保留和文档。根据复审，我补查了仅在旧清单历史中出现的版本及来源提交的可达性，并区分报告末尾 LF 的计量方式。三方复核通过。Windows RC1、WSL RC2 和固定 RC3 均通过 11 项独立脚本测试的调试和发布模式及进程对照。Windows 全目标严格检查与 405 项默认测试通过，`moon info`、`moon fmt` 和七份接口检查通过。相对 `v0.3.0`，MoonBit 独立脚本增加 2,659 字节，Python 对照增加 4,015 字节。未封存留出集，未进行内核试验或发布新版本。主分支验收结果随交付回复提供。
+
 ## 2026-12-24（UTC） · Codex 主审 · v0.3.0 第一阶段发布准备
 
 维护者要求在 M10.1 后同步文档，并将第一阶段成果发布到 GitHub 和 Mooncakes。我核对了 [M10.1 提交 `a1088692b30696b4b4f43965dbf7e41dccdf80bf`](https://github.com/Dieci-Faust/Moon-Fwcheck/commit/a1088692b30696b4b4f43965dbf7e41dccdf80bf) 的 [Actions #67](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/51588784798)，Windows、macOS、Linux 和 Pages 均成功。另查 Linux 上的 M9 门禁和 M10.1 离线演练，两项均通过。

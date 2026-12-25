@@ -1,6 +1,7 @@
 {
   "environment": "offline",
   "baseCommit": "510dd4b2c1c8c556c5b3bf6670f2654f1805d622",
+  "history": [],
   "families": [
     {
       "family": "rule-order",

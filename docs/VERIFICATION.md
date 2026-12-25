@@ -8,8 +8,8 @@
 
 | 评审关注点 | 已记录结果 | 口径与边界 | 原始证据 |
 |---|---|---|---|
-| [M10.1 离线演练](m10.md) | 初筛排除 9 个已见家族的 12 份文件。9 次 CLI 演练中可比实测为 0，正确率未计算 | Windows RC1 与 WSL RC2、RC3 通过 9 项独立脚本测试及进程对照。尚未封存留出集 | [已见清单](../benchmarks/m10/seen.json)、[复现](../scripts/check_m10.py) |
-| 自动测试 · M9 | `moon test` **405 项**通过。Windows 同轮 Wasm GC 357、JS 368、Native 394 项 | 默认 Wasm 计数。调试与发布版均在 Windows、macOS、Linux CI 执行。M10.1 的 9 项独立脚本测试单独运行 | [开发日志](development-log.md)、[CI 工作流](../.github/workflows/stable_check.yml) |
+| [M10.1 离线演练](m10.md) | 初筛排除 9 个已见家族的 12 份文件。三次 CLI 调用逐项核对 9 个结果，可比实测为 0，正确率未计算 | `v0.3.0` 有 9 项独立脚本测试，主分支补充历史摘要测试后共 11 项。另查结果错位与索引顺序。尚未封存留出集 | [已见清单](../benchmarks/m10/seen.json)、[复现](../scripts/check_m10.py) |
+| 自动测试 · M9 | `moon test` **405 项**通过。Windows 同轮 Wasm GC 357、JS 368、Native 394 项 | 默认 Wasm 计数。调试与发布版均在 Windows、macOS、Linux CI 执行。M10.1 独立脚本测试单独运行 | [开发日志](development-log.md)、[CI 工作流](../.github/workflows/stable_check.yml) |
 | M9 接入验收 | Windows 调试与发布各通过 Wasm 405、Wasm GC 357、JS 368、Native 394 项。私有接入仓库用固定 RC3 构建，手动阻断合成回归，重放反例并复验修复 | 2026-12-24 共新增 7 项命令行测试。Windows RC1 与 WSL RC2、RC3 通过 10 组接入回归、27 项报告及退出码负例、2 项构建负例 | [验收记录](m9.md#托管验收记录)、[外审处置](m9-review.md)、[回放](../cmd/main/m9_wbtest.mbt)、[边界](../cmd/main/m9_bounds_wbtest.mbt)、[进程对照](../scripts/check_m9.py) |
 | 代码覆盖率 | **5,597 / 5,873 = 95.3%** | Wasm 默认测试，在仓库外隔离副本测得；只统计 MoonBit，外部 Python、Node 和浏览器检查不计入 | [开发日志 M8c 复检](development-log.md)、[M8c 验收](m8c.md#m8c4-独立验收) |
 | 变异锁定 | M7 **136/136**（MoonBit 126 + Web 10）；M8b 14 项定向 + 44 项额外；M8c **18/18** | 每项只改一处，必须由指定断言检出；编译失败、超时或其他失败不算检出，变异前后各跑正常对照 | [ADR 001](adr-001-architecture-split.md#变异测试)、[M8b 复测](m8b-retest.md)、[M8c 验收](m8c.md#m8c4-独立验收) |
@@ -21,7 +21,9 @@
 
 - **宁可不判，也不假判**：未建模条件、缺失接口或表、预算耗尽保留 `UncertainMatch`、`StepLimit` 等原因；退出码按解析错误、策略违反、未裁决、阈值告警的顺序判定。
 - **负向验证成体系**：变异检验、独立 Python 参考模型、Native/Wasm/JS 多后端、历史版本逐字节回放与定向反例互相校验，避免共享实现“自证正确”。M8c 85 份、M8b 28 份、M8a 22 份报告在 Native 与 Wasm 间一致，与 M6/v0.1.0 各 1,528 份历史报告逐字节一致。
-- **输入与报告安全**：限制 4 MiB、20,000 行、单行 10,238 UTF-8 字节、16 MiB 报告和 50,000 步预算；拒绝 NUL、孤立 CR、控制字符和双向文本控制符；16 MiB 含末尾 LF 恰好通过，多 1 字节即拒绝。
+- **规则输入**　每份规则在 CLI 中限 4 MiB、20,000 行，在工作台中限 256 KiB、2,000 行。CLI 读取和工作台导入规则文件时均拒绝无效 UTF-8、NUL 和孤立 CR。[物理行正文](../internal/terminal/input.mbt#L13-L35)最多 10,238 个 UTF-8 字节，首行计入可选 BOM，行尾 LF 或 CRLF 不计。
+- **名称检查**　表名、链名、跳转目标、接口名及未建模的模块和选项名最多 128 个 Unicode 码点，拒绝空白和[控制字符](../internal/terminal/control.mbt)，包括双向格式控制符。查询中的表名、链名和接口名也受检查。注释和普通参数按[分词约定](../README.md#输入约定与限制)处理。
+- **CLI 报告与步数**　单份报告上限 16 MiB。`compare`、`verify` 和 `trace-path` 在限额内预留末尾 LF，`analyze` 和 `trace` 按[补换行前的渲染结果](../cmd/main/main.mbt#L280-L292)计。`compare` 和 `verify` 各有 50,000 步的整批预算。单包 `trace` 的 `--max-steps` 上限为 100,000。
 - **性能优化有证据也有边界**：双轴候选索引在源端口互斥等长链上把候选访问降为 0，带来约 40× Native 提速；同时如实记录双轴唯一目的地址在 1,000 条时的退化，以及混合预算回退的额外成本。
 - **明确未验证范围**：三例真实内核试验（M9）尚未执行；真实路由、连接跟踪、服务监听和外部报告的大样本原始批次不在已复现结论内。见 [M9](m9.md) 与 [M10 评测](../ROADMAP.md#集成与独立验证)。
 
