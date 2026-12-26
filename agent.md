@@ -2,11 +2,11 @@
 
 ## 接手状态
 
-**2026-12-26 · 已核验的主仓基线**　[`21974c6816bbda3e2c5626ae92bb27f3e2fdbf29`](https://github.com/Dieci-Faust/Moon-Fwcheck/commit/21974c6816bbda3e2c5626ae92bb27f3e2fdbf29) 的 [Actions #71](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/51882634634) 已通过 Windows、macOS、Linux 和 Pages。M10.2 试评和离线回归随主分支交付。新提交按[月赛提交验收](#月赛提交验收)核对，完整 SHA 和运行链接随交付回复提供。[`v0.3.0`](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/tag/v0.3.0) 仍对应 `00229a37fce219b64696ff517eae9aab92919b41`，见 [Actions #68](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/51589664420)。
+**2026-12-26 · 已核验的主仓基线**　[`d33ec0145f3e71ff02064b83cf4f1e3928895d4d`](https://github.com/Dieci-Faust/Moon-Fwcheck/commit/d33ec0145f3e71ff02064b83cf4f1e3928895d4d) 的 [Actions #75](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/51918458992) 已通过 Windows、macOS、Linux 和 Pages。该运行早于本次静态修补。新提交按[月赛提交验收](#月赛提交验收)核对，完整 SHA 和运行链接随交付回复提供。[`v0.3.0`](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/tag/v0.3.0) 仍对应 `00229a37fce219b64696ff517eae9aab92919b41`，见 [Actions #68](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/51589664420)。
 
 | 接手时先确认 | 当前结论 |
 |---|---|
-| 停止点 | 阶段一止于 M10.1。应维护者要求另做了 [M10.2 双栈回环试评](docs/m10-pilot.md)；其后补充 CI 实时覆盖率、[M10.2 探针与两轮原始记录](docs/m10-pilot.md#离线复核)及[真实内核示例外部基线](docs/baseline.md)，保留 `0.3.0` 和现有核心。外部独立留出集及 M9 三例仍未完成 |
+| 停止点 | 阶段一止于 M10.1。已补充 [M10.2 双栈回环试评](docs/m10-pilot.md)、CI 实时覆盖率及[真实内核示例外部基线](docs/baseline.md)。本次交付收紧读表与计数校验，保护示例基线，保留原始记录、现有核心和 `0.3.0`。外部独立留出集及 M9 三例仍未完成 |
 | 恢复时 | 维护者计划于 2027 年 1 月初再启动[配套项目](#季度赛与配套项目)。等待维护者通知，暂不建仓或扩大评测 |
 | 已完成 | [M8b 策略验证 #15](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/15) 与 [M8c 入站追踪 #16](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/16) 各 4/4，均已按完成关闭。复审修正、中英文 README 和工作台双版诊断均已上线 |
 | 版本选择 | [v0.3.0](docs/release.md) 包含[分词修复](docs/m8c-review.md#分词对照)、`trace-path` 和工作台双版诊断。旧版 `v0.2.0` 对应 `876c25f772bc0362fc7ca1a6282ee8e65fef3080`。历史开发构建与旧正式版可能显示同一版本号，复现请固定完整 SHA |
@@ -30,6 +30,8 @@ git ls-remote origin refs/heads/main
 **2026-12-24 · 配套项目暂缓。** [生态方案](docs/ecosystem.md)中的 `moon-nftcheck` 和 `moon-netpol` 计划作为自建下游验证主库复用，两者均不单独申报。恢复时先验证已发布模块能在独立工程中安装、调用并复现结果。自建项目可以证明公开接口可复用，不能据此声称第三方已采用。赛季与评分表适用期见[开发日志](docs/development-log.md)。
 
 ### M10 独立评测
+
+**2026-12-26 · 采集与离线复核修补**　[计数表检查](benchmarks/probe_evidence.py)要求新记录保留三次读表的退出码和标准错误，拒绝缺计数、表结构错误和异常策略计数。示例基线只在全部采集和离线复核成功后替换。原 `c4e0812` 的两轮 496 条记录与 13 个示例查询按固定摘要复核，读表退出码未知，禁止回填。已通过 [6 项离线回归](benchmarks/test_probe_evidence.py)、M10 和示例对照，未运行真实探针。下次获准重采时按 [M10.2](docs/m10-pilot.md#离线复核) 和[示例基线](docs/baseline.md#原始记录与离线复核)分别验收。
 
 **2026-12-26 · [M10.2 双栈回环试评](docs/m10-pilot.md)**　固定 `21974c6`，经授权在无外网的一次性 WSL2 用户和网络命名空间内实测。120 项主样本、120 项配对查询的裁决、终止行及命中行集合均与两轮观测一致。仅覆盖合成 INPUT，不推断生产正确率。`python3 scripts/check_m10.py` 可在完整仓库离线复跑 15 项脚本测试、9 次原演练和 240 个试评裁决及终止行。Windows RC1 与 WSL RC2 均通过。常规回归不发包、不加载规则。
 

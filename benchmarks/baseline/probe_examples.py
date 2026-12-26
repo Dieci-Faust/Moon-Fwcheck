@@ -20,10 +20,14 @@ import platform
 import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
+sys.path.insert(0, str(REPO / "benchmarks"))
+from probe_evidence import parser_digest  # noqa: E402
+
 MANIFEST = HERE / "manifest.json"
 OUT = HERE / "kernel.json"
 UNSHARE = shutil.which("unshare") or "/usr/bin/unshare"
@@ -67,6 +71,16 @@ def acceptance(path, af):
     return json.loads(p.stdout)
 
 
+def worker_result(label, worker, *args):
+    try:
+        result = worker(*args)
+    except (OSError, ValueError, subprocess.SubprocessError) as exc:
+        raise SystemExit(f"{label}: worker failed: {exc}") from exc
+    if not isinstance(result, dict):
+        raise SystemExit(f"{label}: invalid worker result")
+    return result
+
+
 def environment(manifest_bytes, probe_path):
     pretty = ""
     try:
@@ -89,6 +103,7 @@ def environment(manifest_bytes, probe_path):
                   "sha256LF": sha256_lf(Path(__file__).read_bytes())},
         "worker": {"path": "benchmarks/m10/probe/probe.py",
                    "sha256LF": sha256_lf(probe_path.read_bytes())},
+        "parserSha256LF": parser_digest(),
         "host": {"uid": os.geteuid(), "netnsInode": os.stat("/proc/self/ns/net").st_ino},
         "linux": {
             "kernel": platform.release(),
@@ -106,6 +121,8 @@ def main():
     if "--accept-worker" in sys.argv:
         accept_worker()
         return
+    from baseline.check_baseline import validate_static
+
     if not sys.platform.startswith("linux"):
         raise SystemExit("probe_examples.py must run inside WSL2 or Linux")
     host_uid = os.geteuid()
@@ -118,7 +135,6 @@ def main():
     m10, m10_path = load_m10_probe()
 
     queries = []
-    failed = False
     for item in manifest["queries"]:
         rules_path = REPO / item["rules"]
         rules = rules_path.read_text(encoding="utf-8")
@@ -128,7 +144,10 @@ def main():
             "sport": item["sport"], "dport": item["dport"],
             "hostUid": host_uid, "hostNetns": host_netns,
         }
-        res = m10.run_worker(spec)
+        res = worker_result(item["id"], m10.run_worker, spec)
+        if res.get("ok") is not True:
+            reason = res.get("error") or res.get("problems") or "missing or invalid success flag"
+            raise SystemExit(f'{item["id"]}: query failed: {reason}')
         rec = {
             "id": item["id"], "rules": item["rules"],
             "rulesSha256LF": sha256_lf(rules_path.read_bytes()),
@@ -136,15 +155,16 @@ def main():
             "packet": {k: item[k] for k in ("src", "dst", "proto", "sport", "dport")},
         }
         rec.update(res)
-        if rec.get("ok") is not True:
-            failed = True
         queries.append(rec)
         print(f'{item["id"]}: ok={rec.get("ok")} stop={rec.get("stopLine")} verdict={rec.get("verdict")}', flush=True)
 
     acceptances = []
     for item in manifest["acceptance"]:
         path = REPO / item["path"]
-        result = acceptance(path, item["af"])
+        result = worker_result(item["path"], acceptance, path, item["af"])
+        rc = result.get("exit")
+        if type(rc) is not int or rc != 0:
+            raise SystemExit(f'{item["path"]}: restore --test failed (exit={rc!r}): {result.get("stderr", "")}')
         acceptances.append({
             "path": item["path"], "af": item["af"],
             "sha256LF": sha256_lf(path.read_bytes()),
@@ -158,10 +178,18 @@ def main():
         "queries": queries,
         "acceptance": acceptances,
     }
-    OUT.write_text(json.dumps(out, indent=2, sort_keys=True) + "\n", encoding="utf-8", newline="\n")
-    print(f"wrote {OUT.relative_to(REPO)}")
-    if failed:
-        raise SystemExit("one or more example queries failed")
+    temp = tempfile.NamedTemporaryFile(
+        mode="w", encoding="utf-8", newline="\n", dir=OUT.parent, prefix=OUT.name + ".", delete=False
+    )
+    try:
+        with temp:
+            json.dump(out, temp, indent=2, sort_keys=True)
+            temp.write("\n")
+        validate_static(Path(temp.name).read_bytes())
+        os.replace(temp.name, OUT)
+    finally:
+        Path(temp.name).unlink(missing_ok=True)
+    print(f"wrote {OUT}")
 
 
 if __name__ == "__main__":

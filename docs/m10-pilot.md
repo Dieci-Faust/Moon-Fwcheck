@@ -31,9 +31,9 @@
 
 ## 怎样取得内核证据
 
-经维护者单独授权，在 Ubuntu 24.04.5 LTS、WSL2 `6.18.54.1-microsoft-standard-WSL2`、iptables/ip6tables 1.8.10（nf_tables）、nftables 1.0.9 上运行。使用非特权用户创建一次性用户和网络命名空间。每个查询先核对命名空间与父进程不同、仅有回环接口、无既有路由和规则，再配置两个本地地址并确认目的路由指向 `lo`。不访问主机防火墙，不接入外部网络。
+经维护者单独授权，在 Ubuntu 24.04.5 LTS、WSL2 `6.18.54.1-microsoft-standard-WSL2`、iptables/ip6tables 1.8.10（nf_tables）、nftables 1.0.9 上运行。使用非特权用户创建一次性用户和网络命名空间。不访问主机防火墙，不接入外部网络。入库记录缺少读表退出码，详见[离线复核](#离线复核)。
 
-1. 每个查询由探针调用 `unshare -Urn` 启动用户和网络命名空间，先核对命名空间 inode 与宿主不同、仅有 `lo`、加载前无规则且无非回环路由；不满足时该查询报错。每轮先用两种地址族、两种协议和两种裁决组成的八个独立对照校准；每个查询执行对应的 `restore --test`，记录加载前提和收发前后两份带计数的规则表。
+1. 每个查询由探针调用 `unshare -Urn` 启动用户和网络命名空间，先核对命名空间 inode 与宿主不同、仅有 `lo`、加载前规则输出中未见已有规则且无非回环路由。每轮先用两种地址族、两种协议和两种裁决组成的八个独立对照校准。每个查询执行对应的 `restore --test`，记录加载前提和收发前后两份带计数的规则表。
 2. 配置源和目的地址到 `lo`，用 `ip route get` 确认目的地址走 `lo`；加载后的每条规则按链名和链内序号与源文本核对（`iptables-save` 会补写 `-m tcp`/`-m udp`，比较时两侧归一）。
 3. `filter/OUTPUT` 末尾追加两条观察规则：只放行本次查询的精确五元组（源、目的、协议、sport、dport、`lo`），其余丢弃，避免回环返回的 RST / ICMP 再次进入 `INPUT`。发送前读取带计数的 `iptables-save -c`；UDP 单发一个 9 字节数据报，TCP 用一次非阻塞连接产生一个 SYN；再读一次计数表。缺证据时不依据超时推断。
 4. 探针记录全部计数表与命中行；离线复核要求所有规则计数增量只允许 0 或 1，恰有一个终止规则（ACCEPT/DROP/REJECT）增量为 1 且 `INPUT` 默认策略增量为 0 时记为该规则的裁决与行号，没有终止规则命中且默认策略增量为 1 时记为默认策略（默认策略行在第 2 行），其他情况不判；同时要求 `OUTPUT` 放行规则的增量为 1。命中行集合由所有非 `OUTPUT` 链中增量为 1 的规则映射回一基行号。
@@ -47,11 +47,17 @@
 
 观测摘要中的 `stopLines` 按配置和查询顺序记录两轮一致的终止行。`sha256` 保留原观测导出的输入、Wasm 与文件摘要；原交付包中的原始文件未入库。2026-12-26 在相同 WSL2 环境（Ubuntu 24.04.5 LTS、内核 `6.18.54.1-microsoft-standard-WSL2`、iptables/ip6tables 1.8.10 nf_tables、nftables 1.0.9）以非特权用户重新采集两轮证据并随仓库提交：
 
-- [probe.py](../benchmarks/m10/probe/probe.py)　探针为每个查询调用全新 `unshare -Urn` 用户和网络命名空间；记录保存每次的命名空间 inode 并核对与宿主不同（内核会复用 inode 编号，单凭编号不能独立证明每次都是新建，重建由探针的调用保证）。探针不向 worker 传递人工预期或模型裁决：校准 spec 只含 `calibration-01`…`08`、地址族、协议、五元组、规则和宿主 uid/命名空间 inode。探针先执行 `restore --test`，记录隔离前提（命名空间与宿主不同、仅 `lo`、加载前无规则和非回环路由、目的路由走 `lo`），不满足时该查询报错（全部完成后非零退出）；加载后按链名与链内序号逐行核对规则，并记录 `iptables-save -c` 的前后文本与终止判定所需字段。`OUTPUT` 末尾只放行本次精确五元组，防止回环返回的 RST / ICMP 再次进入 `INPUT`。
+- [probe.py](../benchmarks/m10/probe/probe.py)　当前探针为每个查询调用全新 `unshare -Urn` 用户和网络命名空间，核对命名空间与宿主不同、仅有 `lo`、加载前没有规则和非回环路由、目的路由走 `lo`。内核会复用 inode，单凭编号不能证明每次都新建了命名空间。探针不向 worker 传递人工预期或模型裁决。规则先经 `restore --test` 检查，加载后按链内序号逐行核对。
 - [round1.jsonl](../benchmarks/m10/probe/round1.jsonl) 与 [round2.jsonl](../benchmarks/m10/probe/round2.jsonl)　每轮 8 个校准对照加 240 个查询，逐条保存完整的 `iptables-save -c` 前后计数文本与前置条件。
 - [environment.json](../benchmarks/m10/probe/environment.json)　工具版本、主机 uid（不含主机名）以及规则文件、脚本和两轮记录的 LF 归一化 SHA-256。
-- [verify_probe.py](../benchmarks/m10/probe/verify_probe.py)　离线从原始计数表重算每个裁决和终止行（含 8 个校准和 240 个查询），核对隔离前提、精确五元组的 `OUTPUT` guard、规则文本、两轮一致、与观测摘要的 240 个终止行及 98/142 计数一致；另对交换裁决、重排记录、改动计数、改动终止行、缺少记录、伪造路由、篡改校准、放宽 guard、改写规则文本、发送前计数非零和取反 guard 共 11 类损坏记录做拒绝自检。`scripts/check_m10.py` 会运行它。
+- [verify_probe.py](../benchmarks/m10/probe/verify_probe.py)　从两轮计数表重算裁决、命中行和终止行，复核已记录的隔离条件、精确五元组的 `OUTPUT` 规则、源规则与观测摘要。`scripts/check_m10.py` 还会运行损坏记录拒绝自检和 [6 项离线回归](../benchmarks/test_probe_evidence.py)。
 
-这次入库的是相同环境下的重新采集，不是原交付包文件的副本：两轮的 240 个查询裁决、终止行与命中行集合彼此一致；240 个终止行与原观测摘要逐项相同（主样本与配对组各 49 ACCEPT / 71 DROP）；每轮 240 次查询的 `restore --test` 和 8 个校准对照均通过。原始文本含 `iptables-save` 时间戳，再次采集的字节摘要会变化。与[外部基线](baseline.md)相同，离线重算只证明记录内部一致；两轮原始表没有签名，采集来源由探针代码、无特权隔离前提和原始计数表背书。重新运行 `probe.py` 会原地覆盖 `round1.jsonl`、`round2.jsonl` 和 `environment.json`；失败记录同样会写入并使探针最终非零退出，重采前请先备份。
+两轮重采的 240 个查询裁决、终止行与命中行集合彼此一致。240 个终止行与原观测摘要逐项相同（主样本与配对组各 49 ACCEPT / 71 DROP）。每轮 240 次查询的 `restore --test` 和 8 个校准对照均通过。
+
+**历史记录的限制**　[原探针](https://github.com/Dieci-Faust/Moon-Fwcheck/blob/c4e081298d849aa4ed211c471fa77f4ac17c7ba7/benchmarks/m10/probe/probe.py)未保存三次读表的退出码。两轮共 496 条记录的 `preRules` 都为空，无法区分首次读表成功且为空和读取失败。复核脚本固定原 `environment.json` 的 LF 归一化 SHA-256，并逐轮校验其中的文件摘要。只对匹配的历史记录提示退出码未知。原始表没有签名，离线重算只证明记录内部一致。
+
+**新采集要求**　探针在 `reads` 中保存加载前、发包前和发包后（`preRules`、`before`、`after`）的读表退出码及标准错误。任何一次失败即停止该条查询。新记录须匹配采集脚本及[计数表解析器](../benchmarks/probe_evidence.py)的摘要。收发快照须包含完整的 `*filter` 表、链策略、逐条计数和 `COMMIT`。仅首次成功读表可返回空文本。[离线测试](../benchmarks/test_probe_evidence.py)会模拟读取、验证及写入失败。
+
+获准重采后请用 `--out` 指定独立目录。默认运行 `probe.py` 会覆盖两轮记录和 `environment.json`，失败记录同样写入，探针最终非零退出。
 
 后续评测从[新来源复核](m10.md#先排除已见家族)开始。已见筛选同时排除这 10 个家族和 18 份文本的副本。改名并改写的派生项仍需人工追溯。

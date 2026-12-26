@@ -39,6 +39,9 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[2]
+sys.path.insert(0, str(REPO / "benchmarks"))
+from probe_evidence import check_policies, parse_save, parser_digest  # noqa: E402
+
 PILOT = REPO / "benchmarks/m10/pilot.json"
 UNSHARE = shutil.which("unshare") or "/usr/bin/unshare"
 PATH = "/usr/sbin:/usr/bin:/sbin:/bin"
@@ -55,33 +58,13 @@ def run(args, text_in=None):
     return p.returncode, p.stdout, p.stderr
 
 
-def parse_save(text):
-    """Parse ``iptables-save -c`` text into policies and ordered rules.
-
-    Returns (policies, rules) where policies maps chain -> (policy, packets,
-    bytes) and rules is a list of (chain, packets, bytes, rest).
-    """
-    policies = {}
-    rules = []
-    for raw in text.splitlines():
-        line = raw.strip()
-        if not line or line.startswith("#") or line.startswith("*"):
-            continue
-        if line == "COMMIT":
-            continue
-        if line.startswith(":"):
-            m = re.match(r":(\S+) (\S+) \[(\d+):(\d+)\]", line)
-            if m:
-                policies[m.group(1)] = (m.group(2), int(m.group(3)), int(m.group(4)))
-            continue
-        m = re.match(r"\[(\d+):(\d+)\] -A (\S+) (.*)$", line)
-        if m:
-            rules.append((m.group(3), int(m.group(1)), int(m.group(2)), m.group(4)))
-            continue
-        m = re.match(r"-A (\S+) (.*)$", line)
-        if m:
-            rules.append((m.group(1), 0, 0, m.group(2)))
-    return policies, rules
+def read_snapshot(tool, field, out):
+    rc, text, stderr = run([tool, "-c"])
+    out[field] = text
+    out.setdefault("reads", {})[field] = {"exit": rc, "stderr": stderr.strip()}
+    if rc != 0:
+        raise RuntimeError(f"{field}: {tool} failed (exit={rc}): {stderr.strip()}")
+    return parse_save(text, pre=field == "preRules")
 
 
 def parse_source(rules_text):
@@ -160,9 +143,7 @@ def worker():
         if rc != 0:
             raise RuntimeError("lo up failed: " + se)
 
-        rc, pre_rules, se = run([ipt_save, "-c"])
-        out["preRules"] = pre_rules
-        pre_policies, pre_loaded = parse_save(pre_rules)
+        pre_policies, pre_loaded = read_snapshot(ipt_save, "preRules", out)
         out["preRulesClean"] = (
             len(pre_loaded) == 0
             and all(v[0] == "ACCEPT" for v in pre_policies.values())
@@ -225,9 +206,8 @@ def worker():
         if rc != 0:
             raise RuntimeError("output guard drop failed: " + se)
 
-        rc, before, se = run([ipt_save, "-c"])
-        out["before"] = before
-        pol_before, rules_before = parse_save(before)
+        pol_before, rules_before = read_snapshot(ipt_save, "before", out)
+        check_policies(pol_before, rules_text, "before")
 
         before_chains = {}
         for chain, pkts, byts, rest in rules_before:
@@ -296,14 +276,11 @@ def worker():
             raise RuntimeError("udp send failed: " + repr(send))
         if proto == "tcp" and send.get("connect_ex") != errno.EINPROGRESS:
             raise RuntimeError("tcp connect failed: " + repr(send))
-        rc, after, se = run([ipt_save, "-c"])
-        out["after"] = after
         try:
+            pol_after, rules_after = read_snapshot(ipt_save, "after", out)
+        finally:
             s.close()
-        except Exception:
-            pass
-
-        pol_after, rules_after = parse_save(after)
+        check_policies(pol_after, rules_text, "after")
         after_chains = {}
         for chain, pkts, byts, rest in rules_after:
             after_chains.setdefault(chain, []).append((pkts, byts, rest))
@@ -450,6 +427,7 @@ def environment_info(host_uid, host_netns, round_files, pilot_path):
             "path": "benchmarks/m10/probe/probe.py",
             "sha256LF": sha256_lf(Path(__file__).read_bytes()),
         },
+        "parserSha256LF": parser_digest(),
         "host": {"uid": host_uid, "netnsInode": host_netns},
         "linux": {
             "kernel": platform.release(),

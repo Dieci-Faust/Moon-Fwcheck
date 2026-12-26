@@ -333,3 +333,6 @@ if __name__ == "__main__":
     subprocess.run(
         [sys.executable, str(M10 / "probe/verify_probe.py")], cwd=ROOT, check=True
     )
+    subprocess.run(
+        [sys.executable, str(M10.parent / "test_probe_evidence.py")], cwd=ROOT, check=True
+    )

@@ -31,11 +31,17 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 from cli_runner import build  # noqa: E402
+sys.path.insert(0, str(ROOT / "benchmarks"))
+from probe_evidence import (  # noqa: E402
+    check_policies, check_reads, parse_save, parser_digest, require_success,
+)
 
 MANIFEST = HERE / "manifest.json"
 KERNEL = HERE / "kernel.json"
 PROBE = HERE / "probe_examples.py"
 WORKER = ROOT / "benchmarks/m10/probe/probe.py"
+# Only the exact c4e0812 file predates save command exit codes.
+ARCHIVED_KERNEL_SHA256 = "164bbc2f5fd4b65114dc6a8e0826a455fd2d8bb7b84476c881cd42c6c6e0c62b"
 LINUX_EINPROGRESS = 115  # errno.EINPROGRESS on the Linux probe host
 
 
@@ -46,27 +52,6 @@ def expect(actual, wanted, message):
 
 def sha256_lf(data: bytes) -> str:
     return hashlib.sha256(data.replace(b"\r\n", b"\n")).hexdigest()
-
-
-def parse_save(text):
-    policies, rules = {}, []
-    for raw in text.splitlines():
-        line = raw.strip()
-        if not line or line.startswith("#") or line.startswith("*") or line == "COMMIT":
-            continue
-        if line.startswith(":"):
-            m = re.match(r":(\S+) (\S+) \[(\d+):(\d+)\]", line)
-            if m:
-                policies[m.group(1)] = (m.group(2), int(m.group(3)), int(m.group(4)))
-            continue
-        m = re.match(r"\[(\d+):(\d+)\] -A (\S+) (.*)$", line)
-        if m:
-            rules.append((m.group(3), int(m.group(1)), int(m.group(2)), m.group(4)))
-            continue
-        m = re.match(r"-A (\S+) (.*)$", line)
-        if m:
-            rules.append((m.group(1), 0, 0, m.group(2)))
-    return policies, rules
 
 
 def parse_source(rules_text):
@@ -188,7 +173,7 @@ def validate_query(rec, item, rules_text, env):
     expect(names, ["lo"], f"{label}.linksBefore")
     expect(rec["interfacesBefore"], ["lo"], f"{label}.interfacesBefore")
     expect(rec["loUp"]["exit"], 0, f"{label}.loUp")
-    pre_pol, pre_rules = parse_save(rec["preRules"])
+    pre_pol, pre_rules = parse_save(rec["preRules"], pre=True)
     expect(len(pre_rules), 0, f"{label}: pre-existing rules")
     expect(all(v[0] == "ACCEPT" for v in pre_pol.values()), True, f"{label}: pre policies")
     expect(rec["preRulesClean"], True, f"{label}.preRulesClean")
@@ -221,6 +206,8 @@ def validate_query(rec, item, rules_text, env):
     policy_action = input_policy_action(rules_text)
     pol_b, rules_b = parse_save(rec["before"])
     pol_a, rules_a = parse_save(rec["after"])
+    check_policies(pol_b, rules_text, f"{label}.before")
+    check_policies(pol_a, rules_text, f"{label}.after")
     expect(all(pk == 0 and by == 0 for _, pk, by, _ in rules_b), True,
            f"{label}: nonzero rule counter before packet")
     expect(all(v[1] == 0 and v[2] == 0 for v in pol_b.values()), True,
@@ -307,15 +294,21 @@ def validate_query(rec, item, rules_text, env):
             "matchedLines": rec["matchedLines"]}
 
 
-def validate_static(kernel):
+def validate_static(data):
+    kernel = json.loads(data)
     manifest_bytes = MANIFEST.read_bytes()
     manifest = json.loads(manifest_bytes)
     env = kernel["environment"]
     expect(kernel["scope"], "repository-examples-loopback-01", "kernel scope")
     expect(env["scope"], "repository-examples-loopback-01", "environment scope")
     expect(env["manifest"]["sha256LF"], sha256_lf(manifest_bytes), "manifest digest")
-    expect(env["probe"]["sha256LF"], sha256_lf(PROBE.read_bytes()), "probe digest")
-    expect(env["worker"]["sha256LF"], sha256_lf(WORKER.read_bytes()), "worker digest")
+    archived = sha256_lf(data) == ARCHIVED_KERNEL_SHA256
+    if archived:
+        print("NOTE c4e0812: archived example save exit codes unknown")
+    else:
+        expect(env["probe"]["sha256LF"], sha256_lf(PROBE.read_bytes()), "probe digest")
+        expect(env["worker"]["sha256LF"], sha256_lf(WORKER.read_bytes()), "worker digest")
+        expect(env.get("parserSha256LF"), parser_digest(), "counter parser digest")
     expect(env["host"]["uid"] != 0, True, "probe ran unprivileged")
     expect(len(kernel["queries"]), len(manifest["queries"]), "query count")
     expect([q["id"] for q in kernel["queries"]], [q["id"] for q in manifest["queries"]],
@@ -323,6 +316,8 @@ def validate_static(kernel):
     results = {}
     rules_cache = {}
     for rec, item in zip(kernel["queries"], manifest["queries"]):
+        if not archived:
+            check_reads(rec)
         rules_path = ROOT / item["rules"]
         rules_text = rules_cache.setdefault(item["rules"], rules_path.read_text(encoding="utf-8"))
         expect(sha256_lf(rules_path.read_bytes()), rec["rulesSha256LF"],
@@ -334,8 +329,8 @@ def validate_static(kernel):
         expect((entry["path"], entry["af"]), (item["path"], item["af"]), "acceptance identity")
         path = ROOT / item["path"]
         expect(entry["sha256LF"], sha256_lf(path.read_bytes()), f"{item['path']}: acceptance digest")
-        expect(entry["restoreTest"]["exit"], 0, f"{item['path']}: restore --test")
-    return manifest, results
+        require_success(entry["restoreTest"], f"{item['path']}: restore --test")
+    return kernel, manifest, results
 
 
 def run_cli(command, args):
@@ -470,8 +465,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--skip-model", action="store_true", help="only validate kernel.json")
     args = ap.parse_args()
-    kernel = json.loads(KERNEL.read_text(encoding="utf-8"))
-    manifest, results = validate_static(kernel)
+    kernel, manifest, results = validate_static(KERNEL.read_bytes())
     if not args.skip_model:
         command = build(SimpleNamespace(target="wasm", release=True))
         matched, accepted = compare_with_model(command, manifest, kernel, results)

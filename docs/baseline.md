@@ -26,7 +26,7 @@ Moon-Fwcheck 一致；示例规则文件是否被 `iptables-restore --test` 与 
 ### 测量方法
 
 - 每个查询独占一个 `unshare -Urn` 的用户和网络命名空间，由非特权用户（uid 1000）启动，
-  与父进程网络命名空间不同；只存在 `lo`，加载前没有规则、没有非回环路由。给 `lo` 配置源和目的地址，
+  与父进程网络命名空间不同，只存在 `lo`，加载前的规则输出为空，未见非回环路由。给 `lo` 配置源和目的地址，
   并用 `ip route get` 确认目的地址走 `lo`。
 - 先对整份规则执行 `iptables-restore --test`（或 `ip6tables-restore --test`），再加载规则。
   加载后的每条规则按链名和链内序号与源文件逐行核对；`iptables-save` 会补写 `-m tcp`/`-m udp`，
@@ -54,9 +54,14 @@ Moon-Fwcheck 一致；示例规则文件是否被 `iptables-restore --test` 与 
 python3 benchmarks/baseline/check_baseline.py
 ```
 
-离线重算只能证明记录内部一致；`kernel.json` 没有外部签名或时间戳锚点，内核来源由采集脚本、无特权隔离前提和
-原始计数表背书。需要重新采集时，在 WSL2/Linux 以非特权用户运行 `python3 benchmarks/baseline/probe_examples.py`；
-`iptables-save` 的时间戳会使原始文本摘要变化，但裁决和终止行应保持一致；重新采集会原地覆盖 `kernel.json`，请先备份。
+**历史记录的限制**　[原采集版本](https://github.com/Dieci-Faust/Moon-Fwcheck/tree/c4e081298d849aa4ed211c471fa77f4ac17c7ba7/benchmarks/baseline)
+未保存三次读表命令的退出码。13 个查询的 `preRules` 都为空，无法单凭这些记录确认首次读取成功。
+复核脚本按整个 `kernel.json` 的 LF 归一化 SHA-256 识别这批记录并提示退出码未知。离线重算只能证明记录内部一致。
+
+新采集须满足与 [M10.2](m10-pilot.md#离线复核) 相同的读表和计数校验。获准重新采集后，可在
+WSL2/Linux 以非特权用户运行 `python3 benchmarks/baseline/probe_examples.py`。13 个查询和 7 次
+`restore --test` 全部成功，且临时文件通过离线复核后，脚本才会原子替换 `kernel.json`。
+失败时保留旧基线。时间戳会随重采变化，若需保留多个版本请预先备份。
 
 ## 2. 规则接受性
 

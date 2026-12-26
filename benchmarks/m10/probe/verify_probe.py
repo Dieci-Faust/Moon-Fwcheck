@@ -25,10 +25,15 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[2]
+sys.path.insert(0, str(REPO / "benchmarks"))
+from probe_evidence import check_policies, check_reads, parse_save, parser_digest  # noqa: E402
+
 PILOT = REPO / "benchmarks/m10/pilot.json"
 OBSERVATIONS = REPO / "benchmarks/m10/observations.json"
 ENVIRONMENT = HERE / "environment.json"
 PROBE = HERE / "probe.py"
+# c4e0812 predates read statuses. This exact manifest also pins both round files.
+ARCHIVED_ENV_SHA256 = "4ff7acecb00f10ccddd217ae9bd29816c68ee7a3d65e6d0f0a67b528ac1fb610"
 LINUX_EINPROGRESS = 115  # errno.EINPROGRESS on the Linux probe host
 
 
@@ -39,30 +44,6 @@ def expect(actual, wanted, message):
 
 def sha256_lf(data: bytes) -> str:
     return hashlib.sha256(data.replace(b"\r\n", b"\n")).hexdigest()
-
-
-def parse_save(text):
-    policies = {}
-    rules = []
-    for raw in text.splitlines():
-        line = raw.strip()
-        if not line or line.startswith("#") or line.startswith("*"):
-            continue
-        if line == "COMMIT":
-            continue
-        if line.startswith(":"):
-            m = re.match(r":(\S+) (\S+) \[(\d+):(\d+)\]", line)
-            if m:
-                policies[m.group(1)] = (m.group(2), int(m.group(3)), int(m.group(4)))
-            continue
-        m = re.match(r"\[(\d+):(\d+)\] -A (\S+) (.*)$", line)
-        if m:
-            rules.append((m.group(3), int(m.group(1)), int(m.group(2)), m.group(4)))
-            continue
-        m = re.match(r"-A (\S+) (.*)$", line)
-        if m:
-            rules.append((m.group(1), 0, 0, m.group(2)))
-    return policies, rules
 
 
 def parse_source(rules_text):
@@ -209,7 +190,7 @@ def check_isolation(rec, env, packet, label):
     expect(names, ["lo"], f"{label}.linksBefore")
     expect(rec["interfacesBefore"], ["lo"], f"{label}.interfacesBefore")
     expect(rec["loUp"]["exit"], 0, f"{label}.loUp")
-    pre_pol, pre_rules = parse_save(rec["preRules"])
+    pre_pol, pre_rules = parse_save(rec["preRules"], pre=True)
     expect(len(pre_rules), 0, f"{label}: pre-existing rules")
     expect(all(v[0] == "ACCEPT" for v in pre_pol.values()), True, f"{label}: pre policies")
     expect(rec["preRulesClean"], True, f"{label}.preRulesClean")
@@ -248,6 +229,8 @@ def recompute(rec, rules, packet, label):
 
     pol_before, rules_before = parse_save(rec["before"])
     pol_after, rules_after = parse_save(rec["after"])
+    check_policies(pol_before, rules, f"{label}.before")
+    check_policies(pol_after, rules, f"{label}.after")
     expect(all(pk == 0 and by == 0 for _, pk, by, _ in rules_before), True,
            f"{label}: nonzero rule counter before packet")
     expect(all(v[1] == 0 and v[2] == 0 for v in pol_before.values()), True,
@@ -441,10 +424,16 @@ def verify():
     for row in pilot:
         expect(sha256_lf(row["rules"].encode()), row["sha256LF"],
                f"{row['family']}-v{row['af']} rules digest")
-    env = json.loads(ENVIRONMENT.read_text(encoding="utf-8"))
+    env_bytes = ENVIRONMENT.read_bytes()
+    env = json.loads(env_bytes)
     expect(env["scope"], "synthetic-loopback-01", "environment scope")
     expect(env["pilot"]["sha256LF"], sha256_lf(pilot_bytes), "environment pilot digest")
-    expect(env["probe"]["sha256LF"], sha256_lf(PROBE.read_bytes()), "environment probe digest")
+    archived = sha256_lf(env_bytes) == ARCHIVED_ENV_SHA256
+    if archived:
+        print("NOTE c4e0812: archived M10 save exit codes unknown")
+    else:
+        expect(env["probe"]["sha256LF"], sha256_lf(PROBE.read_bytes()), "environment probe digest")
+        expect(env.get("parserSha256LF"), parser_digest(), "counter parser digest")
     expect(env["host"]["uid"] != 0, True, "probe ran as an unprivileged user")
     expect(len(env["rounds"]), 2, "two recorded rounds")
     expect([item["file"] for item in env["rounds"]], ["round1.jsonl", "round2.jsonl"],
@@ -467,6 +456,9 @@ def verify():
         expect(sha256_lf(data), item["sha256LF"], f"{item['file']} digest")
         records = [json.loads(line) for line in data.decode("utf-8").splitlines() if line]
         expect(len(records), item["records"], f"{item['file']} record count")
+        if not archived:
+            for record in records:
+                check_reads(record)
         results = check_round(records, pilot, obs["stopLines"], env)
         rounds.append(results)
 
