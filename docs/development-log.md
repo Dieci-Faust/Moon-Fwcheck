@@ -4,6 +4,15 @@
 
 记录日期、接手者、任务、改动理由、实际检查及结果、未验证项与下一步。提交和 Actions 只引用已核实的版本。最终提交自己的 SHA 和运行链接随交付回复提供，避免为回填自身 SHA 反复产生新提交。
 
+## 2026-12-26（UTC） · OpenSeek · 外部基线补充成熟工具横向定位对照
+
+维护者要求在 [docs/baseline.md](baseline.md) 直接追加成熟静态分析/策略工具的 Markdown 对照表（不新增 Python），并另起两个新子智能体（测试、反驳）往返挑刺至 OK 后推送。
+
+- 在 [docs/baseline.md](baseline.md) 追加“## 4. 与成熟工具/策略工具的横向定位对照（非基准）”：Moon-Fwcheck、Batfish/PyBatfish、iptables-translate/iptables-restore-translate、nft、iptables-restore --test/真实内核；同时修正适用范围、CRLF 归一说明和互操作性边界，并更新 `agent.md`。
+- 本环境实测（WSL2 Ubuntu 24.04.5 LTS，iptables/ip6tables 1.8.10 nf_tables，nftables 1.0.9）：单条 multiport 规则翻译退出 0；7 份示例直接翻译 6/7 退出 0（工作副本 `examples/path/ingress.v4` 为 CRLF，报 `table name 'nat\r' invalid`），按 LF 归一后 7/7 退出 0；翻译产物 7/7 通过 `nft -c -f`（`unshare -Urn` 非特权 netns）；`nft -c -f` 直接读原始 `examples/ai-order.v4` 报语法错误。环境无 Java/Batfish，未下载未运行，表中明确标为公开文档口径；不声称与 Batfish 的裁决或性能对比。
+- 子智能体来回：第一轮测试与反驳各指出必须修改项（退出码漏 1、单表/选表与输出格式写法、适用范围与第 4 节冲突、Batfish 负向断言未实测、CRLF 归一说明、`ip6tables-restore-translate` 命名、互操作性措辞等），全部修正；第二轮测试只指出“13 个示例”应作“13 个查询”，已改，反驳回复 OK。
+- 验证：仅文档变更（`docs/baseline.md`、`agent.md`、本日志）；推送后按最终 SHA 核对三平台与 Pages，链接随交付回复。
+
 ## 2026-12-26（UTC） · OpenSeek · CI 实时覆盖率、M10.2 原始探针入库与外部内核基线
 
 维护者要求补充实时覆盖率、把 M10.2 的 240 组内核探针随仓库提交并做外部基线实测。本轮不改 MoonBit 核心、公开接口、示例规则或版本号。

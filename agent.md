@@ -37,6 +37,8 @@ git ls-remote origin refs/heads/main
 
 **覆盖率与外部基线（2026-12-26）**　Linux CI 新增 `python3 scripts/check_coverage.py`，每次重测 MoonBit 覆盖率并要求不低于 95.0%（干净副本 `c33e4ce` 为 5,600/5,873 = 95.35%）。`benchmarks/baseline/check_baseline.py` 由 Linux CI 运行：真实内核与 `trace` 对 4 份示例的 13 个查询在裁决、outcome kind 和终止行上 13/13 一致，7 份示例文件的 `iptables-restore --test`（v6 用 `ip6tables-restore --test`）接受性与 `analyze` 解析诊断 7/7 一致；`ufw.v4`、双网桥与入站路径只查接受性，未与第三方静态分析器比较。见[外部基线](docs/baseline.md)。
 
+**工具横向定位对照（2026-12-26）**　[docs/baseline.md](docs/baseline.md) 第 4 节新增非基准定位表：Moon-Fwcheck、Batfish/PyBatfish（公开文档口径；本环境无 Java/Batfish，未安装运行）、iptables-translate/iptables-restore-translate 与 nft（WSL2 实测，iptables/ip6tables 1.8.10 nf_tables、nftables 1.0.9：LF 归一后 7/7 示例翻译退出 0、翻译产物 `nft -c -f` 7/7 通过；直接翻译工作副本 6/7，`ingress.v4` 为 CRLF 报 `nat\r` 错；原始 iptables-save 被 `nft` 拒）、iptables-restore --test/真实内核 oracle。未与 Batfish 做同输入实测或性能对比。
+
 [已见清单](benchmarks/m10/seen.json)仍为 11 份规则文件和 1 份词法模板，分属 9 个家族。按[历史登记步骤](docs/m10.md#同一路径更新时如何保留旧版)保留来源提交与旧摘要。检查使用 `510dd4b..HEAD` 的完整历史，覆盖已合并分支中登记后又撤回的版本。遇到 `lost version` 或 `lost history`，按报错中的提交和路径核对原清单。临时 Git 回归验证删除清单并恢复后仍能检出漏项。
 
 后续先核实新来源、许可、脱敏与历史接触记录。初筛不能识别改名并改写的同源样例，`needsReview` 须复核。原件与待封存清单留在仓库外。后续内核试验仍须单独授权。本轮没有开展自动 PR 防护、WASI 权限审计或 M9 路由及改写试验。
