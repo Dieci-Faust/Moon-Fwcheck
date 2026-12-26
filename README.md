@@ -15,6 +15,7 @@ Moon-Fwcheck 用 **MoonBit** 离线检查 `iptables-save` 和 `ip6tables-save` �
 | 你想做什么 | 从哪里开始 |
 |---|---|
 | 在浏览器里检查规则 | [在线工作台](https://dieci-faust.github.io/Moon-Fwcheck/)跟随通过检查的 `main` 更新。点「保存离线版」下载当前单文件 HTML |
+| 在 VS Code 里检查规则 | [Moon-Fwcheck-Playgrounds](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds) 提供 [VSIX 安装指南和示例](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds#第一次用先装-vs-code-扩展)。可按 IP 和端口搜索规则、对照关联行、批量追踪 JSON 查询 |
 | 运行当前命令行 | 从[源码](#用命令行分析规则)运行 `analyze`、`trace`、`compare`、`verify` 和 `trace-path`。自动化可参考[固定工具提交的工作流](examples/github-actions/firewall-check.yml) |
 | 复现正式版 `v0.3.0` | 下载 [index.html](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/download/v0.3.0/index.html) 或 [main.wasm](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/download/v0.3.0/main.wasm)，按[发布说明](docs/release.md)校验附件 |
 | 在 MoonBit 中调用 | `moon add Dieci-Faust/moon_fwcheck@0.3.0` · [Mooncakes 文档](https://mooncakes.io/docs/Dieci-Faust/moon_fwcheck) · [库调用示例](#库调用示例) |

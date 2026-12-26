@@ -15,6 +15,7 @@ Moon-Fwcheck uses **MoonBit** to inspect `iptables-save` and `ip6tables-save` po
 | Goal | Where to start |
 |---|---|
 | Check rules in your browser | The [online workbench](https://dieci-faust.github.io/Moon-Fwcheck/) follows tested builds of `main`. Click 「保存离线版」 to save a single HTML file |
+| Check rules in VS Code | [Moon-Fwcheck-Playgrounds](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds) has a [VSIX installation guide and examples](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds#第一次用先装-vs-code-扩展) in Chinese. Search rules by IP and port, compare related lines, and trace packets from a JSON file in batches |
 | Run the current CLI | [Run from source](#analyze-rules-from-the-command-line) for `analyze`, `trace`, `compare`, `verify`, and `trace-path`. See the [workflow with a pinned CLI revision](examples/github-actions/firewall-check.yml) |
 | Reproduce release `v0.3.0` | Download [index.html](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/download/v0.3.0/index.html) or [main.wasm](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/download/v0.3.0/main.wasm) and follow the [artifact verification instructions](docs/release.md) |
 | Call from MoonBit | `moon add Dieci-Faust/moon_fwcheck@0.3.0` · [Mooncakes docs](https://mooncakes.io/docs/Dieci-Faust/moon_fwcheck) · [Library example](#library-usage-example) |

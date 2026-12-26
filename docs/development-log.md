@@ -4,6 +4,10 @@
 
 记录日期、接手者、任务、改动理由、实际检查及结果、未验证项与下一步。提交和 Actions 只引用已核实的版本。最终提交自己的 SHA 和运行链接随交付回复提供，避免为回填自身 SHA 反复产生新提交。
 
+## 2026-12-26（UTC） · Codex · 从主仓进入 Playgrounds
+
+在[中文](../README.md)和[英文](../README.en.md)首页导航表的浏览器入口下方增加 [Moon-Fwcheck-Playgrounds](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds) 和 [VSIX 安装指南](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds#第一次用先装-vs-code-扩展)，方便从主仓直接找到扩展和试用示例。已核对两份 README 的表格、目标仓库响应及 GitHub 渲染后的章节锚点。全目标严格检查、默认测试 405 项、README 调用示例、`moon info` 和格式检查通过。仅修改文档，未重测扩展。推送后核对同一提交的三平台检查和 Pages。
+
 ## 2026-12-26（UTC） · Codex · 静态修补提交验收
 
 维护者授权将下述修补提交并推送到 `main`。提交前核对本地与远端均为 `d33ec01`，交付范围为采集和验证脚本、离线测试及文档。保留 `v0.3.0` 标签。推送后的三平台结果、Pages 部署、完整 SHA 和运行链接随交付回复提供。
