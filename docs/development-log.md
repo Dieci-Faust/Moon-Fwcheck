@@ -4,6 +4,16 @@
 
 记录日期、接手者、任务、改动理由、实际检查及结果、未验证项与下一步。提交和 Actions 只引用已核实的版本。最终提交自己的 SHA 和运行链接随交付回复提供，避免为回填自身 SHA 反复产生新提交。
 
+## 2026-12-26（UTC） · OpenSeek · 安装 Batfish 0.36.0 并抽测示例
+
+维护者授权自行下载并安装工具，按上一轮老规矩（两个新子智能体：测试、反驳，往返至 OK）补充 Batfish 实测后推送。上一条日志中“环境无 Java/Batfish”是上一轮历史状态，本轮已改变。
+
+- **安装（仓库外）**：Temurin JRE 21.0.13.1 解压到 WSL `/home/miku/jre21`；Batfish allinone 0.36.0 取自社区仓库 `bigthomas12123/batfish-allinone` 的 commit `3de65d6365842bad290d7f8b20108358f7f86e55`（2026-11-21；README 声称基于官方 commit `bd675b560bb01e0db9260b7d55175ddb7ed2f93b` 构建，jar SHA-256 `c72669b4f617954df76e9f1af6fd3a7420b1933c274aae234c9555c77ae442a6` 与 README 一致；本机核对但未独立复现构建）；PyBatfish 2026.9.17.3748 安装到 scratch 目标目录（Windows Python 3.12.6）。WSL2 服务 `127.0.0.1:9996`，`/v2/version` 返回 `{"Batfish":"0.36.0","api_version":"0.0.0"}`。仓库未新增脚本、快照或二进制。
+- **抽测（临时，原始输出与快照未入库）**：用 `hosts/<name>.json`（`iptablesFile` + `hostInterfaces.eth0`）+ `iptables/<name>.iptables` 快照测试 `ai-order.v4`、`compare/after.v4`、`dual-stack.v4/v6`。`fileParseStatus`：3 份 IPv4 示例 PASSED；`dual-stack.v6` 用 IPv6 接口前缀时 host FAILED，改 IPv4 前缀后两项 PASSED 但查询异常、无可比结果。`testFilters` 对 11 个 IPv4 查询：按动作/裁决 8/11 一致（after 4/4、dual-v4 3/3、ai-order 仅管理网 SSH 一致但命中第 8 行而非第 6 行）；按外部基线 §1 的裁决+停止行口径 7/11。`ai-order` 第 6 行 `-m multiport` 在 Batfish 0.36.0 的 `IptablesParser.g4` 未建模（整行丢弃），导致 Redis/HTTPS/网段外 SSH 三个动作不同；`initIssues` 的 `Convert warning (unimplemented): Do not support complicated iptables rules yet` 来自 `HostConfiguration.simple()`（默认 DENY 等），不能归因于 multiport。`filterLineReachability` 在 3 份示例返回 0 行（ai-order 第 6 行丢弃后第 7/8 行可达，0 行自洽，不与 FW001/FW002 直接对比）；合成两条同端口规则快照返回 1 行不可达（`BLOCKING_LINES`）。
+- **文档**：`docs/baseline.md` §4 的 Batfish 行改为“本环境抽测”，新增“Batfish 本环境抽测记录（2026-12-26）”（版本/来源/未入库声明/比较口径/结论）；同步更新 `docs/VERIFICATION.md`、`docs/CONTRIBUTIONS.md`、`docs/ecosystem.md`、`agent.md`；上一轮开发日志条目保留为历史。
+- **子智能体**：第一轮新的测试与反驳各指出必须修改项（§4 适用范围仍只写翻译/语法检查、解析 3/4 与 v6 改用 IPv4 前缀 PASSED 矛盾、8/11 未限定只比动作而含停止行应为 7/11、initIssues 告警误归因 multiport、filterLineReachability 0 行误读、旧“未与第三方比较”句、缺新日志、社区构建未保留“README 声称/未独立验证”限定、raw 输出未入库未声明、§4 末尾仍写“若继续对比”等），全部修正；第二轮新测试/反驳复核仅剩 `agent.md` “本页 §1”指代与日志占位、§4 引言“本环境实测”措辞等文字项，均已修正，无实质性异议。
+- **验证**：本轮仅文档变更；推送后按最终 SHA 核对三平台和 Pages，链接随交付回复。
+
 ## 2026-12-26（UTC） · OpenSeek · 外部基线补充成熟工具横向定位对照
 
 维护者要求在 [docs/baseline.md](baseline.md) 直接追加成熟静态分析/策略工具的 Markdown 对照表（不新增 Python），并另起两个新子智能体（测试、反驳）往返挑刺至 OK 后推送。

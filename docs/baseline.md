@@ -6,7 +6,7 @@
 Moon-Fwcheck 一致；示例规则文件是否被 `iptables-restore --test` 与 Moon-Fwcheck 同时接受。
 
 **适用范围**　第 1–3 节的实测只包含下表列出的 4 份示例规则、13 个查询和 7 份示例文件的接受性检查；
-第 4 节只记录相邻生态工具的定位与本环境可执行的翻译/语法检查，不是与 Batfish、nft 等第三方工具的功能或性能基准对比，也不是独立来源留出集或生产正确率。
+第 4 节只记录相邻生态工具的定位与本环境可执行的实测（含 Batfish 0.36.0 抽测、iptables-translate/nft 与内核 oracle），不是与 Batfish、nft 等第三方工具的功能或性能基准对比，也不是独立来源留出集或生产正确率。
 
 ## 1. 逐包裁决
 
@@ -93,25 +93,34 @@ python3 benchmarks/baseline/check_baseline.py
 
 下表只比较**定位、输入、能回答的问题、输出/依赖和本环境的实测情况**，不是准确率或性能基准。
 翻译器、语法检查器和内核 oracle 与静态分析器不是同一类工具：表中逐一写出各自能做什么、不能做什么，
-不做优劣排名。除标注“本环境实测”的行外，能力描述依据公开文档或[生态边界](ecosystem.md#语义依据与参考实现)，
-本轮没有下载或运行对应软件。
+不做优劣排名。除已标注本环境实测/抽测的行外，能力描述依据公开文档或[生态边界](ecosystem.md#语义依据与参考实现)。
 
 | 工具 | 类别与输入 | 静态检查与策略分析 | 逐包/范围裁决、变更对比 | 输出与依赖 | 本环境证据（2026-12-26） |
 |---|---|---|---|---|---|
 | **Moon-Fwcheck 0.3.0**（本项目） | iptables-save / ip6tables-save 离线分析器；单表命令每次选一张表（`trace` 默认 `filter` 并可用 `--table` 选表，`compare`/`verify` 默认首张 `filter` 或按表序号选表）；`trace-path` 仅处理给定路由的 IPv4 TCP/UDP 入站首包与单目标 DNAT | `FW001`–`FW008`：遮蔽、冗余、冲突、跳转、敏感端口暴露和待复核项 | `trace` 单包（含自定义链）；`compare` 双版；`verify` 具体包与有限范围（`PROVEN`/`VIOLATED`/`UNKNOWN` 与反例）；`trace-path` 多表路径；不推断真实路由、连接跟踪或服务监听 | `analyze`/`trace` 支持 Text/JSON/SARIF，`compare` 支持 JSON/SARIF，`verify`、`trace-path` 仅 CLI 且输出 JSON；离线工作台不含后两项；退出码 0/1/2/3/4；分析核心纯 MoonBit（库支持 Wasm/JS/Native，文件 CLI 支持 Wasm/Native），工作台界面为 HTML/CSS/JS | 默认 Wasm 405 项测试；MoonBit 代码覆盖率 95.35%（5,600/5,873，Linux CI 重测）；M10.2 240 查询两轮内核对照全一致；本页外部基线 13/13 查询、7/7 接受性 |
-| **Batfish / PyBatfish** | 通用多厂商网络配置静态分析框架（Java 服务 + Python 客户端）；公开文档的快照格式允许把 host 的 `iptables-save` 文件放入快照（见 [Batfish](https://github.com/batfish/batfish)、[PyBatfish formats](https://pybatfish.readthedocs.io/en/latest/formats.html)） | ACL/防火墙分析问题（如 `testFilters`、`searchFilters`、`compareFilters`、`filterLineReachability`）及可达性/差分问询；具体问题集以所用版本为准（另见[生态参考](ecosystem.md#语义依据与参考实现)） | 可做过滤器问询和快照间比较，需要网络快照/主机模型；没有同名的 `FW001`–`FW008` 编号，与这些不可达行/差异诊断的对应关系、范围反例语义、iptables 覆盖和版本差异本轮未核验 | Batfish questions / PyBatfish 结果；需要 Java 与本地或容器服务 | **未在本环境运行**（环境无 Java/Batfish，本轮未下载）；表中能力为公开文档口径，未核验其 iptables 语义细节和版本差异 |
+| **Batfish / PyBatfish** | 通用多厂商网络配置静态分析框架（Java 服务 + Python 客户端）；公开文档的快照格式允许把 host 的 `iptables-save` 文件放入快照（见 [Batfish](https://github.com/batfish/batfish)、[PyBatfish formats](https://pybatfish.readthedocs.io/en/latest/formats.html)） | ACL/防火墙分析问题（如 `testFilters`、`searchFilters`、`compareFilters`、`filterLineReachability`）及可达性/差分问询；具体问题集以所用版本为准（另见[生态参考](ecosystem.md#语义依据与参考实现)） | 可做过滤器问询和快照间比较，需要网络快照/主机模型；实测 11 个 IPv4 查询按动作/裁决 8 一致，按本页 §1 的裁决+停止行口径则 7/11（ai-order 管理网 SSH 同为放行但命中第 8 行而非第 6 行）；没有同名 `FW001`–`FW008` 编号，范围反例语义和版本差异未核验 | Batfish questions / PyBatfish 结果；需要 Java 与本地或容器服务 | **本环境抽测**：Batfish 0.36.0 + PyBatfish 2026.9.17.3748（社区 allinone 构建，README 声称基于官方 commit `bd675b56…`，未独立验证构建）；3 份 IPv4 示例可解析并得到 11 个查询结果（8 动作一致/7 含停止行一致，ai-order 的 `-m multiport` 行未建模），dual-stack.v6 查询不可比；详见下方记录 |
 | **iptables-translate / iptables-restore-translate**（iptables 1.8.10） | iptables 官方 nftables 语法翻译器；单条规则或 `iptables-save` 文件（v6 用 `ip6tables-restore-translate`） | 语法翻译/导出；不做规则冲突、冗余、暴露面诊断 | 无逐包追踪、无范围证明、无策略对比 | 输出 nft 脚本或单条 `nft ...` 语句，供 `nft` 使用；本环境已装 | **本环境实测**：单条规则 `-A INPUT -p tcp -m multiport --dports 22,443,6379 -j ACCEPT` 转为 `nft 'add rule ip filter INPUT ip protocol tcp tcp dport { 22, 443, 6379 } counter accept'`（退出 0）；直接按工作副本文件翻译 6/7 退出 0，`ingress.v4` 因工作副本为 CRLF 报 `table name 'nat\r' invalid`；读入文本并按 LF 归一后 7/7 退出 0；7/7 翻译产物都通过下面的 `nft -c -f` |
 | **nft**（nftables 1.0.9） | nftables 规则集 CLI/检查器；`nft -c -f <file>` 检查 nft 语法，可加载规则集 | 只校验 nftables 语法/规则集，不解析 iptables-save，不做静态诊断 | 不提供逐包裁决、范围验证或双版对比 | 检查/加载 nft 规则集；本环境已装，检查在 `unshare -Urn` 非特权网络命名空间内执行 | **本环境实测**：对 `iptables/ip6tables-restore-translate` 生成的 7 份 nft 脚本 `nft -c -f` 均退出 0；直接对原始 `examples/ai-order.v4` 执行报 `syntax error, unexpected *` 与 `unexpected colon`，说明它不能直接读取 iptables-save 文本 |
 | **iptables-restore --test / 真实内核**（iptables/ip6tables 1.8.10 nf_tables） | 外部解析与语义 oracle；对应工具的规则接受性检查，以及隔离 netns 中的逐包裁决 | 只判规则能否被相应工具接受，不产出静态诊断 | 本仓库仅用于接受性对照（7 份示例）和 M10.2/外部基线的逐包裁决对照 | 退出码与计数表；由 `probe.py` / `probe_examples.py` 调用；本环境已装 | 本环境实测：7/7 示例 `restore --test` 退出 0；M10.2 240 查询两轮一致；本页外部基线 13/13 查询一致 |
+
+### Batfish 本环境抽测记录（2026-12-26）
+
+以下为固定版本的临时实测：快照、驱动脚本与原始输出**未入库**，只记录版本、命令口径和结果摘要；不是可审计的长期基准。
+
+- **安装与版本**：Temurin JRE 21.0.13.1（Linux x64）与 Batfish allinone 0.36.0（2026-12-26 取自社区仓库 `bigthomas12123/batfish-allinone` 的 commit `3de65d6365842bad290d7f8b20108358f7f86e55`（2026-11-21）中的 `allinone.jar`；其 README 声称由官方提交 `bd675b560bb01e0db9260b7d55175ddb7ed2f93b` 构建，本机 `sha256sum` 为 `c72669b4f617954df76e9f1af6fd3a7420b1933c274aae234c9555c77ae442a6` 与 README 一致，但**未独立复现官方构建**）；PyBatfish 2026.9.17.3748（Windows Python 3.12.6）；服务在 WSL2 Ubuntu 24.04.5 本地 `127.0.0.1:9996`，`/v2/version` 返回 `{"Batfish":"0.36.0","api_version":"0.0.0"}`。快照布局为 `hosts/<name>.json`（`iptablesFile` + `hostInterfaces.eth0`）与 `iptables/<name>.iptables`（LF 归一）。
+- **解析**：`fileParseStatus` 对 `ai-order.v4`、`compare/after.v4`、`dual-stack.v4` 的 host 与 iptables 文件均为 `PASSED`；`dual-stack.v6` 使用 IPv6 接口前缀时 host 文件 `FAILED`，改用 IPv4 前缀后 host 与 iptables 两项 `PASSED`，但 `initIssues` 给出 `Convert warning (unimplemented): Do not support complicated iptables rules yet`，两个 IPv6 查询的 `testFilters` 以 `BatfishException: Work terminated abnormally` 结束，没有得到可比裁决。
+- **逐包口径**：`testFilters`（`filters="filter::INPUT"`，`HeaderConstraints(srcIps,dstIps,ipProtocols,srcPorts,dstPorts)`）对 11 个 IPv4 查询给出动作。**只比较动作/裁决（Batfish PERMIT/DENY 对内核/`trace` ACCEPT/DROP）时，8/11 一致**：`after.v4` 4/4，`dual-stack.v4` 3/3，`ai-order.v4` 仅管理网 SSH 一致（但 Batfish 命中第 8 行 `ACCEPT`，内核/`trace` 是第 6 行）。**若按本页 §1 的“裁决+停止行”口径，则 7/11 一致**。`ai-order.v4` 的 Redis、HTTPS、网段外 SSH 三个动作不同：Batfish 返回第 7 行 `DROP` 或默认 `DENY`，内核/`trace` 是第 6 行 `ACCEPT`。原因与 Batfish 0.36.0 的 iptables 语法有关：官方 commit `bd675b5` 的 `IptablesParser.g4` 只含 `match_module_tcp`，未支持 `-m multiport`，该行不会进入 Batfish 模型（`fileParseStatus` 仍报 PASSED 并不代表该行被建模）。`initIssues` 里的 `Do not support complicated iptables rules yet` 是 host 转换对包含默认 `DENY` 等非简单情形的通用告警（见 `HostConfiguration.simple()`），不能单独当作 multiport 的证据。
+- **不可达行**：`filterLineReachability` 在 `ai-order.v4`、`after.v4`、`dual-stack.v4` 上均返回 0 行。对 `ai-order.v4`，由于第 6 行已被 Batfish 丢弃，转换后的规则里第 7、8 行都可达，返回 0 行是其自洽结果，不能与本项目 `FW001`/`FW002` 直接对比。对一个只含两条相同端口规则（先 `ACCEPT` 后 `DROP`）的合成快照，它返回 1 行不可达（原因 `BLOCKING_LINES`）；这只是一个受支持规则的 spot check。
+- **结论**：本轮只做了固定 0.36.0、固定快照布局的抽测（3 份 IPv4 示例的 11 个查询可比，v6 查询不可比），并明确 raw 输出未入库；不是性能或准确率基准，不据此推断 Batfish 其他版本、后端或其他语法的表现。
 
 **怎样读这张表**
 
 - 与本项目定位最接近的是 Batfish 的 ACL/防火墙分析，但它是面向多厂商网络快照的通用框架；本项目是
   iptables-save 专用、纯 MoonBit 的离线分析器，重点是 `FW001`–`FW008` 诊断、范围验证、双版 compare 和浏览器工作台。
-  本轮**没有**把 Batfish 安装并放到同一输入上实测，因此这里不比较两者的裁决差异、覆盖范围或性能，也不据此判断优劣。
+  本轮已把 Batfish 0.36.0 安装到 WSL2 并按上述快照布局抽测 4 份示例（其中 3 份 IPv4 示例的 11 个查询可比，`dual-stack.v6` 查询不可比）：按动作/裁决 8/11 一致、按本页 §1 的裁决+停止行口径 7/11 一致，差异来自 Batfish 0.36.0 未建模 `ai-order.v4` 第 6 行的 `-m multiport`；除此之外不做覆盖范围或性能比较，也不据此判断整体优劣。
 - `iptables-translate` / `iptables-restore-translate` 只做语法翻译，`nft` 只做 nftables 语法/规则集检查；
   它们能接受或翻译这些示例，不代表能给出规则遮蔽、暴露面、逐包裁决或范围证明。上面这些翻译和检查结果
   只作为本环境可执行的翻译/语法接受性记录，不证明依赖引入、互操作性或逐包等价（与[生态边界](ecosystem.md#语义依据与参考实现)一致的未验证范围）。
 - M10.2 与外部基线使用真实内核作为外部 oracle，这属于验证手段，与“静态分析工具”不是同一类能力。
-  若要继续与 Batfish 对比，应先固定 Batfish 版本、快照布局和问题集，在相同 13 个查询（4 份示例规则）或独立留出集上
-  分别记录可判定数、正确数与未判定原因；本轮不做这种声明。
+  本轮只做了上述固定版本、固定快照布局的 spot check（未做 13 个查询全量、独立留出集、其他版本/后端或性能对比）；
+  若要扩大对比，应先固定 Batfish 版本、快照布局和完整问题集，再分别记录可判定数、正确数与未判定原因。

@@ -56,5 +56,5 @@
 
 - **独立 oracle**：Python 参考模型（[crosscheck.py](../scripts/crosscheck.py)）、Native/Wasm 逐字节对照、M7/M8b/M8c 变异锁定、外部审计复测互相校验，避免实现与测试同源“自证正确”。
 - **明确失败语义**：未建模条件、缺失接口/表/`COMMIT`、解析错误、预算耗尽都保留具体原因，不输出猜测的确定裁决。
-- **真实内核外部基线**：使用与 M10.2 相同的无特权 WSL2 探针，13 个仓库示例查询的裁决、outcome kind 与终止行与内核 13/13 一致，7 份示例文件的 `iptables-restore --test`（v6 用 `ip6tables-restore --test`）接受性与 `analyze` 的解析诊断 7/7 一致；边界见[外部基线](baseline.md)。
+- **真实内核外部基线**：使用与 M10.2 相同的无特权 WSL2 探针，13 个仓库示例查询的裁决、outcome kind 与终止行与内核 13/13 一致，7 份示例文件的 `iptables-restore --test`（v6 用 `ip6tables-restore --test`）接受性与 `analyze` 的解析诊断 7/7 一致；外部基线第 4 节（非基准，社区 allinone 构建）对照 Batfish 0.36.0（11 个 IPv4 查询按动作 8 一致、按裁决+停止行 7/11；ai-order 的 multiport 行未建模；dual-stack.v6 不可比）及 iptables-translate/nft；边界见[外部基线](baseline.md)。
 - **未验证边界**：三例真实内核试验（M9）尚未执行；真实路由、连接跟踪、服务监听和外部审计的大样本原始批次不在已复现结论内。详见 [VERIFICATION](VERIFICATION.md)、[M9](m9.md) 和 [M10 路线图](../ROADMAP.md#集成与独立验证)。
