@@ -1,7 +1,8 @@
-"""Check the seen inventory and rehearse M10 without a kernel or a holdout."""
+"""Check M10 offline, including replay of the retired synthetic loopback pilot."""
 
 from functools import partial
 from hashlib import sha256
+from ipaddress import ip_address
 import json
 import os
 from pathlib import Path
@@ -251,8 +252,53 @@ def check_collection_rejections(reports, bridge):
     print("PASS rejected swapped verdicts, reordered checks and malformed indices")
 
 
-def rehearse():
-    command = build(SimpleNamespace(target="wasm", release=True))
+def replay_pilot(command):
+    evidence = (M10 / "observations.json").read_bytes()
+    expect(digest(evidence), "43e55260ce6c2c3d8d94285dc9a9b80d5904685f595f73f95d340142a79e1d67",
+           "frozen pilot observations")
+    raw = (M10 / "pilot.json").read_bytes()
+    expect(digest(raw), json.loads(evidence, object_pairs_hook=unique_object)["sha256"]["pilot.json"],
+           "frozen pilot inputs")
+    pilot = json.loads(raw, object_pairs_hook=unique_object)
+    copies, edits, batches = {}, {}, {}
+    with tempfile.TemporaryDirectory(prefix="m10-replay-") as folder:
+        for row in pilot:
+            family, af = row["family"], row["af"]
+            key = f"{family}-v{af}"
+            rules = row["rules"].encode()
+            sha = digest(rules)
+            expect(sha, row["sha256LF"], key)
+            copies[sha] = dict(id=key, family=f"copy-{key}", sha256LF=sha)
+            edits[family] = dict(id=key, family=family, sha256LF=digest(rules + b"\n"))
+            path = Path(folder) / key
+            path.write_bytes(rules)
+            # Fix the same expectation for all packets. Every variant includes
+            # drops, so exit 4 is required. The replay checks each actual verdict.
+            packets = [dict(src=src, dst=dst, proto=proto, sport=sport, dport=dport,
+                            chain="INPUT", inIface="lo", expect="ACCEPT")
+                       for src, dst, proto, sport, dport, _ in row["cases"]]
+            report = run(command, ["verify", key, "-", "--family", f"ipv{af}"],
+                         json.dumps(packets).encode(), 4, cwd=folder)
+            expect((report["family"], report["tableIndex"], report["parseDiagnostics"]),
+                   (f"ipv{af}", 0, []), key)
+            for item, query in zip(report["checks"], packets, strict=True):
+                packet = item["trace"]["packet"]
+                for field, name in [("sourceIp", "src"), ("destinationIp", "dst")]:
+                    expect(isinstance(packet[field], str), True, f"{key}.{field}")
+                    expect(ip_address(packet[field]), ip_address(query[name]), key)
+                expect([packet[k] for k in ("protocol", "sourcePort", "destinationPort", "inIface", "outIface")],
+                       [query["proto"], query["sport"], query["dport"], "lo", None], key)
+            batches[key] = report["checks"]
+    for candidates, reason, count in [(copies, "seenContent", 18), (edits, "seenFamily", 10)]:
+        result = invoke("screen", list(candidates.values()))
+        expect([g["reason"] for g in result["groups"]], [reason] * count)
+        expect(result["excluded"], count)
+    result = invoke("pilot", batches)
+    expect(result, dict(scope="offline-replay", packets=240, accepted=98, dropped=142))
+    print("PASS offline replay of 240 pilot verdicts and stop lines, 10 families retired")
+
+
+def rehearse(command):
     reports = {}
     for label, policy, code in [("before", "ai-order.v4", 4), ("after", "compare/after.v4", 0)]:
         reports[label] = run(command, ["verify", f"examples/{policy}", "examples/verify/requirements.json"], b"", code)
@@ -274,10 +320,12 @@ def rehearse():
 
 
 if __name__ == "__main__":
-    for name in ("screen", "score"):
+    for name in ("screen", "score", "pilot"):
         script = M10 / f"{name}.mbtx"
         subprocess.run(["moon", "fmt", script, "--check"], cwd=ROOT, check=True)
         subprocess.run(["moon", "test", script, "--deny-warn", "--target", "wasm"], cwd=ROOT, check=True)
     check_merge_history()
     check_inventory()
-    rehearse()
+    command = build(SimpleNamespace(target="wasm", release=True))
+    rehearse(command)
+    replay_pilot(command)

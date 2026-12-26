@@ -1,6 +1,6 @@
 # 验证与审计总览
 
-> 一页速览。数字来自仓库内原始记录，统计口径和适用边界见表格与备注；本版为 [`v0.3.0`](release.md)。M8c 基线 `518ee12` 已通过三平台和 Pages，最新 `main` 状态见 [Actions](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/workflows/stable_check.yml?query=branch%3Amain)。除特别注明外，下表数字对应 `518ee12` 及其后的文档提交；再次修改代码后需重新测量。
+> 一页速览。原始记录及保存位置见下表，统计口径和适用边界见表格与备注；本版为 [`v0.3.0`](release.md)。M8c 基线 `518ee12` 已通过三平台和 Pages，最新 `main` 状态见 [Actions](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/workflows/stable_check.yml?query=branch%3Amain)。除特别注明外，下表数字对应 `518ee12` 及其后的文档提交；再次修改代码后需重新测量。
 >
 > 相关材料：[架构与关键不变式](ARCHITECTURE.md) · [技术贡献与攻关](CONTRIBUTIONS.md) · [README](../README.md) · [English README](../README.en.md)
 
@@ -8,13 +8,14 @@
 
 | 评审关注点 | 已记录结果 | 口径与边界 | 原始证据 |
 |---|---|---|---|
-| [M10.1 离线演练](m10.md) | 初筛排除 9 个已见家族的 12 份文件。三次 CLI 调用逐项核对 9 个结果，可比实测为 0，正确率未计算 | `v0.3.0` 有 9 项独立脚本测试，主分支补充历史摘要测试后共 11 项。另查结果错位与索引顺序。尚未封存留出集 | [已见清单](../benchmarks/m10/seen.json)、[复现](../scripts/check_m10.py) |
+| [M10.2 回环试评](m10-pilot.md) | 在 `21974c6` 上，120 个主样本和 120 个配对查询均与两轮内核裁决及终止行一致 | 合成双栈 INPUT，限本次 WSL2 环境。仓库内为离线回放，原始计数与探针保留在本地交付包中 | [配置与查询](../benchmarks/m10/pilot.json)、[终止行及摘要](../benchmarks/m10/observations.json) |
+| [M10.1 离线演练](m10.md) | 初筛排除 9 个已见家族的 12 份文件。三次 CLI 调用逐项核对 9 个结果，可比实测为 0，正确率未计算 | `v0.3.0` 有 9 项独立脚本测试，加入历史摘要及 M10.2 后共 15 项。另查结果错位与索引顺序。尚未封存留出集 | [已见清单](../benchmarks/m10/seen.json)、[复现](../scripts/check_m10.py) |
 | 自动测试 · M9 | `moon test` **405 项**通过。Windows 同轮 Wasm GC 357、JS 368、Native 394 项 | 默认 Wasm 计数。调试与发布版均在 Windows、macOS、Linux CI 执行。M10.1 独立脚本测试单独运行 | [开发日志](development-log.md)、[CI 工作流](../.github/workflows/stable_check.yml) |
 | M9 接入验收 | Windows 调试与发布各通过 Wasm 405、Wasm GC 357、JS 368、Native 394 项。私有接入仓库用固定 RC3 构建，手动阻断合成回归，重放反例并复验修复 | 2026-12-24 共新增 7 项命令行测试。Windows RC1 与 WSL RC2、RC3 通过 10 组接入回归、27 项报告及退出码负例、2 项构建负例 | [验收记录](m9.md#托管验收记录)、[外审处置](m9-review.md)、[回放](../cmd/main/m9_wbtest.mbt)、[边界](../cmd/main/m9_bounds_wbtest.mbt)、[进程对照](../scripts/check_m9.py) |
 | 代码覆盖率 | **5,597 / 5,873 = 95.3%** | Wasm 默认测试，在仓库外隔离副本测得；只统计 MoonBit，外部 Python、Node 和浏览器检查不计入 | [开发日志 M8c 复检](development-log.md)、[M8c 验收](m8c.md#m8c4-独立验收) |
 | 变异锁定 | M7 **136/136**（MoonBit 126 + Web 10）；M8b 14 项定向 + 44 项额外；M8c **18/18** | 每项只改一处，必须由指定断言检出；编译失败、超时或其他失败不算检出，变异前后各跑正常对照 | [ADR 001](adr-001-architecture-split.md#变异测试)、[M8b 复测](m8b-retest.md)、[M8c 验收](m8c.md#m8c4-独立验收) |
 | 性能 | Native 库内 `sport-mix` 5,000 条：815.125 → 20.604 ms（**约 40×**）；`fixed-src` 约 19× | M6 → `399d389` 同机三版本；预热 3 轮、计时 9 轮，报告逐字节一致。**只代表该受测分布**，部分分布会退化 | [M7 审查](../benchmarks/m7/review.md#三版本复测)、[原始数据](../benchmarks/m7/measurements/review/native.json) |
-| 内核源码核对 | 对照 **Linux 6.8** `ip_tables.c`/`x_tables.h`、iptables 1.8.7 源码与 1.8.10 离线翻译 | 校正 `-i +`/`-o +` 空前缀和取反语义；属于源码与离线翻译证据，**尚未向真实内核加载规则** | [M7 跨厂商复核](../benchmarks/m7/review.md#跨厂商复核与修复)、[M9 计划](m9.md) |
+| 内核源码核对 | 对照 **Linux 6.8** `ip_tables.c`/`x_tables.h`、iptables 1.8.7 源码与 1.8.10 离线翻译 | M7 校正 `-i +`/`-o +` 空前缀和取反语义，当时只核对源码与离线翻译。M10.2 回环试评未覆盖空前缀 | [M7 跨厂商复核](../benchmarks/m7/review.md#跨厂商复核与修复)、[M9 计划](m9.md) |
 | 跨厂商/独立审计 | Claude Opus、Gemini Neon 评审，Codex 独立复测；M8b 候选审计后修复并复审 | 发现并修复接口通配、词法转义、孤立 CR/行长、范围分区、路径证据等问题；原报告和工具未入库，独立性有限，大样本数字未全部本地复跑 | [M8b 审计](m8b-cross-audit.md)、[M8c 复核](m8c-review.md)、[M7 跨厂商复核](../benchmarks/m7/review.md#跨厂商复核与修复)、[M5 审计](m5-audit.md) |
 
 ## 技术亮点摘要

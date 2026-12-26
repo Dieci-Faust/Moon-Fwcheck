@@ -1,0 +1,188 @@
+----
+import {
+  "moonbitlang/core/async/fs",
+  "moonbitlang/core/env",
+  "moonbitlang/core/json",
+}
+----
+
+///|
+// Only the frozen INPUT pilot. Its observed terminal is either the built-in
+// policy or a literal -j ACCEPT / DROP. No other ruleset is interpreted here.
+fn terminal(lines : Array[StringView], line : Int32) -> (String, String) raise {
+  guard line > 0 && line <= lines.length() else { fail("bad stop line") }
+  let text = lines[line - 1]
+  match text {
+    ":INPUT DROP [0:0]" => ("defaultPolicy", "DROP")
+    ":INPUT ACCEPT [0:0]" => ("defaultPolicy", "ACCEPT")
+    _ if text.has_prefix("-A ") && text.has_suffix(" -j ACCEPT") =>
+      ("ruleVerdict", "ACCEPT")
+    _ if text.has_prefix("-A ") && text.has_suffix(" -j DROP") =>
+      ("ruleVerdict", "DROP")
+    _ => fail("no terminal verdict on observed line \{line}")
+  }
+}
+
+///|
+fn check_variant(
+  rules : String,
+  cases : Array[Json],
+  stops : Array[Int32],
+  checks : Array[Json],
+  id : String,
+) -> Int32 raise {
+  guard cases.length() == stops.length() && cases.length() == checks.length() else {
+    fail("incomplete replay for \{id}")
+  }
+  let lines = rules.split("\n").to_array()
+  let mut accepted = 0
+  for i, line in stops {
+    let (kind, verdict) = terminal(lines, line)
+    guard cases[i] is [_, _, _, _, _, String(label)] &&
+      checks[i]
+      is {
+        "index": index,
+        "actual": String(actual),
+        "trace": {
+          "table": "filter",
+          "entryChain": "INPUT",
+          "stopSpan": { "line": stop, .. },
+          "outcome": { "kind": String(reason), "verdict": String(result), .. },
+          ..
+        },
+        ..
+      } &&
+      index == @json.to_json(i) &&
+      stop == @json.to_json(line) &&
+      reason == kind &&
+      result == verdict &&
+      actual == verdict &&
+      label == verdict else {
+      fail("\{id}[\{i}] expected \{verdict} at line \{line}")
+    }
+    if verdict == "ACCEPT" {
+      accepted += 1
+    }
+  }
+  accepted
+}
+
+///|
+fn replay(pilot : Json, evidence : Json, reports : Json) -> Json raise {
+  guard pilot is Array(rows) &&
+    rows.length() == 20 &&
+    evidence
+    is { "scope": "synthetic-loopback-01", "stopLines": Object(observed), .. } &&
+    reports is Object(batches) &&
+    observed.length() == rows.length() &&
+    batches.length() == rows.length() else {
+    fail("expected 20 pilot variants")
+  }
+  let visited = Map([])
+  let mut accepted = 0
+  for row in rows {
+    guard row
+      is {
+        "family": String(name),
+        "af": af,
+        "rules": String(rules),
+        "cases": Array(cases),
+        ..
+      } &&
+      cases.length() == 12 else {
+      fail("invalid pilot variant")
+    }
+    let id = name + "-v" + af.stringify()
+    guard !visited.contains(id) &&
+      observed.get(id) is Some(stops) &&
+      batches.get(id) is Some(Array(checks)) else {
+      fail("missing or duplicate \{id}")
+    }
+    visited[id] = true
+    accepted += check_variant(rules, cases, @json.from_json(stops), checks, id)
+  }
+  {
+    "scope": "offline-replay",
+    "packets": 240,
+    "accepted": accepted,
+    "dropped": 240 - accepted,
+  }
+}
+
+///|
+async fn main {
+  let result = (async fn() {
+    guard @env.args()[1:] is [path] else { fail("expected one replay file") }
+    replay(
+      @json.parse(
+        @fs.read_text("benchmarks/m10/pilot.json"),
+        reject_duplicate_keys=true,
+      ),
+      @json.parse(
+        @fs.read_text("benchmarks/m10/observations.json"),
+        reject_duplicate_keys=true,
+      ),
+      @json.parse(@fs.read_text(path), reject_duplicate_keys=true),
+    )
+  })() catch {
+    err => {
+      eprintln("M10 replay failed: \{err}")
+      @env.exit(2)
+    }
+  }
+  println(result.stringify())
+}
+
+///|
+test "a return, a chain header or an invalid offset is not a verdict" {
+  let lines = ":INPUT DROP [0:0]\n:SUB - [0:0]\n-A SUB -j RETURN\n"
+    .split("\n")
+    .to_array()
+  assert_true(terminal(lines, 1) is ("defaultPolicy", "DROP"))
+  for line in [0, 2, 3, 99] {
+    let result = Some(terminal(lines, line)) catch { _ => None }
+    assert_true(result is None)
+  }
+}
+
+///|
+test "the right verdict on a different rule or packet must fail" {
+  let rules = "-A INPUT -j ACCEPT\n-A SUB -j ACCEPT\n"
+  let cases : Array[Json] = [["s", "d", "udp", 1, 2, "ACCEPT"]]
+  let report : Json = {
+    "index": 0,
+    "actual": "ACCEPT",
+    "trace": {
+      "table": "filter",
+      "entryChain": "INPUT",
+      "stopSpan": { "line": 1 },
+      "outcome": { "kind": "ruleVerdict", "verdict": "ACCEPT" },
+    },
+  }
+  assert_eq(check_variant(rules, cases, [1], [report], "sample"), 1)
+  for
+    (stops, checks) in [
+      ([2], [report]),
+      ([], [report]),
+      ([1, 2], [report]),
+      ([1], []),
+      ([1, 1], [report, report]),
+    ] {
+    let result = Some(check_variant(rules, cases, stops, checks, "sample")) catch {
+      _ => None
+    }
+    assert_true(result is None)
+  }
+  let duplicate = Some(
+    check_variant(
+      rules,
+      [cases[0], cases[0]],
+      [1, 1],
+      [report, report],
+      "sample",
+    ),
+  ) catch {
+    _ => None
+  }
+  assert_true(duplicate is None)
+}

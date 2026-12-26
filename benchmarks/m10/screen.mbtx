@@ -100,6 +100,40 @@ fn registry(data : Json) -> Index raise {
 }
 
 ///|
+// The loopback pilot is now public regression data. Two stacks can use
+// identical rule text within a family. Never transfer another family's hash.
+fn retire_pilot(seen : Index, data : Json) -> Unit raise {
+  guard data is Array(rows) && !rows.is_empty() else {
+    fail("missing pilot inventory")
+  }
+  let variants = Map([])
+  for row in rows {
+    guard row
+      is { "family": String(family), "af": af, "sha256LF": String(digest), .. } &&
+      valid_id(family) &&
+      valid_hex(digest, 64) &&
+      af is (4 | 6) else {
+      fail("invalid pilot metadata")
+    }
+    let id = family + "-v" + af.stringify()
+    guard !seen.families.contains(family) && !variants.contains(id) else {
+      fail("duplicate pilot variant or development family \{id}")
+    }
+    if seen.by_digest.get(digest) is Some(owner) && owner != family {
+      fail("conflicting pilot digest in \{id}")
+    }
+    variants[id] = family
+    seen.by_digest[digest] = family
+  }
+  for _, family in variants {
+    guard variants.contains(family + "-v4") && variants.contains(family + "-v6") else {
+      fail("incomplete pilot pair \{family}")
+    }
+    seen.families[family] = true
+  }
+}
+
+///|
 // Only opaque metadata enters this scan. A non-match still needs a human
 // provenance review. Do not select the first submitted variant as a winner.
 fn screen(seen : Index, input : Json) -> Json raise {
@@ -177,6 +211,14 @@ async fn main {
         reject_duplicate_keys=true,
       ),
     )
+    let pilot = @json.parse(
+      @fs.read_text("benchmarks/m10/pilot.json"),
+      reject_duplicate_keys=true,
+    )
+    guard pilot is Array(rows) && rows.length() == 20 else {
+      fail("expected all 20 frozen pilot variants")
+    }
+    retire_pilot(seen, pilot)
     screen(seen, @json.parse(@fs.read_text(path), reject_duplicate_keys=true))
   })() catch {
     err => {
@@ -381,6 +423,47 @@ test "history rejects orphan paths, malformed provenance and repeated content" {
   ]
   for history in invalid {
     let result = Some(registry(revised_inventory(history))) catch { _ => None }
+    assert_true(result is None)
+  }
+}
+
+///|
+test "retire both stacks, a later edit and a renamed copy of the pilot" {
+  let seen = registry(revised_inventory([]))
+  let sha = "d".repeat(64)
+  retire_pilot(seen, [
+    { "family": "pilot", "af": 4, "sha256LF": sha },
+    { "family": "pilot", "af": 6, "sha256LF": sha },
+  ])
+  let result = screen(seen, [
+    { "id": "edit", "family": "pilot", "sha256LF": "a".repeat(64) },
+    { "id": "copy", "family": "renamed", "sha256LF": sha },
+  ])
+  assert_true(result is { "excluded": 2, "pending": 0, .. })
+}
+
+///|
+test "reject missing partners, duplicate pilot IDs and conflicting ownership" {
+  let row : Json = { "family": "pilot", "af": 4, "sha256LF": "a".repeat(64) }
+  let invalid : Array[Json] = [
+    [row],
+    [row, row],
+    [
+      row,
+      { "family": "pilot", "af": 6, "sha256LF": "d".repeat(64) },
+      { "family": "other", "af": 4, "sha256LF": "a".repeat(64) },
+      { "family": "other", "af": 6, "sha256LF": "b".repeat(64) },
+    ],
+    [row, { "family": "pilot", "af": 6, "sha256LF": "c".repeat(64) }],
+    [
+      { "family": "dev", "af": 4, "sha256LF": "e".repeat(64) },
+      { "family": "dev", "af": 6, "sha256LF": "f".repeat(64) },
+    ],
+  ]
+  for data in invalid {
+    let result = Some(retire_pilot(registry(revised_inventory([])), data)) catch {
+      _ => None
+    }
     assert_true(result is None)
   }
 }
