@@ -4,6 +4,18 @@
 
 记录日期、接手者、任务、改动理由、实际检查及结果、未验证项与下一步。提交和 Actions 只引用已核实的版本。最终提交自己的 SHA 和运行链接随交付回复提供，避免为回填自身 SHA 反复产生新提交。
 
+## 2026-12-26（UTC） · Codex · M10.1 历史检查修复交付
+
+维护者授权提交并推送。我核对了本地和远端 `main` 均为 `f922b00`，确认本次只交付[检查脚本](../scripts/check_m10.py)、[复现说明](m10.md)、[交接](../agent.md)和本日志。保留 `v0.3.0`，不另发版。下条记录列出本地验证结果。推送后按新提交核对三平台检查和 Pages，完整 SHA 与 Actions 链接随交付回复提供。
+
+## 2026-12-26（UTC） · Codex · M10.1 拒绝浅克隆和分叉基线
+
+我核对了本地和远端 `main` 的 [`f922b00`](https://github.com/Dieci-Faust/Moon-Fwcheck/commit/f922b00061825b2fd3ad59fff6d2423b37094d1a)，[Actions #70](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/51772923800) 的 Windows、macOS、Linux 和 Pages 均通过。针对增量审计 P2-01，我在临时仓库登记中间版本再恢复原版。旧脚本在完整库检出了漏登，在深度为 1 且单独取回基线的副本中却通过了检查。换成分叉分支上的基线也会误通过。
+
+我在[历史核对入口](../scripts/check_m10.py)先排除浅克隆，再确认固定基线是 `HEAD` 的祖先。只将 `merge-base --is-ancestor` 的退出码 1 解释为非祖先，其他 Git 错误继续上报。[复现说明](m10.md#一次复现)补充了恢复步骤。两项回归分别核对具体报错。复跑原始反例后，两种误通过均已消除。在进程内分别模拟跳过两项检查，回归均能检出。
+
+Windows RC1 和 WSL RC2 均通过 Git 回归、11 项独立 MoonBit 测试和进程对照。仍排除 9 个家族的 12 份文件，9 个离线结果没有可比内核证据。Windows 全目标严格检查、405 项默认测试、`moon info`、`moon fmt` 和七份接口比对通过。Python 外围检查与回归增加 1,533 字节，未改 MoonBit 核心、清单、样例或工作流。未提交、推送或发版，阶段一继续暂停。获准推送后按新 SHA 核对三平台和 Pages。
+
 ## 2026-12-25（UTC） · Codex 主审 · 修正合并分支的清单漏检，阶段一收尾
 
 我核对了 [`7548731`](https://github.com/Dieci-Faust/Moon-Fwcheck/commit/75487310838cff25792368f329dc03b691577c26) 和 [Actions #69](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/51770815346) 的三平台与 Pages 结果。审计提出一项条件性 P2。主仓已有的两次清单变更在两种遍历下相同，临时 Git 仓库却能复现分支登记中间版、删除清单并恢复、合并后被默认路径日志漏掉的问题。

@@ -60,6 +60,18 @@ def current_entries(register):
 
 def check_versions(entries, history, *, repo=ROOT, base=BASE):
     read = partial(git, cwd=repo)
+    # A separately fetched baseline can be readable across a shallow boundary.
+    if read("rev-parse", "--is-shallow-repository").strip() != b"false":
+        raise ValueError("M10 requires full Git history. Run 'git fetch --unshallow' in this shallow clone.")
+    try:
+        read("merge-base", "--is-ancestor", base, "HEAD")
+    except subprocess.CalledProcessError as exc:
+        if exc.returncode != 1:
+            raise
+        raise ValueError(
+            f"M10 baseline {base} is not an ancestor of HEAD. Check out a branch containing this commit."
+        ) from None
+
     versions = {path: {sha} for path, (_, sha) in entries.items()}
     for item in history:
         path, commit, sha = item["path"], item["commit"], item["sha256LF"]
@@ -100,10 +112,21 @@ def check_versions(entries, history, *, repo=ROOT, base=BASE):
     return versions
 
 
+def expect_version_error(reason, entries, history, *, repo, base):
+    try:
+        check_versions(entries, history, repo=repo, base=base)
+    except ValueError as exc:
+        if not str(exc).startswith(reason):
+            raise
+    else:
+        raise ValueError(f"expected rejection: {reason}")
+
+
 def check_merge_history():
     """A merged branch may have registered content absent from both merge parents."""
     with tempfile.TemporaryDirectory(prefix="m10-merge-") as folder:
-        repo = Path(folder)
+        repo = Path(folder) / "full"
+        repo.mkdir()
         local = partial(git, "-c", "user.name=M10 Test", "-c", "user.email=m10@example.invalid",
                         "-c", "commit.gpgSign=false", "-c", "core.autocrlf=false",
                         "-c", "core.hooksPath=.no-hooks", cwd=repo)
@@ -132,21 +155,28 @@ def check_merge_history():
         side = register(b"intermediate", [original])
         local("rm", "-q", "--", MANIFEST)
         commit("temporarily remove inventory")
-        register(b"original", [])
+        restored = register(b"original", [])
         local("switch", "-q", "main")
-        register(b"current", [original])
-        local("merge", "-q", "--no-ff", "-m", "merge restored inventory", "side")
 
+        # Fetching the baseline alone leaves a shallow boundary at HEAD.
+        shallow = Path(folder) / "shallow"
+        local("clone", "-q", "--no-local", "--depth=1", ".", shallow)
+        local("fetch", "-q", "--depth=1", "origin", base, cwd=shallow)
+        expect(local("show", f"{base}:{path}", cwd=shallow), b"original")
+        entries = {path: ("dev", original["sha256LF"])}
+        expect_version_error("M10 requires full Git history", entries, [], repo=shallow, base=base)
+
+        # The restored sample matches the baseline bytes on a separate branch.
+        register(b"current", [original])
         entries = {path: ("dev", digest(b"current"))}
+        expect_version_error(f"M10 baseline {restored} is not an ancestor of HEAD",
+                             entries, [original], repo=repo, base=restored)
+        print("PASS rejected shallow history with a readable baseline and a divergent baseline")
+
+        local("merge", "-q", "--no-ff", "-m", "merge restored inventory", "side")
         prior = dict(path=path, commit=side, sha256LF=digest(b"intermediate"))
         check_versions(entries, [original, prior], repo=repo, base=base)
-        try:
-            check_versions(entries, [original], repo=repo, base=base)
-        except ValueError as exc:
-            if not str(exc).startswith(f"lost version {side}:{path}:"):
-                raise
-        else:
-            raise ValueError("merged branch lost its intermediate version without detection")
+        expect_version_error(f"lost version {side}:{path}:", entries, [original], repo=repo, base=base)
     print("PASS merged inventory retains intermediate content across deletion and restoration")
 
 

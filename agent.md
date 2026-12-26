@@ -2,11 +2,11 @@
 
 ## 接手状态
 
-**2026-12-25 · 已核验的主仓基线**　[`75487310838cff25792368f329dc03b691577c26`](https://github.com/Dieci-Faust/Moon-Fwcheck/commit/75487310838cff25792368f329dc03b691577c26) 的 [Actions #69](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/51770815346) 已通过 Windows、macOS、Linux 和 Pages。此前 [`v0.3.0`](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/tag/v0.3.0) 对应 `00229a37fce219b64696ff517eae9aab92919b41`，见 [Actions #68](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/51589664420)。合并历史修订随主分支交付，按[月赛提交验收](#月赛提交验收)核对新提交。
+**2026-12-26 · 已核验的主仓基线**　[`f922b00061825b2fd3ad59fff6d2423b37094d1a`](https://github.com/Dieci-Faust/Moon-Fwcheck/commit/f922b00061825b2fd3ad59fff6d2423b37094d1a) 的 [Actions #70](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/51772923800) 已通过 Windows、macOS、Linux 和 Pages。本轮 M10.1 历史前提检查随主分支交付，按[月赛提交验收](#月赛提交验收)核对新提交，完整 SHA 和运行链接随交付回复提供。[`v0.3.0`](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/tag/v0.3.0) 仍对应 `00229a37fce219b64696ff517eae9aab92919b41`，见 [Actions #68](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/51589664420)。
 
 | 接手时先确认 | 当前结论 |
 |---|---|
-| 停止点 | 阶段一到 [M10.1 离线演练](#m10-独立评测)为止。最新审计提出的合并历史漏检已修正。主仓验收后暂停开发，GitHub 和 Mooncakes 保留 `0.3.0` |
+| 停止点 | 阶段一到 [M10.1 离线演练](#m10-独立评测)为止。外围脚本已补查浅克隆和基线祖先关系。功能开发继续暂停，GitHub 和 Mooncakes 保留 `0.3.0` |
 | 恢复时 | 维护者计划于 2027 年 1 月初再启动[配套项目](#季度赛与配套项目)。等待维护者通知，暂不建仓或扩大评测 |
 | 已完成 | [M8b 策略验证 #15](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/15) 与 [M8c 入站追踪 #16](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/16) 各 4/4，均已按完成关闭。复审修正、中英文 README 和工作台双版诊断均已上线 |
 | 版本选择 | [v0.3.0](docs/release.md) 包含[分词修复](docs/m8c-review.md#分词对照)、`trace-path` 和工作台双版诊断。旧版 `v0.2.0` 对应 `876c25f772bc0362fc7ca1a6282ee8e65fef3080`。历史开发构建与旧正式版可能显示同一版本号，复现请固定完整 SHA |
@@ -31,7 +31,7 @@ git ls-remote origin refs/heads/main
 
 ### M10 独立评测
 
-**2026-12-25 · [M10.1 审计修订](docs/m10.md)**　`python3 scripts/check_m10.py` 运行 11 项独立 MoonBit 测试，核对三次 CLI 调用的 9 个结果，另查 6 项采集负例。Windows RC1 和 WSL RC2、RC3 均已通过。无可比内核证据，正确率为 `null`，尚未封存独立留出集。
+**2026-12-26 · [M10.1 审计修订](docs/m10.md)**　`python3 scripts/check_m10.py` 运行 11 项独立 MoonBit 测试，核对三次 CLI 调用的 9 个结果，另查 6 项采集负例。本轮 Windows RC1 和 WSL RC2 均已通过。无可比内核证据，正确率为 `null`，尚未封存独立留出集。
 
 [已见清单](benchmarks/m10/seen.json)仍为 11 份规则文件和 1 份词法模板，分属 9 个家族。按[历史登记步骤](docs/m10.md#同一路径更新时如何保留旧版)保留来源提交与旧摘要。检查使用 `510dd4b..HEAD` 的完整历史，覆盖已合并分支中登记后又撤回的版本。遇到 `lost version` 或 `lost history`，按报错中的提交和路径核对原清单。临时 Git 回归验证删除清单并恢复后仍能检出漏项。
 
@@ -59,7 +59,7 @@ git ls-remote origin refs/heads/main
 
 **发布与后续工作**　[v0.3.0 发布说明](docs/release.md)列明分词修复的行为变化和旧版本复现方式。[三例内核试验](docs/m9.md#内核试验先选三例)可选，尚未执行。只改地址的离线样例需要 `maxSteps = 3` 才能看到默认 DROP。真实内核试验需另获授权，在隔离环境中进行。M10 的独立评测见[路线图](ROADMAP.md#集成与独立验证)。[跳转回归](scripts/check_m8c.py#L248-L258)含 NAT 子链规则级 DROP，即使测试包不命中，也不能推断整份配置可加载。
 
-**开发分工**　规则分析、验证与关键回归继续放在 MoonBit。维护[门禁脚本](examples/github-actions/run_gate.py)时同步复核[退出码优先级](cmd/main/verify_wbtest.mbt#L331)和报告字段。按[开发日志](docs/development-log.md)中的原 Git 文件字节口径，合并历史修订后 MoonBit 约 65.46%（941,502 / 1,438,191），`v0.3.0` 约 65.80%。该口径未计入两个独立 MoonBit `.mbtx` 脚本的 15,747 字节。后续功能提交前用同一口径比较增量。
+**开发分工**　规则分析、验证与关键回归继续放在 MoonBit。维护[门禁脚本](examples/github-actions/run_gate.py)时同步复核[退出码优先级](cmd/main/verify_wbtest.mbt#L331)和报告字段。按[开发日志](docs/development-log.md)中的原 Git 文件字节口径，本轮工作区 MoonBit 约 65.39%（941,502 / 1,439,724），`v0.3.0` 约 65.80%。该口径未计入两个独立 MoonBit `.mbtx` 脚本的 15,747 字节。后续功能提交前用同一口径比较增量。
 
 ## 开发原则 · 以 MoonBit 为核心
 
@@ -120,7 +120,7 @@ moon test
 
 | 范围 | 从仓库根目录执行 |
 |---|---|
-| M10 离线演练 | [`python3 scripts/check_m10.py`](scripts/check_m10.py) 需要含 `510dd4b` 的 Git 历史。核对已见文件、摘要、整族排除和无可比证据时的空值，根目录 `moon test` 不包含脚本测试 |
+| M10 离线演练 | [`python3 scripts/check_m10.py`](scripts/check_m10.py) 拒绝浅克隆，要求 `510dd4b` 是 `HEAD` 的祖先。见[复现说明](docs/m10.md#一次复现)。核对已见文件、摘要、整族排除和无可比证据时的空值，根目录 `moon test` 不包含脚本测试 |
 | M9 接入 | `moon test cmd/main/m9_wbtest.mbt`、`moon test cmd/main/m9_bounds_wbtest.mbt` 和 `python3 scripts/check_m9.py`。改接入模板时在独立仓库验收教学报告、阻断和修复。核对来源及两批报告，重放下载的反例 |
 | 发布构建与溯源 | 在含完整历史和标签的干净副本执行 `python3 scripts/test_release_provenance.py`，再依次用 `python3 scripts/build_release.py` 构建 `v0.1.0`、`v0.2.0` 和 `HEAD`。旧版验收 `analyze` 和 `trace`，其余两次还检查 `compare`、`verify` 及违反要求时的退出码 4。`v0.3.0` 起另查三条范围证明与两条 `trace-path` 路径 |
 | 入站首包 | `moon test internal/path cmd/main`，`python3 scripts/check_m8c.py --target native --release`，`python3 scripts/check_m8c.py --release` 和 `python3 scripts/check_m8c_mutations.py`。核对 92 份报告与 18 项指定断言 |
