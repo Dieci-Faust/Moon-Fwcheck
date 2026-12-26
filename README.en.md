@@ -21,7 +21,7 @@ Moon-Fwcheck uses **MoonBit** to inspect `iptables-save` and `ip6tables-save` po
 
 > **Upgrading to v0.3.0**　The CLI adds [`trace-path`](#trace-inbound-first-packet-destination-rewrites). The workbench now shows diagnostics for each revision. The [lexer fix](docs/m8c-review.md#分词对照) can change a verdict on rules with unusual whitespace or quoted escapes. [Verify the artifacts](docs/release.md) against the release commit before replaying your policies.
 
-**[Verification and audit overview](docs/VERIFICATION.md)** covers the 405 Wasm tests in M9, the 95.3% MoonBit code coverage measured in M8c, mutation tests, and the Native benchmark that measured a roughly 40× speedup on 5,000 `sport-mix` rules. See also the [architecture](docs/ARCHITECTURE.md), [technical contributions](docs/CONTRIBUTIONS.md), and [roadmap](ROADMAP.md#集成与独立验证).
+**[Verification and audit overview](docs/VERIFICATION.md)** covers the 405 Wasm tests, the MoonBit code coverage remeasured by [`scripts/check_coverage.py`](scripts/check_coverage.py) on Linux CI (minimum 95.0%, currently 95.35%), mutation tests, the [real-kernel example baseline](docs/baseline.md), and the Native benchmark that measured a roughly 40× speedup on 5,000 `sport-mix` rules. See also the [architecture](docs/ARCHITECTURE.md), [technical contributions](docs/CONTRIBUTIONS.md), and [roadmap](ROADMAP.md#集成与独立验证).
 
 ## Why does Redis still work when line 7 says DROP?
 
@@ -295,13 +295,12 @@ For shadowing and redundancy, `FW001` and `FW002` use the full index. For confli
 
 ## Reproducing tests and cross-validation
 
-Run from the repository root. Historical comparisons need the baseline commits locally, so a full clone is recommended. Measure coverage in a clean checkout outside any other build directory. The [shared lexer cases](examples/tokenization-cases.json) cover LF and CRLF in the CLI and browser bridge. The current checks compare 36 two-revision reports and 92 inbound-path reports across Native and Wasm.
+Run from the repository root. Historical comparisons need the baseline commits locally, so a full clone is recommended. Measure coverage with [`python3 scripts/check_coverage.py`](scripts/check_coverage.py) (run by Linux CI on every CI run; locally use a fresh checkout or a clean copy outside other build directories). The [shared lexer cases](examples/tokenization-cases.json) cover LF and CRLF in the CLI and browser bridge. The current checks compare 36 two-revision reports and 92 inbound-path reports across Native and Wasm.
 
 ```sh
 moon check --target all --deny-warn
-moon test --enable-coverage
 moon test --target all --release
-moon coverage analyze -- -f full_summary
+python3 scripts/check_coverage.py
 python3 scripts/check_examples.py
 python3 scripts/check_m8a.py --release
 python3 scripts/check_m8a.py --target native --release
@@ -311,6 +310,8 @@ python3 scripts/test_m8b_mutations.py
 python3 scripts/check_m8b_mutations.py
 python3 scripts/check_m8c.py --target native --release
 python3 scripts/check_m8c_mutations.py
+python3 scripts/check_m10.py
+python3 benchmarks/baseline/check_baseline.py
 python3 benchmarks/m7/check_boundaries.py
 python3 benchmarks/m7/check_measurements.py
 python3 scripts/check_source.py
@@ -353,7 +354,7 @@ python3 benchmarks/m7/check_web_mutations.py
 | [M8b · Issue #15](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/15) · v0.2.0 | [Single-table policy verification](docs/m8b.md) supports concrete packets and bounded ranges. Native and Wasm on Windows and WSL matched on [28 reports and exit codes](docs/m8b-retest.md). M8b mainline commit `45f8284` passed [three-platform checks and Pages](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/51297995833) |
 | [M8c · Issue #16](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/16) · v0.3.0, 4/4 | [Multi-table inbound first-packet tracing](docs/m8c.md) simulates DNAT and filtering offline along a supplied route without reading host routing. [`518ee12` passed three-platform and Pages acceptance](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/51349564777) |
 | [M9 · CI verified](docs/m9.md#托管验收记录) | A separate repository hosted the demonstration, blocked a regression, retained a replayable counterexample and passed the fix. Run [`python3 scripts/check_m9.py`](scripts/check_m9.py) locally. The three optional kernel trials remain untested |
-| [M10.2 · Dual-stack loopback pilot](docs/m10-pilot.md) | Model and kernel verdicts agreed on 120 primary and 120 paired queries from 10 synthetic families in isolated WSL2 namespaces. Run [`python3 scripts/check_m10.py`](scripts/check_m10.py) in a full clone for offline replay. An independent external holdout remains open |
+| [M10.2 · Dual-stack loopback pilot](docs/m10-pilot.md) | Model and kernel verdicts agreed on 120 primary and 120 paired queries from 10 synthetic families in isolated WSL2 namespaces. The probe and both raw rounds are committed under `benchmarks/m10/probe/`, and the [external baseline](docs/baseline.md) matched the kernel on 13 example queries (13/13) plus parse acceptance on 7 files (7/7). Run [`python3 scripts/check_m10.py`](scripts/check_m10.py) and [`python3 benchmarks/baseline/check_baseline.py`](benchmarks/baseline/check_baseline.py) in a full clone for offline replay. An independent external holdout remains open |
 
 **Further reading**　The [learning notes (Chinese)](docs/security-learning-notes.md) show why four passing packet checks can still miss an SSH regression. See the [roadmap](ROADMAP.md) and [ecosystem proposals](docs/ecosystem.md) for the two proposed downstream projects.
 

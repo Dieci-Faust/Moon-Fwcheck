@@ -4,6 +4,17 @@
 
 记录日期、接手者、任务、改动理由、实际检查及结果、未验证项与下一步。提交和 Actions 只引用已核实的版本。最终提交自己的 SHA 和运行链接随交付回复提供，避免为回填自身 SHA 反复产生新提交。
 
+## 2026-12-26（UTC） · OpenSeek · CI 实时覆盖率、M10.2 原始探针入库与外部内核基线
+
+维护者要求补充实时覆盖率、把 M10.2 的 240 组内核探针随仓库提交并做外部基线实测。本轮不改 MoonBit 核心、公开接口、示例规则或版本号。
+
+- **实时覆盖率**　新增 [scripts/check_coverage.py](../scripts/check_coverage.py)：先 `moon coverage clean`，再运行 `moon test --enable-coverage` 并严格校验测试汇总存在且全部通过（当前 405 项；缺少总计行、0 项或失败均报错），最后用 `moon coverage report -- -f full_summary` 读取刚采集的数据并解析 `Total: covered/total`，要求不低于 95.0%；`report` 不重跑测试，避免把失败测试仍退出 0 的 `moon coverage analyze` 用作判据。[stable_check.yml](../.github/workflows/stable_check.yml) 的 Linux 任务每次运行它。在 `c33e4ce` 的仓库外干净副本实测 **5,600/5,873 = 95.35%**（405 项测试全部通过），替换文档中旧基线 `5,597/5,873`。本机主工作区的 `_build/release/private-staging-check` 没有读取权限，故本地在干净副本测量；CI 为全新检出。
+- **M10.2 探针与原始记录入库**　在相同的 WSL2 环境（Ubuntu 24.04.5 LTS、内核 `6.18.54.1-microsoft-standard-WSL2`、iptables/ip6tables 1.8.10 nf_tables、nftables 1.0.9）以非特权用户（uid 1000）运行 [benchmarks/m10/probe/probe.py](../benchmarks/m10/probe/probe.py)：每个查询一个全新 `unshare -Urn` 用户和网络命名空间，隔离前提、地址/路由、`restore --test` 和发送结果不符即记错并在全部完成后非零退出；核对加载规则（归一 `iptables-save` 补写的 `-m tcp`/`-m udp`），读前后 `iptables-save -c` 并只发送一个 TCP SYN / UDP 数据报；探针不接收人工预期或模型裁决（校准 id 为 `calibration-01`…`08`）。提交了 `round1.jsonl`、`round2.jsonl`（每轮 8 个校准对照 + 240 个查询，逐条含完整前后计数表）、`environment.json`（不含主机名）与 [verify_probe.py](../benchmarks/m10/probe/verify_probe.py)。`verify_probe.py` 从原始计数表离线重算 8 个校准和 240 个查询的裁决、命中行和终止行，核对隔离前提、精确五元组 guard、规则文本、两轮一致和原观测摘要，并拒绝 11 类损坏记录；[check_m10.py](../scripts/check_m10.py) 末尾运行它。240 个查询的裁决、终止行、命中行集合两轮一致并与原观测摘要相同：98 ACCEPT / 142 DROP，主样本与配对组各 49/71。
+- **外部基线**　新增 [benchmarks/baseline/](../benchmarks/baseline/)：`manifest.json` 固定 4 份示例、13 个回环可达 `filter/INPUT` 查询和 7 份规则文件；`probe_examples.py` 复用 M10.2 的 worker 采集真实内核裁决与 `iptables-restore --test` 结果到 `kernel.json`；`check_baseline.py` 从原始计数表重算并核对隔离前提、规则文本、精确五元组 guard、摘要与接受性记录，再运行当前 CLI 对照。结果：13/13 查询的裁决、outcome kind 与停止行一致（10 ACCEPT / 3 DROP），7/7 示例文件被 `iptables-restore --test` 与 `analyze` 同时接受。Linux CI 每次运行 `check_baseline.py`（其中构建 wasm 发布版 CLI）。新增[外部基线文档](baseline.md)并更新 README、README.en、VERIFICATION、CONTRIBUTIONS、m10 文档和本日志。
+- **本地验证**　`moon check --target all --deny-warn`、`moon info`、`moon fmt` 通过；`python scripts/check_m10.py` 通过（含 15 项独立脚本测试、离线演练、240 项回放及两轮探针离线复核与自检）；`python benchmarks/baseline/check_baseline.py` 通过（13 查询 + 7 文件 + 自检）；`moon test` 405/405 通过；`check_coverage.py` 在干净副本输出 5,600/5,873 = 95.35%。改动仅涉及 Python/JSONL/Markdown/工作流，未改 `.mbt`、`.mbti` 或 `moon.pkg`。
+- **复核修正**　按要求请三名子智能体分别审查 M10.2 探针、覆盖率脚本/CI 和外部基线，并进行了两轮挑刺。已修正：覆盖率脚本先清理数据、改用 `coverage report` 并严格校验测试结果；探针在隔离前提不满足时记错、校准 id 不携带预期、环境记录去除主机名并正确使用 `--pilot`；校验器补上 8 个校准、命名空间 inode 与宿主对照、精确 guard（拒取反与额外条件）、规则文本不变、发送前计数为 0、两轮文件身份和更完整自检；文档同步修正方法描述、边界和出处。两轮复审后复跑全部检查通过。
+- **未验证与边界**　外部基线只有 13 个查询、4 份示例，仅限回环可达且无接口匹配的 `filter/INPUT`；`ufw.v4`、`docker-bridges.v4` 与 `path/ingress.v4` 只做了接受性检查；未与第三方静态分析器对比；M9 三例、独立留出集和真实部署仍未完成。重新运行 M10.2 探针会因 `iptables-save` 时间戳产生不同字节摘要。推送后按最终 SHA 核对三平台和 Pages，运行链接随交付回复提供。
+
 ## 2026-12-26（UTC） · Codex · M10.2 主分支交付
 
 维护者授权提交并推送。我核对了本地和远端 `main` 的基线均为 `21974c6`，复查了[合成输入](../benchmarks/m10/pilot.json)与[观测摘要](../benchmarks/m10/observations.json)的 SHA-256。此次交付包含试评数据、离线回归和文档，原始记录与内核探针留在本地。保留模块版本 `0.3.0` 和原有标签，不另发版。推送后核对新提交的三平台检查、Linux M10 步骤和 Pages，完整 SHA 与运行链接随交付回复提供。

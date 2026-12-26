@@ -1,0 +1,27 @@
+{
+  "scope": "repository-examples-loopback-01",
+  "queries": [
+    {"id": "ai-order-redis", "rules": "examples/ai-order.v4", "af": 4, "src": "203.0.113.9", "dst": "198.51.100.20", "proto": "tcp", "sport": 42000, "dport": 6379},
+    {"id": "ai-order-https", "rules": "examples/ai-order.v4", "af": 4, "src": "203.0.113.9", "dst": "198.51.100.20", "proto": "tcp", "sport": 42000, "dport": 443},
+    {"id": "ai-order-ssh-outside", "rules": "examples/ai-order.v4", "af": 4, "src": "203.0.113.9", "dst": "198.51.100.20", "proto": "tcp", "sport": 42000, "dport": 22},
+    {"id": "ai-order-ssh-admin", "rules": "examples/ai-order.v4", "af": 4, "src": "192.0.2.10", "dst": "198.51.100.20", "proto": "tcp", "sport": 42000, "dport": 22},
+    {"id": "after-redis", "rules": "examples/compare/after.v4", "af": 4, "src": "203.0.113.9", "dst": "198.51.100.20", "proto": "tcp", "sport": 42000, "dport": 6379},
+    {"id": "after-https", "rules": "examples/compare/after.v4", "af": 4, "src": "203.0.113.9", "dst": "198.51.100.20", "proto": "tcp", "sport": 42000, "dport": 443},
+    {"id": "after-ssh-outside", "rules": "examples/compare/after.v4", "af": 4, "src": "203.0.113.9", "dst": "198.51.100.20", "proto": "tcp", "sport": 42000, "dport": 22},
+    {"id": "after-ssh-admin", "rules": "examples/compare/after.v4", "af": 4, "src": "192.0.2.10", "dst": "198.51.100.20", "proto": "tcp", "sport": 42000, "dport": 22},
+    {"id": "dual-v4-ssh-outside", "rules": "examples/dual-stack.v4", "af": 4, "src": "203.0.113.9", "dst": "198.51.100.20", "proto": "tcp", "sport": 42000, "dport": 22},
+    {"id": "dual-v4-ssh-admin", "rules": "examples/dual-stack.v4", "af": 4, "src": "192.0.2.10", "dst": "198.51.100.20", "proto": "tcp", "sport": 42000, "dport": 22},
+    {"id": "dual-v4-https", "rules": "examples/dual-stack.v4", "af": 4, "src": "203.0.113.9", "dst": "198.51.100.20", "proto": "tcp", "sport": 42000, "dport": 443},
+    {"id": "dual-v6-ssh", "rules": "examples/dual-stack.v6", "af": 6, "src": "2001:db8:1::9", "dst": "2001:db8::20", "proto": "tcp", "sport": 42000, "dport": 22},
+    {"id": "dual-v6-https", "rules": "examples/dual-stack.v6", "af": 6, "src": "2001:db8:1::9", "dst": "2001:db8::20", "proto": "tcp", "sport": 42000, "dport": 443}
+  ],
+  "acceptance": [
+    {"path": "examples/ai-order.v4", "af": 4},
+    {"path": "examples/compare/after.v4", "af": 4},
+    {"path": "examples/dual-stack.v4", "af": 4},
+    {"path": "examples/dual-stack.v6", "af": 6},
+    {"path": "examples/ufw.v4", "af": 4},
+    {"path": "examples/docker-bridges.v4", "af": 4},
+    {"path": "examples/path/ingress.v4", "af": 4}
+  ]
+}

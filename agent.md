@@ -6,11 +6,11 @@
 
 | 接手时先确认 | 当前结论 |
 |---|---|
-| 停止点 | 阶段一止于 M10.1。应维护者要求另做了 [M10.2 双栈回环试评](docs/m10-pilot.md)，保留 `0.3.0` 和现有核心。外部独立留出集及 M9 三例仍未完成 |
+| 停止点 | 阶段一止于 M10.1。应维护者要求另做了 [M10.2 双栈回环试评](docs/m10-pilot.md)；其后补充 CI 实时覆盖率、[M10.2 探针与两轮原始记录](docs/m10-pilot.md#离线复核)及[真实内核示例外部基线](docs/baseline.md)，保留 `0.3.0` 和现有核心。外部独立留出集及 M9 三例仍未完成 |
 | 恢复时 | 维护者计划于 2027 年 1 月初再启动[配套项目](#季度赛与配套项目)。等待维护者通知，暂不建仓或扩大评测 |
 | 已完成 | [M8b 策略验证 #15](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/15) 与 [M8c 入站追踪 #16](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/16) 各 4/4，均已按完成关闭。复审修正、中英文 README 和工作台双版诊断均已上线 |
 | 版本选择 | [v0.3.0](docs/release.md) 包含[分词修复](docs/m8c-review.md#分词对照)、`trace-path` 和工作台双版诊断。旧版 `v0.2.0` 对应 `876c25f772bc0362fc7ca1a6282ee8e65fef3080`。历史开发构建与旧正式版可能显示同一版本号，复现请固定完整 SHA |
-| 验收入口 | [中文 README](README.md) · [English](README.en.md) · [验证与审计总览](docs/VERIFICATION.md) · [学习笔记](docs/security-learning-notes.md) · [架构](docs/ARCHITECTURE.md) · [技术贡献](docs/CONTRIBUTIONS.md) · [最新开发日志](docs/development-log.md) |
+| 验收入口 | [中文 README](README.md) · [English](README.en.md) · [验证与审计总览](docs/VERIFICATION.md) · [外部基线](docs/baseline.md) · [学习笔记](docs/security-learning-notes.md) · [架构](docs/ARCHITECTURE.md) · [技术贡献](docs/CONTRIBUTIONS.md) · [最新开发日志](docs/development-log.md) |
 
 ## 下一位 AI 从这里开始
 
@@ -33,7 +33,9 @@ git ls-remote origin refs/heads/main
 
 **2026-12-26 · [M10.2 双栈回环试评](docs/m10-pilot.md)**　固定 `21974c6`，经授权在无外网的一次性 WSL2 用户和网络命名空间内实测。120 项主样本、120 项配对查询的裁决、终止行及命中行集合均与两轮观测一致。仅覆盖合成 INPUT，不推断生产正确率。`python3 scripts/check_m10.py` 可在完整仓库离线复跑 15 项脚本测试、9 次原演练和 240 个试评裁决及终止行。Windows RC1 与 WSL RC2 均通过。常规回归不发包、不加载规则。
 
-已使用的[试评集](benchmarks/m10/pilot.json)固定为 10 个家族和 20 个地址族版本，18 份不同的规则文本。初筛自动排除这些家族及改名副本。[观测摘要](benchmarks/m10/observations.json)由两轮原始记录导出，两份文件按 LF 固定摘要，不随模型改动而刷新。原始证据和探针仅保留在本次仓库外交付包中。
+已使用的[试评集](benchmarks/m10/pilot.json)固定为 10 个家族和 20 个地址族版本，18 份不同的规则文本。初筛自动排除这些家族及改名副本。[观测摘要](benchmarks/m10/observations.json)由两轮原始记录导出，两份文件按 LF 固定摘要，不随模型改动而刷新。探针和两轮原始记录已入库 `benchmarks/m10/probe/`：`probe.py`、`round1.jsonl`、`round2.jsonl`、`environment.json` 和离线复核脚本 `verify_probe.py`（2026-12-26 在相同 WSL2 环境以非特权用户重新采集，240 个终止行与观测摘要逐项一致），`scripts/check_m10.py` 会运行该复核。
+
+**覆盖率与外部基线（2026-12-26）**　Linux CI 新增 `python3 scripts/check_coverage.py`，每次重测 MoonBit 覆盖率并要求不低于 95.0%（干净副本 `c33e4ce` 为 5,600/5,873 = 95.35%）。`benchmarks/baseline/check_baseline.py` 由 Linux CI 运行：真实内核与 `trace` 对 4 份示例的 13 个查询在裁决、outcome kind 和终止行上 13/13 一致，7 份示例文件的 `iptables-restore --test`（v6 用 `ip6tables-restore --test`）接受性与 `analyze` 解析诊断 7/7 一致；`ufw.v4`、双网桥与入站路径只查接受性，未与第三方静态分析器比较。见[外部基线](docs/baseline.md)。
 
 [已见清单](benchmarks/m10/seen.json)仍为 11 份规则文件和 1 份词法模板，分属 9 个家族。按[历史登记步骤](docs/m10.md#同一路径更新时如何保留旧版)保留来源提交与旧摘要。检查使用 `510dd4b..HEAD` 的完整历史，覆盖已合并分支中登记后又撤回的版本。遇到 `lost version` 或 `lost history`，按报错中的提交和路径核对原清单。临时 Git 回归验证删除清单并恢复后仍能检出漏项。
 
@@ -156,8 +158,7 @@ moon check --target all --deny-warn
 moon test
 moon test --target all
 moon test --target all --release
-moon test --enable-coverage
-moon coverage analyze -- -f full_summary
+python3 scripts/check_coverage.py  # 需要全新检出或仓库外干净副本
 moon info
 moon fmt
 python3 scripts/check_interfaces.py
@@ -167,11 +168,11 @@ git diff --check
 git status --short
 ```
 
-[主仓 CI](.github/workflows/stable_check.yml) 在 PR、推送到 `main` 或手动触发时运行。三平台均执行四后端调试与发布测试、M8b 变异判定单测、Native 与 Wasm 的 M8b 和 M8c 进程对照。Linux 还执行 M8c 的 18 项定向变异、历史版本对照、发布重建、JS 与浏览器验收等。M7、M8b 及工作台的实际变异注入、覆盖率、扩展报告对照和完整基准计时仍需另跑。只有 `main` 的非 PR 检查全部通过后才会[部署工作台](.github/workflows/pages.yml)。
+[主仓 CI](.github/workflows/stable_check.yml) 在 PR、推送到 `main` 或手动触发时运行。三平台均执行四后端调试与发布测试、M8b 变异判定单测、Native 与 Wasm 的 M8b 和 M8c 进程对照。Linux 还执行 `scripts/check_coverage.py`（每次清理并重测覆盖率，要求 ≥95.0%）、`benchmarks/baseline/check_baseline.py`（核对 `kernel.json` 并对照 CLI）、M8c 的 18 项定向变异、历史版本对照、发布重建、JS 与浏览器验收等。M7、M8b 及工作台的实际变异注入、扩展报告对照和完整基准计时仍需另跑。只有 `main` 的非 PR 检查全部通过后才会[部署工作台](.github/workflows/pages.yml)。
 
 ## 提交与复测注意事项
 
-每步保留可独立回退的改动，写清触发场景、对照提交、实际跑过的检查和未验证项。原始大日志放在 `_build/`。**测覆盖率时，把不同版本的源码副本放到仓库外**，否则嵌套的 `.trace.source` 可能导致 `conflicting trace metadata`。若旧构建目录不可读，可在仓库外的干净副本测同一 SHA，避免改动原目录权限。推送、关单和发布分别按当次授权执行。
+每步保留可独立回退的改动，写清触发场景、对照提交、实际跑过的检查和未验证项。原始大日志放在 `_build/`。**测覆盖率时，把不同版本的源码副本放到仓库外**，否则嵌套的 `.trace.source` 可能导致 `conflicting trace metadata`；`scripts/check_coverage.py` 在全新检出（CI）中先清理覆盖率数据再测量，本地请在仓库外干净副本运行。若旧构建目录不可读，可在仓库外的干净副本测同一 SHA，避免改动原目录权限。推送、关单和发布分别按当次授权执行。
 
 ## M8 回归参考
 

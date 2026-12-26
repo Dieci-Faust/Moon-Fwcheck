@@ -62,6 +62,10 @@ jobs:
         run: |
           moon test --target all --release
 
+      - name: Measure MoonBit line coverage
+        if: runner.os == 'Linux'
+        run: python3 scripts/check_coverage.py
+
       - name: Replay examples and cross-check Wasm
         if: runner.os == 'Linux'
         run: |
@@ -100,6 +104,10 @@ jobs:
       - name: Check M10 sample exclusions and offline scoring
         if: runner.os == 'Linux'
         run: python3 scripts/check_m10.py
+
+      - name: Check external kernel baseline on repository examples
+        if: runner.os == 'Linux'
+        run: python3 benchmarks/baseline/check_baseline.py
 
       - name: Replay inbound paths on Native and Wasm
         run: python scripts/check_m8c.py --target native --release

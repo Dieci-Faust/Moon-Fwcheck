@@ -21,7 +21,7 @@ Moon-Fwcheck 用 **MoonBit** 离线检查 `iptables-save` 和 `ip6tables-save` �
 
 > **升级到 v0.3.0**　命令行新增 [`trace-path`](#追踪入站首包的目的改写)，工作台会分别显示两版规则的诊断。[分词修复](docs/m8c-review.md#分词对照)可能改变含特殊空白或引号内转义字符的规则裁决。升级时请按[发布说明](docs/release.md)对照发布提交校验附件，再回放自己的策略。
 
-**[验证与审计总览](docs/VERIFICATION.md)** 收录了 M9 的 405 项 Wasm 测试、M8c 实测的 95.3% MoonBit 代码覆盖率、变异测试，以及 Native 在 5,000 条 `sport-mix` 规则上约 40 倍提速的测量条件。另见[架构](docs/ARCHITECTURE.md)、[技术贡献](docs/CONTRIBUTIONS.md)与[路线图](ROADMAP.md#集成与独立验证)。
+**[验证与审计总览](docs/VERIFICATION.md)** 收录了 405 项 Wasm 测试、由 [`scripts/check_coverage.py`](scripts/check_coverage.py) 在 Linux CI 每次重测的 MoonBit 代码覆盖率（下限 95.0%，当前 95.35%）、变异测试、[真实内核示例基线](docs/baseline.md)，以及 Native 在 5,000 条 `sport-mix` 规则上约 40 倍提速的测量条件。另见[架构](docs/ARCHITECTURE.md)、[技术贡献](docs/CONTRIBUTIONS.md)与[路线图](ROADMAP.md#集成与独立验证)。
 
 ## 第 7 行明明写了 DROP，Redis 怎么还通？
 
@@ -295,13 +295,12 @@ let report = @moon_fwcheck.render_report(
 
 ## 复现测试与交叉验证
 
-在仓库根目录运行。历史对照需要本地已有基线提交，建议完整克隆。覆盖率请在其他构建目录之外的干净副本中测量。[共享词法用例](examples/tokenization-cases.json)覆盖 CLI 和工作台桥的 LF、CRLF 输入。当前脚本在 Native 和 Wasm 间核对 36 份双版报告及 92 份入站路径报告。
+在仓库根目录运行。历史对照需要本地已有基线提交，建议完整克隆。覆盖率用 [`python3 scripts/check_coverage.py`](scripts/check_coverage.py) 重测（Linux CI 每次执行；本地请在全新检出或仓库外的干净副本中运行）。[共享词法用例](examples/tokenization-cases.json)覆盖 CLI 和工作台桥的 LF、CRLF 输入。当前脚本在 Native 和 Wasm 间核对 36 份双版报告及 92 份入站路径报告。
 
 ```sh
 moon check --target all --deny-warn
-moon test --enable-coverage
 moon test --target all --release
-moon coverage analyze -- -f full_summary
+python3 scripts/check_coverage.py
 python3 scripts/check_examples.py
 python3 scripts/check_m8a.py --release
 python3 scripts/check_m8a.py --target native --release
@@ -311,6 +310,8 @@ python3 scripts/test_m8b_mutations.py
 python3 scripts/check_m8b_mutations.py
 python3 scripts/check_m8c.py --target native --release
 python3 scripts/check_m8c_mutations.py
+python3 scripts/check_m10.py
+python3 benchmarks/baseline/check_baseline.py
 python3 benchmarks/m7/check_boundaries.py
 python3 benchmarks/m7/check_measurements.py
 python3 scripts/check_source.py
@@ -353,7 +354,7 @@ python3 benchmarks/m7/check_web_mutations.py
 | [M8b · Issue #15](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/15) · v0.2.0 | [单表策略验证](docs/m8b.md)支持具体包和有限范围。Windows 和 WSL 的 Native 与 Wasm 对照了 [28 份报告及退出码](docs/m8b-retest.md)。M8b 主线提交 `45f8284` 通过[三平台检查及 Pages 部署](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/51297995833) |
 | [M8c · Issue #16](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/16) · v0.3.0，4/4 | [入站首包的多表追踪](docs/m8c.md)按给定路由离线模拟 DNAT 和过滤，不读取主机路由。[`518ee12` 三平台和 Pages 验收通过](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/51349564777) |
 | [M9 · CI 主线已验收](docs/m9.md#托管验收记录) | 独立接入仓库已验证教学报告、候选规则阻断、失败反例回放和修复后通过。可运行 [`python3 scripts/check_m9.py`](scripts/check_m9.py) 复测。三例可选内核试验尚未执行 |
-| [M10.2 · 双栈回环试评](docs/m10-pilot.md) | 在隔离的 WSL2 环境下，10 个合成家族的 120 个主样本查询和 120 个配对查询均与内核裁决一致。完整克隆中运行 [`python3 scripts/check_m10.py`](scripts/check_m10.py) 离线回放。外部独立留出集尚未封存 |
+| [M10.2 · 双栈回环试评](docs/m10-pilot.md) | 在隔离的 WSL2 环境下，10 个合成家族的 120 个主样本查询和 120 个配对查询均与内核裁决一致。探针与两轮原始记录已入库（`benchmarks/m10/probe/`），[外部基线](docs/baseline.md)用真实内核核对 13 个示例查询（13/13 一致）和 7 份文件的接受性（7/7 一致）。完整克隆中运行 [`python3 scripts/check_m10.py`](scripts/check_m10.py) 与 [`python3 benchmarks/baseline/check_baseline.py`](benchmarks/baseline/check_baseline.py) 离线复跑。外部独立留出集尚未封存 |
 
 **继续阅读**　[学习笔记](docs/security-learning-notes.md)用一个 SSH 反例解释为什么四个包都通过，范围验证仍会失败。两个配套项目的设想见[路线图](ROADMAP.md)和[生态边界](docs/ecosystem.md)。
 

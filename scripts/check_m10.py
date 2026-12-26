@@ -8,6 +8,7 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import sys
 import tempfile
 from types import SimpleNamespace
 
@@ -329,3 +330,6 @@ if __name__ == "__main__":
     command = build(SimpleNamespace(target="wasm", release=True))
     rehearse(command)
     replay_pilot(command)
+    subprocess.run(
+        [sys.executable, str(M10 / "probe/verify_probe.py")], cwd=ROOT, check=True
+    )

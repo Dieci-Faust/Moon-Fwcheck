@@ -1,0 +1,44 @@
+{
+  "host": {
+    "netnsInode": 4026531833,
+    "uid": 1000
+  },
+  "isolation": "one fresh unshare -Urn user and network namespace per query",
+  "linux": {
+    "kernel": "6.18.54.1-microsoft-standard-WSL2",
+    "machine": "x86_64",
+    "os": "Ubuntu 24.04.5 LTS",
+    "version": "#1 SMP PREEMPT_DYNAMIC Tue Oct  6 19:13:07 UTC 2026"
+  },
+  "pilot": {
+    "path": "benchmarks/m10/pilot.json",
+    "sha256LF": "89e967c1822711e414ac2055f12266a9e4e72e5830e40f131ef43529f2c6ed5f"
+  },
+  "probe": {
+    "path": "benchmarks/m10/probe/probe.py",
+    "sha256LF": "f9e0d8491d730adb4e01b6af09c3e44bfb859898725b9207d9599515f3f014ff"
+  },
+  "python": "3.12.3",
+  "rounds": [
+    {
+      "calibrations": 8,
+      "file": "round1.jsonl",
+      "queries": 240,
+      "records": 248,
+      "sha256LF": "37e5dc30ef7ff82ec66a29e098a563077273d03537d0187e83cdf0e5a17b77a8"
+    },
+    {
+      "calibrations": 8,
+      "file": "round2.jsonl",
+      "queries": 240,
+      "records": 248,
+      "sha256LF": "4bdd6ae89450fad1a491bd2db13e279c1159a72f275902c248077f338704965a"
+    }
+  ],
+  "scope": "synthetic-loopback-01",
+  "tools": {
+    "ip6tables": "ip6tables v1.8.10 (nf_tables)",
+    "iptables": "iptables v1.8.10 (nf_tables)",
+    "nft": "nftables v1.0.9 (Old Doc Yak #3)"
+  }
+}
