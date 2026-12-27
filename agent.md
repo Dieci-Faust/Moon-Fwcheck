@@ -2,7 +2,7 @@
 
 ## 接手状态
 
-**2026-12-27 · 已核验的主仓基线**　[`647faa3c6b9b490e4b644cbff8c800e26e4bd972`](https://github.com/Dieci-Faust/Moon-Fwcheck/commit/647faa3c6b9b490e4b644cbff8c800e26e4bd972) 的 [Actions 运行](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/52054879017)已通过 Windows、macOS、Linux 和 Pages（均运行 `moon 0.1.20261218` / `moonc v1.0.0-rc3+59b6157b9`）。本机 Windows 工具链已升级至 `moonc v1.0.0-rc3+59b6157b9`，中英文 README 命令行验证口径已同步更新为 `moon 0.1.20261218` / `moonc v1.0.0-rc3`。新提交按[月赛提交验收](#月赛提交验收)核对，完整 SHA 和运行链接随交付回复提供。[`v0.3.0`](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/tag/v0.3.0) 仍对应 `00229a37fce219b64696ff517eae9aab92919b41`，见 [Actions #68](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/51589664420)。
+**2026-12-27 · 已核验的主仓基线**　[`647faa3f88667149d45aecb4e528a66965894641`](https://github.com/Dieci-Faust/Moon-Fwcheck/commit/647faa3f88667149d45aecb4e528a66965894641) 的 [Actions 运行](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/52054879017)已通过 Windows、macOS、Linux 和 Pages（均运行 `moon 0.1.20261218` / `moonc v1.0.0-rc3+59b6157b9`）。本机 Windows 工具链已升级至 `moonc v1.0.0-rc3+59b6157b9`，中英文 README 命令行验证口径已同步更新为 `moon 0.1.20261218` / `moonc v1.0.0-rc3`。新提交按[月赛提交验收](#月赛提交验收)核对，完整 SHA 和运行链接随交付回复提供。[`v0.3.0`](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/tag/v0.3.0) 仍对应 `00229a37fce219b64696ff517eae9aab92919b41`，见 [Actions #68](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/51589664420)。
 
 | 接手时先确认 | 当前结论 |
 |---|---|
