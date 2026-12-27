@@ -67,7 +67,7 @@ python3 scripts/build_web.py
 
 ### 用命令行分析规则
 
-安装 [MoonBit 工具链](https://www.moonbitlang.com/download/) 后，在当前源码根目录执行以下命令。默认使用 Wasm 和随工具链提供的 `moonrun`，无需 Python、C 编译器或管理员权限。已验证 `moon 0.1.20261126` 和 `moonc v1.0.0-rc1`，需要包含 `core/argparse` 和 `core/async/fs` 的版本。
+安装 [MoonBit 工具链](https://www.moonbitlang.com/download/) 后，在当前源码根目录执行以下命令。默认使用 Wasm 和随工具链提供的 `moonrun`，无需 Python、C 编译器或管理员权限。已验证 `moon 0.1.20261218` 和 `moonc v1.0.0-rc3`，需要包含 `core/argparse` 和 `core/async/fs` 的版本。
 
 ```sh
 moon version --all

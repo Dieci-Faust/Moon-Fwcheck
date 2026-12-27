@@ -4,6 +4,13 @@
 
 记录日期、接手者、任务、改动理由、实际检查及结果、未验证项与下一步。提交和 Actions 只引用已核实的版本。最终提交自己的 SHA 和运行链接随交付回复提供，避免为回填自身 SHA 反复产生新提交。
 
+## 2026-12-27（UTC） · Antigravity · 升级本机工具链至 RC3 并更新中英文 README 口径
+
+按维护者要求，将本机 Windows MoonBit 工具链升级至官方最新稳定版 `moon 0.1.20261218` / `moonc v1.0.0-rc3+59b6157b9`（与远端三平台 CI [`647faa3`](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/52054879017) 一致），同步将[中文](../README.md)与[英文](../README.en.md) README 的验证工具链说明从 `moonc v1.0.0-rc1` 更新为 `moon 0.1.20261218` / `moonc v1.0.0-rc3`，并更新[交接](../agent.md#接手状态)。
+
+- **本机验证（Windows · `moonc v1.0.0-rc3+59b6157b9`）**：全目标严格检查（`moon check --target all --deny-warn`）、默认与跨目标测试（`wasm` 405、`wasm-gc` 357、`js` 368）、README 命令行示例、`moon info` / `moon fmt` 与 `scripts/check_interfaces.py` 均通过；恢复 RC3 自动改写的 `.mbti` 头部注释，保留 `pkg.generated.mbti` 与 `a91052c` 逐字节一致。
+- **范围**：仅更新文档，不改动 MoonBit 源码、公开接口或 `v0.3.0` 标签。推送后按最终 SHA 核对三平台检查与 Pages 部署，结果随交付回复提供。
+
 ## 2026-12-27（UTC） · Codex · 提交并部署验收捷径
 
 维护者已授权提交并推送下述演示到主仓 `main`，由原有 [检查工作流](../.github/workflows/stable_check.yml) 部署工作台。提交前核对本地与远端均为 `e345e79`，复查 11 个文件及 GIF 摘要，全目标严格检查、405 项默认测试和 README 独立调用通过。子智能体复核了单版初始载入、切换与草稿保护。保留主库和扩展的现有版本。推送后以新 SHA 核对三平台、Pages、线上动图和网页定位，最终结果随交付回复提供。

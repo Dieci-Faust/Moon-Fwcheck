@@ -67,7 +67,7 @@ Open `_build/web/index.html` and click the first `FW001`. The editor jumps to th
 
 ### Analyze rules from the command line
 
-Install the [MoonBit toolchain](https://www.moonbitlang.com/download/) and run these commands from the repository root. The default Wasm target uses the bundled `moonrun` and requires no Python, C compiler, or administrator privileges. The examples were tested with `moon 0.1.20261126` and `moonc v1.0.0-rc1`. The toolchain must include `core/argparse` and `core/async/fs`.
+Install the [MoonBit toolchain](https://www.moonbitlang.com/download/) and run these commands from the repository root. The default Wasm target uses the bundled `moonrun` and requires no Python, C compiler, or administrator privileges. The examples were tested with `moon 0.1.20261218` and `moonc v1.0.0-rc3`. The toolchain must include `core/argparse` and `core/async/fs`.
 
 ```sh
 moon version --all
