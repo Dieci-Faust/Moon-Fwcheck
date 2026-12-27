@@ -2,11 +2,12 @@
 
 ## 接手状态
 
-**2026-12-26 · 已核验的主仓基线**　[`2c711f733a1a59e52bf9a6bbb7c2fd85e041ce06`](https://github.com/Dieci-Faust/Moon-Fwcheck/commit/2c711f733a1a59e52bf9a6bbb7c2fd85e041ce06) 的 [Actions #76](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/51921313289) 已通过 Windows、macOS、Linux 和 Pages。新提交按[月赛提交验收](#月赛提交验收)核对，完整 SHA 和运行链接随交付回复提供。[`v0.3.0`](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/tag/v0.3.0) 仍对应 `00229a37fce219b64696ff517eae9aab92919b41`，见 [Actions #68](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/51589664420)。
+**2026-12-27 · 已核验的主仓基线**　[`e345e79965249d6308c7c941538e9bdc5feb4c47`](https://github.com/Dieci-Faust/Moon-Fwcheck/commit/e345e79965249d6308c7c941538e9bdc5feb4c47) 的 [Actions #77](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/51979114703) 已通过 Windows、macOS、Linux 和 Pages。新提交按[月赛提交验收](#月赛提交验收)核对，完整 SHA 和运行链接随交付回复提供。[`v0.3.0`](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/tag/v0.3.0) 仍对应 `00229a37fce219b64696ff517eae9aab92919b41`，见 [Actions #68](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/51589664420)。
 
 | 接手时先确认 | 当前结论 |
 |---|---|
-| VS Code 扩展 | 中英文 README 的首页导航表已链接到下游实验仓 [Moon-Fwcheck-Playgrounds](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds) 和安装指南。已核对 GitHub 章节链接。若下游更改标题，需同步复核两处链接 |
+| 评委验收 | 中英文首页共用[一张演示 GIF](docs/images/ssh-replay.gif)。[工作台捷径](web/README.md#评委-3-分钟验收捷径)首次加载 `#demo` 时选中管理网 SSH 第 4 包。已通过本地离线与静态子路径测试、快速切换、草稿保护、320 像素布局和 10 项网页变异检查。推送后按同一 SHA 核验三平台和 Pages，再从线上 README 点击 GIF 核对第 4 包及第 6、8 行 |
+| VS Code 扩展 | 已在 Windows 隔离安装 [Playgrounds v0.8.0](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/tag/v0.8.0) 试用包的 VSIX。盾牌打开 `moon-fwcheck-replay/replay.json`，第 4 条首次分歧为两侧第 6 行，停止位置为旧版第 6 行、新版第 8 行。更换试用包或规则示例时同步核对两份 README、链接和录屏 |
 | 停止点 | 阶段一止于 M10.1。已补充 [M10.2 双栈回环试评](docs/m10-pilot.md)、CI 实时覆盖率及[真实内核示例外部基线](docs/baseline.md)。本次交付收紧读表与计数校验，保护示例基线，保留原始记录、现有核心和 `0.3.0`。外部独立留出集及 M9 三例仍未完成 |
 | 恢复时 | 维护者计划于 2027 年 1 月初再启动[配套项目](#季度赛与配套项目)。等待维护者通知，暂不建仓或扩大评测 |
 | 已完成 | [M8b 策略验证 #15](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/15) 与 [M8c 入站追踪 #16](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/16) 各 4/4，均已按完成关闭。复审修正、中英文 README 和工作台双版诊断均已上线 |

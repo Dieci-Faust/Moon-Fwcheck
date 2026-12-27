@@ -3,7 +3,7 @@
 const sides = ["left", "right"];
 const sideName = {left:"左版", right:"右版"};
 const comparisonLabels = {verdictChanged:"裁决改变", pathChanged:"路径改变", same:"相同", undecided:"未裁决"};
-let comparison, compareFailed = false, demoLoaded = false, compareEdited = false;
+let comparison, compareFailed = false, guidedDemo = false, compareEdited = false;
 
 function renderCompareStatus(busy) {
   $("compareRun").disabled = busy;
@@ -262,7 +262,7 @@ function compareReplay(pair) {
   return {panel, locateInitial:() => syncLines(initial)};
 }
 
-function comparisonView(report) {
+function comparisonView(report, guided) {
   const view = document.createDocumentFragment();
   // Whole-file diagnostics can coexist with identical paths in a valid filter table.
   const notices = el("div", undefined, "compare-diagnostics");
@@ -286,6 +286,8 @@ function comparisonView(report) {
     count.append(el("b", report.summary[kind]));
     totals.append(count);
   }
+  // The built-in comparison ends with the management SSH probe.
+  const initialPacket = guided ? 3 : 0;
   const packets = el("div", undefined, "compare-packets"), detail = el("div");
   for (const pair of report.packets) {
     const p = pair.left.packet;
@@ -296,6 +298,9 @@ function comparisonView(report) {
     button.onclick = () => {
       const {panel, locateInitial} = compareReplay(pair);
       detail.replaceChildren(panel);
+      if (guided && pair.index === initialPacket) {
+        detail.prepend(el("p", "两版都放行管理网 SSH。依次点右版「首次不同」和「最终裁决」，对照第 6、8 行。", "demo-hint"));
+      }
       for (const item of packets.children) item.setAttribute("aria-pressed", String(item === button));
       if (detail.isConnected) {
         observeCompareSteps();
@@ -306,7 +311,8 @@ function comparisonView(report) {
     packets.append(button);
   }
   view.append(totals, packets, detail);
-  return {view, locateInitial:packets.firstChild.onclick()};
+  const selected = packets.children[initialPacket];
+  return {view, locateInitial:selected.onclick(), selected};
 }
 
 function observeCompareSteps() {
@@ -343,7 +349,7 @@ function saveComparisonView() {
     observeCompareSteps();
   };
 }
-function runComparison() {
+function runComparison(guided = false) {
   const input = {operation:"compare", family:$("compareFamily").value, packets:$("comparePackets").value};
   for (const side of sides) {
     const table = $(side + "Table").value;
@@ -353,7 +359,7 @@ function runComparison() {
   request("对比", input, ({report, tables}) => {
     // Construct both paths first. A rendering exception must not replace a
     // previous pair, its selected packet, or either of its export sources.
-    const {view, locateInitial} = comparisonView(report);
+    const {view, locateInitial, selected} = comparisonView(report, guided);
     const choices = sides.map(side => compareTables(side, tables));
     const restore = saveComparisonView();
     try {
@@ -366,6 +372,10 @@ function runComparison() {
       $("compareResults").replaceChildren(view);
       observeCompareSteps();
       locateInitial();
+      if (guided) {
+        selected.focus({preventScroll:true});
+        $("compareOutput").scrollIntoView({block:"center"});
+      }
     } catch (error) {
       restore();
       throw error;
@@ -409,8 +419,10 @@ for (const side of sides) {
   };
   $("queries").before(panel);
 }
-function compareDemo() {
+function compareDemo(guided = false) {
   if (compareEdited && !confirm("用内置示例替换两版规则和测试包？")) return;
+  if ($("guide").open) $("guide").close();
+  if ($("comparison").hidden) setComparing(true);
   $("compareFamily").value = "ipv4";
   $("leftRules").value = samples["ai-order.v4"];
   $("rightRules").value = $("leftRules").value.replace("-m multiport --dports 22,443,6379", "--dport 443");
@@ -418,12 +430,13 @@ function compareDemo() {
   $("comparePackets").value = "[\n  " + [6379,443,22,22].map((dport,i) =>
     JSON.stringify({src:i === 3 ? "192.0.2.10" : "203.0.113.9", dst:"198.51.100.20", proto:"tcp", sport:42000, dport})
   ).join(",\n  ") + "\n]";
-  demoLoaded = true;
+  guidedDemo = guided;
   compareEdited = false;
-  runComparison();
+  runComparison(guided);
 }
-$("compareDemo").onclick = compareDemo;
-$("compareRun").onclick = runComparison;
+$("tryDemo").onclick = $("guideDemo").onclick = () => compareDemo(true);
+$("compareDemo").onclick = () => compareDemo();
+$("compareRun").onclick = () => runComparison();
 $("compareFamily").onchange = $("comparePackets").oninput = invalidateComparison;
 $("comparison").onkeydown = e => {
   if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
@@ -434,15 +447,24 @@ $("comparison").onkeydown = e => {
 $("compareCopy").onclick = () => share("json", false, comparison);
 for (const button of $("compareExports").children)
   button.onclick = () => share(button.value, button.hasAttribute("data-save"), comparison);
-$("mode").onclick = () => {
+function setComparing(comparing) {
+  // A trace without an earlier analysis is an auto-started example.
+  if (comparing && !current && job?.operation === "追踪") pendingExampleTrace = true;
   pause();
   sourceVersion++;
   cancel();
   clearFeedback();
-  const comparing = $("comparison").hidden;
   $("single").hidden = comparing;
   $("comparison").hidden = !comparing;
   $("mode").querySelector("span").textContent = comparing ? "返回单版" : "双版对比";
   renderStatus();
-  if (comparing && !demoLoaded) compareDemo();
+}
+$("mode").onclick = () => {
+  const comparing = $("comparison").hidden;
+  setComparing(comparing);
+  if (comparing && !comparison && !compareEdited && !compareFailed) compareDemo(guidedDemo);
+  if (!comparing && pendingExampleTrace) {
+    pendingExampleTrace = false;
+    analyze(true);
+  }
 };

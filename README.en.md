@@ -6,11 +6,17 @@
 
 **Language:** English · [简体中文](README.md)
 
-Moon-Fwcheck uses **MoonBit** to inspect `iptables-save` and `ip6tables-save` policies offline. It finds shadowed, redundant, and conflicting rules, traces where a packet is accepted or dropped, and compares paths before and after an edit. The CLI also checks policy requirements and produces replayable counterexamples. Rules stay local. The tool sends no packets and leaves the host firewall unchanged.
+Moon-Fwcheck uses **MoonBit** to check `iptables-save` and `ip6tables-save` rules offline. Find shadowed, redundant or conflicting rules, trace packets, compare paths and replay counterexamples to policy requirements. Rules stay local. The tool sends no packets and leaves your firewall unchanged.
+
+## Three-minute review
+
+[Open packet 4](https://dieci-faust.github.io/Moon-Fwcheck/#demo). On the right, click 「首次不同」 (first difference), then 「最终裁决」 (verdict). **Both versions accept the same SSH packet. It matches line 6 in the old policy and line 8 in the new one.**
+
+[![The web workbench and VS Code replay packet 4. The paths split at line 6. The old rules accept it there and the new rules accept it on line 8.](docs/images/ssh-replay.gif)](https://dieci-faust.github.io/Moon-Fwcheck/#demo)
+
+**Optional VS Code check**　Extract the [Playgrounds v0.8.0 ZIP](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/download/v0.8.0/Moon-Fwcheck-Playgrounds-0.8.0.zip) and [install the VSIX](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/blob/v0.8.0/docs/replay.md#在-vs-code-中复核). Click the shield → 「打开回放报告」 → `moon-fwcheck-replay/replay.json`. Expand packet 4 and click 「停止位置」 to see line 6 on the left and line 8 on the right.
 
 **[Open the workbench](https://dieci-faust.github.io/Moon-Fwcheck/)** · [Quick start](#quick-start) · [Compare revisions](#compare-two-revisions-of-filter-policies) · [Verify policies](#verify-concrete-packets-and-bounded-ranges) · [Multi-table tracing](#trace-inbound-first-packet-destination-rewrites) · [Exit codes](#how-to-read-trace-results) · [CI example](#automation-and-ai-agents) · [Library usage](#library-usage-example) · [Reproduce tests](#reproducing-tests-and-cross-validation)
-
-**Try the comparison**　Open 「双版对比」 and choose packet 4. Both sides report `ACCEPT`. On the right, click 「首次不同」 to see why the packet skips line 6, then 「最终裁决」 to jump to the rule that accepts it on line 8. The interface and detailed docs are in Chinese.
 
 | Goal | Where to start |
 |---|---|

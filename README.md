@@ -6,11 +6,17 @@
 
 **语言：** 简体中文 · [English](README.en.md)
 
-Moon-Fwcheck 用 **MoonBit** 离线检查 `iptables-save` 和 `ip6tables-save` 规则。它能指出哪些规则被遮蔽、冗余或冲突，追踪一个包在哪一步被放行或丢弃，也能比较规则变更前后的路径，验证策略并给出可回放的反例。规则在本地处理，程序不发包，也不修改主机防火墙。
+Moon-Fwcheck 用 **MoonBit** 离线检查 `iptables-save` 和 `ip6tables-save` 规则。它能找出遮蔽、冗余和冲突，追踪单包、对比两版路径，验证策略并回放反例。规则留在本地，不发包，不改防火墙。
+
+## 评委 3 分钟验收捷径
+
+[打开双版对比第 4 包](https://dieci-faust.github.io/Moon-Fwcheck/#demo)，点右版「首次不同」→「最终裁决」。**同一个 SSH 包，两次 `ACCEPT`，命中行却从 6 变成了 8。**
+
+[![网页工作台与 VS Code 盾牌回放第 4 包。两版在第 6 行分歧，旧版第 6 行放行，新版第 8 行按管理网段放行。](docs/images/ssh-replay.gif)](https://dieci-faust.github.io/Moon-Fwcheck/#demo)
+
+**VS Code 复核（可选）**　解压 [Playgrounds v0.8.0 试用包](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/download/v0.8.0/Moon-Fwcheck-Playgrounds-0.8.0.zip)，[安装 VSIX](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/blob/v0.8.0/docs/replay.md#在-vs-code-中复核)。点盾牌 →「打开回放报告」→ `moon-fwcheck-replay/replay.json`，展开第 4 条，点「停止位置」对照两版源码。
 
 **[打开在线工作台](https://dieci-faust.github.io/Moon-Fwcheck/)** · [快速开始](#快速开始) · [双版对比](#批量比较两版-filter-规则) · [验证策略](#验证具体包和有限范围) · [多表追踪](#追踪入站首包的目的改写) · [退出码](#如何读追踪结果) · [CI 示例](#自动化与-ai-代理) · [库调用](#库调用示例) · [复现测试](#复现测试与交叉验证)
-
-**试用双版对比**　打开工作台，点「双版对比」，再选第 4 个包。两侧都显示 `ACCEPT`。点右侧「首次不同」可看到它跳过了第 6 行，再点「最终裁决」可定位到放行它的第 8 行。
 
 | 你想做什么 | 从哪里开始 |
 |---|---|

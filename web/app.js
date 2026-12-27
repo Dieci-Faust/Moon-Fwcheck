@@ -280,7 +280,8 @@ for (const id of ["ipv4", "ipv6"]) $(id).onclick = () => {
   analyze(false);
 };
 
-function load(name, source, example) {
+let pendingExampleTrace = false;
+function load(name, source, example, deferTrace = false) {
   if (editor.value !== original && !confirm("当前规则有未保存的修改。确定替换吗？")) return;
   invalidate();
   $("filename").textContent = name;
@@ -300,7 +301,8 @@ function load(name, source, example) {
   showInterfaces();
   options("table", ["filter"], "filter");
   options("chain", [outgoing ? "FORWARD" : "INPUT"]);
-  analyze(Boolean(example));
+  pendingExampleTrace = deferTrace;
+  if (!deferTrace) analyze(Boolean(example));
 }
 for (const example of examples) {
   const [name,title] = example, button = el("button",title);
@@ -393,4 +395,8 @@ $("copy").onclick = () => share("json",false);
 for (const button of $("exports").children)
   button.onclick = () => share(button.dataset.format,button.hasAttribute("data-save"));
 
-load(examples[0][0], samples[examples[0][0]], examples[0]);
+// The comparison can copy the single editor before its first visit. Only
+// defer the worker, never its source. Later hash changes cannot reset edits.
+const startInDemo = location.hash === "#demo";
+load(examples[0][0], samples[examples[0][0]], examples[0], startInDemo);
+if (startInDemo) compareDemo(true);

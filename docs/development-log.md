@@ -4,6 +4,18 @@
 
 记录日期、接手者、任务、改动理由、实际检查及结果、未验证项与下一步。提交和 Actions 只引用已核实的版本。最终提交自己的 SHA 和运行链接随交付回复提供，避免为回填自身 SHA 反复产生新提交。
 
+## 2026-12-27（UTC） · Codex · 提交并部署验收捷径
+
+维护者已授权提交并推送下述演示到主仓 `main`，由原有 [检查工作流](../.github/workflows/stable_check.yml) 部署工作台。提交前核对本地与远端均为 `e345e79`，复查 11 个文件及 GIF 摘要，全目标严格检查、405 项默认测试和 README 独立调用通过。子智能体复核了单版初始载入、切换与草稿保护。保留主库和扩展的现有版本。推送后以新 SHA 核对三平台、Pages、线上动图和网页定位，最终结果随交付回复提供。
+
+## 2026-12-27（UTC） · Codex · 评委 3 分钟验收捷径
+
+[中文](../README.md)和[英文](../README.en.md)首页用同一个管理网 SSH 包串起[网页工作台](../web/README.md#评委-3-分钟验收捷径)与 VS Code 盾牌。点击首页链接或动图直接打开 `#demo`，工作台也能从顶栏或「使用说明」启动。沿用双版对比的四个包和原有计算结果，只在演示中预选第 4 包。普通「双版对比」仍从第 1 包开始。首次载入才读取片段，已改动的双版输入保留替换确认。复审修复了深链首次「从单版载入」可能复制空文本，以及快速切换打断内置示例后无法继续的问题。
+
+用 Playwright 录制本地构建页面，在独立 VS Code 配置中安装 [Playgrounds v0.8.0 试用包](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/tag/v0.8.0) 内的 VSIX，自动采集盾牌打开回放报告、展开第 4 条和两次定位的画面。核对网页与试用包的规则和查询，首次分歧为第 6 行，旧版第 6 行、新版第 8 行均放行。截取操作区域，添加字幕、点击标记和行框，合成[循环 GIF](images/ssh-replay.gif)（1152 × 536、56 帧、24.23 秒）。两份首页共用该文件，离线 HTML 不加载动图。核对下载链接、安装锚点、动图逐帧解码和中英文首页本地预览。
+
+本机 Windows 通过全目标严格检查、405 项默认测试、README 独立调用、`moon info` 和 `moon fmt`，无 MoonBit 源码或接口变化。工作台构建、7 项拓扑测试、14 组词法、62 份单版和 36 份双版对照、断网 Chromium、静态子路径、9 项变异脚本测试及 10/10 项网页变异检查通过。另查 320 至 1920 像素的 28 种宽度，单版和双版无页面横向溢出。未在 macOS、Linux 或线上部署环境复测本轮改动。基线 [Actions #77](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/51979114703) 已核对，提交部署单独记录。
+
 ## 2026-12-26（UTC） · Codex · 从主仓进入 Playgrounds
 
 在[中文](../README.md)和[英文](../README.en.md)首页导航表的浏览器入口下方增加 [Moon-Fwcheck-Playgrounds](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds) 和 [VSIX 安装指南](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds#第一次用先装-vs-code-扩展)，方便从主仓直接找到扩展和试用示例。已核对两份 README 的表格、目标仓库响应及 GitHub 渲染后的章节锚点。全目标严格检查、默认测试 405 项、README 调用示例、`moon info` 和格式检查通过。仅修改文档，未重测扩展。推送后核对同一提交的三平台检查和 Pages。

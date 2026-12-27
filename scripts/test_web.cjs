@@ -808,6 +808,66 @@ async function checkReportRecovery(page) {
   console.log("PASS report recovery: partial render, chained trace, malformed reply, async export and retries");
 }
 
+async function checkDemo(page) {
+  const click = selector => page.locator(selector).click();
+  const selected = ".compare-packets button[aria-pressed=true]";
+  async function checkSSH() {
+    await page.waitForSelector("#compareState.ready");
+    assert.equal(await page.textContent(selected + " b"), "4 · TCP/22");
+    assert.equal(await page.textContent(selected + " small"), "192.0.2.10");
+    assert.deepEqual(await page.locator(".path-title strong").allTextContents(), ["ACCEPT", "ACCEPT"]);
+    assert(await page.isVisible(".demo-hint"));
+    assert(await page.evaluate(() => document.body.scrollWidth <= innerWidth));
+    await click('[data-side="right"] .compare-difference');
+    assert.equal(await page.textContent("#rightRules + .gutter .current"), "6");
+    await click('[data-side="right"] .compare-stop');
+    assert.equal(await page.textContent("#rightRules + .gutter .current"), "8");
+    assert.equal(await page.textContent("#leftRules + .gutter .current"), "6");
+  }
+  await checkSSH();
+  await click(".compare-packets button:first-child");
+  assert(await page.isHidden(".demo-hint"));
+  page.once("dialog", dialog => dialog.accept());
+  await click("#comparison section:first-of-type header button");
+  const initial = await page.inputValue("#leftRules");
+  assert.match(initial, /-j ADMIN/);
+  page.once("dialog", dialog => dialog.accept());
+  await click("#compareDemo");
+  await page.waitForSelector("#compareState.ready");
+  // Interrupt both built-in jobs in the same task, before either can finish.
+  await page.evaluate(() => {
+    document.querySelector("#tryDemo").click();
+    document.querySelector("#mode").click();
+    document.querySelector("#mode").click();
+  });
+  await checkSSH();
+  await click("#mode");
+  await page.waitForSelector("#verdict[data-result=ACCEPT]");
+  assert.equal(await page.inputValue("#rules"), initial);
+  assert.equal(await page.locator(".finding").count(), 3);
+  await page.fill("#rules", "# private draft");
+  await click("#tryDemo");
+  await checkSSH();
+  await page.fill("#rightRules", "# keep this");
+  const prompt = page.waitForEvent("dialog");
+  const start = click("#tryDemo");
+  await (await prompt).dismiss();
+  await start;
+  assert.equal(await page.inputValue("#rightRules"), "# keep this");
+  await click("#mode");
+  assert.equal(await page.inputValue("#rules"), "# private draft");
+  await page.setViewportSize({width:320,height:568});
+  await click("#help");
+  page.once("dialog", dialog => dialog.accept());
+  await click("#guideDemo");
+  await checkSSH();
+  await click("#compareDemo");
+  await page.waitForSelector("#compareState.ready");
+  assert.equal(await page.textContent(selected + " b"), "1 · TCP/6379");
+  assert(await page.isHidden(".demo-hint"));
+  console.log("PASS guided SSH demo: direct entry, source lines, drafts, mobile help and normal reset");
+}
+
 async function checkComparison(page, download) {
   const click = selector => page.locator(selector).click();
   const text = selector => page.locator(selector).textContent();
@@ -1251,6 +1311,9 @@ async function test() {
     await open(workbench);
     await checkReportRecovery(page);
     await checkComparison(page, download);
+    await page.goto(pathToFileURL(portable).href + "#demo");
+    await checkDemo(page);
+    await page.setViewportSize({width:1280,height:820});
     assert.deepEqual(errors,[]);
     assert.deepEqual(requests,[]);
     console.log("PASS offline Chromium: 10 scenarios, navigation, trace playback, exports, portable copy, mobile, no network requests");
@@ -1267,9 +1330,11 @@ async function test() {
       const url = "http://127.0.0.1:" + site.address().port + "/Moon-Fwcheck/";
       await context.route(/^https?:/, route => route.request().url() === url ? route.continue() : route.abort());
       await context.setOffline(false);
-      await page.goto(url);
-      await ready();
+      await page.goto(url + "#demo");
       await context.setOffline(true);
+      await page.waitForSelector(".demo-hint");
+      await click("#mode");
+      await ready();
       await example("UFW","DROP");
       await example("跨桥","DROP");
       assert.deepEqual(requests,[url]);

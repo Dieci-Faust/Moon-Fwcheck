@@ -200,6 +200,8 @@ dialog p+p,dialog p+h3 { margin-top:12px }
 #zoomBody { height:78vh; position:relative; display:flex }
 #toast { position:fixed; bottom:26px; left:50%; transform:translateX(-50%); padding:10px 16px; background:#213445; border:1px solid #426076; border-radius:7px; box-shadow:0 5px 16px #0004; z-index:11; width:max-content; max-width:92vw; overflow-wrap:anywhere }
 /* Two policies, one ordered batch */
+#tryDemo { color:var(--accent) }
+.demo-hint { margin-top:12px; padding:8px 12px; border-left:3px solid var(--accent); background:#152e31; color:#c3fff2; font-size:13px }
 #mode { color:var(--accent); border-color:#30554f; background:#152e31 }
 #comparison { grid-template-columns:repeat(2,minmax(0,1fr)); grid-template-rows:auto clamp(255px,33vh,372px); gap:12px }
 #comparison > :is(.compare-bar,#queries,#compareOutput,.compare-note) { grid-column:1/-1 }
@@ -278,6 +280,7 @@ dialog p+p,dialog p+h3 { margin-top:12px }
   #findings { padding-inline:12px }
 }
 @media(max-width:980px) {
+  #tryDemo { display:none }
   .compare-packets { grid-template-columns:repeat(2,minmax(0,1fr)) }
   main.wrap { grid-template-columns:1fr; grid-template-rows:520px 258px 288px auto }
   #editor {grid-row:auto}
