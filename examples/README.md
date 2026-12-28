@@ -26,6 +26,12 @@ moon run cmd/main -- compare examples/ai-order.v4 examples/compare/after.v4 exam
 
 [双版本验收样例](../docs/m8a.md)可用 `python3 scripts/check_m8a.py --release` 复跑。脚本核对 C 只修改了第 6 行，逐包比较链、事件、动作和结束方式，忽略只影响行号的注释，还会检查任一侧未裁决时的停止原因。
 
+从当前源码运行 [`compare-range`](../docs/m12.md#m123-命令行与-json)，比较同一对规则在[指定范围](compare/range.json)内的最终动作。预期退出 4。`cells[0]` 给出目的端口 22 的两侧追踪，原规则第 6 行放行，修改版第 3 行默认丢弃。
+
+```sh
+moon run cmd/main -- compare-range examples/ai-order.v4 examples/compare/after.v4 examples/compare/range.json
+```
+
 ## 复现命令
 
 添加 `--format json` 可以从 JSON 的 `traces[0].packet` 查看规范化的五元组。只改变目的端口或接口，可以对照逐步路径。

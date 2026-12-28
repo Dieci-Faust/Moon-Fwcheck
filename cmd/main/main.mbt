@@ -4,25 +4,39 @@ priv enum InputKind {
   Packets
   Requirements
   PathQuery
+  ComparisonRange
 }
 
 ///|
-/// Bound the input before tokenization, including streams without a known size.
+/// Keep at most one byte beyond the limit. This lets the two-policy
+/// preflight diagnose oversized input alongside errors in the other file.
+async fn read_bounded(reader : &@io.BinaryReader, limit : Int32) -> Bytes {
+  let buf = @buffer.Buffer()
+  while reader.read() is Some(chunk) {
+    let room = limit - buf.length()
+    if chunk.length() > room {
+      buf.write_bytesview(chunk[:room + 1])
+      break
+    }
+    buf.write_bytesview(chunk)
+  }
+  buf.to_bytes()
+}
+
+///|
 async fn read_input(reader : &@io.BinaryReader, kind : InputKind) -> String {
   let (label, mib) = match kind {
     Rules => ("policy", 4)
     Packets => ("packet list", 1)
     Requirements => ("requirement list", 1)
     PathQuery => ("path query", 1)
+    ComparisonRange => ("comparison range", 1)
   }
-  let buf = @buffer.Buffer()
-  while reader.read() is Some(chunk) {
-    if chunk.length() > mib * 1024 * 1024 - buf.length() {
-      raise Invalid("\{label} exceeds \{mib} MiB")
-    }
-    buf.write_bytesview(chunk)
+  let limit = mib * 1024 * 1024
+  let bytes = read_bounded(reader, limit)
+  if bytes.length() > limit {
+    raise Invalid("\{label} exceeds \{mib} MiB")
   }
-  let bytes = buf.to_bytes()
   let text = @utf8.decode(bytes, ignore_bom=true) catch {
     _ => raise Invalid("expected a UTF-8 \{label}")
   }
@@ -30,6 +44,17 @@ async fn read_input(reader : &@io.BinaryReader, kind : InputKind) -> String {
     validate_input(bytes)
   }
   text
+}
+
+///|
+async fn load_comparison_policy(path : String) -> Bytes {
+  let limit = 4 * 1024 * 1024
+  if path == "-" {
+    return read_bounded(stdin, limit)
+  }
+  let file = @fs.open(path, mode=ReadOnly)
+  defer file.close()
+  read_bounded(file, limit)
 }
 
 ///|
@@ -427,6 +452,36 @@ fn evaluate_verification(
 }
 
 ///|
+fn evaluate_range_comparison(
+  query : @verify.ComparisonQuery,
+  left : Bytes,
+  right : Bytes,
+  left_path~ : String,
+  right_path~ : String,
+  max_output_bytes~ : Int32 = 16 * 1024 * 1024,
+) -> (String, Int32) raise CliError {
+  try {
+    let result = query.compare_bytes(
+      left,
+      right,
+      left_uri=file_uri(left_path),
+      right_uri=file_uri(right_path),
+    )
+    // Finish the entire bounded document before touching stdout. Reserve LF.
+    let text = @verify.render_comparison(result, max_bytes=max_output_bytes - 1)
+    let status = match result {
+      Err(_) => 2
+      Ok({ verdict: Different(_), .. }) => 4
+      Ok({ verdict: Unknown, .. }) => 3
+      Ok({ verdict: Equivalent, .. }) => 0
+    }
+    (text, status)
+  } catch {
+    @verify.Invalid(message) => raise Invalid(message)
+  }
+}
+
+///|
 async fn run(argv : ArrayView[String]) -> Int32 {
   let (text, code) = match parse_args(argv) {
     Display(text) => (text, 0)
@@ -437,6 +492,19 @@ async fn run(argv : ArrayView[String]) -> Int32 {
       let text = load_input(opts.requirements, Requirements)
       let requirements = parse_verification(opts, text)
       evaluate_verification(opts, load_input(opts.file, Rules), requirements)
+    }
+    CompareRange(left, right, range) => {
+      let input = load_input(range, ComparisonRange)
+      let query = @verify.parse_comparison_query(input) catch {
+        @verify.Invalid(message) => raise Invalid(message)
+      }
+      evaluate_range_comparison(
+        query,
+        load_comparison_policy(left),
+        load_comparison_policy(right),
+        left_path=left,
+        right_path=right,
+      )
     }
     Compare(opts) => {
       let packets = load_input(opts.packets, Packets)

@@ -43,6 +43,7 @@ priv enum Request {
   Run(Options)
   TracePath(String, String)
   Compare(CompareOptions)
+  CompareRange(String, String, String)
   Verify(VerifyOptions)
 }
 
@@ -72,6 +73,16 @@ fn command() -> @argparse.Command {
     OptionArg("format", about="text, json or sarif", default_values=["text"]),
     fail_on,
   ]
+  let left = @argparse.PositionArg(
+    "LEFT",
+    num_args=@argparse.ValueRange::single(),
+    about="Left UTF-8 rules file.",
+  )
+  let right = @argparse.PositionArg(
+    "RIGHT",
+    num_args=@argparse.ValueRange::single(),
+    about="Right UTF-8 rules file.",
+  )
   @argparse.Command(
     "moon-fwcheck",
     version=@lib.version(),
@@ -131,16 +142,8 @@ fn command() -> @argparse.Command {
         "compare",
         about="Trace the same packets through two filter tables. Use - for at most one input. By default each file uses its first filter table.",
         positionals=[
-          PositionArg(
-            "LEFT",
-            num_args=@argparse.ValueRange::single(),
-            about="Left UTF-8 rules file.",
-          ),
-          PositionArg(
-            "RIGHT",
-            num_args=@argparse.ValueRange::single(),
-            about="Right UTF-8 rules file.",
-          ),
+          left,
+          right,
           PositionArg(
             "PACKETS",
             num_args=@argparse.ValueRange::single(),
@@ -160,6 +163,20 @@ fn command() -> @argparse.Command {
             about="Zero-based filter table index in RIGHT.",
           ),
         ],
+      ),
+      Command(
+        "compare-range",
+        about="Compare final actions on one IPv4 TCP range in two filter/INPUT policies. Use - for at most one input. Exit 0 if equivalent, 4 if different, 3 if unknown, 2 on error.",
+        positionals=[
+          left,
+          right,
+          PositionArg(
+            "RANGE",
+            num_args=@argparse.ValueRange::single(),
+            about="One UTF-8 JSON object (1 MiB). Supply src and dst (IPv4 or CIDR), proto (tcp), sport and dport (port or inclusive [lo,hi]). Optional maxRegions (0-256, default 256), maxTotalSteps (0-50000, default 50000) and maxSteps per side per packet (1-100000, default 10000).",
+          ),
+        ],
+        options=[OptionArg("format", about="json", default_values=["json"])],
       ),
       Command(
         "verify",
@@ -268,7 +285,9 @@ fn parse_args(argv : ArrayView[String]) -> Request raise CliError {
     Failed(err) => raise Usage(err.to_string())
     Parsed({ subcommand: Some(sub), .. }) => sub
     Parsed(_) =>
-      raise Invalid("expected analyze, trace, trace-path, compare or verify")
+      raise Invalid(
+        "expected analyze, trace, trace-path, compare, compare-range or verify",
+      )
   }
   for key, values in m.values {
     if values[0].is_empty() {
@@ -285,6 +304,18 @@ fn parse_args(argv : ArrayView[String]) -> Request raise CliError {
       raise Invalid("trace-path --format must be json")
     }
     return TracePath(file, query)
+  }
+  if name == "compare-range" {
+    let left = m.values["LEFT"][0]
+    let right = m.values["RIGHT"][0]
+    let range = m.values["RANGE"][0]
+    if [left, right, range].filter(path => path == "-").length() > 1 {
+      raise Invalid("only one compare-range input may use stdin")
+    }
+    guard m.values["format"][0] == "json" else {
+      raise Invalid("compare-range --format must be json")
+    }
+    return CompareRange(left, right, range)
   }
   let ipv6 = match m.values["family"][0] {
     "ipv4" => false

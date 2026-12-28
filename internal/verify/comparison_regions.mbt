@@ -1,11 +1,13 @@
 ///|
 /// Only Both carries replayable traces. A budget stop has no span if the
 /// indicated side could not start. RegionLimit means no slot was assigned.
+/// Unsupported is emitted only for a whole domain rejected at preflight.
 pub enum ComparisonEvidence {
   Both(@lib.TraceResult, @lib.TraceResult)
   StepLimit(PolicySide, @lib.SourceSpan)
   StepBudget(PolicySide, @lib.SourceSpan?)
   RegionLimit
+  Unsupported(ReadOnlyArray[PolicyDiagnostic])
 }
 
 ///|
@@ -74,21 +76,27 @@ fn trace_comparison_side(
 }
 
 ///|
+fn Region::comparison_packet(self : Region) -> @lib.Packet raise VerifyError {
+  guard @lib.Packet::new(
+      first_ip(self.src),
+      first_ip(self.dst),
+      Tcp,
+      self.sport.start,
+      self.dport.start,
+    )
+    is Some(packet) else {
+    raise Invalid("invalid comparison region")
+  }
+  packet
+}
+
+///|
 fn PreparedComparison::trace_cell(
   self : PreparedComparison,
   region : Region,
   remaining : Int32,
 ) -> ComparisonCell raise VerifyError {
-  guard @lib.Packet::new(
-      first_ip(region.src),
-      first_ip(region.dst),
-      Tcp,
-      region.sport.start,
-      region.dport.start,
-    )
-    is Some(packet) else {
-    raise Invalid("invalid comparison region")
-  }
+  let packet = region.comparison_packet()
   let l = match
     trace_comparison_side(self.left, packet, self.max_steps, remaining) {
     Ok(trace) => trace

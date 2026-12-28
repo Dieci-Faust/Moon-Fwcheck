@@ -44,6 +44,7 @@ async test "JSON input streams count the BOM toward the byte limit" {
       (Packets, "packet list"),
       (Requirements, "requirement list"),
       (PathQuery, "path query"),
+      (ComparisonRange, "comparison range"),
     ] {
     let ok = @io.MemoryReader() <| writer => { writer.write(full) }
     defer ok.close()

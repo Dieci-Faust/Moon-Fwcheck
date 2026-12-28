@@ -22,7 +22,7 @@ Moon-Fwcheck 用 **MoonBit** 离线检查 `iptables-save` 和 `ip6tables-save` �
 |---|---|
 | 在浏览器里检查规则 | [在线工作台](https://dieci-faust.github.io/Moon-Fwcheck/)跟随通过检查的 `main` 更新。点「保存离线版」下载当前单文件 HTML |
 | 在 VS Code 里检查规则 | [Moon-Fwcheck-Playgrounds](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds) 提供 [VSIX 安装指南和示例](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds#第一次用先装-vs-code-扩展)。可按 IP 和端口搜索规则、对照关联行、批量追踪 JSON 查询 |
-| 运行当前命令行 | 从[源码](#用命令行分析规则)运行 `analyze`、`trace`、`compare`、`verify` 和 `trace-path`。自动化可参考[固定工具提交的工作流](examples/github-actions/firewall-check.yml) |
+| 运行当前命令行 | 从[源码](#用命令行分析规则)运行 `analyze`、`trace`、`compare`、[`compare-range`](#比较指定范围内的最终裁决)、`verify` 和 `trace-path`。自动化可参考[固定工具提交的工作流](examples/github-actions/firewall-check.yml) |
 | 复现正式版 `v0.3.0` | 下载 [index.html](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/download/v0.3.0/index.html) 或 [main.wasm](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/download/v0.3.0/main.wasm)，按[发布说明](docs/release.md)校验附件 |
 | 在 MoonBit 中调用 | `moon add Dieci-Faust/moon_fwcheck@0.3.0` · [Mooncakes 文档](https://mooncakes.io/docs/Dieci-Faust/moon_fwcheck) · [库调用示例](#库调用示例) |
 
@@ -113,6 +113,18 @@ moon run cmd/main -- compare examples/ai-order.v4 examples/compare/after.v4 exam
 
 查询数组开头可带一个 UTF-8 BOM。命令行三份输入至多一份从 `-` 读取。裁决变化本身不会触发非零退出码。详见[分类与报告](docs/m8a.md)和[工作台限制](web/README.md#数据范围和限制)。
 
+### 比较指定范围内的最终裁决
+
+要检查两版规则在[指定范围](examples/compare/range.json)内是否有任何包的最终动作不同，从当前源码运行 `compare-range`。首版只支持单表 `filter/INPUT` 的 IPv4 TCP 子集。正式版 `v0.3.0` 未包含此命令。
+
+```sh
+moon run cmd/main -- compare-range examples/ai-order.v4 examples/compare/after.v4 examples/compare/range.json
+```
+
+示例覆盖源网段 `203.0.113.0/24`、源端口 42000 到 `198.51.100.20` 的目的端口 22–443。预期退出 **4**。`firstDifference` 为 `0`，查看 `cells[0]` 可见 SSH 在左侧第 6 行放行，在右侧按第 3 行默认策略丢弃。将两侧都换成原规则，范围内等价，退出 **0**。
+
+只有完整覆盖且每个分区动作一致才判等价。若没有证实差异，仍有未支持条件或预算不足的区域，则退出 **3**。见[输入格式、预算与报告](docs/m12.md#m123-命令行与-json)。
+
 ### 验证具体包和有限范围
 
 `v0.3.0` 的 `verify` 仅在命令行提供。下面先核对[四个具体包](examples/verify/requirements.json)，再验证[两个网段上的三条要求](examples/verify/ranges.json)。
@@ -160,6 +172,7 @@ moon run cmd/main --target native -- analyze examples/dual-stack.v4
 | `trace FILE` | 同时输出静态诊断和一条追踪。必须提供 `--src IP --dst IP --proto PROTO`。 |
 | `trace-path FILE QUERY` | 自 `v0.3.0` 提供。读取一个[路径查询](examples/path/forward.json)，仅输出 JSON。两份输入至多一个用 `-`。两张表共享查询里的 `maxSteps`，不接受 `--family`、`--fail-on` 等单表参数。 |
 | `compare LEFT RIGHT PACKETS` | 对两份规则使用同一份[有序查询](examples/compare/packets.json)。输出两侧诊断、追踪、变化分类和首次不同位置。 |
+| `compare-range LEFT RIGHT RANGE` | 从源码运行。读取[一个范围对象](examples/compare/range.json)，只输出 JSON。逐区列出双侧追踪或未判定原因。 |
 | `verify FILE REQUIREMENTS` | 核对一份规则与一组[预期](examples/verify/requirements.json)，只输出 JSON。默认 `--mode packets`，可改为 `--mode ranges`。用 `--table-index` 指定原文件内从 0 开始的表序号。 |
 | `--family` | 默认 `ipv4`。IPv6 规则需显式选择 `ipv6`，不会根据扩展名推断。 |
 | `--format` | `analyze`、`trace` 默认 `text`，也可选 `json` 或 `sarif`。`compare` 默认 `json`，也可选 `sarif`。报告写入 stdout，参数和读写错误写入 stderr。 |
@@ -183,11 +196,11 @@ moon run cmd/main -- trace examples/docker-bridges.v4 --chain FORWARD --in-iface
 
 | 退出码 | 触发条件 |
 |---|---|
-| `2` | 参数、读取、输入限制或解析错误。有解析诊断时仍输出报告 |
-| `4` | 仅 `verify`，至少有一项确定违反预期 |
-| `3` | 追踪未得出确定裁决，或范围验证仍有未知区域 |
+| `2` | 参数、读写、大小限制或解析错误。策略解析诊断可在报告中查看 |
+| `4` | `verify` 确认违反预期，或 `compare-range` 确认至少一处动作不同 |
+| `3` | 追踪未得出确定裁决、范围验证仍有未知区域，或 `compare-range` 得到 `UNKNOWN` |
 | `1` | 静态发现达到 `--fail-on` 阈值 |
-| `0` | 其余情况。`verify` 的要求均符合。`trace` 和 `trace-path` 的确定裁决可以是 `ACCEPT`、`DROP` 或 `REJECT` |
+| `0` | 其余情况。`compare-range` 得到 `EQUIVALENT`。`verify` 的要求均符合。`trace` 和 `trace-path` 的确定裁决可以是 `ACCEPT`、`DROP` 或 `REJECT` |
 
 ### 自动化与 AI 代理
 
@@ -302,7 +315,7 @@ let report = @moon_fwcheck.render_report(
 
 ## 复现测试与交叉验证
 
-在仓库根目录运行。历史对照需要本地已有基线提交，建议完整克隆。覆盖率用 [`python3 scripts/check_coverage.py`](scripts/check_coverage.py) 重测（Linux CI 每次执行；本地请在全新检出或仓库外的干净副本中运行）。[共享词法用例](examples/tokenization-cases.json)覆盖 CLI 和工作台桥的 LF、CRLF 输入。当前脚本在 Native 和 Wasm 间核对 36 份双版报告及 92 份入站路径报告。
+在仓库根目录运行。历史对照需要本地已有基线提交，建议完整克隆。覆盖率用 [`python3 scripts/check_coverage.py`](scripts/check_coverage.py) 重测（Linux CI 每次执行；本地请在全新检出或仓库外的干净副本中运行）。[共享词法用例](examples/tokenization-cases.json)覆盖 CLI 和工作台桥的 LF、CRLF 输入。当前脚本在 Native 和 Wasm 间核对 36 份双版回放报告、19 份范围比较报告及 92 份入站路径报告。
 
 ```sh
 moon check --target all --deny-warn
@@ -320,6 +333,7 @@ python3 scripts/check_m8c_mutations.py
 python3 scripts/check_m10.py
 python3 scripts/test_m11_mutations.py
 python3 scripts/check_m11_mutations.py
+python3 scripts/check_m12.py --target native --release
 python3 benchmarks/baseline/check_baseline.py
 python3 benchmarks/m7/check_boundaries.py
 python3 benchmarks/m7/check_measurements.py
@@ -363,8 +377,9 @@ python3 benchmarks/m7/check_web_mutations.py
 | [M8b · Issue #15](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/15) · v0.2.0 | [单表策略验证](docs/m8b.md)支持具体包和有限范围。Windows 和 WSL 的 Native 与 Wasm 对照了 [28 份报告及退出码](docs/m8b-retest.md)。M8b 主线提交 `45f8284` 通过[三平台检查及 Pages 部署](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/51297995833) |
 | [M8c · Issue #16](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/16) · v0.3.0，4/4 | [入站首包的多表追踪](docs/m8c.md)按给定路由离线模拟 DNAT 和过滤，不读取主机路由。[`518ee12` 三平台和 Pages 验收通过](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/51349564777) |
 | [M9 · CI 主线已验收](docs/m9.md#托管验收记录) | 独立接入仓库已验证教学报告、候选规则阻断、失败反例回放和修复后通过。可运行 [`python3 scripts/check_m9.py`](scripts/check_m9.py) 复测。三例可选内核试验尚未执行 |
-| [M10.2 · 双栈回环试评](docs/m10-pilot.md) | 在隔离的 WSL2 环境下，10 个合成家族的 120 个主样本查询和 120 个配对查询均与内核裁决一致。探针与两轮原始记录已入库（`benchmarks/m10/probe/`），[外部基线](docs/baseline.md)用真实内核核对 13 个示例查询（13/13 一致）和 7 份文件的接受性（7/7 一致）。完整克隆中运行 [`python3 scripts/check_m10.py`](scripts/check_m10.py) 与 [`python3 benchmarks/baseline/check_baseline.py`](benchmarks/baseline/check_baseline.py) 离线复跑。外部独立留出集尚未封存 |
-| [M11 · 双策略比较基础](docs/m11.md) · [#17](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/17) | 在限定的 IPv4 TCP `filter/INPUT` 子集内，内部模块检查两份规则的[名称与分词](docs/m11.md#名称与分词)，共同分区并逐格追踪。[验收](docs/VERIFICATION.md#m116-复验)包含独立逐包对照和 11 项变异回归。整域结论与新命令留给 [M12](ROADMAP.md#m12-与-m13) |
+| [M10.2 · 双栈回环试评](docs/m10-pilot.md) | 在隔离的 WSL2 环境下，10 个合成家族的 120 个主样本查询和 120 个配对查询均与内核裁决一致。探针与两轮原始记录已入库（`benchmarks/m10/probe/`），[外部基线](docs/baseline.md)用真实内核核对 13 个示例查询（13/13 一致）和 7 份文件的接受性（7/7 一致）。完整克隆中运行 [`python3 scripts/check_m10.py`](scripts/check_m10.py) 与 [`python3 benchmarks/baseline/check_baseline.py`](benchmarks/baseline/check_baseline.py) 离线复跑。外部独立留出集由保管方在仓外管理，以上结果仅涉及已见样例 |
+| [M11 · 双策略比较基础](docs/m11.md) · [#17](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/17) | 在限定的 IPv4 TCP `filter/INPUT` 子集内，内部模块检查两份规则的[名称与分词](docs/m11.md#名称与分词)，共同分区并逐格追踪。[验收](docs/VERIFICATION.md#m116-复验)包含独立逐包对照和 11 项变异回归 |
+| [M12.1–3 · 范围判定与回放](docs/m12.md) | 源码中的 [`compare-range`](#比较指定范围内的最终裁决) 报告首个已证实的动作差异、范围内等价或未知。报告保留未判定区域的原因。[本地复验](docs/VERIFICATION.md#m123-本地复验)覆盖差异包回放、双侧预算和输出失败 |
 
 **继续阅读**　[学习笔记](docs/security-learning-notes.md)用一个 SSH 反例解释为什么四个包都通过，范围验证仍会失败。主仓进度与配套项目分工见[路线图](ROADMAP.md)和[生态边界](docs/ecosystem.md)。
 

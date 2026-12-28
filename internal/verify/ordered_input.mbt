@@ -69,13 +69,14 @@ fn validate_comparison_budgets(
   total : Int32,
   steps : Int32,
 ) -> Unit raise VerifyError {
-  guard 0 <= regions &&
-    regions <= 256 &&
-    0 <= total &&
-    total <= 50000 &&
-    1 <= steps &&
-    steps <= 100000 else {
-    raise Invalid("invalid comparison budgets")
+  guard 0 <= regions && regions <= 256 else {
+    raise Invalid("maxRegions must be in 0..256")
+  }
+  guard 0 <= total && total <= 50000 else {
+    raise Invalid("maxTotalSteps must be in 0..50000")
+  }
+  guard 1 <= steps && steps <= 100000 else {
+    raise Invalid("maxSteps must be in 1..100000")
   }
 }
 

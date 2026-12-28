@@ -8,15 +8,21 @@ import {
 }
 
 // Values
+pub fn compare_policies(Bytes, Bytes, left_uri~ : String, right_uri~ : String, src~ : String, dst~ : String, sport~ : (Int32, Int32), dport~ : (Int32, Int32), max_regions~ : Int32, max_total_steps~ : Int32, max_steps? : Int32) -> Result[ComparisonReport, ReadOnlyArray[PolicyDiagnostic]] raise VerifyError
+
 pub fn evaluate(@moon_fwcheck.ParseResult, Array[Requirement], source_uri~ : String, table_index~ : Int32?, max_total_steps~ : Int32, max_bytes~ : Int32) -> Report raise VerifyError
 
 pub fn evaluate_ranges(@moon_fwcheck.ParseResult, Array[RangeRequirement], source_uri~ : String, table_index~ : Int32?, max_total_steps~ : Int32, max_bytes~ : Int32) -> Report raise VerifyError
+
+pub fn parse_comparison_query(String) -> ComparisonQuery raise VerifyError
 
 pub fn parse_ranges(String, Bool, max_ranges~ : Int32) -> Array[RangeRequirement] raise VerifyError
 
 pub fn parse_requirements(String, Bool, max_packets~ : Int32) -> Array[Requirement] raise VerifyError
 
 pub fn prepare_comparison(Bytes, Bytes, left_uri~ : String, right_uri~ : String, src~ : String, dst~ : String, sport~ : (Int32, Int32), dport~ : (Int32, Int32), max_regions~ : Int32, max_total_steps~ : Int32, max_steps? : Int32) -> ComparisonPreparation raise VerifyError
+
+pub fn render_comparison(Result[ComparisonReport, ReadOnlyArray[PolicyDiagnostic]], max_bytes~ : Int32) -> String raise VerifyError
 
 pub fn verify(@moon_fwcheck.PolicyFile, Array[Requirement], table_index? : Int32?, max_total_steps? : Int32) -> Array[Check] raise VerifyError
 
@@ -46,12 +52,40 @@ pub enum ComparisonEvidence {
   StepLimit(PolicySide, @moon_fwcheck.SourceSpan)
   StepBudget(PolicySide, @moon_fwcheck.SourceSpan?)
   RegionLimit
+  Unsupported(ReadOnlyArray[PolicyDiagnostic])
 }
 
 pub enum ComparisonPreparation {
   Ready(PreparedComparison)
   InvalidPolicies(ReadOnlyArray[PolicyDiagnostic])
   UnsupportedPolicies(ReadOnlyArray[PolicyDiagnostic])
+}
+
+pub struct ComparisonQuery {
+  region : Region
+  max_regions : Int32
+  max_total_steps : Int32
+  max_steps : Int32
+}
+pub fn ComparisonQuery::compare_bytes(Self, Bytes, Bytes, left_uri~ : String, right_uri~ : String) -> Result[ComparisonReport, ReadOnlyArray[PolicyDiagnostic]] raise VerifyError
+
+pub struct ComparisonReport {
+  left_uri : String
+  right_uri : String
+  region : Region
+  max_regions : Int32
+  max_total_steps : Int32
+  max_steps : Int32
+  steps_used : Int32
+  cells : ReadOnlyArray[ComparisonCell]
+  verdict : ComparisonVerdict
+}
+
+#derive(Eq, @debug.Debug)
+pub enum ComparisonVerdict {
+  Different(Int32)
+  Equivalent
+  Unknown
 }
 
 #derive(Eq, @debug.Debug)

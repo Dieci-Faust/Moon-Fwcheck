@@ -34,21 +34,21 @@ pub fn prepare_comparison(
   max_total_steps~ : Int32,
   max_steps~ : Int32 = 10000,
 ) -> ComparisonPreparation raise VerifyError {
-  validate_comparison_budgets(max_regions, max_total_steps, max_steps)
-  guard @lib.Ipv4Cidr::parse(src) is Some(s) &&
-    @lib.Ipv4Cidr::parse(dst) is Some(d) else {
-    raise Invalid("expected IPv4 addresses or CIDRs")
-  }
-  guard @lib.PortRange::new(sport.0, sport.1) is Some(sp) &&
-    @lib.PortRange::new(dport.0, dport.1) is Some(dp) else {
-    raise Invalid("expected inclusive port ranges in 0..65535")
-  }
-  let region : Region = {
-    src: V4(s.to_range()),
-    dst: V4(d.to_range()),
-    sport: sp,
-    dport: dp,
-  }
+  let query = comparison_query(
+    src, dst, sport, dport, max_regions, max_total_steps, max_steps,
+  )
+  query.preflight(left, right, left_uri~, right_uri~)
+}
+
+///|
+/// Only a validated request reaches the two full policy scans.
+fn ComparisonQuery::preflight(
+  self : ComparisonQuery,
+  left : Bytes,
+  right : Bytes,
+  left_uri~ : String,
+  right_uri~ : String,
+) -> ComparisonPreparation raise VerifyError {
   let invalid = []
   let unsupported = []
   // Inspect both sides before applying precedence, including with zero fuel.
@@ -65,10 +65,10 @@ pub fn prepare_comparison(
     Ready({
       left: l,
       right: r,
-      region,
-      max_regions,
-      max_total_steps,
-      max_steps,
+      region: self.region,
+      max_regions: self.max_regions,
+      max_total_steps: self.max_total_steps,
+      max_steps: self.max_steps,
     })
   }
 }

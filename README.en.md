@@ -22,7 +22,7 @@ Moon-Fwcheck uses **MoonBit** to check `iptables-save` and `ip6tables-save` rule
 |---|---|
 | Check rules in your browser | The [online workbench](https://dieci-faust.github.io/Moon-Fwcheck/) follows tested builds of `main`. Click 「保存离线版」 to save a single HTML file |
 | Check rules in VS Code | [Moon-Fwcheck-Playgrounds](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds) has a [VSIX installation guide and examples](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds#第一次用先装-vs-code-扩展) in Chinese. Search rules by IP and port, compare related lines, and trace packets from a JSON file in batches |
-| Run the current CLI | [Run from source](#analyze-rules-from-the-command-line) for `analyze`, `trace`, `compare`, `verify`, and `trace-path`. See the [workflow with a pinned CLI revision](examples/github-actions/firewall-check.yml) |
+| Run the current CLI | [Run from source](#analyze-rules-from-the-command-line) for `analyze`, `trace`, `compare`, [`compare-range`](#compare-final-verdicts-over-a-range), `verify`, and `trace-path`. See the [workflow with a pinned CLI revision](examples/github-actions/firewall-check.yml) |
 | Reproduce release `v0.3.0` | Download [index.html](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/download/v0.3.0/index.html) or [main.wasm](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/download/v0.3.0/main.wasm) and follow the [artifact verification instructions](docs/release.md) |
 | Call from MoonBit | `moon add Dieci-Faust/moon_fwcheck@0.3.0` · [Mooncakes docs](https://mooncakes.io/docs/Dieci-Faust/moon_fwcheck) · [Library example](#library-usage-example) |
 
@@ -113,6 +113,18 @@ Try the [seven-line example](web/README.md#验收双版诊断). Change `BAD` to 
 
 The query array accepts one leading UTF-8 BOM. The CLI reads at most one of the three inputs from `-`. A verdict change alone does not trigger a nonzero exit code. See [classification and reports](docs/m8a.md) and [workbench limits](web/README.md#数据范围和限制).
 
+### Compare final verdicts over a range
+
+Use `compare-range` to check whether the two policies give different final verdicts for any packet in [one range](examples/compare/range.json). Run it from the current source. It covers a subset of IPv4 TCP rules in a single `filter` table's `INPUT` chain. The `v0.3.0` release predates this command.
+
+```sh
+moon run cmd/main -- compare-range examples/ai-order.v4 examples/compare/after.v4 examples/compare/range.json
+```
+
+This example covers `203.0.113.0/24` on source port 42000 to `198.51.100.20` on destination ports 22–443. Expect exit **4**. With `firstDifference` equal to `0`, inspect `cells[0]` to see SSH accepted at line 6 on the left and dropped by the default policy at line 3 on the right. Use the original file on both sides to get exit **0**.
+
+Equivalence requires full coverage and matching final actions in every region. If no difference is proven and unsupported rules or budget limits leave gaps, the command exits **3**. See the [input, budgets and report format](docs/m12.md#m123-命令行与-json).
+
 ### Verify concrete packets and bounded ranges
 
 `verify` in `v0.3.0` is available only from the CLI. First check [four concrete packets](examples/verify/requirements.json), then [three requirements over two CIDR ranges](examples/verify/ranges.json).
@@ -160,6 +172,7 @@ The first `--` after `moonrun` passes the remaining arguments to the program. Wa
 | `trace FILE` | Emit static diagnostics plus one trace. Requires `--src IP --dst IP --proto PROTO`. |
 | `trace-path FILE QUERY` | Available since `v0.3.0`. Reads a [path query](examples/path/forward.json) and outputs JSON only. At most one of the two inputs may be `-`. Both tables share the query's `maxSteps`; single-table options such as `--family` and `--fail-on` are not accepted. |
 | `compare LEFT RIGHT PACKETS` | Use the same [ordered queries](examples/compare/packets.json) against both policies. Outputs diagnostics, traces, change classification, and the first difference position for both sides. |
+| `compare-range LEFT RIGHT RANGE` | Run from source with [one range object](examples/compare/range.json). JSON only. Each region includes both traces or a reason for the unknown result. |
 | `verify FILE REQUIREMENTS` | Check one policy against a set of [expectations](examples/verify/requirements.json); outputs JSON only. Defaults to `--mode packets`; use `--mode ranges` for ranges. Use `--table-index` for the zero-based table index in the source file. |
 | `--family` | Defaults to `ipv4`. IPv6 rules require an explicit `ipv6`; the extension is never inferred. |
 | `--format` | `analyze` and `trace` default to `text` and also accept `json` or `sarif`. `compare` defaults to `json` and also accepts `sarif`. Reports go to stdout; argument and I/O errors go to stderr. |
@@ -183,11 +196,11 @@ Exit codes are evaluated from top to bottom. When using `trace` to check a “mu
 
 | Exit code | Trigger |
 |---|---|
-| `2` | Argument, input-read, input-limit, or parse error. A report is still emitted when parse diagnostics exist |
-| `4` | `verify` only: at least one definite violation of an expectation |
-| `3` | A trace without a definite verdict, or range verification with unknown regions |
+| `2` | Argument, I/O, size limit or parse error. Check the report for policy parse diagnostics when available |
+| `4` | `verify` finds a definite violation or `compare-range` proves at least one difference in final actions |
+| `3` | An undecided trace, range verification with unknown regions, or `UNKNOWN` from `compare-range` |
 | `1` | Static findings reach the `--fail-on` threshold |
-| `0` | Otherwise. All `verify` requirements are satisfied. A definite `trace` or `trace-path` verdict may be `ACCEPT`, `DROP`, or `REJECT` |
+| `0` | Otherwise. `compare-range` reports `EQUIVALENT`. All `verify` requirements are satisfied. A definite `trace` or `trace-path` verdict may be `ACCEPT`, `DROP`, or `REJECT` |
 
 ### Automation and AI agents
 
@@ -302,7 +315,7 @@ For shadowing and redundancy, `FW001` and `FW002` use the full index. For confli
 
 ## Reproducing tests and cross-validation
 
-Run from the repository root. Historical comparisons need the baseline commits locally, so a full clone is recommended. Measure coverage with [`python3 scripts/check_coverage.py`](scripts/check_coverage.py) (run by Linux CI on every CI run; locally use a fresh checkout or a clean copy outside other build directories). The [shared lexer cases](examples/tokenization-cases.json) cover LF and CRLF in the CLI and browser bridge. The current checks compare 36 two-revision reports and 92 inbound-path reports across Native and Wasm.
+Run from the repository root. Historical comparisons need the baseline commits locally, so a full clone is recommended. Measure coverage with [`python3 scripts/check_coverage.py`](scripts/check_coverage.py) (run by Linux CI on every CI run; locally use a fresh checkout or a clean copy outside other build directories). The [shared lexer cases](examples/tokenization-cases.json) cover LF and CRLF in the CLI and browser bridge. The current checks compare 36 packet comparison reports, 19 range comparison reports and 92 inbound-path reports across Native and Wasm.
 
 ```sh
 moon check --target all --deny-warn
@@ -320,6 +333,7 @@ python3 scripts/check_m8c_mutations.py
 python3 scripts/check_m10.py
 python3 scripts/test_m11_mutations.py
 python3 scripts/check_m11_mutations.py
+python3 scripts/check_m12.py --target native --release
 python3 benchmarks/baseline/check_baseline.py
 python3 benchmarks/m7/check_boundaries.py
 python3 benchmarks/m7/check_measurements.py
@@ -363,8 +377,9 @@ python3 benchmarks/m7/check_web_mutations.py
 | [M8b · Issue #15](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/15) · v0.2.0 | [Single-table policy verification](docs/m8b.md) supports concrete packets and bounded ranges. Native and Wasm on Windows and WSL matched on [28 reports and exit codes](docs/m8b-retest.md). M8b mainline commit `45f8284` passed [three-platform checks and Pages](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/51297995833) |
 | [M8c · Issue #16](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/16) · v0.3.0, 4/4 | [Multi-table inbound first-packet tracing](docs/m8c.md) simulates DNAT and filtering offline along a supplied route without reading host routing. [`518ee12` passed three-platform and Pages acceptance](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/51349564777) |
 | [M9 · CI verified](docs/m9.md#托管验收记录) | A separate repository hosted the demonstration, blocked a regression, retained a replayable counterexample and passed the fix. Run [`python3 scripts/check_m9.py`](scripts/check_m9.py) locally. The three optional kernel trials remain untested |
-| [M10.2 · Dual-stack loopback pilot](docs/m10-pilot.md) | Model and kernel verdicts agreed on 120 primary and 120 paired queries from 10 synthetic families in isolated WSL2 namespaces. The probe and both raw rounds are committed under `benchmarks/m10/probe/`, and the [external baseline](docs/baseline.md) matched the kernel on 13 example queries (13/13) plus parse acceptance on 7 files (7/7). Run [`python3 scripts/check_m10.py`](scripts/check_m10.py) and [`python3 benchmarks/baseline/check_baseline.py`](benchmarks/baseline/check_baseline.py) in a full clone for offline replay. An independent external holdout remains open |
-| [M11 · Policy comparison foundations](docs/m11.md) · [#17](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/17) | For a subset of IPv4 TCP `filter/INPUT` rules, the internal module checks [names and token boundaries](docs/m11.md#名称与分词) in both policies, partitions the range and traces each allocated cell within budget. [Validation](docs/VERIFICATION.md#m116-复验) includes an independent packet model and 11 mutation tests. Whole-range verdicts and a CLI command are planned for [M12](ROADMAP.md#m12-与-m13) |
+| [M10.2 · Dual-stack loopback pilot](docs/m10-pilot.md) | Model and kernel verdicts agreed on 120 primary and 120 paired queries from 10 synthetic families in isolated WSL2 namespaces. The probe and both raw rounds are committed under `benchmarks/m10/probe/`, and the [external baseline](docs/baseline.md) matched the kernel on 13 example queries (13/13) plus parse acceptance on 7 files (7/7). Run [`python3 scripts/check_m10.py`](scripts/check_m10.py) and [`python3 benchmarks/baseline/check_baseline.py`](benchmarks/baseline/check_baseline.py) in a full clone for offline replay. These results cover known examples. The independent holdout stays with its custodian outside the repository |
+| [M11 · Policy comparison foundations](docs/m11.md) · [#17](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/17) | For a subset of IPv4 TCP `filter/INPUT` rules, the internal module checks [names and token boundaries](docs/m11.md#名称与分词) in both policies, partitions the range and traces each allocated cell within budget. [Validation](docs/VERIFICATION.md#m116-复验) includes an independent packet model and 11 mutation tests |
+| [M12.1–3 · Range verdicts and replay](docs/m12.md) | [`compare-range`](#compare-final-verdicts-over-a-range) reports the first proven action difference, equivalence over the requested range or an unknown result. It preserves reasons for unresolved regions. [Local checks](docs/VERIFICATION.md#m123-本地复验) cover witness replay, shared budgets and output failures |
 
 **Further reading**　The [learning notes (Chinese)](docs/security-learning-notes.md) show why four passing packet checks can still miss an SSH regression. See the [roadmap](ROADMAP.md) and [ecosystem notes](docs/ecosystem.md) for project scope and dependencies.
 
