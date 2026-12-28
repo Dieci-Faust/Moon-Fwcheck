@@ -119,24 +119,29 @@ test "M13.1 seeded packets match the ordered integer reference" {
 ///|
 // One-way sanity check only: parsing cannot supply a point, predicate or
 // expected answer to the independent tests above. Includes shadowed rules.
-test "M13.1 raw policies and ranges agree with the independent inputs" {
+fn m13_check_inputs(sample : M13Case) -> Unit raise {
   fn fixture(p : M13Policy, uri : String) -> M11Fixture raise {
     m11_fixture(uri, p.text, p.model.rules, fallback=p.model.fallback)
   }
+  errdefer println(sample.name)
+  let q = sample.domain
+  let parsed = parse_comparison_query(q.query().stringify()).region
+  guard parsed.src is V4(s) && parsed.dst is V4(d) else {
+    fail("expected IPv4")
+  }
+  assert_eq((s.start, s.end), m11_block(q.src.0, q.src.1))
+  assert_eq((d.start, d.end), m11_block(q.dst.0, q.dst.1))
+  assert_eq((parsed.sport.start, parsed.sport.end), q.sport)
+  assert_eq((parsed.dport.start, parsed.dport.end), q.dport)
+  let left = fixture(sample.left, "left")
+  let right = fixture(sample.right, "right")
+  ignore(m11_pair(left, right, 1, all_addresses=true))
+}
+
+///|
+test "M13.1 raw policies and ranges agree with the independent inputs" {
   let all = m13_hand().map(pair => pair.0) + m13_generated()
   for sample in all {
-    errdefer println(sample.name)
-    let q = sample.domain
-    let parsed = parse_comparison_query(q.query().stringify()).region
-    guard parsed.src is V4(s) && parsed.dst is V4(d) else {
-      fail("expected IPv4")
-    }
-    assert_eq((s.start, s.end), m11_block(q.src.0, q.src.1))
-    assert_eq((d.start, d.end), m11_block(q.dst.0, q.dst.1))
-    assert_eq((parsed.sport.start, parsed.sport.end), q.sport)
-    assert_eq((parsed.dport.start, parsed.dport.end), q.dport)
-    let left = fixture(sample.left, "left")
-    let right = fixture(sample.right, "right")
-    ignore(m11_pair(left, right, 1, all_addresses=true))
+    m13_check_inputs(sample)
   }
 }
