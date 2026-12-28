@@ -114,7 +114,7 @@ moon run cmd/main -- trace examples/ai-order.v4 --src 203.0.113.8 --dst 198.51.1
 - [480 包样例](m13.md#用户链与切分成本)在当前源码中只需两格、六步。切分仍然保守，例如分区器没有证明某次 `Jump` 在所有路径上都不返回。复杂输入仍可能因分区或共享步数耗尽而未知。分区数、反例下标和代表包可能随优化变化，回放请用同一版本、报告中的四轴下端点和原单包预算。
 - [选表](../internal/compare/compare.mbt)保留来源文件的原始序号。选择非首张表时只建立一次独立的表列表，追踪期间不再交换原表。链和规则仍引用原对象，调用期间请保持输入不变。
 
-验证见[独立路径模型](../internal/verify/chain_oracle_wbtest.mbt)、[切分专项](../internal/verify/chain_cuts_wbtest.mbt)和[修正复验](VERIFICATION.md#用户链切分与选表复验)。这些变化用于单表 `verify` 的范围验证。双版 [`compare-range`](m12.md) 仍未支持用户链。
+验证见[独立路径模型](../internal/verify/chain_oracle_wbtest.mbt)、[切分专项](../internal/verify/chain_cuts_wbtest.mbt)和[修正复验](VERIFICATION.md#用户链切分与选表复验)。单表 `verify` 和 [M14 双版比较](m14.md)共用切点收集逻辑。双版的准入更严格，循环、接口、取反等条件会使整个比较范围未知。
 
 ### 判断与报告
 

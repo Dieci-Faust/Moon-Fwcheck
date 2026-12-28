@@ -20,14 +20,23 @@ pub struct ComparisonCell {
 
 ///|
 /// Admission has checked both complete inputs, including unreachable rules.
-/// Here all selectors are positive and every action terminates INPUT. A rule
-/// disjoint on ANY axis cannot split the domain. After a rule containing the
-/// entire domain no later rule on this side can run. Keep all original steps.
+/// Select the algorithm per side. A jump covering the entire domain can
+/// still return. Only the original flat subset may stop at any full hit.
 fn comparison_cuts(
   input : PreparedInput,
   domain : @lib.MatchSpace,
   cuts : Array[@lib.MatchSpace],
 ) -> Unit {
+  if input.multi is Some(index) {
+    let root : CutDomain = {
+      src: domain.src_ip,
+      dst: domain.dst_ip,
+      sports: domain.src_port,
+      dports: domain.dst_port,
+    }
+    collect_chain_cuts(index, root, "INPUT", Tcp, None, None, cuts)
+    return
+  }
   for rule in input.rules {
     if !rule.space.overlaps(domain) {
       continue
@@ -61,6 +70,10 @@ fn trace_comparison_side(
   match trace.outcome {
     RuleVerdict(Accept | Drop) | DefaultPolicy(Accept | Drop) => Ok(trace)
     StepLimit => {
+      if input.multi is Some(_) {
+        // Check the pending instruction before discarding this partial path.
+        ignore(input.walk_chains(packet, limit, trace~))
+      }
       guard trace.stop_span is Some(span) else {
         raise Invalid("missing stop position in comparison trace")
       }

@@ -79,6 +79,10 @@ pub fn ComparisonQuery::compare_bytes(
     region,
     cells,
     max_total_steps=self.max_total_steps,
+    prepared?=match preparation {
+      Ready(pair) => Some(pair)
+      _ => None
+    },
   )
   let cells = ReadOnlyArray::from_array(cells)
   Ok({
@@ -110,7 +114,15 @@ pub fn ComparisonQuery::compare_bytes(
 /// A rule hit and a chain default can give the same terminal action.
 fn comparison_action(
   trace : @lib.TraceResult,
+  input? : PreparedInput,
 ) -> @lib.TraceVerdict raise VerifyError {
+  if input is Some(source) && source.multi is Some(_) {
+    let result = source.walk_chains(trace.packet, trace.steps.length(), trace~)
+    guard result.outcome is (RuleVerdict(v) | DefaultPolicy(v)) else {
+      raise Invalid("incomplete comparison chain trace")
+    }
+    return v
+  }
   guard trace.table == "filter" &&
     trace.entry_chain == "INPUT" &&
     trace.stop_chain == "INPUT" &&
@@ -156,6 +168,7 @@ fn summarize_comparison(
   domain : Region,
   cells : Array[ComparisonCell],
   max_total_steps~ : Int32 = 50000,
+  prepared? : PreparedComparison,
 ) -> (ComparisonVerdict, Int32) raise VerifyError {
   check_comparison_coverage(domain, cells)
   let mut first = None
@@ -176,7 +189,16 @@ fn summarize_comparison(
           right.steps.length() == cell.right_steps else {
           raise Invalid("inconsistent packet or step count in comparison")
         }
-        if comparison_action(left) != comparison_action(right) && first is None {
+        if prepared is Some(pair) &&
+          (
+            cell.left_steps > pair.max_steps ||
+            cell.right_steps > pair.max_steps
+          ) {
+          raise Invalid("comparison trace exceeds its per-packet limit")
+        }
+        let a = comparison_action(left, input?=prepared.map(p => p.left))
+        let b = comparison_action(right, input?=prepared.map(p => p.right))
+        if a != b && first is None {
           first = Some(i)
         }
       }

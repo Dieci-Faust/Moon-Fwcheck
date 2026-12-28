@@ -256,7 +256,7 @@ test "M11 adapter checks unsupported predicates and actions even after ACCEPT" {
       ("-j REJECT", "action"),
       ("-j LOG", "action"),
       ("-p tcp", "action"),
-      ("-j RETURN", "action"),
+      ("-j INPUT", "action"),
       ("-j SUB", "action"),
       ("-g SUB", "action"),
     ] {
@@ -272,7 +272,10 @@ test "M11 adapter checks unsupported predicates and actions even after ACCEPT" {
       assert_eq(p.span, Some(@lib.SourceSpan::new(4, 1, 2)))
     }
   }
-  for extra in [":SUB -", ":OUTPUT ACCEPT\n-A OUTPUT -j DROP"] {
+  for
+    extra in [
+      ":FORWARD DROP\n-A FORWARD -j ACCEPT", ":OUTPUT ACCEPT\n-A OUTPUT -j DROP",
+    ] {
     let input = "*filter\n:INPUT ACCEPT\n" + extra + "\nCOMMIT"
     guard prepare_sample(input, empty_input) is UnsupportedPolicies(problems) else {
       fail("unsupported extra chain")
@@ -353,12 +356,14 @@ fn check_m11_diagnostic(
 ///|
 test "M11 counts Unicode name characters and checks all chains before support" {
   let limit = "🌙".repeat(128)
-  check_m11_diagnostic(
-    m11_text(":\{limit} -"),
-    "chain",
-    @lib.SourceSpan::new(5, 1, 129),
-    invalid=false,
-  )
+  let valid = m11_text(":\{limit} -\n-A INPUT -j \{limit}")
+  guard prepare_sample(valid, valid) is Ready(pair) else {
+    fail("128-character user chain must be admitted")
+  }
+  for input in [pair.left, pair.right] {
+    guard input.multi is Some(chains) else { fail("missing user chain") }
+    assert_eq(chains[limit][0].span, @lib.SourceSpan::new(5, 1, 129))
+  }
   for bad in [limit + "x", "\u{b}" + limit] {
     check_m11_diagnostic(
       m11_text(":\{bad} -"),

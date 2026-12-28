@@ -23,9 +23,10 @@ fn m13_chain_query() -> ComparisonQuery raise {
 }
 
 ///|
-test "M13.3 unsupported chains, invalid policies and bad requests stay separate" {
+test "M13.3 unsupported child actions, invalid policies and bad requests stay separate" {
   let query = m13_chain_query()
-  let chain = @utf8.encode(m13_child_rule)
+  // The original ACCEPT probe now runs in both directions in M14.
+  let chain = @utf8.encode(m13_child_rule.replace(old="ACCEPT", new="REJECT"))
   let plain = b"*filter\n:INPUT DROP\nCOMMIT"
   let invalid = b"*filter\n:OUTPUT DROP\nCOMMIT"
   for q in [query, { ..query, max_regions: 0, max_total_steps: 0, }] {
@@ -49,12 +50,10 @@ test "M13.3 unsupported chains, invalid policies and bad requests stay separate"
       guard cell.evidence is Unsupported(ds) else {
         fail("expected a whole-domain diagnostic")
       }
-      assert_eq(ds.length(), 2)
-      for i, code in ["chain", "action"] {
-        assert_eq(ds[i].side, side)
-        assert_eq(ds[i].code, code)
-        assert_eq(ds[i].span.map(s => s.line), Some(3 + i))
-      }
+      assert_eq(ds.length(), 1)
+      assert_eq(ds[0].side, side)
+      assert_eq(ds[0].code, "action")
+      assert_eq(ds[0].span.map(s => s.line), Some(5))
       guard compare(invalid, q) is Err(errors) else { fail("missing INPUT") }
       assert_eq(errors.length(), 1)
       assert_eq(errors[0].side, if side == Left { Right } else { Left })

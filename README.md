@@ -115,13 +115,15 @@ moon run cmd/main -- compare examples/ai-order.v4 examples/compare/after.v4 exam
 
 ### 比较指定范围内的最终裁决
 
-要检查两版规则在[指定范围](examples/compare/range.json)内是否有任何包的最终动作不同，从当前源码运行 `compare-range`。首版只支持单表 `filter/INPUT` 的 IPv4 TCP 子集。正式版 `v0.3.0` 未包含此命令。
+要检查两版规则在[指定范围](examples/compare/range.json)内是否有任何包的最终动作不同，从当前源码运行 `compare-range`。当前支持从单张 `filter` 表的 `INPUT` 进入，比较指定 IPv4 TCP 范围，包含无循环的用户链。正式版 `v0.3.0` 未包含此命令。
 
 ```sh
 moon run cmd/main -- compare-range examples/ai-order.v4 examples/compare/after.v4 examples/compare/range.json
 ```
 
 示例覆盖源网段 `203.0.113.0/24`、源端口 42000 到 `198.51.100.20` 的目的端口 22–443。预期退出 **4**。`firstDifference` 为 `0`，查看 `cells[0]` 可见 SSH 在左侧第 6 行放行，在右侧按第 3 行默认策略丢弃。将两侧都换成原规则，范围内等价，退出 **0**。
+
+[多层规则示例](docs/m14.md)只改了 SSH 分组里第 5 行的源地址。报告显示 `192.0.2.1` 从放行变为丢弃，`192.0.2.2` 从丢弃变为放行。查看各格的 `steps`、`stopChain` 和 `stopSpan` 可以沿路径找到决定结果的规则。循环引用会留下诊断，整段范围标为未知。
 
 只有完整覆盖且每个分区动作一致才判等价。若没有证实差异，仍有未支持条件或预算不足的区域，则退出 **3**。[回放差异包](docs/m12.md#回放报告中的差异包)时，按左右顺序保留原规则，给两次 `trace` 都传入报告中的 `budget.maxSteps`。如退出 **2**，按[错误报告说明](docs/m12.md#读取报告)区分策略诊断和文件或输出错误。见[范围输入](docs/m12.md#提交一个范围)和[语法边界](docs/m11.md#名称与分词)。
 

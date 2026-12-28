@@ -316,44 +316,73 @@ fn adapt_input(
   }
   let rules = []
   let before = unsupported.length()
+  // An explicit filter table cannot contain implicit user chains. The
+  // parser also rejects duplicate declarations and reserved action names.
+  // Keep diagnostics for extra built-in hooks ahead of rule issues.
+  let mut has_users = false
   for other in table.chains {
-    if other.name == "INPUT" {
-      continue
+    if other.default_policy is None {
+      has_users = true
+    } else if other.name != "INPUT" && !other.rules.is_empty() {
+      unsupported.push(
+        issue(
+          "chain",
+          "unsupported chain '\{other.name}'",
+          Some(index),
+          Some(other.span),
+        ),
+      )
     }
-    if (other.name == "FORWARD" || other.name == "OUTPUT") &&
-      other.rules.is_empty() {
-      continue
-    }
-    unsupported.push(
-      issue(
-        "chain",
-        "unsupported chain '\{other.name}'",
-        Some(index),
-        Some(other.span),
-      ),
-    )
   }
-  for rule in chain.rules {
-    if unsupported_input_rule(rule) is Some((code, message)) {
-      unsupported.push(issue(code, message, Some(index), Some(rule.span)))
+  let multi = if has_users || chain.rules.any(r => r.action is Return) {
+    Some(partition_index(Some(table)))
+  } else {
+    None
+  }
+  for other in table.chains {
+    if other.name != "INPUT" && !(other.default_policy is None) {
       continue
     }
-    let action : InputAction = match rule.action {
-      Accept => Accept
-      Drop => Drop
-      _ => {
-        unsupported.push(
-          issue(
-            "action",
-            "unsupported action '\{rule.action.to_string()}'",
-            Some(index),
-            Some(rule.span),
-          ),
-        )
+    // Inspect even unreachable rules. Like trace_packet, resolve a declared
+    // user chain before considering target extensions such as MARK.
+    for rule in other.rules {
+      if unsupported_input_rule(rule) is Some((code, message)) {
+        unsupported.push(issue(code, message, Some(index), Some(rule.span)))
         continue
       }
+      let action : InputAction = match rule.action {
+        Accept => Accept
+        Drop => Drop
+        Return => continue
+        Jump(target) | Goto(target) if multi is Some(chains) &&
+          chains.contains(target) &&
+          !@lib.is_builtin_chain_in_table(table.name, target) => continue
+        _ => {
+          unsupported.push(
+            issue(
+              "action",
+              "unsupported action '\{rule.action.to_string()}'",
+              Some(index),
+              Some(rule.span),
+            ),
+          )
+          continue
+        }
+      }
+      if multi is None {
+        rules.push({ space: rule.match_space, action, span: rule.span, })
+      }
     }
-    rules.push({ space: rule.match_space, action, span: rule.span, })
+  }
+  // Conservatively reject all cycles, even those behind disjoint selectors.
+  // The topology pass also checks disconnected components without recursion.
+  if has_users {
+    for d in @lib.analyze_table_topology(table) {
+      // Keep the topology pass's truncation notice after the last cycle.
+      if d.code == "FW004" || d.code == "FW008" {
+        unsupported.push(issue("chain", d.message, Some(index), Some(d.span)))
+      }
+    }
   }
   guard unsupported.length() == before else { return None }
   guard @compare.select_table(parsed.policy, table.name, Some(index))
@@ -381,6 +410,7 @@ fn adapt_input(
     origin,
     text,
     original,
+    multi,
     rules: ReadOnlyArray::from_array(rules),
     fallback: if chain.default_policy is Accept {
       Accept

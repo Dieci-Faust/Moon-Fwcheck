@@ -48,6 +48,8 @@ pub struct PreparedInput {
   text : String
   original : @compare.Selection
   priv rules : ReadOnlyArray[OrderedRule]
+  // A non-flat policy uses the validated chain index instead of rules.
+  priv multi : Map[String, Array[@lib.Chain]]?
   priv fallback : InputAction
 }
 
@@ -122,6 +124,9 @@ pub fn PreparedComparison::evaluate_packet(
   let input = match side {
     Left => self.left
     Right => self.right
+  }
+  if input.multi is Some(_) {
+    return input.walk_chains(packet, self.max_steps)
   }
   fn finish(
     steps : Int32,

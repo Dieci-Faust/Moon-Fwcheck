@@ -256,8 +256,32 @@ fn cut_spaces(
     dports: @lib.PortSet::from_range(region.dport),
   }
   let spaces = []
-  let pending = [(req.chain, root)]
-  let seen = Map([(req.chain, [root])])
+  collect_chain_cuts(
+    index,
+    root,
+    req.chain,
+    req.proto,
+    req.in_iface,
+    req.out_iface,
+    spaces,
+  )
+  spaces
+}
+
+///|
+// Both single-policy verification and two-policy comparison use the
+// same reachability bounds. The expected verdict plays no part here.
+fn collect_chain_cuts(
+  index : Map[String, Array[@lib.Chain]],
+  root : CutDomain,
+  entry : String,
+  proto : @lib.Protocol,
+  in_iface : String?,
+  out_iface : String?,
+  spaces : Array[@lib.MatchSpace],
+) -> Unit {
+  let pending = [(entry, root)]
+  let seen = Map([(entry, [root])])
   // A later caller may reach packets absent from the first call. Keep
   // two distinct incoming bounds, then revisit with the entire request.
   // This caps work at three scans per chain even for cyclic call graphs.
@@ -285,19 +309,19 @@ fn cut_spaces(
       // terminals for containment here would be quadratic on long chains.
       let mut shadow : @lib.MatchSpace? = None
       for rule in chain.rules {
-        let scope = tuple_coverage(rule, domain, req.proto)
+        let scope = tuple_coverage(rule, domain, proto)
         if scope is Outside {
           continue
         }
         let inbound = interface_matches(
           rule.in_iface,
           rule.negate_in_iface,
-          req.in_iface,
+          in_iface,
         )
         let outbound = interface_matches(
           rule.out_iface,
           rule.negate_out_iface,
-          req.out_iface,
+          out_iface,
         )
         if inbound == Some(false) || outbound == Some(false) {
           continue
@@ -309,7 +333,7 @@ fn cut_spaces(
         }
         if scope is Partial {
           let m = rule.match_space
-          spaces.push(if name == req.chain { m } else { domain.cuts(m) })
+          spaces.push(if name == entry { m } else { domain.cuts(m) })
         }
         // A possible UncertainMatch needs its own cuts, but never takes
         // the action. Invalid targets likewise stop at the calling rule.
@@ -343,7 +367,6 @@ fn cut_spaces(
       }
     }
   }
-  spaces
 }
 
 ///|

@@ -115,13 +115,15 @@ The query array accepts one leading UTF-8 BOM. The CLI reads at most one of the 
 
 ### Compare final verdicts over a range
 
-Use `compare-range` to check whether the two policies give different final verdicts for any packet in [one range](examples/compare/range.json). Run it from the current source. It covers a subset of IPv4 TCP rules in a single `filter` table's `INPUT` chain. The `v0.3.0` release predates this command.
+Use `compare-range` to check whether the two policies give different final verdicts for any packet in [one range](examples/compare/range.json). Run it from the current source. It checks IPv4 TCP traffic starting at `INPUT` in a single `filter` table, including calls to user-defined chains without cycles. The `v0.3.0` release predates this command.
 
 ```sh
 moon run cmd/main -- compare-range examples/ai-order.v4 examples/compare/after.v4 examples/compare/range.json
 ```
 
 This example covers `203.0.113.0/24` on source port 42000 to `198.51.100.20` on destination ports 22–443. Expect exit **4**. With `firstDifference` equal to `0`, inspect `cells[0]` to see SSH accepted at line 6 on the left and dropped by the default policy at line 3 on the right. Use the original file on both sides to get exit **0**.
+
+In the [user-defined chain example](docs/m14.md), changing the SSH source address on line 5 blocks `192.0.2.1` and admits `192.0.2.2`. Each completed cell shows both paths in `steps` and the deciding chain and location in `stopChain` and `stopSpan`. A cycle anywhere in either policy leaves the entire range unknown with a diagnostic.
 
 Equivalence requires full coverage and matching final actions in every region. If no difference is proven and unsupported rules or budget limits leave gaps, the command exits **3**. To [replay the difference](docs/m12.md#回放报告中的差异包), keep the original files in left/right order and pass `budget.maxSteps` as `--max-steps` to both `trace` runs. For exit **2**, check stderr and only use a complete diagnostics object from stdout. See the [range request and report format](docs/m12.md#m123-命令行与-json) and [syntax limits](docs/m11.md#名称与分词).
 

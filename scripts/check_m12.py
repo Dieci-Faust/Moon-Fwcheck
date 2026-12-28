@@ -143,7 +143,7 @@ def check_stop(cell, remaining, limit, path):
         expect(reason["span"], None, path)
 
 
-def check_evidence(report, query, code, *, uris=None):
+def check_evidence(report, query, code, *, uris=None, trace_check=check_trace):
     """Check the cover by volume and disjointness, without expanding the packet domain."""
     if code == 2:
         fields(report, {"diagnostics"}, "input error")
@@ -216,8 +216,8 @@ def check_evidence(report, query, code, *, uris=None):
         src, dst, sport, dport = (cell["region"][k][0] for k in ("src", "dst", "sport", "dport"))
         packet = dict(sourceIp=src, destinationIp=dst, sourcePort=sport, destinationPort=dport,
                       protocol="tcp", inIface=None, outIface=None)
-        left = check_trace(cell, i, "left", packet)
-        right = check_trace(cell, i, "right", packet)
+        left = trace_check(cell, i, "left", packet)
+        right = trace_check(cell, i, "right", packet)
         if first is None and left != right:
             first = i
 
@@ -252,7 +252,7 @@ def source_uri(name):
     return ("file://" if path.startswith("//") else "") + quote(path)
 
 
-def invoke(commands, args, code, data=b"", *, cwd=ROOT, error=False, size=None):
+def invoke(commands, args, code, data=b"", *, cwd=ROOT, error=False, size=None, trace_check=check_trace):
     first = None
     for command in commands:
         proc = subprocess.run([*command, "compare-range", *args], cwd=cwd, input=data,
@@ -277,7 +277,7 @@ def invoke(commands, args, code, data=b"", *, cwd=ROOT, error=False, size=None):
 
     names = args[1:] if args[0] == "--" else args
     query = None if code == 2 else json.loads(original(names[2]))
-    index = check_evidence(report, query, code, uris=tuple(map(source_uri, names[:2])))
+    index = check_evidence(report, query, code, uris=tuple(map(source_uri, names[:2])), trace_check=trace_check)
     if index is not None:
         cell = report["cells"][index]
         request = {key: cell["region"][key][0] for key in ("src", "dst", "sport", "dport")}
@@ -415,6 +415,84 @@ def check_reports(commands):
                      for lo, hi in [(22, 22), (23, 23), (24, 24), (25, 25), (26, 443)]]
             reject_changes(report, QUERY | change, code, [("cells", split)])
     print("PASS range evidence, trace replays, stdin, exact budgets and all three verdicts")
+
+
+def check_user_chains(commands, folder):
+    # Only Y introduces cuts. RETURN and fall-through both resume INPUT:6
+    # after Jump, but use INPUT's default immediately after Goto.
+    rules = (b"*filter\n:INPUT DROP\n:X -\n:Y -\n-A INPUT -j X\n-A INPUT -j ACCEPT\n"
+             b"-A X -g Y\n-A Y -p tcp --dport 100 -j ACCEPT\n-A Y -p tcp --dport 101 -j RETURN\nCOMMIT\n")
+    (folder / "jump").write_bytes(rules)
+    (folder / "goto").write_bytes(rules.replace(b"-j X", b"-g X"))
+    (folder / "cycle").write_bytes(rules.replace(b"COMMIT", b"-A Y -p tcp --dport 200 -j X\nCOMMIT"))
+    query = QUERY | dict(src="192.0.2.10", dport=[100, 102])
+
+    def span(line):
+        return dict(line=line, column=1, length=6 if line == 2 else 2)
+
+    def step(chain, line, action=None, *, hit=True, target=None):
+        event = dict(kind="endOfChain")
+        if action:
+            event = dict(kind="matched" if hit else "skipped", action=dict(kind=action))
+            if target:
+                event["action"]["target"] = target
+        return dict(chain=chain, span=span(line), event=event)
+
+    def compare(left, right, code, **limits):
+        def check_path(cell, index, side, packet):
+            edge = left if side == "left" else right
+            port = 100 + index
+            expect(cell["region"]["dport"], [port, port])
+            steps = [step("INPUT", 5, edge, target="X"), step("X", 7, "goto", target="Y"),
+                     step("Y", 8, "accept", hit=port == 100)]
+            stop, line = "Y", 8
+            outcome = dict(kind="ruleVerdict", verdict="ACCEPT", message="ACCEPT")
+            if port != 100:
+                steps.append(step("Y", 9, "return", hit=port == 101))
+                if port == 102:
+                    steps.append(step("Y", 4))
+                if edge == "jump":
+                    steps.append(step("INPUT", 6, "accept"))
+                    stop, line = "INPUT", 6
+                else:
+                    stop, line = "INPUT", 2
+                    outcome = dict(kind="defaultPolicy", verdict="DROP", message="default policy DROP")
+            expected = dict(table="filter", entryChain="INPUT", packet=packet, steps=steps,
+                            stopChain=stop, stopSpan=span(line), outcome=outcome)
+            expect(cell[side], expected, f"cells[{index}].{side}")
+            expect(cell[side + "Steps"], len(steps))
+            return outcome["verdict"]
+
+        return invoke(commands, [left, right, "-"], code, json.dumps(query | limits).encode(),
+                      cwd=folder, trace_check=check_path)
+
+    for left, right in [("jump", "goto"), ("goto", "jump")]:
+        report = compare(left, right, 4)
+        expect((report["firstDifference"], report["budget"]["stepsUsed"]), (1, 26))
+    expect(compare("jump", "jump", 0)["budget"]["stepsUsed"], 28)
+    short = compare("jump", "goto", 3, maxSteps=4)
+    expect(short["cells"][0]["reason"], None)
+    for cell, line in zip(short["cells"][1:], [6, 4], strict=True):
+        expect(cell["reason"], dict(kind="stepLimit", side="left", span=span(line)))
+    for fuel, code in [(14, 3), (15, 4)]:
+        report = compare("jump", "goto", code, maxTotalSteps=fuel)
+        first, witness, last = report["cells"]
+        expect(report["budget"]["stepsUsed"], fuel)
+        expect((witness["leftSteps"], witness["rightSteps"]), (5, fuel - 11))
+        expect(witness["reason"], dict(kind="stepBudget", side="right", span=span(9)) if fuel == 14 else None)
+        expect(last["reason"], dict(kind="stepBudget", side="left", span=None))
+        expect(first["reason"], None)
+    prefix, rest = compare("jump", "goto", 3, maxRegions=1)["cells"]
+    expect(prefix["reason"], None)
+    expect(rest["region"]["dport"], [101, 102])
+    expect(rest["reason"], dict(kind="regionLimit", side=None, span=None))
+    # The cycle lies outside the query but must still leave the whole domain unknown.
+    cycle = compare("jump", "cycle", 3)
+    cell, = cycle["cells"]
+    expect(cell["reason"], dict(kind="unsupported", side=None, span=None))
+    diag, = cycle["diagnostics"]
+    expect((diag["side"], diag["code"], diag["span"]), ("right", "chain", span(10)))
+    print("PASS user chains, jump/goto returns, swapped witnesses, pending steps and static cycle")
 
 
 def check_subnets(commands, folder):
@@ -665,6 +743,7 @@ def main():
         commands.append(build(SimpleNamespace(target="wasm", release=args.release)))
     check_reports(commands)
     with tempfile.TemporaryDirectory() as folder:
+        check_user_chains(commands, Path(folder))
         check_subnets(commands, Path(folder))
         check_inserted_ports(commands, Path(folder))
         check_full_domain(commands, Path(folder))

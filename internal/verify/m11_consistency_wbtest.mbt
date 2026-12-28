@@ -603,17 +603,11 @@ test "M11.5 S2 S3 an original trace does not authorize a partial conversion" {
     is UnsupportedPolicies(issues) else {
     fail("no evaluable pair")
   }
-  assert_eq(issues.length(), 3)
-  for
-    (i, side, code, span) in [
-      (0, Left, "state", (3, 1, 2)),
-      (1, Right, "chain", (3, 1, 4)),
-      (2, Right, "action", (4, 1, 2)),
-    ] {
-    assert_eq(issues[i].side, side)
-    assert_eq(issues[i].code, code)
-    assert_eq(issues[i].span, Some(m11_span(span)))
-  }
+  // A supported call on the right does not excuse a state test on the left.
+  assert_eq(issues.length(), 1)
+  assert_eq(issues[0].side, Left)
+  assert_eq(issues[0].code, "state")
+  assert_eq(issues[0].span, Some(m11_span((3, 1, 2))))
 }
 
 ///|

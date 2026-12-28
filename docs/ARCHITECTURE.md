@@ -49,7 +49,7 @@ flowchart TD
 | 共享输入安全 | `internal/terminal` | 行数/行宽/孤立 CR/NUL/控制字符与符号名校验 |
 | 双版对比 | [`internal/compare`](../internal/compare/compare.mbt) | 选表保留原序号，追踪不重排来源列表。比较同一包的裁决、路径与 `firstDifference` |
 | 策略验证 | [单表分区](../internal/verify/partition.mbt)与[范围验证](../internal/verify/range.mbt) | 按各链可能到达的范围选取切点，保留未查区域。追踪仍使用完整原表 |
-| 双策略范围比较 | [准入](../internal/verify/iptables_adapter.mbt)、[逐格追踪](../internal/verify/comparison_regions.mbt)、[判定](../internal/verify/comparison.mbt) | [`compare-range`](m12.md) 在支持的 IPv4 TCP INPUT 子集上合并两侧切点，按最终动作判定。用户链仍为整域未知 |
+| 双策略范围比较 | [准入](../internal/verify/iptables_adapter.mbt)、[逐格追踪](../internal/verify/comparison_regions.mbt)、[判定](../internal/verify/comparison.mbt) | [`compare-range`](m12.md) 在支持的 IPv4 TCP INPUT 子集上合并两侧切点，按最终动作判定。[无环用户链](m14.md)按可达范围切分，使用[独立的执行栈](../internal/verify/comparison_chains.mbt)逐步复核多链证据 |
 | 入站路径 | `internal/path` | 目标证据、两表执行、路由核对与路径 JSON |
 
 ## 关键不变式
@@ -62,7 +62,7 @@ flowchart TD
 6. **入站路径证据充分才改写**：`trace-path` 只在单目标 DNAT 证据充分时改写，并把路由绑定到改写后的目的地址；NAT 与 filter 两阶段共享 `maxSteps`；模型外的表通过 `ignoredTables` 暴露，遇到缺分隔等不确定输入会在对应行前停止。
 7. **输入与报告有硬边界**：CLI 规则 4 MiB / 20,000 行 / 单行正文 10,238 UTF-8 字节（首行计入可选 BOM，行尾 LF/CRLF 不计；源位置 `column`/`length` 按 Unicode 码点计）；工作台 256 KiB / 2,000 行；拒绝 NUL、孤立 CR、无效 UTF-8；报告 16 MiB、步数 50,000 等由入口和查询约束。退出码优先级为 `2`（输入/解析）→ `4`（`verify` 确定违反）→ `3`（未裁决/未知）→ `1`（`--fail-on`）→ `0`。
 8. **根包接口稳定**：`v0.1.0` 的公开导入路径和接口保持兼容，CI 对 `pkg.generated.mbti` 做逐字节基线比较；新功能优先放在 `internal/` 或 CLI，同包内按文件拆分共享私有实现。
-9. **筛选切点保留原始执行顺序**　[M11](m11.md#双侧判定与预算) 的每侧规则都必须通过预检。域外规则不产生切点，覆盖全域的终结规则只截断本侧后续切点。执行仍使用完整原表，跳过的规则照常计步。只有两侧都获得确定动作时才返回成对追踪。
+9. **筛选切点保留原始执行顺序**　[M11](m11.md#双侧判定与预算) 的每侧规则都必须通过预检。域外规则不产生切点，平面策略中覆盖全域的终结规则只截断本侧后续切点。多链策略要保留跳转后仍可继续执行的规则。执行仍使用完整原表，跳过的规则照常计步。只有两侧都获得确定动作时才返回成对追踪。
 
 ## 阅读顺序
 
