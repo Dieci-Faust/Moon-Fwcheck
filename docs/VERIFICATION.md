@@ -1,6 +1,6 @@
 # 验证与审计总览
 
-> 一页速览。原始记录及保存位置见下表，统计口径和适用边界见表格与备注；本版为 [`v0.3.0`](release.md)。M8c 基线 `518ee12` 已通过三平台和 Pages，最新 `main` 状态见 [Actions](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/workflows/stable_check.yml?query=branch%3Amain)。覆盖率与外部基线行对应 2026-12-26 的 `c33e4ce` 及其后的提交；其余行除特别注明外对应 `518ee12` 及其后的文档提交。再次修改代码后需重新测量。
+> 一页速览。原始记录及保存位置见下表，统计口径和适用边界见表格与备注；本版为 [`v0.3.0`](release.md)。M8c 基线 `518ee12` 已通过三平台和 Pages，最新 `main` 状态见 [Actions](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/workflows/stable_check.yml?query=branch%3Amain)。自动测试和覆盖率对应 M11.4，外部基线对应 2026-12-26 的 `c33e4ce`。其余行除特别注明外对应 `518ee12` 及其后的文档提交。再次修改代码后需重新测量。
 >
 > 相关材料：[架构与关键不变式](ARCHITECTURE.md) · [技术贡献与攻关](CONTRIBUTIONS.md) · [README](../README.md) · [English README](../README.en.md)
 
@@ -11,9 +11,9 @@
 | [M10.2 回环试评](m10-pilot.md) | 在 `21974c6` 上，120 个主样本和 120 个配对查询均与两轮内核裁决及终止行一致；仓库内重跑的两轮原始记录逐项复现 240 个终止行 | 合成双栈 INPUT，限本次 WSL2 环境。探针、两轮原始计数表与环境摘要已入库，可离线从计数表重算 | [配置与查询](../benchmarks/m10/pilot.json)、[观测摘要](../benchmarks/m10/observations.json)、[探针](../benchmarks/m10/probe/probe.py)、[复核](../benchmarks/m10/probe/verify_probe.py) |
 | [外部基线](baseline.md) | 4 份示例、13 个查询的裁决、outcome kind 与终止行与真实内核 13/13 一致（10 ACCEPT / 3 DROP）；7/7 示例文件被 `iptables-restore --test`（v6 用 `ip6tables-restore --test`）与 `analyze` 同时接受；外部基线 §4 另记录 Batfish 0.36.0 抽测（11 个 IPv4 查询按动作 8 一致、按裁决+停止行 7/11；ai-order 第 6 行 multiport 未建模，dual-stack.v6 不可比）与 iptables-translate/nft 定位实测 | 无特权 WSL2 用户和网络命名空间；仅覆盖回环可达的 `filter/INPUT` 示例，`ufw.v4`、双网桥与入站路径只查接受性；§4 不是功能或性能基准 | [清单](../benchmarks/baseline/manifest.json)、[内核记录](../benchmarks/baseline/kernel.json)、[检查脚本](../benchmarks/baseline/check_baseline.py)、[工具对照](baseline.md) |
 | [M10.1 离线演练](m10.md) | 初筛排除 9 个已见家族的 12 份文件。三次 CLI 调用逐项核对 9 个结果，可比实测为 0，正确率未计算 | `v0.3.0` 有 9 项独立脚本测试，加入历史摘要及 M10.2 后共 15 项。另查结果错位与索引顺序。尚未封存留出集 | [已见清单](../benchmarks/m10/seen.json)、[复现](../scripts/check_m10.py) |
-| 自动测试 · M9 | `moon test` **405 项**通过。Windows 同轮 Wasm GC 357、JS 368、Native 394 项 | 默认 Wasm 计数。调试与发布版均在 Windows、macOS、Linux CI 执行。M10.1 独立脚本测试单独运行 | [开发日志](development-log.md)、[CI 工作流](../.github/workflows/stable_check.yml) |
+| 自动测试 · M11.4 | Windows 调试与发布各通过 Wasm 421、Wasm GC 373、JS 384、Native 410 项 | M11 含四项原引擎基线和十二项双侧预检、单包求值测试。M10.1 独立脚本测试单独运行 | [语义规范](m11.md)、[基线测试](../internal/verify/m11_baseline_wbtest.mbt)、[适配器测试](../internal/verify/m11_adapter_wbtest.mbt)、[CI 工作流](../.github/workflows/stable_check.yml) |
 | M9 接入验收 | Windows 调试与发布各通过 Wasm 405、Wasm GC 357、JS 368、Native 394 项。私有接入仓库用固定 RC3 构建，手动阻断合成回归，重放反例并复验修复 | 2026-12-24 共新增 7 项命令行测试。Windows RC1 与 WSL RC2、RC3 通过 10 组接入回归、27 项报告及退出码负例、2 项构建负例 | [验收记录](m9.md#托管验收记录)、[外审处置](m9-review.md)、[回放](../cmd/main/m9_wbtest.mbt)、[边界](../cmd/main/m9_bounds_wbtest.mbt)、[进程对照](../scripts/check_m9.py) |
-| 代码覆盖率 | **5,600 / 5,873 = 95.35%** | Wasm 默认测试，2026-12-26 在仓库外干净副本（`c33e4ce`）测得；Linux CI 每次由 [`scripts/check_coverage.py`](../scripts/check_coverage.py) 重测并要求不低于 95.0%；只统计 MoonBit，外部 Python、Node 和浏览器检查不计入 | [覆盖率脚本](../scripts/check_coverage.py)、[2026-12-26 覆盖率记录](development-log.md) |
+| 代码覆盖率 | **5,759 / 6,042 = 95.32%** | Wasm 默认测试，2026-12-28 在 M11.4 仓外副本测得。Linux CI 每次由 [`scripts/check_coverage.py`](../scripts/check_coverage.py) 重测并要求不低于 95.0%。只统计 MoonBit，外部 Python、Node 和浏览器检查不计入 | [覆盖率脚本](../scripts/check_coverage.py)、[M11.4 验收记录](development-log.md) |
 | 变异锁定 | M7 **136/136**（MoonBit 126 + Web 10）；M8b 14 项定向 + 44 项额外；M8c **18/18** | 每项只改一处，必须由指定断言检出；编译失败、超时或其他失败不算检出，变异前后各跑正常对照 | [ADR 001](adr-001-architecture-split.md#变异测试)、[M8b 复测](m8b-retest.md)、[M8c 验收](m8c.md#m8c4-独立验收) |
 | 性能 | Native 库内 `sport-mix` 5,000 条：815.125 → 20.604 ms（**约 40×**）；`fixed-src` 约 19× | M6 → `399d389` 同机三版本；预热 3 轮、计时 9 轮，报告逐字节一致。**只代表该受测分布**，部分分布会退化 | [M7 审查](../benchmarks/m7/review.md#三版本复测)、[原始数据](../benchmarks/m7/measurements/review/native.json) |
 | 内核源码核对 | 对照 **Linux 6.8** `ip_tables.c`/`x_tables.h`、iptables 1.8.7 源码与 1.8.10 离线翻译 | M7 校正 `-i +`/`-o +` 空前缀和取反语义，当时只核对源码与离线翻译。M10.2 回环试评未覆盖空前缀 | [M7 跨厂商复核](../benchmarks/m7/review.md#跨厂商复核与修复)、[M9 计划](m9.md) |
@@ -56,5 +56,5 @@ python3 scripts/test_release_provenance.py
 
 [check_m8a.py](../scripts/check_m8a.py)（compare）、[check_m8b.py](../scripts/check_m8b.py)（verify）、[check_m8c.py](../scripts/check_m8c.py)（trace-path）和 [check_web.py](../scripts/check_web.py)（JS 桥）共同读取[词法回归表](../examples/tokenization-cases.json)，用两种换行分别核对裁决、停止原因和行列。当前脚本在原 11 组双版请求上增加 7 组 LF 与 CRLF 对照，共 36 份 JSON 和 SARIF 报告。入站路径增加 7 份 CRLF 报告，共 92 份。
 
-- 覆盖率：`python3 scripts/check_coverage.py`（先 `moon coverage clean`，再 `moon test --enable-coverage` 要求测试汇总存在且全部通过（当前 405 项），最后 `moon coverage report -- -f full_summary` 读取刚采集的数据、不重跑测试，并要求 ≥95.0%；Linux CI 每次运行，本地请在全新检出或仓库外干净副本运行）。
+- 覆盖率：`python3 scripts/check_coverage.py`（先 `moon coverage clean`，再 `moon test --enable-coverage` 要求测试汇总存在且全部通过（当前 421 项），最后 `moon coverage report -- -f full_summary` 读取刚采集的数据、不重跑测试，并要求 ≥95.0%；Linux CI 每次运行，本地请在全新检出或仓库外干净副本运行）。
 - 完整清单（浏览器 Playwright、历史基线、Python 交叉验证与可选内核试验）：[README · 复现测试与交叉验证](../README.md#复现测试与交叉验证) 与 [M9 规划](m9.md)。

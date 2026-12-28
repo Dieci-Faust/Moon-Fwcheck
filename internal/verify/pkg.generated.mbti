@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "Dieci-Faust/moon_fwcheck/internal/verify"
 
 import {
@@ -16,6 +16,8 @@ pub fn parse_ranges(String, Bool, max_ranges~ : Int32) -> Array[RangeRequirement
 
 pub fn parse_requirements(String, Bool, max_packets~ : Int32) -> Array[Requirement] raise VerifyError
 
+pub fn prepare_comparison(Bytes, Bytes, left_uri~ : String, right_uri~ : String, src~ : String, dst~ : String, sport~ : (Int32, Int32), dport~ : (Int32, Int32), max_regions~ : Int32, max_total_steps~ : Int32, max_steps? : Int32) -> ComparisonPreparation raise VerifyError
+
 pub fn verify(@moon_fwcheck.PolicyFile, Array[Requirement], table_index? : Int32?, max_total_steps? : Int32) -> Array[Check] raise VerifyError
 
 // Errors
@@ -32,10 +34,67 @@ pub struct Check {
   status : Status
 }
 
+pub enum ComparisonPreparation {
+  Ready(PreparedComparison)
+  InvalidPolicies(ReadOnlyArray[PolicyDiagnostic])
+  UnsupportedPolicies(ReadOnlyArray[PolicyDiagnostic])
+}
+
 #derive(Eq, @debug.Debug)
 pub(all) enum Expectation {
   Exact(@moon_fwcheck.TraceVerdict)
   NoAccept
+}
+
+pub struct InputDecision {
+  origin : PolicyOrigin
+  packet : @moon_fwcheck.Packet
+  steps : Int32
+  outcome : @moon_fwcheck.TraceOutcome
+  stop_span : @moon_fwcheck.SourceSpan
+  rule_index : Int32?
+}
+
+pub struct PolicyDiagnostic {
+  side : PolicySide
+  source_uri : String
+  table_index : Int32?
+  span : @moon_fwcheck.SourceSpan?
+  code : String
+  message : String
+}
+
+pub struct PolicyOrigin {
+  side : PolicySide
+  source_uri : String
+  table_index : Int32
+  table : String
+  table_span : @moon_fwcheck.SourceSpan
+  chain : String
+  chain_span : @moon_fwcheck.SourceSpan
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum PolicySide {
+  Left
+  Right
+}
+
+pub struct PreparedComparison {
+  left : PreparedInput
+  right : PreparedInput
+  region : Region
+  max_regions : Int32
+  max_total_steps : Int32
+  max_steps : Int32
+}
+pub fn PreparedComparison::evaluate_packet(Self, PolicySide, @moon_fwcheck.Packet) -> InputDecision raise VerifyError
+
+pub struct PreparedInput {
+  origin : PolicyOrigin
+  text : String
+  original : @compare.Selection
+  // private fields
 }
 
 #derive(Eq, @debug.Debug)

@@ -4,7 +4,7 @@
 
 [使用与安装](README.md) · [开发交接](agent.md) · [生态与外部参考](docs/ecosystem.md) · [开放的 Issue](https://github.com/Dieci-Faust/Moon-Fwcheck/issues?q=is%3Aissue%20is%3Aopen)
 
-[M8b #15](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/15) 的[四项验收](#m8b-开发进度)均已完成。[M8c #16](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/16) 聚焦入站首包的多表追踪，[四项技术验收](#m8c--给多表追踪单独的入口)均已通过。下表月份仅作规划参考。
+[M8b #15](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/15) 的[四项验收](#m8b-开发进度)均已完成。[M8c #16](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/16) 聚焦入站首包的多表追踪，[四项技术验收](#m8c--给多表追踪单独的入口)均已通过。当前主线为 [M11 #17](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/17)。
 
 | 顺序 | 发展方向 | 何时推进 |
 |---|---|---|
@@ -12,11 +12,23 @@
 | 历史版 | [`v0.2.0` 兼容与验包](#v020-发布验收) | 从同一提交构建附件和 Mooncakes 模块，复核根包接口、体积、独立调用方与 CLI |
 | 已验收 | [M8c 入站首包追踪](#m8c--给多表追踪单独的入口) | 用 `v0.3.0` 的 CLI 回放[本机与转发路径](docs/m8c.md#两条手写预期)。[`518ee12` 的三平台和 Pages](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/51349564777)均已通过 |
 | 正式版 | [`v0.3.0` 发布与验收](#v030-发布验收) | 同一提交构建 GitHub 四件附件和 Mooncakes 模块，独立下载、安装并回放 |
-| 下一阶段候选 | [`moon-nftcheck`](docs/ecosystem.md#moon-nftcheck) | 以 2027 年 1 月为候选窗口，待可复用的稳定包通过独立安装验收后再启动 |
-| 后续可选 | [`moon-netpol`](docs/ecosystem.md#moon-netpol) | 候选窗口为 2027 年 2 月。先复盘首个配套项目的独立价值与维护成本，再决定是否立项 |
 | 主仓进展 | [M9 集成与 M10 评测](#集成与独立验证) | M9 无特权 CI 已完成托管验收，覆盖候选规则阻断、反例回放和修复。M10.1 已演练样本初筛和统计，M10.2 已完成合成回环内核对照。独立来源留出集尚未封存 |
+| 进行中 | [M11 双策略比较的语义基础](docs/m11.md) | 已完成 4/6。内部表示和双侧适配器已能对域内单包求值。下一步核对转换前后证据 |
 
-主仓保留唯一的浏览器工作台。两个候选配套项目各自提供 MoonBit 库、轻量 CLI 和独立测试，只通过已发布的公共接口复用主仓，不互相依赖。具体立项条件与外部实现的适用范围见[生态边界](docs/ecosystem.md#依赖与职责)。
+主仓保留唯一的浏览器工作台。配套项目通过已发布的公共接口复用主仓。见[生态边界](docs/ecosystem.md#依赖与职责)和[配套仓进度](agent.md#季度赛与配套项目)。
+
+## M11 · 双策略范围比较的语义基础
+
+先回答限定 IPv4 TCP 流量在两份 `filter/INPUT` 策略下的最终裁决能否逐包复验。[六包对照](docs/m11.md#六包基线)覆盖裁决变化、仅路径变化和相同三种情形。现有命令和根包接口保持不变。
+
+- [x] M11.1　核对解析、追踪、双版比较和范围分区的[复用边界](docs/m11.md#m111-架构与复用审查)，选用 `internal/verify` 包内实现。
+- [x] M11.2　明确[输入和裁决规范](docs/m11.md#m112-输入与裁决规范)、预算优先级及手写预期。用 `moon test internal/verify/m11_baseline_wbtest.mbt` 复测现有行为。
+- [x] M11.3　用 MoonBit 定义[内部有序规则](internal/verify/ordered_input.mbt)、显式默认动作和来源位置，逐侧对单包求值。
+- [x] M11.4　实现两侧独立的 [iptables 适配](internal/verify/iptables_adapter.mbt)，完整检查输入与未支持条件。用 `moon test internal/verify/m11_adapter_wbtest.mbt` 复测。
+- [ ] M11.5　按[验收表](docs/m11.md#后续验收表)逐包验证转换前后的动作、停止原因、位置和步数。
+- [ ] M11.6　交叉复审并复测既有入口、兼容性、独立安装和覆盖率，集成时核对三平台和 Pages。
+
+M12 拟实现共同分区与双侧判定，M13 拟用独立小域穷举验证。现阶段没有范围等价命令。
 
 ## 已经交付了什么
 
