@@ -203,19 +203,6 @@ fn utf8_byte_length(s : String) -> Int64 {
 }
 
 ///|
-fn escape_cli_controls(text : String) -> String {
-  let clean = StringBuilder::StringBuilder()
-  for c in text {
-    if @terminal.is_control(c) {
-      clean.write_string("\\u{\{c.to_int().to_string(radix=16)}}")
-    } else {
-      clean.write_char(c)
-    }
-  }
-  clean.to_string()
-}
-
-///|
 fn parse_policy(
   rules : String,
   ipv6 : Bool,
@@ -535,7 +522,7 @@ async fn write_output(writer : &@io.TextWriter, text : String) -> Unit {
 fn cli_message(error : CliError) -> String {
   match error {
     Usage(text) => text.strip_suffix("\n").unwrap_or(text[:]).to_owned()
-    Invalid(message) => escape_cli_controls(message)
+    Invalid(message) => @terminal.escape_controls(message)
   }
 }
 
@@ -548,7 +535,7 @@ async fn main {
     }
     err => {
       eprintln(
-        "moon-fwcheck: I/O failure: \{escape_cli_controls(err.to_string())}",
+        "moon-fwcheck: I/O failure: \{@terminal.escape_controls(err.to_string())}",
       )
       2
     }

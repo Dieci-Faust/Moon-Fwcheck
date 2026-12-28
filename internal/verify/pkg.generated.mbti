@@ -79,6 +79,7 @@ pub struct ComparisonReport {
   steps_used : Int32
   cells : ReadOnlyArray[ComparisonCell]
   verdict : ComparisonVerdict
+  // private fields
 }
 
 #derive(Eq, @debug.Debug)

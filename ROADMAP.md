@@ -4,7 +4,7 @@
 
 [使用与安装](README.md) · [开发交接](agent.md) · [生态与外部参考](docs/ecosystem.md) · [开放的 Issue](https://github.com/Dieci-Faust/Moon-Fwcheck/issues?q=is%3Aissue%20is%3Aopen)
 
-[M8b #15](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/15) 的[四项验收](#m8b-开发进度)均已完成。[M8c #16](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/16) 聚焦入站首包的多表追踪，[四项技术验收](#m8c--给多表追踪单独的入口)均已通过。[M11 #17](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/17) 已完成逐格比较。[M12.1–3](docs/m12.md) 已在源码接入 `compare-range`，可复核首个差异包。下一步是 M12.4 交叉复审。
+[M8b #15](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/15) 的[四项验收](#m8b-开发进度)均已完成。[M8c #16](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/16) 聚焦入站首包的多表追踪，[四项技术验收](#m8c--给多表追踪单独的入口)均已通过。[M11 #17](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/17) 已完成逐格比较。[M12.1–3](docs/m12.md) 已在源码接入 `compare-range`，可复核首个差异包。[M12.4 外审整改](docs/VERIFICATION.md#m124-外审整改)已完成本地复验。下一步是 M13.1 独立小域样本。
 
 | 顺序 | 发展方向 | 何时推进 |
 |---|---|---|
@@ -14,7 +14,7 @@
 | 正式版 | [`v0.3.0` 发布与验收](#v030-发布验收) | 同一提交构建 GitHub 四件附件和 Mooncakes 模块，独立下载、安装并回放 |
 | 主仓进展 | [M9 集成与 M10 评测](#集成与独立验证) | M9 无特权 CI 已完成托管验收，覆盖候选规则阻断、反例回放和修复。M10.1 已演练样本初筛和统计，M10.2 已完成合成回环内核对照。独立留出集的封存与评测由保管方另行确认 |
 | 已实现 | [M11 双策略比较的语义基础](#m116-外审整改与验收) | 三项 P1 与两项 P2 均已完成。已复验逐格追踪、输入诊断、11 项变异与安装兼容性 |
-| 进行中 | [M12 整域判定与 M13 独立验证](#m12-与-m13) | 源码命令行已支持指定范围的双侧比较，回归测试已复核反例。待交叉复审，再用小域穷举独立验证 |
+| 进行中 | [M12 整域判定与 M13 独立验证](#m12-与-m13) | 源码命令行已支持指定范围的双侧比较，回归测试已复核反例。已完成本地交叉复审，待用小域穷举独立验证 |
 
 主仓保留唯一的浏览器工作台。配套项目通过已发布的公共接口复用主仓。见[生态边界](docs/ecosystem.md#依赖与职责)和[配套仓进度](agent.md#季度赛与配套项目)。
 
@@ -51,7 +51,7 @@ P1 基线 [`1ea1f55`](https://github.com/Dieci-Faust/Moon-Fwcheck/commit/1ea1f55
 - [x] **M12.1　归纳三态。** [MoonBit 内部入口](internal/verify/comparison.mbt)单独报告输入错误，遇到未支持条件则将整域记为未知。预检通过后按[判定表](docs/m12.md#如何读取结果)归纳逐格证据。发现动作差异时保留首个差异包及全部未知区域。只有覆盖完整且每格两侧最终动作相同才判等价。见[本地复验与评审](docs/VERIFICATION.md#m121-本地复验)。
 - [x] **M12.2　验证结论与反例。** [D1–D3 判定测试](internal/verify/m12_comparison_wbtest.mbt)从两份原始字节重新解析，用[回放测试](internal/verify/m12_replay_wbtest.mbt)核对首个差异包的双侧动作、停止位置、完整步骤和步数。已复查 20/21 步分界、提前发现差异后的未查范围、A/C 四格等价、端口 65535 及最高 IPv4 地址。见[回放范围与限制](docs/m12.md#m122-首个差异包回放)。
 - [x] **M12.3　接入命令行和 JSON。** [`compare-range`](docs/m12.md#m123-命令行与-json) 读取[一个范围对象](examples/compare/range.json)，报告规范化范围、双方来源、预算与实耗、各格追踪或未知原因。首个已证实的差异优先。[本地复验](docs/VERIFICATION.md#m123-本地复验)已核对 Native 与 Wasm、报告超限和断管，复测旧命令及根包接口。
-- [ ] **M12.4　交叉复审。** 针对误报等价、两侧同时未知、预算恰好耗尽和反例无法回放的情况做负例测试。建议在此时请外部评审复核判定条件，并将确认的问题转为回归用例。
+- [x] **M12.4　交叉复审。** [内部复审](docs/VERIFICATION.md#m124-本地复验)未发现正常 CLI 输入误判等价。已补[专项回归](internal/verify/m12_review_wbtest.mbt)，覆盖离散端口切点、双方未知、末步耗尽和损坏的追踪。已按原单包预算[回放差异包](docs/m12.md#回放报告中的差异包)。[外审整改](docs/VERIFICATION.md#m124-外审整改)已补齐源、目的子网切点回归，控制字符可见转义与报告检查。
 
 #### M13　独立核对每个包
 

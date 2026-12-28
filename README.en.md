@@ -123,7 +123,7 @@ moon run cmd/main -- compare-range examples/ai-order.v4 examples/compare/after.v
 
 This example covers `203.0.113.0/24` on source port 42000 to `198.51.100.20` on destination ports 22–443. Expect exit **4**. With `firstDifference` equal to `0`, inspect `cells[0]` to see SSH accepted at line 6 on the left and dropped by the default policy at line 3 on the right. Use the original file on both sides to get exit **0**.
 
-Equivalence requires full coverage and matching final actions in every region. If no difference is proven and unsupported rules or budget limits leave gaps, the command exits **3**. See the [input, budgets and report format](docs/m12.md#m123-命令行与-json).
+Equivalence requires full coverage and matching final actions in every region. If no difference is proven and unsupported rules or budget limits leave gaps, the command exits **3**. To [replay the difference](docs/m12.md#回放报告中的差异包), keep the original files in left/right order and pass `budget.maxSteps` as `--max-steps` to both `trace` runs. For exit **2**, check stderr and only use a complete diagnostics object from stdout. See the [range request and report format](docs/m12.md#m123-命令行与-json) and [syntax limits](docs/m11.md#名称与分词).
 
 ### Verify concrete packets and bounded ranges
 
@@ -315,7 +315,7 @@ For shadowing and redundancy, `FW001` and `FW002` use the full index. For confli
 
 ## Reproducing tests and cross-validation
 
-Run from the repository root. Historical comparisons need the baseline commits locally, so a full clone is recommended. Measure coverage with [`python3 scripts/check_coverage.py`](scripts/check_coverage.py) (run by Linux CI on every CI run; locally use a fresh checkout or a clean copy outside other build directories). The [shared lexer cases](examples/tokenization-cases.json) cover LF and CRLF in the CLI and browser bridge. The current checks compare 36 packet comparison reports, 19 range comparison reports and 92 inbound-path reports across Native and Wasm.
+Run from the repository root. Historical comparisons need the baseline commits locally, so a full clone is recommended. Measure coverage with [`python3 scripts/check_coverage.py`](scripts/check_coverage.py) (run by Linux CI on every CI run; locally use a fresh checkout or a clean copy outside other build directories). The [shared lexer cases](examples/tokenization-cases.json) cover LF and CRLF in the CLI and browser bridge. The current checks compare 36 packet comparison reports, 33 range comparison reports and 92 inbound-path reports across Native and Wasm.
 
 ```sh
 moon check --target all --deny-warn
@@ -379,7 +379,7 @@ python3 benchmarks/m7/check_web_mutations.py
 | [M9 · CI verified](docs/m9.md#托管验收记录) | A separate repository hosted the demonstration, blocked a regression, retained a replayable counterexample and passed the fix. Run [`python3 scripts/check_m9.py`](scripts/check_m9.py) locally. The three optional kernel trials remain untested |
 | [M10.2 · Dual-stack loopback pilot](docs/m10-pilot.md) | Model and kernel verdicts agreed on 120 primary and 120 paired queries from 10 synthetic families in isolated WSL2 namespaces. The probe and both raw rounds are committed under `benchmarks/m10/probe/`, and the [external baseline](docs/baseline.md) matched the kernel on 13 example queries (13/13) plus parse acceptance on 7 files (7/7). Run [`python3 scripts/check_m10.py`](scripts/check_m10.py) and [`python3 benchmarks/baseline/check_baseline.py`](benchmarks/baseline/check_baseline.py) in a full clone for offline replay. These results cover known examples. The independent holdout stays with its custodian outside the repository |
 | [M11 · Policy comparison foundations](docs/m11.md) · [#17](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/17) | For a subset of IPv4 TCP `filter/INPUT` rules, the internal module checks [names and token boundaries](docs/m11.md#名称与分词) in both policies, partitions the range and traces each allocated cell within budget. [Validation](docs/VERIFICATION.md#m116-复验) includes an independent packet model and 11 mutation tests |
-| [M12.1–3 · Range verdicts and replay](docs/m12.md) | [`compare-range`](#compare-final-verdicts-over-a-range) reports the first proven action difference, equivalence over the requested range or an unknown result. It preserves reasons for unresolved regions. [Local checks](docs/VERIFICATION.md#m123-本地复验) cover witness replay, shared budgets and output failures |
+| [M12.1–4 · Range verdicts and replay](docs/m12.md) | [`compare-range`](#compare-final-verdicts-over-a-range) reports the first proven action difference, equivalence over the requested range or an unknown result. It preserves reasons for unresolved regions. [Review fixes and tests](docs/VERIFICATION.md#m124-外审整改) cover differences inside a subnet, shared budgets and replay evidence |
 
 **Further reading**　The [learning notes (Chinese)](docs/security-learning-notes.md) show why four passing packet checks can still miss an SSH regression. See the [roadmap](ROADMAP.md) and [ecosystem notes](docs/ecosystem.md) for project scope and dependencies.
 

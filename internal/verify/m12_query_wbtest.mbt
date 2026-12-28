@@ -89,3 +89,9 @@ test "M12.3 distinguish a typo in each budget from a valid zero limit" {
     assert_eq(error, "\{name} must be in \{bounds}")
   }
 }
+
+///|
+test "M12.4 numeric tokens supplied by a caller must contain digits" {
+  assert_false(@compare.is_decimal(Json::number(0.0, repr="")))
+  assert_true(@compare.is_decimal(Json::number(0.0, repr="0")))
+}

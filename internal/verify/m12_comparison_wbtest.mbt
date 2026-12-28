@@ -315,6 +315,100 @@ test "M12 request and input errors never become an unknown verdict" {
 }
 
 ///|
+test "M12.4 package-local queries are checked before either policy" {
+  let q = comparison_query(
+    "192.0.2.10",
+    "198.51.100.20",
+    (42000, 42000),
+    (22, 22),
+    1,
+    2,
+    1,
+  )
+  let v6 = @lib.IpRange::parse_cidr("::/0").unwrap()
+  let valid = @utf8.encode(empty_input)
+  let unsupported = @utf8.encode(m11_text("-A INPUT -j REJECT"))
+  for
+    bad in [
+      { ..q, max_regions: 257, },
+      { ..q, max_total_steps: 50001, },
+      { ..q, max_steps: 0, },
+      { ..q, max_steps: 100001, },
+      { ..q, region: { ..q.region, src: v6, }, },
+      { ..q, region: { ..q.region, dst: v6, }, },
+    ] {
+    for input in [valid, unsupported, b"\xff"] {
+      let rejected = try {
+        ignore(bad.compare_bytes(input, valid, left_uri="a", right_uri="b"))
+        false
+      } catch {
+        Invalid(_) => true
+      }
+      assert_true(rejected)
+    }
+  }
+}
+
+///|
+test "M12.4 unknown cells must charge only the sides that ran" {
+  let report = m12_compare(empty_input, empty_input, regions=0)
+  let c = report.cells[0]
+  let end = @lib.SourceSpan::new(2, 1, 6)
+  for
+    (evidence, left_steps, right_steps) in [
+      (ComparisonEvidence::RegionLimit, 0, 1),
+      (Unsupported(ReadOnlyArray::from_array([])), 1, 0),
+      (StepLimit(Left, end), -1, 0),
+      (StepLimit(Left, end), 0, 0),
+      (StepLimit(Left, end), 1, 1),
+      (StepLimit(Left, end), 4, 0),
+      (StepLimit(Right, end), 0, 1),
+      (StepLimit(Right, end), 1, 0),
+      (StepLimit(Right, end), 1, 3),
+      (StepBudget(Left, None), 1, 0),
+      (StepBudget(Left, Some(end)), 0, 0),
+      (StepBudget(Right, None), 0, 0),
+      (StepBudget(Right, None), 1, 1),
+      (StepBudget(Right, Some(end)), 1, -1),
+      (StepBudget(Right, Some(end)), 1, 0),
+    ] {
+    let bad = { ..c, evidence, left_steps, right_steps, }
+    let rejected = try {
+      ignore(summarize_comparison(report.region, [bad], max_total_steps=3))
+      false
+    } catch {
+      Invalid(_) => true
+    }
+    assert_true(rejected)
+  }
+}
+
+///|
+test "M12.4 even a skipped step must belong to INPUT" {
+  let skip = "-A INPUT -p tcp --dport 22 -j DROP"
+  let report = m12_compare(m11_text(skip), empty_input)
+  let cell = report.cells[0]
+  guard cell.evidence is Both(l, _) else { fail("missing defaults") }
+  let other = m11_text(skip.replace(old="INPUT", new="FORWARD"))
+  let forward = @lib.trace_packet(
+    m11_policy(other),
+    l.packet,
+    "filter",
+    "FORWARD",
+  )
+  assert_eq(forward.steps[0].event, l.steps[0].event)
+  assert_eq(forward.steps[0].span, l.steps[0].span)
+  l.steps[0] = forward.steps[0]
+  let rejected = try {
+    ignore(summarize_comparison(report.region, [cell]))
+    false
+  } catch {
+    Invalid(_) => true
+  }
+  assert_true(rejected)
+}
+
+///|
 test "M12 rejects inconsistent complete evidence before reporting equivalence" {
   let report = m12_compare(empty_input, empty_input)
   let cell = report.cells[0]

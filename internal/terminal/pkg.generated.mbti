@@ -1,10 +1,12 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "Dieci-Faust/moon_fwcheck/internal/terminal"
 
 // Values
 pub fn check_input(Bytes, max_lines~ : Int32) -> InputIssue?
 
 pub fn check_name(String) -> NameIssue?
+
+pub fn escape_controls(String) -> String
 
 pub fn is_control(Char) -> Bool
 

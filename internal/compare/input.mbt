@@ -87,6 +87,7 @@ pub fn parse_query(value : Json, ipv6 : Bool) -> Query raise CompareError {
 /// The decoder must retain original numeric tokens (preserve_number_repr).
 pub fn is_decimal(value : Json) -> Bool {
   value is Number(_, repr=Some(raw)) &&
+  !raw.is_empty() &&
   raw.iter().all(c => '0' <= c && c <= '9')
 }
 

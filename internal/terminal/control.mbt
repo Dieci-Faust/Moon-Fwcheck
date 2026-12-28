@@ -41,3 +41,20 @@ pub fn is_control(c : Char) -> Bool {
   (n >= 0xE0100 && n <= 0xE01EF) ||
   (n & 0xFFFF) >= 0xFFFE
 }
+
+///|
+/// Use visible escapes that remain text after a JSON round trip.
+pub fn escape_controls(text : String) -> String {
+  if !text.any(is_control) {
+    return text
+  }
+  let clean = StringBuilder::StringBuilder()
+  for c in text {
+    if is_control(c) {
+      clean.write_string("\\u{\{c.to_int().to_string(radix=16)}}")
+    } else {
+      clean.write_char(c)
+    }
+  }
+  clean.to_string()
+}

@@ -3,14 +3,19 @@
 import argparse
 import json
 import os
+import re
 import signal
 import subprocess
 import tempfile
+from copy import deepcopy
+from ipaddress import IPv4Address, IPv4Network
+from math import prod
 from pathlib import Path
 from types import SimpleNamespace
+from urllib.parse import quote
 
-from check_m8b import REPORT_LIMIT, invalid_constant, replay, unique_object
-from check_m8b_ranges import expect
+from check_m8b import REPORT_LIMIT, invalid_constant, replay, run, unique_object
+from check_m8b_ranges import expect, require_trace
 from cli_runner import ROOT, build
 
 
@@ -18,9 +23,236 @@ LEFT, RIGHT, RANGE = "examples/ai-order.v4", "examples/compare/after.v4", "examp
 QUERY = dict(src="203.0.113.9/24", dst="198.51.100.20", proto="tcp", sport=42000, dport=[22, 443])
 DOMAIN = dict(src=["203.0.113.0", "203.0.113.255"], dst=[QUERY["dst"]] * 2, sport=[42000] * 2, dport=[22, 443])
 LIMITS = dict(maxSteps=10000, maxRegions=256, maxTotalSteps=50000)
+UNSUPPORTED = {"table", "chain", "interface", "state", "unmodeled", "negation", "protocol", "action"}
+NO_TABLE = {"size", "encoding", "input", "missingFilter"}
+INVALID = NO_TABLE | {"incomplete", "nameTooLong", "invalidName", "missingSeparator", "implicitFilter",
+                      "missingInput", "missingDefault", "selection"} | {f"PARSE00{i}" for i in range(1, 7)}
+CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f\u061c\u200e\u200f\u2028-\u202e\u2066-\u2069]")
+SKIPPED = ({"kind": "skipped", "action": {"kind": "accept"}}, {"kind": "skipped", "action": {"kind": "drop"}})
 
 
-def invoke(commands, args, code, data=b"", *, cwd=ROOT, error=False):
+def fields(obj, keys, path):
+    if not isinstance(obj, dict) or obj.keys() != keys:
+        raise ValueError(f"{path}: expected fields {sorted(keys)}")
+
+
+def check_span(span, path):
+    fields(span, {"line", "column", "length"}, path)
+    if any(type(n) is not int or n < 1 for n in span.values()):
+        raise ValueError(f"{path}: expected positive integer coordinates")
+
+
+def check_diagnostics(items, uris, *, invalid):
+    if not isinstance(items, list) or not items:
+        raise ValueError("missing diagnostics")
+    right_seen = False
+    for i, d in enumerate(items):
+        path = f"diagnostics[{i}]"
+        fields(d, {"side", "sourceUri", "tableIndex", "span", "code", "message"}, path)
+        side, code, index = d["side"], d["code"], d["tableIndex"]
+        if side not in ("left", "right") or (right_seen and side == "left"):
+            raise ValueError(f"{path}: invalid side or order")
+        right_seen = side == "right"
+        if not isinstance(d["sourceUri"], str) or not d["sourceUri"]:
+            raise ValueError(f"{path}: missing policy URI")
+        if uris is not None:
+            expect(d["sourceUri"], uris[0 if side == "left" else 1], path)
+        if not isinstance(code, str) or code not in (INVALID if invalid else UNSUPPORTED):
+            raise ValueError(f"{path}: unexpected diagnostic code")
+        if not isinstance(d["message"], str) or not d["message"] or CONTROL.search(d["message"]):
+            raise ValueError(f"{path}: invalid diagnostic message")
+        # Parse errors may occur before a table has been identified.
+        if code in NO_TABLE or (code.startswith("PARSE") and index is None):
+            expect(index, None, path)
+        elif type(index) is not int or index < 0:
+            raise ValueError(f"{path}: invalid table index")
+        if code in NO_TABLE or code == "missingInput":
+            expect(d["span"], None, path)
+        else:
+            check_span(d["span"], path)
+
+
+def bounds(region):
+    fields(region, {"src", "dst", "sport", "dport"}, "region")
+    result = []
+    for key in ("src", "dst", "sport", "dport"):
+        if not isinstance(region[key], list) or len(region[key]) != 2:
+            raise ValueError(f"expected two {key} endpoints")
+        start, end = region[key]
+        if key in ("src", "dst"):
+            lo, hi = int(IPv4Address(start)), int(IPv4Address(end))
+            expect([start, end], [str(IPv4Address(lo)), str(IPv4Address(hi))])
+        else:
+            lo, hi = start, end
+            if type(lo) is not int or type(hi) is not int:
+                raise ValueError(f"expected integer {key} endpoints")
+        if lo > hi:
+            raise ValueError(f"reversed {key} endpoints")
+        result.append((lo, hi))
+    return result
+
+
+def check_trace(cell, index, side, packet):
+    path = f"cells[{index}].{side}"
+    trace = require_trace(cell[side], path)
+    fields(trace, {"table", "entryChain", "packet", "outcome", "stopChain", "stopSpan", "steps"}, path)
+    expect(trace["packet"], packet)
+    expect(cell[side + "Steps"], len(trace["steps"]), f"cells[{index}].{side}Steps")
+    expect(bool(trace["steps"]), True)
+    for j, step in enumerate(trace["steps"]):
+        at = f"{path}.steps[{j}]"
+        fields(step, {"chain", "span", "event"}, at)
+        expect(step["chain"], "INPUT", at)
+        check_span(step["span"], at)
+        if j + 1 < len(trace["steps"]) and step["event"] not in SKIPPED:
+            raise ValueError(f"{at}: expected a skipped rule")
+    last = trace["steps"][-1]
+    expect((trace["table"], trace["entryChain"], trace["stopChain"]), ("filter", "INPUT", "INPUT"))
+    expect(trace["stopSpan"], last["span"])
+    fields(trace["outcome"], {"kind", "message", "verdict"}, path + ".outcome")
+    action = trace["outcome"]["verdict"]
+    expect(action in ("ACCEPT", "DROP"), True)
+    if trace["outcome"]["kind"] == "ruleVerdict":
+        expect(trace["outcome"]["message"], action)
+        expect(last["event"], dict(kind="matched", action=dict(kind=action.lower())))
+    else:
+        expect(trace["outcome"]["kind"], "defaultPolicy")
+        expect(trace["outcome"]["message"], "default policy " + action)
+        expect(last["event"], dict(kind="endOfChain"))
+    return action
+
+
+def check_stop(cell, remaining, limit, path):
+    """A stopped side consumes all its allowance. Only an unstarted side has no span."""
+    reason = cell["reason"]
+    left, right = cell["leftSteps"], cell["rightSteps"]
+    if reason["side"] == "left":
+        expect(right, 0, path)
+        used = left
+    else:
+        expect(reason["side"], "right", path)
+        if not 0 < left <= remaining:
+            raise ValueError(f"{path}: right cannot start before a completed left trace")
+        remaining -= left
+        used = right
+    expect(reason["kind"], "stepBudget" if remaining < limit else "stepLimit", path)
+    expect(used, min(remaining, limit), path)
+    if used:
+        check_span(reason["span"], path)
+    else:
+        expect(reason["span"], None, path)
+
+
+def check_evidence(report, query, code, *, uris=None):
+    """Check the cover by volume and disjointness, without expanding the packet domain."""
+    if code == 2:
+        fields(report, {"diagnostics"}, "input error")
+        check_diagnostics(report["diagnostics"], uris, invalid=True)
+        return None
+    fields(report, {"model", "leftUri", "rightUri", "region", "budget", "cells",
+                    "verdict", "firstDifference", "diagnostics"}, "report")
+    sources = report["leftUri"], report["rightUri"]
+    if uris is not None:
+        expect(sources, uris)
+    if not all(isinstance(uri, str) and uri for uri in sources):
+        raise ValueError("missing policy URI")
+    expect(report["model"], dict(family="ipv4", proto="tcp", table="filter", chain="INPUT"))
+    domain = {}
+    for key in ("src", "dst"):
+        network = IPv4Network(query[key], strict=False)
+        domain[key] = [str(network.network_address), str(network.broadcast_address)]
+    for key in ("sport", "dport"):
+        domain[key] = query[key] if isinstance(query[key], list) else [query[key]] * 2
+    expect(report["region"], domain)
+    outer = bounds(domain)
+    limits = {key: query.get(key, value) for key, value in LIMITS.items()}
+    max_regions = limits["maxRegions"]
+    # At most one suffix rectangle per axis. With zero slots the whole domain remains.
+    max_cells = max_regions + 4 if max_regions else 1
+    if not isinstance(report["cells"], list) or not 1 <= len(report["cells"]) <= max_cells:
+        raise ValueError("invalid number of comparison cells")
+    boxes = []
+    spent = assigned = 0
+    first = None
+    unknown = False
+    unsupported = False
+    for i, cell in enumerate(report["cells"]):
+        path = f"cells[{i}]"
+        fields(cell, {"region", "leftSteps", "rightSteps", "left", "right", "reason"}, path)
+        box = bounds(cell["region"])
+        if any(a < lo or b > hi for (a, b), (lo, hi) in zip(box, outer, strict=True)):
+            raise ValueError(f"cell {i} outside request")
+        if any(all(a <= d and c <= b for (a, b), (c, d) in zip(box, prev, strict=True)) for prev in boxes):
+            raise ValueError(f"cell {i} overlaps an earlier cell")
+        if boxes and box <= boxes[-1]:
+            raise ValueError(f"cell {i} out of order")
+        boxes.append(box)
+        remaining = limits["maxTotalSteps"] - spent
+        for side in ("left", "right"):
+            steps = cell[side + "Steps"]
+            if type(steps) is not int or not 0 <= steps <= limits["maxSteps"]:
+                raise ValueError(f"cell {i} invalid {side} step count")
+            spent += steps
+        if spent > limits["maxTotalSteps"]:
+            raise ValueError(f"{path}: shared budget exceeded")
+        if cell["reason"] is not None:
+            unknown = True
+            expect((cell["left"], cell["right"]), (None, None))
+            reason = cell["reason"]
+            fields(reason, {"kind", "side", "span"}, path + ".reason")
+            if reason["kind"] in ("regionLimit", "unsupported"):
+                expect((cell["leftSteps"], cell["rightSteps"]), (0, 0))
+                expect((reason["side"], reason["span"]), (None, None))
+                if reason["kind"] == "unsupported":
+                    expect(len(report["cells"]), 1)
+                    unsupported = True
+                else:
+                    expect(assigned, max_regions, path)
+            else:
+                check_stop(cell, remaining, limits["maxSteps"], path)
+                assigned += 1
+            continue
+        assigned += 1
+        src, dst, sport, dport = (cell["region"][k][0] for k in ("src", "dst", "sport", "dport"))
+        packet = dict(sourceIp=src, destinationIp=dst, sourcePort=sport, destinationPort=dport,
+                      protocol="tcp", inIface=None, outIface=None)
+        left = check_trace(cell, i, "left", packet)
+        right = check_trace(cell, i, "right", packet)
+        if first is None and left != right:
+            first = i
+
+    def volume(box):
+        return prod(b - a + 1 for a, b in box)
+
+    expect(sum(map(volume, boxes)), volume(outer))
+    if unsupported:
+        check_diagnostics(report["diagnostics"], sources, invalid=False)
+    else:
+        expect(report["diagnostics"], [])
+    expect(report["budget"], limits | dict(stepsUsed=spent, regionsUsed=assigned))
+    expect(assigned <= max_regions, True)
+    expect(report["firstDifference"], first)
+    expected = (3, "UNKNOWN") if unknown else (0, "EQUIVALENT")
+    if first is not None:
+        expected = (4, "DIFFERENT")
+    expect((code, report["verdict"]), expected)
+    return first
+
+
+def source_uri(name):
+    if name == "-":
+        return "stdin.iptables"
+    path = str(name)
+    if os.name == "nt":
+        path = path.replace("\\", "/")
+        if path.startswith("//"):
+            return "file:" + quote(path)
+        if path[1:3] == ":/":
+            return "file:///" + path[:2] + quote(path[2:])
+    return ("file://" if path.startswith("//") else "") + quote(path)
+
+
+def invoke(commands, args, code, data=b"", *, cwd=ROOT, error=False, size=None):
     first = None
     for command in commands:
         proc = subprocess.run([*command, "compare-range", *args], cwd=cwd, input=data,
@@ -33,10 +265,45 @@ def invoke(commands, args, code, data=b"", *, cwd=ROOT, error=False):
         first = proc.stdout
     if error:
         return proc.stderr
+    if size is not None:
+        expect(len(first), size, "stdout bytes including LF")
     if (len(first) > REPORT_LIMIT or not first.startswith(b"{") or not first.endswith(b"}\n")
             or b"\r" in first or b"\n" in first[:-1]):
         raise ValueError(f"{args}: expected one compact JSON report with a final LF within 16 MiB")
-    return json.loads(first.decode("utf-8"), object_pairs_hook=unique_object, parse_constant=invalid_constant)
+    report = json.loads(first.decode("utf-8"), object_pairs_hook=unique_object, parse_constant=invalid_constant)
+
+    def original(name):
+        return data if name == "-" else (cwd / name).read_bytes()
+
+    names = args[1:] if args[0] == "--" else args
+    query = None if code == 2 else json.loads(original(names[2]))
+    index = check_evidence(report, query, code, uris=tuple(map(source_uri, names[:2])))
+    if index is not None:
+        cell = report["cells"][index]
+        request = {key: cell["region"][key][0] for key in ("src", "dst", "sport", "dport")}
+        request.update(proto="tcp", maxSteps=report["budget"]["maxSteps"])
+        # Equal source URIs need not mean equal bytes (stdin and a file named stdin.iptables).
+        for side, name in zip(("left", "right"), names[:2], strict=True):
+            rules = original(name)
+            for command in commands:
+                replay(command, rules, "ipv4", request, cell[side], 0)
+    return report
+
+
+def reject_changes(report, query, code, changes):
+    """Each change replaces one value in an otherwise accepted report."""
+    check_evidence(report, query, code)
+    for *path, key, value in changes:
+        bad = deepcopy(report)
+        target = bad
+        for part in path:
+            target = target[part]
+        target[key] = value
+        try:
+            check_evidence(bad, query, code)
+        except ValueError:
+            continue
+        raise ValueError(f"accepted corrupted field {[*path, key]}")
 
 
 def check_reports(commands):
@@ -44,18 +311,15 @@ def check_reports(commands):
     full = invoke(commands, [LEFT, RIGHT, RANGE], 4)
     expect(set(full), {"model", "leftUri", "rightUri", "region", "budget", "cells",
                        "verdict", "firstDifference", "diagnostics"})
-    expect(full["model"], dict(family="ipv4", proto="tcp", table="filter", chain="INPUT"))
     expect((full["leftUri"], full["rightUri"], full["region"]), (LEFT, RIGHT, DOMAIN))
     expect((full["verdict"], full["firstDifference"], full["diagnostics"]), ("DIFFERENT", 0, []))
     expect(full["budget"], LIMITS | dict(stepsUsed=15, regionsUsed=3))
     expect([c["region"] for c in full["cells"]], [DOMAIN | dict(dport=p) for p in ([22, 22], [23, 442], [443, 443])])
     first = full["cells"][0]
     expect((first["leftSteps"], first["rightSteps"], first["reason"]), (1, 4, None))
-    for side, path, verdict, line in [("left", LEFT, "ACCEPT", 6), ("right", RIGHT, "DROP", 3)]:
+    for side, verdict, line in [("left", "ACCEPT", 6), ("right", "DROP", 3)]:
         trace = first[side]
         expect((trace["outcome"]["verdict"], trace["stopSpan"]["line"]), (verdict, line))
-        for command in commands:
-            replay(command, (ROOT / path).read_bytes(), "ipv4", QUERY | dict(src=DOMAIN["src"][0], dport=22), trace, 0)
 
     for side, path, inputs in [("left", LEFT, ["-", RIGHT, RANGE]), ("right", RIGHT, [LEFT, "-", RANGE])]:
         report = invoke(commands, inputs, 4, (ROOT / path).read_bytes())
@@ -70,40 +334,173 @@ def check_reports(commands):
         expect((cell["left"], cell["right"], cell["reason"]), (original["left"], original["left"], None))
 
     # Adding port 21 puts the same witness at index 1, with the two sides reversed.
-    other = invoke(commands, [RIGHT, LEFT, "-"], 4, json.dumps(QUERY | dict(dport=[21, 443])).encode())
+    wider = QUERY | dict(dport=[21, 443])
+    other = invoke(commands, [RIGHT, LEFT, "-"], 4, json.dumps(wider).encode())
     expect((other["firstDifference"], other["budget"]["stepsUsed"]), (1, 23))
+    # Port 21 skips all three rules on both sides before the chain default.
+    skipped = [dict(chain="INPUT", span=dict(line=line, column=1, length=2),
+                    event=dict(kind="skipped", action=dict(kind=action)))
+               for line, action in [(6, "accept"), (7, "drop"), (8, "accept")]]
+    default = dict(chain="INPUT", span=dict(line=3, column=1, length=6), event=dict(kind="endOfChain"))
+    expect(other["cells"][0]["region"], DOMAIN | dict(dport=[21, 21]))
+    for side in ("left", "right"):
+        expect(other["cells"][0][side]["steps"], [*skipped, default])
+        expect(other["cells"][0][side]["outcome"]["verdict"], "DROP")
     expect(other["cells"][1], first | dict(left=first["right"], right=first["left"], leftSteps=4, rightSteps=1))
+    reject_changes(other, wider, 4, [
+        ("cells", 0, "left", "steps", 0, "event", "kind", "matched"),
+        ("cells", 0, "left", "steps", 0, "chain", "OTHER"),
+        ("cells", 1, "right", "stopSpan", "line", 1),
+        ("diagnostics", [{"code": "action"}]),
+        ("extra", 1),
+        ("cells", 0, "extra", 1),
+    ])
+    reject_changes(same, QUERY, 0, [
+        ("cells", 1, "right", "steps", 0, "event", "kind", "matched"),
+    ])
 
     # The middle cell is decisive even when neither neighbour has a complete trace.
     mixed = QUERY | dict(maxSteps=2, dport=[6378, 6380])
     for a, b in [(LEFT, RIGHT), (RIGHT, LEFT)]:
         report = invoke(commands, [a, b, "-"], 4, json.dumps(mixed).encode())
+        expect((report["leftUri"], report["rightUri"], report["diagnostics"]), (a, b, []))
         expect((report["verdict"], report["firstDifference"], report["budget"]["stepsUsed"]), ("DIFFERENT", 1, 7))
         before, witness, after = report["cells"]
-        expect((before["reason"]["kind"], witness["reason"], after["reason"]["kind"]), ("stepLimit", None, "stepLimit"))
-        for command in commands:
-            for side, path in [("left", a), ("right", b)]:
-                replay(command, (ROOT / path).read_bytes(), "ipv4",
-                       mixed | dict(src=DOMAIN["src"][0], dport=6379), witness[side], 0)
+        stop = dict(kind="stepLimit", side="left", span=dict(line=8, column=1, length=2))
+        for cell, port in [(before, 6378), (after, 6380)]:
+            expect(cell, dict(region=DOMAIN | dict(dport=[port, port]), leftSteps=2, rightSteps=0,
+                              left=None, right=None, reason=stop))
+        expect(witness["region"], DOMAIN | dict(dport=[6379, 6379]))
+        reject_changes(report, mixed, 4, [
+            ("cells", 1, "region", "dport", [6378, 6378]),
+            ("budget", "maxSteps", 1),
+            ("cells", 1, "leftSteps", 0),
+            ("cells", 1, "rightSteps", 0),
+            ("firstDifference", 0),
+            ("cells", 0, "reason", "side", "right"),
+            ("cells", 2, "rightSteps", 1),
+        ])
 
     # The initial difference needs the right-side chain default after three skips.
-    for change, code, used, assigned, index, reason, side, span in [
-        (dict(maxTotalSteps=4), 3, 4, 3, 0, "stepBudget", "right", (3, 6)),
-        (dict(maxTotalSteps=5), 4, 5, 3, 1, "stepBudget", "left", None),
-        (dict(maxSteps=1), 3, 5, 3, 0, "stepLimit", "right", (7, 2)),
-        (dict(maxRegions=1), 4, 5, 1, 1, "regionLimit", None, None),
-        (dict(maxRegions=0, maxTotalSteps=0), 3, 0, 0, 0, "regionLimit", None, None),
+    def stopped(lo, hi, kind, side=None, left=0, right=0, span=None):
+        return dict(region=DOMAIN | dict(dport=[lo, hi]), leftSteps=left, rightSteps=right,
+                    left=None, right=None, reason=dict(kind=kind, side=side, span=span))
+
+    exhausted = [stopped(lo, hi, "stepBudget", "left") for lo, hi in [(23, 442), (443, 443)]]
+    pos = dict(line=3, column=1, length=6)
+    line7 = dict(line=7, column=1, length=2)
+    for change, code, used, assigned, expected in [
+        (dict(maxTotalSteps=4), 3, 4, 3, [stopped(22, 22, "stepBudget", "right", 1, 3, pos), *exhausted]),
+        (dict(maxTotalSteps=4, maxSteps=3), 3, 4, 3, [stopped(22, 22, "stepLimit", "right", 1, 3, pos), *exhausted]),
+        (dict(maxTotalSteps=5), 4, 5, 3, [first, *exhausted]),
+        (dict(maxSteps=1), 3, 5, 3, [stopped(22, 22, "stepLimit", "right", 1, 1, line7),
+                                    stopped(23, 442, "stepLimit", "left", 1, 0, line7), full["cells"][2]]),
+        (dict(maxRegions=1), 4, 5, 1, [first, stopped(23, 443, "regionLimit")]),
+        (dict(maxRegions=0, maxTotalSteps=0), 3, 0, 0, [stopped(22, 443, "regionLimit")]),
     ]:
         report = invoke(commands, [LEFT, RIGHT, "-"], code, json.dumps(QUERY | change).encode())
         expect(report["budget"], LIMITS | change | dict(stepsUsed=used, regionsUsed=assigned))
         expect((report["verdict"], report["firstDifference"]), ("DIFFERENT", 0) if code == 4 else ("UNKNOWN", None))
-        cell = report["cells"][index]
-        pos = dict(line=span[0], column=1, length=span[1]) if span else None
-        expect(cell["reason"], dict(kind=reason, side=side, span=pos))
-        expect((cell["left"], cell["right"]), (None, None))
-        if code == 4:
-            expect(report["cells"][0], first)
+        expect(report["cells"], expected)
+        cell = report["cells"][0]
+        if used == 4:
+            reject_changes(report, QUERY | change, code, [
+                ("cells", 0, cell | dict(leftSteps=0, rightSteps=4)),
+                ("cells", 0, "reason", "side", "left"),
+                ("cells", 1, "reason", "side", "right"),
+                ("cells", 1, "reason", "span", pos),
+            ])
+        if assigned == 0:
+            split = [cell | dict(region=DOMAIN | dict(dport=[lo, hi]))
+                     for lo, hi in [(22, 22), (23, 23), (24, 24), (25, 25), (26, 443)]]
+            reject_changes(report, QUERY | change, code, [("cells", split)])
     print("PASS range evidence, trace replays, stdin, exact budgets and all three verdicts")
+
+
+def check_subnets(commands, folder):
+    # A subnet strictly inside the domain needs both its start and the
+    # successor of its end. A host-only split would miss the middle cell.
+    (folder / "empty.v4").write_bytes(b"*filter\n:INPUT DROP\nCOMMIT\n")
+    for axis, flag, prefix in [("src", "-s", "192.0.2."), ("dst", "-d", "198.51.100.")]:
+        rule = f"-A INPUT {flag} {prefix}64/26 -j ACCEPT"
+        (folder / "subnet.v4").write_bytes(f"*filter\n:INPUT DROP\n{rule}\nCOMMIT\n".encode())
+        query = QUERY | dict(src="192.0.2.10", dport=22) | {axis: prefix + "0/24"}
+        report = invoke(commands, ["empty.v4", "subnet.v4", "-"], 4, json.dumps(query).encode(), cwd=folder)
+        expect((report["firstDifference"], report["budget"]["stepsUsed"]), (1, 8))
+        expect([cell["region"][axis] for cell in report["cells"]],
+               [[prefix + a, prefix + b] for a, b in [("0", "63"), ("64", "127"), ("128", "255")]])
+        for i, cell in enumerate(report["cells"]):
+            expect((cell["leftSteps"], cell["rightSteps"]), (1, 1 if i == 1 else 2))
+            expect(cell["left"]["outcome"]["verdict"], "DROP")
+            expect(cell["right"]["outcome"]["verdict"], "ACCEPT" if i == 1 else "DROP")
+    print("PASS interior /26 on each IPv4 axis in a /24")
+
+
+def check_inserted_ports(commands, folder):
+    # The initial DROP is displaced by a counter-prefixed insert on a BOM/CRLF file.
+    (folder / "-ports.v4").write_bytes(
+        b"\xef\xbb\xbf*filter\r\n:INPUT DROP [0:0]\r\n-A INPUT -j DROP\r\n"
+        b"[0:0] -I INPUT 1 -p tcp -m multiport --sports 10,12 -j ACCEPT\r\nCOMMIT\r\n")
+    (folder / "all.v4").write_bytes(b"*filter\n:INPUT ACCEPT\nCOMMIT\n")
+    query = QUERY | dict(src="192.0.2.10", sport=[10, 12], dport=22)
+    (folder / "ports.json").write_bytes(json.dumps(query).encode())
+    report = invoke(commands, ["--", "-ports.v4", "all.v4", "ports.json"], 4, cwd=folder)
+    expect((report["firstDifference"], report["budget"]["stepsUsed"]), (1, 7))
+    before, middle, after = report["cells"]
+    for cell, port in [(before, 10), (middle, 11), (after, 12)]:
+        expect(cell["region"]["sport"], [port, port])
+        expect(cell["left"]["outcome"]["verdict"], "DROP" if port == 11 else "ACCEPT")
+        expect(cell["right"]["outcome"]["verdict"], "ACCEPT")
+        expect(cell["left"]["steps"][0]["span"], dict(line=4, column=7, length=2))
+    expect(middle["left"]["stopSpan"], dict(line=3, column=1, length=2))
+    print("PASS discrete source ports, BOM, CRLF, counters, insertion and leading dash")
+
+
+def check_long_replay(commands, folder):
+    left = b"*filter\n:INPUT ACCEPT\n" + b"-A INPUT -p tcp --dport 80 -j ACCEPT\n" * 10000 + b"COMMIT\n"
+    (folder / "stdin.iptables").write_bytes(b"*filter\n:INPUT DROP\nCOMMIT\n")
+    query = QUERY | dict(src="192.0.2.10", dport=65535, maxSteps=10001, maxTotalSteps=10002)
+    (folder / "long.json").write_bytes(json.dumps(query).encode())
+    report = invoke(commands, ["-", "stdin.iptables", "long.json"], 4, left, cwd=folder)
+    expect((report["leftUri"], report["rightUri"]), ("stdin.iptables", "stdin.iptables"))
+    cell, = report["cells"]
+    expect((cell["leftSteps"], cell["rightSteps"]), (10001, 1))
+    expect([cell[s]["outcome"]["verdict"] for s in ("left", "right")], ["ACCEPT", "DROP"])
+    # Omitting --max-steps stops just before the default that proved the difference.
+    for command in commands:
+        args = ["trace", "-", "--format", "json", "--family", "ipv4"]
+        args.extend(f"--{key}={query[key]}" for key in ("src", "dst", "proto", "sport", "dport"))
+        trace, = run(command, args, left, 3)["traces"]
+        expect((trace["outcome"]["kind"], len(trace["steps"])), ("stepLimit", 10000))
+    print("PASS identical URIs, 10001-step replay and default-limit negative control")
+
+
+def check_full_domain(commands, folder):
+    # Exactly one packet differs among 2**96. Each axis splits into three intervals.
+    (folder / "deny").write_bytes(b"*filter\n:INPUT DROP\nCOMMIT\n")
+    (folder / "allow-one").write_bytes(
+        b"*filter\n:INPUT DROP\n-A INPUT -s 128.0.0.0 -d 127.255.255.255 "
+        b"-p tcp --sport 1 --dport 65534 -j ACCEPT\nCOMMIT\n")
+    query = dict(src="0.0.0.0/0", dst="0.0.0.0/0", sport=[0, 65535], dport=[0, 65535], proto="tcp")
+    point = dict(src=["128.0.0.0"] * 2, dst=["127.255.255.255"] * 2, sport=[1, 1], dport=[65534, 65534])
+    # The first 40 cells cost 1+2 each. The central hit costs 1+1.
+    for total, complete in [(121, 40), (122, 41), (242, 81)]:
+        data = json.dumps(query | dict(maxTotalSteps=total)).encode()
+        report = invoke(commands, ["deny", "allow-one", "-"], 3 if total == 121 else 4, data, cwd=folder)
+        expect((report["budget"]["stepsUsed"], len(report["cells"])), (total, 81))
+        center = report["cells"][40]
+        expect(center["region"], point)
+        expect(report["firstDifference"], None if total == 121 else 40)
+        for i, cell in enumerate(report["cells"]):
+            if i < complete:
+                expect(cell["reason"], None)
+                expect(cell["left"]["outcome"]["verdict"], "DROP")
+                expect(cell["right"]["outcome"]["verdict"], "ACCEPT" if i == 40 else "DROP")
+            else:
+                side = "right" if i == 40 else "left"
+                expect(cell["reason"], dict(kind="stepBudget", side=side, span=None))
+                expect((cell["leftSteps"], cell["rightSteps"]), (1 if i == 40 else 0, 0))
+    print("PASS full IPv4 and port domain, single differing packet at steps 121/122")
 
 
 def check_default_budget(commands, folder):
@@ -137,11 +534,16 @@ def check_default_budget(commands, folder):
         for port, cell in enumerate(cells):
             expect(cell["region"]["dport"], [port, port])
             if port == 255 and reason:
-                expect((cell["reason"]["kind"], cell["left"], cell["right"]), (reason, None, None))
                 if reason == "stepBudget":
-                    expect((cell["reason"]["side"], cell["reason"]["span"]["line"]), ("right", 102))
+                    expect((cell["leftSteps"], cell["rightSteps"]), (99, 99))
+                    expect(cell["reason"], dict(kind=reason, side="right", span=dict(line=102, column=1, length=2)))
+                else:
+                    expect(cell["reason"], dict(kind=reason, side=None, span=None))
             else:
                 expect(cell["reason"], None)
+                left = 91 + port // 30 if port % 2 else 100
+                right = left + int(port % 2 == 0 or port >= 241)
+                expect((cell["leftSteps"], cell["rightSteps"]), (left, right))
                 for side in ("left", "right"):
                     expect(cell[side]["outcome"]["verdict"], "ACCEPT" if port % 2 else "DROP")
     print("PASS 256 regions at 50000 steps, one step short and one region short")
@@ -157,8 +559,13 @@ def check_errors(commands, folder):
     expect(report["budget"], LIMITS | dict(stepsUsed=0, regionsUsed=0))
     expect(report["cells"], [dict(region=DOMAIN, leftSteps=0, rightSteps=0, left=None, right=None,
                                   reason=dict(kind="unsupported", side=None, span=None))])
-    expect([(d["side"], d["sourceUri"], d["tableIndex"], d["code"]) for d in report["diagnostics"]],
-           [(s, "a%20b", 0, "action") for s in ("left", "right")])
+    expect([(d["side"], d["sourceUri"], d["tableIndex"], d["code"], d["span"]) for d in report["diagnostics"]],
+           [(s, "a%20b", 0, "action", dict(line=3, column=1, length=2)) for s in ("left", "right")])
+    reject_changes(report, QUERY, 3, [
+        ("diagnostics", 0, {k: v for k, v in report["diagnostics"][0].items() if k != "message"}),
+        ("diagnostics", 1, "span", None),
+        ("diagnostics", []),
+    ])
     (folder / "bad").write_bytes(b"\xff")
     (folder / "over").write_bytes(b"x" * (4 * 1024 * 1024 + 1))
     for other, extra in [("a b", []), ("over", [("right", "size")])]:
@@ -175,6 +582,58 @@ def check_errors(commands, folder):
         msg = invoke([command], ["missing-left", "missing-right", "-"], 2, b"[]", error=True, cwd=folder)
         expect(b"range object" in msg, True)
     print("PASS input diagnostics, unsupported rules, invalid requests and I/O errors")
+
+
+def check_messages(commands, folder):
+    (folder / "ok").write_bytes(b"*filter\n:INPUT DROP\nCOMMIT\n")
+    for text, code, visible, line, column, length in [
+        ("*bad\u202etable\nCOMMIT\n", "PARSE002", r"bad\u{202e}table", 1, 1, 10),
+        ("*filter\n:INPUT DROP\n-A INPUT -s bad\u2028addr -j ACCEPT\nCOMMIT\n",
+         "PARSE005", r"bad\u{2028}addr", 3, 13, 8),
+        ("*filter\n:INPUT DROP\n-A INPUT -p tcp --dport \u009b31m22 -j ACCEPT\nCOMMIT\n",
+         "PARSE006", r"\u{9b}31m22", 3, 25, 6),
+        ("*filter\n:INPUT DROP\n-A INPUT !-s 192.0.2.10 -j DROP\nCOMMIT\n",
+         "missingSeparator", "expected whitespace", 3, 10, 1),
+    ]:
+        (folder / "bad").write_bytes(text.encode())
+        report = invoke(commands, ["ok", "bad", "-"], 2, json.dumps(QUERY).encode(), cwd=folder)
+        item, = report["diagnostics"]
+        expect((item["side"], item["tableIndex"], item["code"], item["span"]),
+               ("right", 0, code, dict(line=line, column=column, length=length)))
+        expect(visible in item["message"], True)
+    print("PASS visible parser diagnostics with original spans and joined negation")
+
+
+def check_report_limit(commands, folder):
+    # Adjust invalid token widths without changing the number of digits in
+    # span.length. The two escaped URIs keep both policies well under 4 MiB.
+    names = ["#" * 146 + suffix for suffix in "ab"]
+    args = [*names, "-"]
+    data = json.dumps(QUERY).encode()
+    count = 9600
+
+    def write_inputs(extra):
+        width, rest = divmod(extra, 2 * count)
+        if not 0 <= width < 899:
+            raise ValueError("cannot tune diagnostic length within a three-digit span")
+        prefix = b"-A INPUT -p tcp --dport " + b"x" * (100 + width)
+        for i, name in enumerate(names):
+            longer = max(0, min(count, rest - i * count))
+            rules = (prefix + b"x -j ACCEPT\n") * longer + (prefix + b" -j ACCEPT\n") * (count - longer)
+            (folder / name).write_bytes(b"*filter\n:INPUT DROP\n" + rules + b"COMMIT\n")
+
+    write_inputs(0)
+    sample = invoke(commands, args, 2, data, cwd=folder)
+    gap = REPORT_LIMIT - len(json.dumps(sample, separators=(",", ":")).encode()) - 1
+    del sample
+    write_inputs(gap)
+    exact = invoke(commands, args, 2, data, cwd=folder, size=REPORT_LIMIT)
+    expect(len(exact["diagnostics"]), 2 * count)
+    write_inputs(gap + 1)
+    for command in commands:
+        detail = invoke([command], args, 2, data, cwd=folder, error=True)
+        expect(b"comparison report too large" in detail, True)
+    print("PASS policy errors at exactly 16 MiB including LF, one byte over has empty stdout")
 
 
 def check_output(commands, folder):
@@ -206,8 +665,14 @@ def main():
         commands.append(build(SimpleNamespace(target="wasm", release=args.release)))
     check_reports(commands)
     with tempfile.TemporaryDirectory() as folder:
+        check_subnets(commands, Path(folder))
+        check_inserted_ports(commands, Path(folder))
+        check_full_domain(commands, Path(folder))
+        check_long_replay(commands, Path(folder))
         check_default_budget(commands, Path(folder))
         check_errors(commands, Path(folder))
+        check_messages(commands, Path(folder))
+        check_report_limit(commands, Path(folder))
         check_output(commands, Path(folder))
     print("PASS compare-range", "Native vs Wasm stdout bytes and exit codes" if len(commands) == 2 else "Wasm")
 

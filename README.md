@@ -123,7 +123,7 @@ moon run cmd/main -- compare-range examples/ai-order.v4 examples/compare/after.v
 
 示例覆盖源网段 `203.0.113.0/24`、源端口 42000 到 `198.51.100.20` 的目的端口 22–443。预期退出 **4**。`firstDifference` 为 `0`，查看 `cells[0]` 可见 SSH 在左侧第 6 行放行，在右侧按第 3 行默认策略丢弃。将两侧都换成原规则，范围内等价，退出 **0**。
 
-只有完整覆盖且每个分区动作一致才判等价。若没有证实差异，仍有未支持条件或预算不足的区域，则退出 **3**。见[输入格式、预算与报告](docs/m12.md#m123-命令行与-json)。
+只有完整覆盖且每个分区动作一致才判等价。若没有证实差异，仍有未支持条件或预算不足的区域，则退出 **3**。[回放差异包](docs/m12.md#回放报告中的差异包)时，按左右顺序保留原规则，给两次 `trace` 都传入报告中的 `budget.maxSteps`。如退出 **2**，按[错误报告说明](docs/m12.md#读取报告)区分策略诊断和文件或输出错误。见[范围输入](docs/m12.md#提交一个范围)和[语法边界](docs/m11.md#名称与分词)。
 
 ### 验证具体包和有限范围
 
@@ -315,7 +315,7 @@ let report = @moon_fwcheck.render_report(
 
 ## 复现测试与交叉验证
 
-在仓库根目录运行。历史对照需要本地已有基线提交，建议完整克隆。覆盖率用 [`python3 scripts/check_coverage.py`](scripts/check_coverage.py) 重测（Linux CI 每次执行；本地请在全新检出或仓库外的干净副本中运行）。[共享词法用例](examples/tokenization-cases.json)覆盖 CLI 和工作台桥的 LF、CRLF 输入。当前脚本在 Native 和 Wasm 间核对 36 份双版回放报告、19 份范围比较报告及 92 份入站路径报告。
+在仓库根目录运行。历史对照需要本地已有基线提交，建议完整克隆。覆盖率用 [`python3 scripts/check_coverage.py`](scripts/check_coverage.py) 重测（Linux CI 每次执行；本地请在全新检出或仓库外的干净副本中运行）。[共享词法用例](examples/tokenization-cases.json)覆盖 CLI 和工作台桥的 LF、CRLF 输入。当前脚本在 Native 和 Wasm 间核对 36 份双版回放报告、33 份范围比较报告及 92 份入站路径报告。
 
 ```sh
 moon check --target all --deny-warn
@@ -379,7 +379,7 @@ python3 benchmarks/m7/check_web_mutations.py
 | [M9 · CI 主线已验收](docs/m9.md#托管验收记录) | 独立接入仓库已验证教学报告、候选规则阻断、失败反例回放和修复后通过。可运行 [`python3 scripts/check_m9.py`](scripts/check_m9.py) 复测。三例可选内核试验尚未执行 |
 | [M10.2 · 双栈回环试评](docs/m10-pilot.md) | 在隔离的 WSL2 环境下，10 个合成家族的 120 个主样本查询和 120 个配对查询均与内核裁决一致。探针与两轮原始记录已入库（`benchmarks/m10/probe/`），[外部基线](docs/baseline.md)用真实内核核对 13 个示例查询（13/13 一致）和 7 份文件的接受性（7/7 一致）。完整克隆中运行 [`python3 scripts/check_m10.py`](scripts/check_m10.py) 与 [`python3 benchmarks/baseline/check_baseline.py`](benchmarks/baseline/check_baseline.py) 离线复跑。外部独立留出集由保管方在仓外管理，以上结果仅涉及已见样例 |
 | [M11 · 双策略比较基础](docs/m11.md) · [#17](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/17) | 在限定的 IPv4 TCP `filter/INPUT` 子集内，内部模块检查两份规则的[名称与分词](docs/m11.md#名称与分词)，共同分区并逐格追踪。[验收](docs/VERIFICATION.md#m116-复验)包含独立逐包对照和 11 项变异回归 |
-| [M12.1–3 · 范围判定与回放](docs/m12.md) | 源码中的 [`compare-range`](#比较指定范围内的最终裁决) 报告首个已证实的动作差异、范围内等价或未知。报告保留未判定区域的原因。[本地复验](docs/VERIFICATION.md#m123-本地复验)覆盖差异包回放、双侧预算和输出失败 |
+| [M12.1–4 · 范围判定与回放](docs/m12.md) | 源码中的 [`compare-range`](#比较指定范围内的最终裁决) 报告首个已证实的动作差异、范围内等价或未知。报告保留未判定区域的原因。[外审整改与复验](docs/VERIFICATION.md#m124-外审整改)覆盖子网内的差异、双侧预算和回放证据 |
 
 **继续阅读**　[学习笔记](docs/security-learning-notes.md)用一个 SSH 反例解释为什么四个包都通过，范围验证仍会失败。主仓进度与配套项目分工见[路线图](ROADMAP.md)和[生态边界](docs/ecosystem.md)。
 

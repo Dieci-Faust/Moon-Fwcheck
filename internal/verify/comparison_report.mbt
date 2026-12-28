@@ -79,8 +79,9 @@ fn ComparisonWriter::diagnostics(
     self.append(
       ",\"tableIndex\":\{index.stringify()},\"span\":\{comparison_span(d.span).stringify()},",
     )
+    let message = @terminal.escape_controls(d.message)
     self.append(
-      "\"code\":\{Json::string(d.code).stringify()},\"message\":\{Json::string(d.message).stringify()}}",
+      "\"code\":\{Json::string(d.code).stringify()},\"message\":\{Json::string(message).stringify()}}",
     )
   }
   self.append("]")
@@ -109,11 +110,6 @@ fn ComparisonWriter::cell(
     "\"leftSteps\":\{cell.left_steps},\"rightSteps\":\{cell.right_steps},",
   )
   if cell.evidence is Both(left, right) {
-    // TraceResult.steps remains a mutable array even in a read-only cell.
-    guard left.steps.length() == cell.left_steps &&
-      right.steps.length() == cell.right_steps else {
-      raise Invalid("inconsistent comparison trace length")
-    }
     fn write_trace(trace : @lib.TraceResult) -> Unit raise VerifyError {
       let fragment = traces.json_trace(trace) catch {
         @compare.Invalid(message) => raise Invalid(message)
@@ -135,6 +131,9 @@ fn ComparisonWriter::report(
   self : ComparisonWriter,
   report : ComparisonReport,
 ) -> Unit raise VerifyError {
+  guard report.original_steps.length() == report.cells.length() else {
+    raise Invalid("inconsistent comparison snapshot count")
+  }
   let (verdict, index) = match report.verdict {
     Different(i) => ("DIFFERENT", @json.to_json(i))
     Equivalent => ("EQUIVALENT", Json::null())
@@ -142,11 +141,23 @@ fn ComparisonWriter::report(
   }
   let mut used = 0
   let mut diagnostics = ReadOnlyArray::from_array([])
-  for cell in report.cells {
+  for i, cell in report.cells {
     match cell.evidence {
       Unsupported(items) => diagnostics = items
       RegionLimit => ()
-      Both(_, _) | StepBudget(_, _) | StepLimit(_, _) => used += 1
+      Both(left, right) => {
+        guard left.steps.length() == cell.left_steps &&
+          right.steps.length() == cell.right_steps else {
+          raise Invalid("inconsistent comparison trace length")
+        }
+        guard report.original_steps[i] is Some((l, r)) &&
+          left.steps[:] == l[:] &&
+          right.steps[:] == r[:] else {
+          raise Invalid("comparison trace changed after evaluation")
+        }
+        used += 1
+      }
+      StepBudget(_, _) | StepLimit(_, _) => used += 1
     }
   }
   let model : Json = {

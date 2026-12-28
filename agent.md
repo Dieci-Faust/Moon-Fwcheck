@@ -2,16 +2,16 @@
 
 ## 接手状态
 
-**2026-12-28 · M12.3 命令行与 JSON 已合入 `main`。** 源码提交 `7fc10a4334634e5f6fb8cab54ad94a5b79274c2e` 的 [Actions #85](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/52279216753) 三平台及 Pages 全绿，见[本地复验](docs/VERIFICATION.md#m123-本地复验)。线上演示图的打开链接可进入第 4 包，旧版第 6 行、新版第 8 行均放行。中英文首页的测试数和覆盖率统一引用验证总览。后续文档提交也按[提交验收](#月赛提交验收)独立核对，不发版。本机 Windows 使用 `moon 0.1.20261218` / `moonc v1.0.0-rc3+59b6157b9`。
+**2026-12-28 · M12.4 外审整改完成。** 已按维护者要求做提交前分工复审、多轮回归与变异，获准提交并推送 `main`。本次交付不发版。上次基线 `d1ece15d92e9cd472eac5322ae01b331971f4a8d` 的 [Actions #86](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/52280479787) 三平台和 Pages 全绿。该运行早于本次整改，本次 SHA 与运行结果按[月赛提交验收](#月赛提交验收)核实后随交付回复提供。Windows 使用 `moon 0.1.20261218` / `moonc v1.0.0-rc3+59b6157b9`。
 
-本轮起点为 M11.6 的 `6be47c2fe4200f7732b5aff27cf4f9a529868a26`，[Actions #84](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/52265728643) 三平台及 Pages 全绿，[#17](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/17) 已关闭。该运行仅覆盖 M11.6。正式版 [`v0.3.0`](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/tag/v0.3.0) 仍对应 `00229a37fce219b64696ff517eae9aab92919b41`，见 [Actions #68](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/51589664420)。
+M11.6 的 `6be47c2fe4200f7732b5aff27cf4f9a529868a26`，[Actions #84](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/52265728643) 三平台及 Pages 全绿，[#17](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/17) 已关闭。该运行仅覆盖 M11.6。正式版 [`v0.3.0`](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/tag/v0.3.0) 仍对应 `00229a37fce219b64696ff517eae9aab92919b41`，见 [Actions #68](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/51589664420)。
 
 | 接手时先确认 | 当前结论 |
 |---|---|
 | 评委验收 | 中英文首页共用[一张演示 GIF](docs/images/ssh-replay.gif)。[工作台捷径](web/README.md#评委-3-分钟验收捷径)首次加载 `#demo` 时选中管理网 SSH 第 4 包。已通过本地离线与静态子路径测试、快速切换、草稿保护、320 像素布局和 10 项网页变异检查。推送后按同一 SHA 核验三平台和 Pages，再从线上 README 点击 GIF 核对第 4 包及第 6、8 行 |
 | VS Code 扩展 | 已在 Windows 隔离安装 [Playgrounds v0.8.0](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/tag/v0.8.0) 试用包的 VSIX。盾牌打开 `moon-fwcheck-replay/replay.json`，第 4 条首次分歧为两侧第 6 行，停止位置为旧版第 6 行、新版第 8 行。更换试用包或规则示例时同步核对两份 README、链接和录屏 |
 | 停止点 | 阶段一止于 M10.1。已补充 [M10.2 双栈回环试评](docs/m10-pilot.md)、CI 实时覆盖率及[真实内核示例外部基线](docs/baseline.md)。已收紧读表与计数校验，保留原始记录。外部留出集由独立保管方在仓外管理，封存与评测状态以保管方记录为准。M9 三例内核试验尚未执行 |
-| 当前主线 | [M12.1–3](docs/m12.md) 已在源码新增 `compare-range`，可比较给定 IPv4 TCP 范围内两版规则的最终动作。旧命令、网页及根包接口不变，`v0.3.0` 不含新命令。下一项为 [M12.4 交叉复审](#m12-与-m13-接手顺序) |
+| 当前主线 | [M12](docs/m12.md) 的 `compare-range` 比较给定 IPv4 TCP 范围内两版规则的最终动作。[外审整改](docs/VERIFICATION.md#m124-外审整改)已补齐子网切分、诊断转义、证据与预算校验。旧命令、网页及根包接口不变，`v0.3.0` 不含新命令。下一项为 [M13.1 独立小域样本](ROADMAP.md#m12-与-m13) |
 | 已完成 | [M8b 策略验证 #15](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/15) 与 [M8c 入站追踪 #16](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/16) 各 4/4，均已按完成关闭。复审修正、中英文 README 和工作台双版诊断均已上线 |
 | 版本选择 | [v0.3.0](docs/release.md) 包含[分词修复](docs/m8c-review.md#分词对照)、`trace-path` 和工作台双版诊断。旧版 `v0.2.0` 对应 `876c25f772bc0362fc7ca1a6282ee8e65fef3080`。历史开发构建与旧正式版可能显示同一版本号，复现请固定完整 SHA |
 | 验收入口 | [中文 README](README.md) · [English](README.en.md) · [验证与审计总览](docs/VERIFICATION.md) · [外部基线](docs/baseline.md) · [学习笔记](docs/security-learning-notes.md) · [架构](docs/ARCHITECTURE.md) · [技术贡献](docs/CONTRIBUTIONS.md) · [最新开发日志](docs/development-log.md) |
@@ -67,9 +67,11 @@ git ls-remote origin refs/heads/main
 
 **M12.3 已接入源码命令行。** 从 [`compare-range`](docs/m12.md#m123-命令行与-json) 进入[请求解析](internal/verify/comparison_query.mbt)，校验一个对象后读取两份原始字节。`ComparisonQuery::compare_bytes` 和内部入口共用预检与归纳。[报告生成](internal/verify/comparison_report.mbt)保留全部已完成的双侧追踪、未知区域及原因。`firstDifference` 从 0 起。错误、差异、未知、等价依次退出 2、4、3、0。现有 `compare` 的动作变化仍可退出 0。默认 256 格、共享 50,000 步、每侧每包 10,000 步。
 
-**复验与已修问题。** Windows RC3 四后端调试与发布均通过，仓外 Wasm 覆盖率 6,076/6,377（95.28%）。[进程对照](scripts/check_m12.py)用临时规则测满默认限额，比较 19 份 JSON 和退出码。WSL2 RC2 已复验 Wasm，缺少系统 C 编译器，未测该环境 Native。保持 JSON 测试断言分段，避免 MSVC C1061。M8b、M8c 变异副本不复制示例目录，依赖示例文件的检查放在进程脚本。仅 [internal/verify 接口](internal/verify/pkg.generated.mbti)正文增加，根包接口与 `a91052c` 一致。
+**M12.4 外审整改。** [复现记录](docs/VERIFICATION.md#m124-外审复核)保留 Gemini 与 DeepSeek 意见的验证范围。[整改复验](docs/VERIFICATION.md#m124-外审整改)记录两轮 8/8 指定变异及进程检查。源、目的各用一个 `/24` 内部的 `/26` 单测。解析消息在报告中使用[可见转义](internal/terminal/control.mbt)，原诊断和位置不变。预算与地址族先于策略检查，渲染前拒绝步骤副本与格数不符。
 
-**下一项 M12.4。** 按[路线图](ROADMAP.md#m12-与-m13)交叉复审误判等价、两侧均未知、预算恰好耗尽及反例无法回放。将确认的问题补成回归，向维护者反馈评审结论。尚未安排外部复审。
+**M12.4 内部复审。** 三路复核未在正常输入中复现误判等价。[九项回归](internal/verify/m12_review_wbtest.mbt)覆盖子网、交叉端口范围的内部差异、左右次序、预算末步、双方未支持、追踪改写与诊断显示。归纳检查终结步骤，渲染前核对只读副本。两侧来源可能同名，[回放](docs/m12.md#回放报告中的差异包)须按左右原始字节并使用 `budget.maxSteps`。受限预算交换左右可能改变已证实差异。
+
+**复验与限制。** [Windows RC3 四后端调试与发布](docs/VERIFICATION.md#m124-外审整改)均通过，仓外 Wasm 覆盖率 6,109/6,410（95.30%）。[进程对照](scripts/check_m12.py)比较 33 份 JSON 和退出码，每端回放 30 条单侧证据。WSL2 RC2 已复验 Wasm，缺少系统 C 编译器，未测该环境 Native。保持 JSON 测试断言分段，避免 MSVC C1061。M8b、M8c 变异副本不复制示例目录，依赖示例的检查放在进程脚本。内部 `terminal` 新增转义函数，`verify` 报告多一行私有字段标记，根包与 `a91052c` 一致。
 
 M13 用独立模型逐点核对 D4，保存失败样例与复现参数。跨后端一致性和独立验证分别记录。多链、接口、取反和新协议待独立验证后评估。公共 IR 留待有第二种语义接入时评审。
 
@@ -111,7 +113,7 @@ M13 用独立模型逐点核对 D4，保存失败样例与复现参数。跨后�
 
 **发布与后续工作**　[v0.3.0 发布说明](docs/release.md)列明分词修复的行为变化和旧版本复现方式。[三例内核试验](docs/m9.md#内核试验先选三例)可选，尚未执行。只改地址的离线样例需要 `maxSteps = 3` 才能看到默认 DROP。真实内核试验需另获授权，在隔离环境中进行。M10 的独立评测见[路线图](ROADMAP.md#集成与独立验证)。[跳转回归](scripts/check_m8c.py#L248-L258)含 NAT 子链规则级 DROP，即使测试包不命中，也不能推断整份配置可加载。
 
-**开发分工**　规则分析、验证与关键回归继续放在 MoonBit。维护[门禁脚本](examples/github-actions/run_gate.py)时同步复核[退出码优先级](cmd/main/verify_wbtest.mbt#L331)和报告字段。按[开发日志](docs/development-log.md)中的原 Git 文件字节口径，M12.3 工作区的 MoonBit 约 63.60%（1,083,953 / 1,704,265），M12.2 约 63.48%（1,057,165 / 1,665,281），M12.1 约 63.31%（1,049,127 / 1,657,243），M11.6 P2 约 62.88%（1,029,940 / 1,638,056），`1ea1f55` 约 63.20%（1,022,248 / 1,617,490），M11.5 约 62.62%（997,302 / 1,592,544），`v0.3.0` 约 65.80%。该口径未计入三个独立 MoonBit `.mbtx` 脚本的 23,612 字节。后续功能提交前用同一口径比较增量。
+**开发分工**　规则分析、验证与关键回归继续放在 MoonBit。维护[门禁脚本](examples/github-actions/run_gate.py)时同步复核[退出码优先级](cmd/main/verify_wbtest.mbt#L331)和报告字段。按[开发日志](docs/development-log.md)中的原 Git 文件字节口径，M12.4 整改后的 MoonBit 约 63.13%（1,102,553 / 1,746,530），整改前约 63.49%（1,094,109 / 1,723,312），M12.3 约 63.60%（1,083,953 / 1,704,265），M12.2 约 63.48%（1,057,165 / 1,665,281），M12.1 约 63.31%（1,049,127 / 1,657,243），M11.6 P2 约 62.88%（1,029,940 / 1,638,056），`1ea1f55` 约 63.20%（1,022,248 / 1,617,490），M11.5 约 62.62%（997,302 / 1,592,544），`v0.3.0` 约 65.80%。该口径未计入三个独立 MoonBit `.mbtx` 脚本的 23,612 字节。后续功能提交前用同一口径比较增量。
 
 ## 开发原则 · 以 MoonBit 为核心
 
@@ -172,8 +174,9 @@ moon test
 
 | 范围 | 从仓库根目录执行 |
 |---|---|
-| M12 范围比较命令 | `moon test internal/verify/m12_query_wbtest.mbt`、`moon test internal/verify/m12_report_wbtest.mbt`、`moon test cmd/main/compare_range_wbtest.mbt` 分别核对 3、5、4 项。运行 `python3 scripts/check_m12.py --target native --release`，核对[双侧预算及输出失败](docs/VERIFICATION.md#m123-本地复验) |
-| M12 整域判定 | `moon test internal/verify/m12_comparison_wbtest.mbt` 核对 8 项判定与证据，`moon test internal/verify/m12_coverage_wbtest.mbt` 核对 2 项覆盖，`moon test internal/verify/m12_replay_wbtest.mbt` 核对 5 项回放。保留 20/21 步分界、未知与差异共存、缺格及重叠被拒绝、左右步数及停止位置不同的用例 |
+| M12 交叉复审 | `moon test internal/verify/m12_review_wbtest.mbt` 核对 9 项，`moon test internal/verify --filter 'M12.4*'` 核对 14 项。复跑下行进程检查，留意子网切分、121/122 步边界、同名来源、10,001 步回放和含 LF 的 16 MiB 上限。见[整改复验](docs/VERIFICATION.md#m124-外审整改) |
+| M12 范围比较命令 | `moon test internal/verify/m12_query_wbtest.mbt`、`moon test internal/verify/m12_report_wbtest.mbt`、`moon test cmd/main/compare_range_wbtest.mbt` 分别核对 4、6、4 项。运行 `python3 scripts/check_m12.py --target native --release`，核对[双侧预算及输出失败](docs/VERIFICATION.md#m123-本地复验) |
+| M12 整域判定 | `moon test internal/verify/m12_comparison_wbtest.mbt` 核对 11 项判定与证据，`moon test internal/verify/m12_coverage_wbtest.mbt` 核对 2 项覆盖，`moon test internal/verify/m12_replay_wbtest.mbt` 核对 5 项回放。保留 20/21 步分界、未知与差异共存、缺格及重叠被拒绝、左右步数及停止位置不同的用例 |
 | M11 内部策略比较 | 执行 `moon test internal/verify`，或逐个执行 `moon test internal/verify/m11_regions_wbtest.mbt`，将文件名中的 `regions` 依次换成 `baseline`、`adapter`、`consistency`、`ipv4`。核对 9、4、16、7、2 项 |
 | M11 定向变异 | `python3 scripts/test_m11_mutations.py` 复测判定器，`python3 scripts/check_m11_mutations.py` 在临时副本运行 Wasm 发布版。11 项逐一命中指定断言，前后各 9 + 2 项正常对照通过 |
 | M10 离线回归 | [`python3 scripts/check_m10.py`](scripts/check_m10.py) 拒绝浅克隆，要求 `510dd4b` 是 `HEAD` 的祖先。见[复现说明](docs/m10.md#一次复现)。核对已见家族、历史摘要、无可比证据时的空值及双栈试评回放，根目录 `moon test` 不包含脚本测试 |

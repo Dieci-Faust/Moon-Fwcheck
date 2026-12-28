@@ -20,6 +20,11 @@ pub struct ComparisonReport {
   steps_used : Int32
   cells : ReadOnlyArray[ComparisonCell]
   verdict : ComparisonVerdict
+  // The public trace API exposes mutable step arrays. Keep the admitted
+  // steps for a later render, bounded by the same shared step budget.
+  priv original_steps : ReadOnlyArray[
+    (ReadOnlyArray[@lib.TraceStep], ReadOnlyArray[@lib.TraceStep])?,
+  ]
 }
 
 ///|
@@ -53,7 +58,16 @@ pub fn ComparisonQuery::compare_bytes(
   left_uri~ : String,
   right_uri~ : String,
 ) -> Result[ComparisonReport, ReadOnlyArray[PolicyDiagnostic]] raise VerifyError {
+  // Package-local callers can construct a query without the JSON parser.
+  validate_comparison_budgets(
+    self.max_regions,
+    self.max_total_steps,
+    self.max_steps,
+  )
   let region = self.region
+  guard region.src is V4(_) && region.dst is V4(_) else {
+    raise Invalid("expected IPv4 comparison bounds")
+  }
   let preparation = self.preflight(left, right, left_uri~, right_uri~)
   let cells : Array[ComparisonCell] = match preparation {
     InvalidPolicies(ds) => return Err(ds)
@@ -61,7 +75,12 @@ pub fn ComparisonQuery::compare_bytes(
       [{ region, left_steps: 0, right_steps: 0, evidence: Unsupported(ds), }]
     Ready(pair) => pair.trace_regions()
   }
-  let (verdict, steps_used) = summarize_comparison(region, cells)
+  let (verdict, steps_used) = summarize_comparison(
+    region,
+    cells,
+    max_total_steps=self.max_total_steps,
+  )
+  let cells = ReadOnlyArray::from_array(cells)
   Ok({
     left_uri,
     right_uri,
@@ -70,8 +89,20 @@ pub fn ComparisonQuery::compare_bytes(
     max_total_steps: self.max_total_steps,
     max_steps: self.max_steps,
     steps_used,
-    cells: ReadOnlyArray::from_array(cells),
+    cells,
     verdict,
+    original_steps: cells.map(cell => {
+      match cell.evidence {
+        Both(l, r) =>
+          Some(
+            (
+              ReadOnlyArray::from_array(l.steps),
+              ReadOnlyArray::from_array(r.steps),
+            ),
+          )
+        _ => None
+      }
+    }),
   })
 }
 
@@ -83,13 +114,38 @@ fn comparison_action(
   guard trace.table == "filter" &&
     trace.entry_chain == "INPUT" &&
     trace.stop_chain == "INPUT" &&
-    trace.stop_span is Some(_) else {
+    trace.steps.last() is Some(last) &&
+    last.chain == "INPUT" &&
+    trace.stop_span == Some(last.span) else {
     raise Invalid("expected a stop in filter/INPUT")
   }
-  match trace.outcome {
-    RuleVerdict(Accept) | DefaultPolicy(Accept) => Accept
-    RuleVerdict(Drop) | DefaultPolicy(Drop) => Drop
+  for i in 0..<(trace.steps.length() - 1) {
+    let step = trace.steps[i]
+    guard step.chain == "INPUT" && step.event is Skipped(Accept | Drop) else {
+      raise Invalid("expected a skipped INPUT rule before the verdict")
+    }
+  }
+  match (trace.outcome, last.event) {
+    (RuleVerdict(Accept), Matched(Accept))
+    | (DefaultPolicy(Accept), EndOfChain) => Accept
+    (RuleVerdict(Drop), Matched(Drop)) | (DefaultPolicy(Drop), EndOfChain) =>
+      Drop
     _ => raise Invalid("nonterminal or unsupported comparison evidence")
+  }
+}
+
+///|
+// A stop on the left precludes any work on the right. A missing stop
+// position means the shared budget ran out before this side could start.
+fn ComparisonCell::valid_charges(self : ComparisonCell) -> Bool {
+  let l = self.left_steps
+  let r = self.right_steps
+  match self.evidence {
+    RegionLimit | Unsupported(_) | StepBudget(Left, None) => l == 0 && r == 0
+    StepLimit(Left, _) | StepBudget(Left, Some(_)) | StepBudget(Right, None) =>
+      l > 0 && r == 0
+    StepLimit(Right, _) | StepBudget(Right, Some(_)) | Both(_, _) =>
+      l > 0 && r > 0
   }
 }
 
@@ -99,12 +155,18 @@ fn comparison_action(
 fn summarize_comparison(
   domain : Region,
   cells : Array[ComparisonCell],
+  max_total_steps~ : Int32 = 50000,
 ) -> (ComparisonVerdict, Int32) raise VerifyError {
   check_comparison_coverage(domain, cells)
   let mut first = None
   let mut complete = true
   let mut spent = 0
   for i, cell in cells {
+    guard cell.valid_charges() &&
+      cell.left_steps <= max_total_steps - spent &&
+      cell.right_steps <= max_total_steps - spent - cell.left_steps else {
+      raise Invalid("inconsistent comparison step charges")
+    }
     spent += cell.left_steps + cell.right_steps
     match cell.evidence {
       Both(left, right) => {
