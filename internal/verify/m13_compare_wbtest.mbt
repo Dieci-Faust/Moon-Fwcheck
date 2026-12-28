@@ -1,7 +1,8 @@
 ///|
 // Grid, predictions and budgets all originate from the independent inputs.
 // Replaying the witness is an additional check after the verdict is fixed.
-fn m13_report(
+fn M13Results::report(
+  self : M13Results,
   sample : M13Case,
   grid : M13Grid,
   regions~ : Int32 = 256,
@@ -60,6 +61,7 @@ fn m13_report(
     None =>
       assert_eq(report.verdict, if unknown { Unknown } else { Equivalent })
   }
+  self.record(grid, report, assigned)
   report
 }
 
@@ -76,6 +78,8 @@ fn m13_swap(sample : M13Case) -> M13Case {
 ///|
 test "M13.2 exhaustive dual verdicts, witnesses and full-budget symmetry" {
   let samples = m13_hand().map(pair => pair.0) + m13_generated()
+  let original : M13Results = Default::default()
+  let reversed : M13Results = Default::default()
   let mut points = 0
   let mut cells = 0
   let mut changed = 0
@@ -91,8 +95,8 @@ test "M13.2 exhaustive dual verdicts, witnesses and full-budget symmetry" {
     m13_check_members(sample, grid)
     assert_eq(grid.owners, other.owners)
     assert_eq(grid.leaders, other.leaders)
-    let ab = m13_report(sample, grid)
-    let ba = m13_report(reverse, other)
+    let ab = original.report(sample, grid)
+    let ba = reversed.report(reverse, other)
     assert_eq(ab.verdict, ba.verdict)
     assert_false(ab.verdict is Unknown)
     assert_eq(ab.steps_used, ba.steps_used)
@@ -129,4 +133,20 @@ test "M13.2 exhaustive dual verdicts, witnesses and full-budget symmetry" {
   assert_eq((samples.length(), points, cells), (40, 8548, 6021))
   assert_eq((different, changed, saturated), (38, 3203, 5))
   assert_eq((left, right), (21586, 21641))
+  original.check(
+    "original",
+    reports=(2, 38, 0, 0),
+    packets=(8548, 8548, 4552),
+    cells=(6021, 6021, 3203),
+    rectangles=6021,
+    steps=43227,
+  )
+  reversed.check(
+    "swapped",
+    reports=(2, 38, 0, 0),
+    packets=(8548, 8548, 4552),
+    cells=(6021, 6021, 3203),
+    rectangles=6021,
+    steps=43227,
+  )
 }

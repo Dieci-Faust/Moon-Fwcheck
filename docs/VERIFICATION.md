@@ -1,6 +1,6 @@
 # 验证与审计总览
 
-> 一页速览。统计口径和适用边界见下表。当前正式版为 [`v0.3.0`](release.md)，最新 `main` 状态见 [Actions](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/workflows/stable_check.yml?query=branch%3Amain)。自动测试和覆盖率对应 [M13.2 覆盖与预算复验](#m132-覆盖与预算复验)，外部基线对应 2026-12-26 的 `c33e4ce`。其余行除特别注明外对应 `518ee12` 及其后的文档提交。再次修改代码后需重新测量。
+> 一页速览。统计口径和适用边界见下表。当前正式版为 [`v0.3.0`](release.md)，最新 `main` 状态见 [Actions](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/workflows/stable_check.yml?query=branch%3Amain)。自动测试和覆盖率对应 [M13.3 结果复验](#m133-结果复验)，外部基线对应 2026-12-26 的 `c33e4ce`。其余行除特别注明外对应 `518ee12` 及其后的文档提交。再次修改代码后需重新测量。
 >
 > 相关材料：[架构与关键不变式](ARCHITECTURE.md) · [技术贡献与攻关](CONTRIBUTIONS.md) · [README](../README.md) · [English README](../README.en.md)
 
@@ -11,7 +11,8 @@
 | [M10.2 回环试评](m10-pilot.md) | 在 `21974c6` 上，120 个主样本和 120 个配对查询均与两轮内核裁决及终止行一致；仓库内重跑的两轮原始记录逐项复现 240 个终止行 | 合成双栈 INPUT，限本次 WSL2 环境。探针、两轮原始计数表与环境摘要已入库，可离线从计数表重算 | [配置与查询](../benchmarks/m10/pilot.json)、[观测摘要](../benchmarks/m10/observations.json)、[探针](../benchmarks/m10/probe/probe.py)、[复核](../benchmarks/m10/probe/verify_probe.py) |
 | [外部基线](baseline.md) | 4 份示例、13 个查询的裁决、outcome kind 与终止行与真实内核 13/13 一致（10 ACCEPT / 3 DROP）；7/7 示例文件被 `iptables-restore --test`（v6 用 `ip6tables-restore --test`）与 `analyze` 同时接受；外部基线 §4 另记录 Batfish 0.36.0 抽测（11 个 IPv4 查询按动作 8 一致、按裁决+停止行 7/11；ai-order 第 6 行 multiport 未建模，dual-stack.v6 不可比）与 iptables-translate/nft 定位实测 | 无特权 WSL2 用户和网络命名空间；仅覆盖回环可达的 `filter/INPUT` 示例，`ufw.v4`、双网桥与入站路径只查接受性；§4 不是功能或性能基准 | [清单](../benchmarks/baseline/manifest.json)、[内核记录](../benchmarks/baseline/kernel.json)、[检查脚本](../benchmarks/baseline/check_baseline.py)、[工具对照](baseline.md) |
 | [M10.1 离线演练](m10.md) | 初筛排除 9 个已见家族的 12 份文件。三次 CLI 调用逐项核对 9 个结果，可比实测为 0，正确率未计算 | `v0.3.0` 有 9 项独立脚本测试，加入历史摘要及 M10.2 后共 15 项。另查结果错位与索引顺序。留出集的封存状态须由保管方确认 | [已见清单](../benchmarks/m10/seen.json)、[复现](../scripts/check_m10.py) |
-| 自动测试 · M13.2 | Windows 调试与发布各通过 Wasm 494、Wasm GC 442、JS 453、Native 483 项 | 默认后端 `internal/verify` 通过 123 项，含 M11 的 38 项、M12 的 37 项和 M13 的 10 项。性能基准单独运行 | [独立模型](m13.md)、[M12 判定与覆盖](m12.md#复验与评审)、[CI 工作流](../.github/workflows/stable_check.yml) |
+| 自动测试 · M13.3 | Windows 调试与发布各通过 Wasm 497、Wasm GC 445、JS 456、Native 486 项 | 默认后端 `internal/verify` 通过 126 项，含 M11 的 38 项、M12 的 37 项和 M13 的 13 项。性能基准单独运行 | [独立模型](m13.md)、[M12 判定与覆盖](m12.md#复验与评审)、[CI 工作流](../.github/workflows/stable_check.yml) |
+| [M13.3 结果复验](#m133-结果复验) | 637 次比较，已判 54,626 包次，未知 81,213 包次。已判部分符合独立预期 | 包含重复输入、交换和受限预算。用户链单独在 M8b 评估，双版仍未支持 | [重算方法](m13.md#如何重算)、[两包注入例](m13.md#两包最小反例)、[用户链评估](m13.md#用户链与切分成本) |
 | [M13.2 分区与预算](#m132-覆盖与预算复验) | 40 组共 6,021 格，38 组有差异、2 组域内等价。另测预算中断、剩余点集和反例回放 | 有限合成样本。受限时交换左右可能改变结论 | [逐点覆盖](../internal/verify/m13_coverage_wbtest.mbt)、[预算测试](../internal/verify/m13_limits_wbtest.mbt) |
 | [M13.1 独立小域](#m131-独立小域复验) | 40 组共 8,548 包次，4,552 包次两版动作不同。四后端调试与发布的导出一致 | 只建立输入域内逐包预期，生产分区和预算对照见 M13.2 | [复现与导出](m13.md#复现与导出)、[测试模型性能](m13.md#模型性能) |
 | [转换一致性](m11.md#m115-转换一致性) | 每轮 134,695 + 2,574 = 137,269 次单侧对照，含同包不同上限及左右交换 | 规则前缀覆盖 /0 至 /32。全端口枚举只针对一条规则。逐条断言地址区间、端口集合、协议、动作和原文位置 | [参考模型](../internal/verify/m11_reference_wbtest.mbt)、[原有对照](../internal/verify/m11_consistency_wbtest.mbt)、[新增对照](../internal/verify/m11_ipv4_wbtest.mbt) |
@@ -20,7 +21,7 @@
 | [M12.3 双侧范围比较](m12.md#m123-命令行与-json) | `compare-range` 在 256 格恰好用完 50,000 步时判等价，少一步或一格均保留未知 | 源码命令。三态判定、错误退出与报告写出分别检查 | [进程对照](../scripts/check_m12.py)、[复验记录](#m123-本地复验) |
 | [M12.4 交叉复审](m12.md#m124-交叉复审) | 25 包内及源、目的子网内部的差异可定位，双方未支持时整域未知，10,001 步反例按原上限回放成功 | 仅合成输入与仓内示例。独立逐包预期见 M13.1 | [九项回归](../internal/verify/m12_review_wbtest.mbt)、[整改与复验](#m124-外审整改) |
 | M9 接入验收 | Windows 调试与发布各通过 Wasm 405、Wasm GC 357、JS 368、Native 394 项。私有接入仓库用固定 RC3 构建，手动阻断合成回归，重放反例并复验修复 | 2026-12-24 共新增 7 项命令行测试。Windows RC1 与 WSL RC2、RC3 通过 10 组接入回归、27 项报告及退出码负例、2 项构建负例 | [验收记录](m9.md#托管验收记录)、[外审处置](m9-review.md)、[回放](../cmd/main/m9_wbtest.mbt)、[边界](../cmd/main/m9_bounds_wbtest.mbt)、[进程对照](../scripts/check_m9.py) |
-| 代码覆盖率 | **6,109 / 6,410 = 95.30%** | Wasm 默认测试，2026-12-28 在 M13.2 仓外副本复测。Linux CI 每次由 [`scripts/check_coverage.py`](../scripts/check_coverage.py) 重测并要求不低于 95.0%。只统计 MoonBit，外部 Python、Node 和浏览器检查不计入 | [覆盖率脚本](../scripts/check_coverage.py)、[开发日志](development-log.md) |
+| 代码覆盖率 | **6,109 / 6,410 = 95.30%** | Wasm 默认测试，2026-12-28 在 M13.3 仓外副本复测。Linux CI 每次由 [`scripts/check_coverage.py`](../scripts/check_coverage.py) 重测并要求不低于 95.0%。只统计 MoonBit，外部 Python、Node 和浏览器检查不计入 | [覆盖率脚本](../scripts/check_coverage.py)、[开发日志](development-log.md) |
 | 变异锁定 | M7 **136/136**（MoonBit 126 + Web 10）、M8b 14 项定向 + 44 项额外、M8c **18/18**、[M11 **11/11**](#m116-复验) | 每项只改一处，必须由指定断言检出。编译失败、超时或其他失败不算检出，变异前后各跑正常对照 | [ADR 001](adr-001-architecture-split.md#变异测试)、[M8b 复测](m8b-retest.md)、[M8c 验收](m8c.md#m8c4-独立验收) |
 | 性能 | Native 库内 `sport-mix` 5,000 条：815.125 → 20.604 ms（**约 40×**）；`fixed-src` 约 19× | M6 → `399d389` 同机三版本；预热 3 轮、计时 9 轮，报告逐字节一致。**只代表该受测分布**，部分分布会退化 | [M7 审查](../benchmarks/m7/review.md#三版本复测)、[原始数据](../benchmarks/m7/measurements/review/native.json) |
 | 内核源码核对 | 对照 **Linux 6.8** `ip_tables.c`/`x_tables.h`、iptables 1.8.7 源码与 1.8.10 离线翻译 | M7 校正 `-i +`/`-o +` 空前缀和取反语义，当时只核对源码与离线翻译。M10.2 回环试评未覆盖空前缀 | [M7 跨厂商复核](../benchmarks/m7/review.md#跨厂商复核与修复)、[M9 计划](m9.md) |
@@ -36,6 +37,24 @@
 - **性能优化有证据也有边界**：双轴候选索引在源端口互斥等长链上把候选访问降为 0，带来约 40× Native 提速；同时如实记录双轴唯一目的地址在 1,000 条时的退化，以及混合预算回退的额外成本。
 - **外部内核基线**：用无特权 WSL2 命名空间对 4 份示例、13 个查询做真实内核对照，裁决、outcome kind、终止行与 `trace` 输出 13/13 一致；7 份示例文件的 `iptables-restore --test`（v6 用 `ip6tables-restore --test`）接受性与 `analyze` 的解析诊断 7/7 一致。[外部基线](baseline.md) §4 另记录 Batfish 0.36.0 抽测（11 个 IPv4 查询按动作 8 一致、按裁决+停止行 7/11；ai-order 的 multiport 行未建模；dual-stack.v6 不可比）与 iptables-translate/nft 的定位实测，非功能/性能基准。
 - **明确未验证范围**：三例真实内核试验（M9）尚未执行；真实路由、连接跟踪、服务监听和外部报告的大样本原始批次不在已复现结论内。见 [M9](m9.md) 与 [M10 评测](../ROADMAP.md#集成与独立验证)。
+
+## M13.3 结果复验
+
+2026-12-28，Windows RC3。开工前在 [M13.2 的 `f95602e`](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/52300944277) 仓外副本复跑原 494 项、M12 的 37 项和 M13 的 10 项。三位子智能体分查覆盖与预算、统计、输入优先级。另从原文解读插入顺序、地址和端口，重算 8,548 包次与 637 次报告的结论、首个已证实差异和步数，均一致。追加 5,696 次双向混合预算核对通过。临时扩展批次不计入仓内统计。
+
+**可复算结果。** [10 组统计](m13.md#如何重算)已纳入原有 6 项 M13.2 测试，另有 3 项 [M13.3 预检和用户链测试](../internal/verify/m13_extension_wbtest.mbt)。按 JSON 行的 UTF-8 字节排序，以 LF 连接且末尾无 LF，分组结果 SHA-256 为 `76ea15d8c276c705137d9222157a8bd10ec476127682b725450646986994f8de`。四后端调试和发布的 8 份结果相同，原始 40 组另按 [M13.1 摘要](#m131-独立小域复验)复核不变。审查者在仓外去掉统计函数的生产报告输入，仅由手写条件、预算和剩余区域重算，10 组字段一致。
+
+**故障注入。** 仓外 Wasm 调试和发布分别检出 [M13.2 的 14 项](#m132-覆盖与预算复验)与下列新增 9 项。每项均核对单项失败、测试名与指定断言位置，统计类另核对组名。两套注入各自前后分别通过正常 6 项和 13 项。临时变异未加入 CI。另用 CLI 在原版、注入后和恢复后实测[两包端点漏切](m13.md#两包最小反例)，仅注入后误判等价。
+
+| 新增变异 | 触发的检查 |
+|---|---|
+| [计数](../internal/verify/m13_results_wbtest.mbt) 4 项 | 只要有完整格就视为全域已判，只计代表包，用输出矩形数代替完整格数，反向用完整格数代替矩形数 |
+| [输入](../internal/verify/m13_extension_wbtest.mbt) 2 项 | 调换诊断侧别、错误接受单包 0 步 |
+| [链切分](../internal/verify/partition.mbt) 3 项 | 整域 Jump 后漏掉调用方切点，整域 Goto 后保留多余切点，未进入子链收集切点 |
+
+**进程复核。** Native 与 Wasm 发布版通过 M8a、M8b、M8c 与 M12 对照。按 [M13.2 五种预算](#m132-覆盖与预算复验)复验 Native 的 200 份报告，42,740 包次完整覆盖，8,784 个已判包次动作均吻合。另在基线副本比较用户链的 72 次 Native 与 Wasm 调用，含 34 次 `verify`、25 次 `trace` 和 13 次 `compare-range`，两端退出码、stdout、stderr 一致。对[保守切分样本](m13.md#用户链与切分成本)另做两批各 240 个具体包的离线核对。WSL2 RC2 仓外通过 Wasm 严格检查、调试与发布各 497 项和 M12 发布版进程检查。
+
+未修改生产代码或接口。上述控制流样本只评估已有路径和范围验证，不证明任意用户链的语义正确性。未运行真实内核试验，未接触 M10 留出集。
 
 ## M13.2 覆盖与预算复验
 
