@@ -36,6 +36,8 @@
 
 ## M12.3 本地复验
 
+M12.3 源码提交 [`7fc10a4`](https://github.com/Dieci-Faust/Moon-Fwcheck/commit/7fc10a4334634e5f6fb8cab54ad94a5b79274c2e) 的 [Actions #85](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/52279216753) 已通过 Windows、macOS、Linux 和 Pages。三平台均通过 Native 与 Wasm 的范围比较进程检查。
+
 2026-12-28 在 Windows RC3 上复验[命令行与 JSON](m12.md#m123-命令行与-json)。全目标严格检查、调试及发布测试通过。下列三个专项文件分别检查 3 项请求、5 项报告和 4 项 CLI 行为。`cmd/main` 原有的 1 MiB 边界测试也覆盖了范围请求。
 
 ```sh

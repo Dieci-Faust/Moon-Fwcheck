@@ -2,7 +2,7 @@
 
 ## 接手状态
 
-**2026-12-28 · M12.3 命令行与 JSON 已通过[本地复验](docs/VERIFICATION.md#m123-本地复验)。** 本次按维护者授权将 M12.1–3 一并交付到 `main`，不发版。按[提交验收](#月赛提交验收)核对同一 SHA 的三平台与 Pages，实际运行链接见交付回复。本机 Windows 使用 `moon 0.1.20261218` / `moonc v1.0.0-rc3+59b6157b9`。
+**2026-12-28 · M12.3 命令行与 JSON 已合入 `main`。** 源码提交 `7fc10a4334634e5f6fb8cab54ad94a5b79274c2e` 的 [Actions #85](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/52279216753) 三平台及 Pages 全绿，见[本地复验](docs/VERIFICATION.md#m123-本地复验)。线上演示图的打开链接可进入第 4 包，旧版第 6 行、新版第 8 行均放行。中英文首页的测试数和覆盖率统一引用验证总览。后续文档提交也按[提交验收](#月赛提交验收)独立核对，不发版。本机 Windows 使用 `moon 0.1.20261218` / `moonc v1.0.0-rc3+59b6157b9`。
 
 本轮起点为 M11.6 的 `6be47c2fe4200f7732b5aff27cf4f9a529868a26`，[Actions #84](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/52265728643) 三平台及 Pages 全绿，[#17](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/17) 已关闭。该运行仅覆盖 M11.6。正式版 [`v0.3.0`](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/tag/v0.3.0) 仍对应 `00229a37fce219b64696ff517eae9aab92919b41`，见 [Actions #68](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/51589664420)。
 

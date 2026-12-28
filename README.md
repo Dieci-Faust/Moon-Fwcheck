@@ -28,7 +28,7 @@ Moon-Fwcheck 用 **MoonBit** 离线检查 `iptables-save` 和 `ip6tables-save` �
 
 > **升级到 v0.3.0**　命令行新增 [`trace-path`](#追踪入站首包的目的改写)，工作台会分别显示两版规则的诊断。[分词修复](docs/m8c-review.md#分词对照)可能改变含特殊空白或引号内转义字符的规则裁决。升级时请按[发布说明](docs/release.md)对照发布提交校验附件，再回放自己的策略。
 
-**[验证与审计总览](docs/VERIFICATION.md)** 收录了 428 项 Wasm 测试、由 [`scripts/check_coverage.py`](scripts/check_coverage.py) 在 Linux CI 每次重测的 MoonBit 代码覆盖率（下限 95.0%，当前 95.32%）、变异测试、[真实内核示例基线](docs/baseline.md)，以及 Native 在 5,000 条 `sport-mix` 规则上约 40 倍提速的测量条件。另见[架构](docs/ARCHITECTURE.md)、[技术贡献](docs/CONTRIBUTIONS.md)与[路线图](ROADMAP.md#集成与独立验证)。
+**[验证与审计总览](docs/VERIFICATION.md)** 列出[四后端测试数和 MoonBit 覆盖率](docs/VERIFICATION.md#总览表)。Linux CI 每次运行 [`scripts/check_coverage.py`](scripts/check_coverage.py)，要求覆盖率不低于 95.0%。总览还收录了变异测试、[真实内核示例基线](docs/baseline.md)，以及 Native 在 5,000 条 `sport-mix` 规则上约 40 倍提速的测量条件。另见[架构](docs/ARCHITECTURE.md)、[技术贡献](docs/CONTRIBUTIONS.md)与[路线图](ROADMAP.md#集成与独立验证)。
 
 ## 第 7 行明明写了 DROP，Redis 怎么还通？
 

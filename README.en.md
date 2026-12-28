@@ -28,7 +28,7 @@ Moon-Fwcheck uses **MoonBit** to check `iptables-save` and `ip6tables-save` rule
 
 > **Upgrading to v0.3.0**　The CLI adds [`trace-path`](#trace-inbound-first-packet-destination-rewrites). The workbench now shows diagnostics for each revision. The [lexer fix](docs/m8c-review.md#分词对照) can change a verdict on rules with unusual whitespace or quoted escapes. [Verify the artifacts](docs/release.md) against the release commit before replaying your policies.
 
-**[Verification and audit overview](docs/VERIFICATION.md)** covers the 428 Wasm tests, the MoonBit code coverage remeasured by [`scripts/check_coverage.py`](scripts/check_coverage.py) on Linux CI (minimum 95.0%, currently 95.32%), mutation tests, the [real-kernel example baseline](docs/baseline.md), and the Native benchmark that measured a roughly 40× speedup on 5,000 `sport-mix` rules. See also the [architecture](docs/ARCHITECTURE.md), [technical contributions](docs/CONTRIBUTIONS.md), and [roadmap](ROADMAP.md#集成与独立验证).
+**[Verification and audit overview](docs/VERIFICATION.md)** lists [test counts for all four backends and MoonBit coverage](docs/VERIFICATION.md#总览表). Linux CI runs [`scripts/check_coverage.py`](scripts/check_coverage.py) on every build and requires at least 95.0% coverage. The overview also covers mutation tests, the [real-kernel example baseline](docs/baseline.md), and the Native benchmark that measured a roughly 40× speedup on 5,000 `sport-mix` rules. See also the [architecture](docs/ARCHITECTURE.md), [technical contributions](docs/CONTRIBUTIONS.md), and [roadmap](ROADMAP.md#集成与独立验证).
 
 ## Why does Redis still work when line 7 says DROP?
 
