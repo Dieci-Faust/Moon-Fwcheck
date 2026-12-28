@@ -119,9 +119,9 @@ test "M14 each policy agrees with recursive paths at every stop" {
 fn m14_trace(
   trace : @lib.TraceResult,
   path : ChainPath,
-  port : Int32,
+  packet : @lib.Packet,
 ) -> Unit raise {
-  assert_eq(trace.packet, m13_chain_packet(port))
+  assert_eq(trace.packet, packet)
   assert_eq((trace.table, trace.entry_chain), ("filter", "INPUT"))
   assert_eq(trace.outcome, path.outcome)
   assert_eq(trace.stop_chain, path.stop.0)
@@ -141,7 +141,7 @@ fn m14_trace(
 // rules and chain tails. An exhausted left side never starts the right.
 fn m14_charge(
   cell : ComparisonCell,
-  port : Int32,
+  packet : @lib.Packet,
   left : ChainPath,
   right : ChainPath,
   limit : Int32,
@@ -160,8 +160,8 @@ fn m14_charge(
     (Right, right, r)
   } else {
     guard cell.evidence is Both(a, b) else { fail("expected both traces") }
-    m14_trace(a, left, port)
-    m14_trace(b, right, port)
+    m14_trace(a, left, packet)
+    m14_trace(b, right, packet)
     return (l + r, true)
   }
   let pending = m14_span(path.steps[n].1)
@@ -239,7 +239,7 @@ test "M14 dual cuts and budgets follow the two full paths in both orders" {
         }
         let (cost, complete) = m14_charge(
           cell,
-          lo,
+          m13_chain_packet(lo),
           left[lo],
           right[lo],
           limit,

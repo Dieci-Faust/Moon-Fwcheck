@@ -241,10 +241,10 @@ test "M11 adapter checks unsupported predicates and actions even after ACCEPT" {
     (suffix, code) in [
       ("-i + -j DROP", "interface"),
       ("-o + -j DROP", "interface"),
-      ("-p udp -j DROP", "protocol"),
-      ("-s ! 192.0.2.10 -j ACCEPT", "negation"),
+      ("-p icmp -j DROP", "protocol"),
+      ("-s ! 192.0.2.10 -j REJECT", "action"),
       ("! -p tcp -j DROP", "negation"),
-      ("-p tcp ! --dport 22 -j DROP", "negation"),
+      ("-p tcp -m multiport ! --ports 22,80 -j DROP", "unmodeled"),
       ("-m state --state NEW -j DROP", "state"),
       ("--state NEW -j DROP", "state"),
       ("-p tcp --syn -j DROP", "unmodeled"),
@@ -423,7 +423,7 @@ test "M11 validates rule symbols without restricting comment text" {
 }
 
 ///|
-test "M11 rejects a joined bang but keeps separated negation unsupported" {
+test "M11 rejects a joined bang and preserves separated negation" {
   for (args, col) in [("!-s 192.0.2.10", 10), ("-s !192.0.2.10", 13)] {
     check_m11_diagnostic(
       m11_text("-A INPUT \{args} -j DROP"),
@@ -433,12 +433,15 @@ test "M11 rejects a joined bang but keeps separated negation unsupported" {
     )
   }
   for args in ["! -s 192.0.2.10", "!\t-s 192.0.2.10", "-s ! 192.0.2.10"] {
-    check_m11_diagnostic(
-      m11_text("-A INPUT \{args} -j DROP"),
-      "negation",
-      @lib.SourceSpan::new(5, 1, 2),
-      invalid=false,
-    )
+    let text = m11_text("-A INPUT \{args} -j ACCEPT")
+    guard prepare_sample(empty_input, text) is Ready(pair) else {
+      fail("separated exclusion: \{args}")
+    }
+    let excluded = pair.evaluate_packet(Right, m11_query(10, 22).packet)
+    let allowed = pair.evaluate_packet(Right, m11_query(11, 22).packet)
+    assert_eq(excluded.outcome, DefaultPolicy(Drop))
+    assert_eq(allowed.outcome, RuleVerdict(Accept))
+    assert_eq(allowed.stop_span, @lib.SourceSpan::new(5, 1, 2))
   }
   let joined = m11_text(
     "-A INPUT -j ACCEPT\n[0:0] -A INPUT !-s 192.0.2.10 -j DROP",

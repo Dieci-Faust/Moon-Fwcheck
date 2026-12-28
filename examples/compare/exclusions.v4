@@ -1,0 +1,4 @@
+*filter
+:INPUT DROP [0:0]
+-A INPUT -i eth+ ! -s 192.0.2.2/31 -p tcp -m multiport ! --dports 21,23 -j ACCEPT
+COMMIT

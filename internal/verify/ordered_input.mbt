@@ -48,17 +48,19 @@ pub struct PreparedInput {
   text : String
   original : @compare.Selection
   priv rules : ReadOnlyArray[OrderedRule]
-  // A non-flat policy uses the validated chain index instead of rules.
+  // Calls, RETURN, interfaces and exclusions need the original rules.
   priv multi : Map[String, Array[@lib.Chain]]?
   priv fallback : InputAction
 }
 
 ///|
-/// One nonempty IPv4 TCP domain. There is no expected verdict.
+/// One nonempty IPv4 TCP or UDP domain. There is no expected verdict.
 pub struct PreparedComparison {
   left : PreparedInput
   right : PreparedInput
   region : Region
+  proto : @lib.Protocol
+  in_iface : String?
   max_regions : Int32
   max_total_steps : Int32
   max_steps : Int32
@@ -66,11 +68,16 @@ pub struct PreparedComparison {
 
 ///|
 /// Reuse the request bounds when consuming a package-local snapshot.
-fn validate_comparison_budgets(
+fn validate_comparison_options(
   regions : Int32,
   total : Int32,
   steps : Int32,
+  proto : @lib.Protocol,
+  in_iface : String?,
 ) -> Unit raise VerifyError {
+  guard proto is (Tcp | Udp) else {
+    raise Invalid("compare-range requires proto tcp or udp")
+  }
   guard 0 <= regions && regions <= 256 else {
     raise Invalid("maxRegions must be in 0..256")
   }
@@ -79,6 +86,10 @@ fn validate_comparison_budgets(
   }
   guard 1 <= steps && steps <= 100000 else {
     raise Invalid("maxSteps must be in 1..100000")
+  }
+  if in_iface is Some(name) &&
+    (name.is_empty() || @terminal.check_name(name) is Some(_)) {
+    raise Invalid("invalid inIface name")
   }
 }
 
@@ -101,13 +112,15 @@ pub fn PreparedComparison::evaluate_packet(
   side : PolicySide,
   packet : @lib.Packet,
 ) -> InputDecision raise VerifyError {
-  validate_comparison_budgets(
+  validate_comparison_options(
     self.max_regions,
     self.max_total_steps,
     self.max_steps,
+    self.proto,
+    self.in_iface,
   )
-  guard packet.proto is Tcp &&
-    packet.in_iface is None &&
+  guard packet.proto == self.proto &&
+    packet.in_iface == self.in_iface &&
     packet.out_iface is None &&
     packet.src_ip is V4(src) &&
     packet.dst_ip is V4(dst) &&
@@ -119,7 +132,7 @@ pub fn PreparedComparison::evaluate_packet(
     dst.value <= destinations.end &&
     self.region.sport.contains_port(packet.src_port) &&
     self.region.dport.contains_port(packet.dst_port) else {
-    raise Invalid("packet outside the declared IPv4 TCP domain")
+    raise Invalid("packet outside the declared IPv4 comparison domain")
   }
   let input = match side {
     Left => self.left
@@ -141,7 +154,13 @@ pub fn PreparedComparison::evaluate_packet(
     if i == self.max_steps {
       return finish(i, StepLimit, rule.span, None)
     }
-    if rule.space.matches_v4(src, dst, Tcp, packet.src_port, packet.dst_port) {
+    if rule.space.matches_v4(
+        src,
+        dst,
+        packet.proto,
+        packet.src_port,
+        packet.dst_port,
+      ) {
       return finish(
         i + 1,
         RuleVerdict(rule.action.verdict()),

@@ -8,12 +8,14 @@ pub enum ComparisonVerdict {
 }
 
 ///|
-/// IPv4 TCP filter/INPUT only. Cells retain both the original complete
+/// IPv4 TCP or UDP in filter/INPUT. Cells retain both the original complete
 /// traces and every unclassified rectangle, in partition traversal order.
 pub struct ComparisonReport {
   left_uri : String
   right_uri : String
   region : Region
+  proto : @lib.Protocol
+  in_iface : String?
   max_regions : Int32
   max_total_steps : Int32
   max_steps : Int32
@@ -43,9 +45,19 @@ pub fn compare_policies(
   max_regions~ : Int32,
   max_total_steps~ : Int32,
   max_steps~ : Int32 = 10000,
+  proto~ : @lib.Protocol = Tcp,
+  in_iface? : String,
 ) -> Result[ComparisonReport, ReadOnlyArray[PolicyDiagnostic]] raise VerifyError {
   let query = comparison_query(
-    src, dst, sport, dport, max_regions, max_total_steps, max_steps,
+    src,
+    dst,
+    sport,
+    dport,
+    max_regions,
+    max_total_steps,
+    max_steps,
+    proto~,
+    in_iface?,
   )
   query.compare_bytes(left, right, left_uri~, right_uri~)
 }
@@ -58,16 +70,7 @@ pub fn ComparisonQuery::compare_bytes(
   left_uri~ : String,
   right_uri~ : String,
 ) -> Result[ComparisonReport, ReadOnlyArray[PolicyDiagnostic]] raise VerifyError {
-  // Package-local callers can construct a query without the JSON parser.
-  validate_comparison_budgets(
-    self.max_regions,
-    self.max_total_steps,
-    self.max_steps,
-  )
   let region = self.region
-  guard region.src is V4(_) && region.dst is V4(_) else {
-    raise Invalid("expected IPv4 comparison bounds")
-  }
   let preparation = self.preflight(left, right, left_uri~, right_uri~)
   let cells : Array[ComparisonCell] = match preparation {
     InvalidPolicies(ds) => return Err(ds)
@@ -89,6 +92,8 @@ pub fn ComparisonQuery::compare_bytes(
     left_uri,
     right_uri,
     region,
+    proto: self.proto,
+    in_iface: self.in_iface,
     max_regions: self.max_regions,
     max_total_steps: self.max_total_steps,
     max_steps: self.max_steps,
@@ -171,6 +176,12 @@ fn summarize_comparison(
   prepared? : PreparedComparison,
 ) -> (ComparisonVerdict, Int32) raise VerifyError {
   check_comparison_coverage(domain, cells)
+  let (proto, in_iface) = match prepared {
+    Some(pair) => (pair.proto, pair.in_iface)
+    // Only unsupported inputs lack a prepared pair in production. The
+    // standalone coverage tests use the original TCP domain.
+    None => (Tcp, None)
+  }
   let mut first = None
   let mut complete = true
   let mut spent = 0
@@ -184,7 +195,7 @@ fn summarize_comparison(
     match cell.evidence {
       Both(left, right) => {
         guard left.packet == right.packet &&
-          left.packet == cell.region.comparison_packet() &&
+          left.packet == cell.region.comparison_packet(proto, in_iface) &&
           left.steps.length() == cell.left_steps &&
           right.steps.length() == cell.right_steps else {
           raise Invalid("inconsistent packet or step count in comparison")

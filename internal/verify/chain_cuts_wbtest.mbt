@@ -120,20 +120,7 @@ test "chain cuts bound fragmented ports and retain inclusive complements" {
   assert_eq(called_ports(all, odds, false), odds)
   // Dropping the refinement is safe. Dropping one gap would lose packets.
   assert_eq(called_ports(all, odds, true), all)
-  // Three legal multiport lists would create 34 runs. If propagation
-  // truncated them, the sole ACCEPT at the end would disappear.
-  let text =
-    #|*filter
-    #|:INPUT DROP
-    #|:A -
-    #|:B -
-    #|:C -
-    #|-A INPUT -p tcp -m multiport ! --dports 1,3,5,7,9,11,13,15,17,19,21 -g A
-    #|-A A -p tcp -m multiport ! --dports 23,25,27,29,31,33,35,37,39,41,43 -g B
-    #|-A B -p tcp -m multiport ! --dports 45,47,49,51,53,55,57,59,61,63,65 -g C
-    #|-A C -p tcp --dport 81 -j ACCEPT
-    #|COMMIT
-  let result = verify_ranges(m11_policy(text), [ssh_range(0, 85)])[0]
+  let result = verify_ranges(m11_policy(fragmented_calls), [ssh_range(0, 85)])[0]
   assert_eq(result.proof(), Violated)
   guard result.counterexample is Some(i) &&
     result.regions[i].evidence is Traced(hit) else {
@@ -142,6 +129,21 @@ test "chain cuts bound fragmented ports and retain inclusive complements" {
   assert_eq(hit.trace.packet.dst_port, 81)
   assert_eq(hit.trace.steps.map(s => s.span.line), [6, 7, 8, 9])
 }
+
+///|
+// Three legal multiport lists would create 34 runs. If propagation
+// truncated them, the sole ACCEPT at the end would disappear.
+let fragmented_calls : String =
+  #|*filter
+  #|:INPUT DROP
+  #|:A -
+  #|:B -
+  #|:C -
+  #|-A INPUT -p tcp -m multiport ! --dports 1,3,5,7,9,11,13,15,17,19,21 -g A
+  #|-A A -p tcp -m multiport ! --dports 23,25,27,29,31,33,35,37,39,41,43 -g B
+  #|-A B -p tcp -m multiport ! --dports 45,47,49,51,53,55,57,59,61,63,65 -g C
+  #|-A C -p tcp --dport 81 -j ACCEPT
+  #|COMMIT
 
 ///|
 test "chain cuts restrict each positive axis and keep a reachable exception" {

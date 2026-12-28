@@ -7,7 +7,8 @@ test "compare-range uses one range file and at most one stream" {
   assert_true(
     parse_args(["compare-range", "--help"]) is Display(help) &&
     help.contains("maxTotalSteps") &&
-    help.contains("IPv4 TCP") &&
+    help.contains("inIface") &&
+    help.contains("IPv4 TCP or UDP") &&
     help.contains("4 if different"),
   )
   assert_true(

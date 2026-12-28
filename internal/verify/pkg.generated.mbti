@@ -8,7 +8,7 @@ import {
 }
 
 // Values
-pub fn compare_policies(Bytes, Bytes, left_uri~ : String, right_uri~ : String, src~ : String, dst~ : String, sport~ : (Int32, Int32), dport~ : (Int32, Int32), max_regions~ : Int32, max_total_steps~ : Int32, max_steps? : Int32) -> Result[ComparisonReport, ReadOnlyArray[PolicyDiagnostic]] raise VerifyError
+pub fn compare_policies(Bytes, Bytes, left_uri~ : String, right_uri~ : String, src~ : String, dst~ : String, sport~ : (Int32, Int32), dport~ : (Int32, Int32), max_regions~ : Int32, max_total_steps~ : Int32, max_steps? : Int32, proto? : @moon_fwcheck.Protocol, in_iface? : String) -> Result[ComparisonReport, ReadOnlyArray[PolicyDiagnostic]] raise VerifyError
 
 pub fn evaluate(@moon_fwcheck.ParseResult, Array[Requirement], source_uri~ : String, table_index~ : Int32?, max_total_steps~ : Int32, max_bytes~ : Int32) -> Report raise VerifyError
 
@@ -20,7 +20,7 @@ pub fn parse_ranges(String, Bool, max_ranges~ : Int32) -> Array[RangeRequirement
 
 pub fn parse_requirements(String, Bool, max_packets~ : Int32) -> Array[Requirement] raise VerifyError
 
-pub fn prepare_comparison(Bytes, Bytes, left_uri~ : String, right_uri~ : String, src~ : String, dst~ : String, sport~ : (Int32, Int32), dport~ : (Int32, Int32), max_regions~ : Int32, max_total_steps~ : Int32, max_steps? : Int32) -> ComparisonPreparation raise VerifyError
+pub fn prepare_comparison(Bytes, Bytes, left_uri~ : String, right_uri~ : String, src~ : String, dst~ : String, sport~ : (Int32, Int32), dport~ : (Int32, Int32), max_regions~ : Int32, max_total_steps~ : Int32, max_steps? : Int32, proto? : @moon_fwcheck.Protocol, in_iface? : String) -> ComparisonPreparation raise VerifyError
 
 pub fn render_comparison(Result[ComparisonReport, ReadOnlyArray[PolicyDiagnostic]], max_bytes~ : Int32) -> String raise VerifyError
 
@@ -63,6 +63,8 @@ pub enum ComparisonPreparation {
 
 pub struct ComparisonQuery {
   region : Region
+  proto : @moon_fwcheck.Protocol
+  in_iface : String?
   max_regions : Int32
   max_total_steps : Int32
   max_steps : Int32
@@ -73,6 +75,8 @@ pub struct ComparisonReport {
   left_uri : String
   right_uri : String
   region : Region
+  proto : @moon_fwcheck.Protocol
+  in_iface : String?
   max_regions : Int32
   max_total_steps : Int32
   max_steps : Int32
@@ -133,6 +137,8 @@ pub struct PreparedComparison {
   left : PreparedInput
   right : PreparedInput
   region : Region
+  proto : @moon_fwcheck.Protocol
+  in_iface : String?
   max_regions : Int32
   max_total_steps : Int32
   max_steps : Int32

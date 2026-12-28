@@ -4,7 +4,9 @@
 
 [使用与安装](README.md) · [开发交接](agent.md) · [生态与外部参考](docs/ecosystem.md) · [开放的 Issue](https://github.com/Dieci-Faust/Moon-Fwcheck/issues?q=is%3Aissue%20is%3Aopen)
 
-**2026-12-28 · [M14 双版用户链比较](docs/m14.md)完成本地复验。** 当前源码的 `compare-range` 可以比较两版包含无环用户链的 IPv4 TCP 入站规则。示例能定位同一次修改带来的新增放行和新增丢弃。[上一提交 `fe615c4`](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/52310504377) 三平台和 Pages 全绿。正式版 `v0.3.0` 尚未包含该命令。
+**赛前必做，按此顺序推进**　先完成 [M16.2 双栈 TCP/UDP 范围比较 #23](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/23)，再完成 [M18 三条内置链的入口选择 #18](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/18)。两项已在 GitHub 置顶。[其余四项按优先级安排](#赛前与赛后安排)。
+
+**2026-12-28 · [预发布版 v0.3.5](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/tag/v0.3.5) 固定 M16.1 回滚点。** `compare-range` 每次固定 IPv4 TCP 或 UDP，允许两类规则混用，见[示例](docs/m16.md)与[本地复验](docs/VERIFICATION.md#m161-udp-范围比较复验)。[IPv6 评估](docs/m16-ipv6.md)已完成，双版入口尚未开放。正式版 `v0.3.0` 尚未包含该命令。
 
 [M8b #15](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/15) 的[四项验收](#m8b-开发进度)均已完成。[M8c #16](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/16) 聚焦入站首包的多表追踪，[四项技术验收](#m8c--给多表追踪单独的入口)均已通过。[M11 #17](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/17) 已完成逐格比较。
 
@@ -22,7 +24,10 @@
 | 已实现 | [M13.3 结果与扩展评估](docs/m13.md#m133-结果与扩展评估) | 按包、格子与报告复算，保留两包注入反例，验证跳转、返回及额外切点的预算影响 |
 | 已实现 | [IPv4 TCP 用户链独立验证](docs/m13.md#用户链与切分成本) | 已用独立控制流样本验证 M8b，减少子链与同链遮蔽产生的额外切点，追踪不再交换原始表 |
 | 已实现 | [M14 双版用户链比较](docs/m14.md) | 独立收集两侧边界，复核调用与返回，保留条件不支持或预算耗尽的区域 |
-| 下一项建议 | [比较结果摘要](agent.md#用户链接手建议) | 让读者直接看到新增放行、新增丢弃和未判定的范围，并能回到决定结果的规则 |
+| 预发布版 v0.3.5 | [M15.1 固定入站网卡](docs/m15.md) | 同一个包分别从 `eth0` 和 `eth1` 进入，对照两版裁决、来源行与回放 |
+| 预发布版 v0.3.5 | [M15.2 地址与端口排除](docs/m15.md#m152-地址与端口排除) | 核对排除子网和离散端口产生的双向变化、判断所需的预算及对应追踪 |
+| 预发布版 v0.3.5 | [M16.1 UDP 范围比较](docs/m16.md) | 用两份 DNS 规则核对 UDP 53 新增放行、TCP 53 裁决不变 |
+| 已评估 | [IPv6 范围比较](docs/m16-ipv6.md) | 单表端点与回放已复核，双版还需绑定地址族并检查 128 位覆盖 |
 
 主仓保留唯一的浏览器工作台。配套项目通过已发布的公共接口复用主仓。见[生态边界](docs/ecosystem.md#依赖与职责)和[配套仓进度](agent.md#季度赛与配套项目)。
 
@@ -76,7 +81,33 @@ P1 基线 [`1ea1f55`](https://github.com/Dieci-Faust/Moon-Fwcheck/commit/1ea1f55
 - [x] **先查两份规则。** [支持范围](docs/m14.md#支持范围)包含正向 IPv4 TCP 条件和无环用户链。语法错误保留位置，不能解释的动作、缺失目标与循环引用保守处理。
 - [x] **对照结果与证据。** [多链复核](internal/verify/comparison_chains.mbt)按执行次序核对跳转、返回和停止位置。已做[独立小域与命令行复验](docs/VERIFICATION.md#m14-双版用户链复验)，包含只在子链内发生的差异、步数不足和最终动作相同的不同路径。
 
-**下一项建议。** 评估如何从现有报告直接列出新增放行、新增丢弃和未判定的范围，保持原始证据可回放。接口需要固定方向和缺失信息的处理，取反需要补集与离散端口边界，UDP 需要协议匹配样本，IPv6 需要跨字进位和最大地址样本。四项分别评估，当前 `compare-range` 范围不变。
+### M15 入站网卡与排除条件
+
+- [x] **M15.1 固定入站网卡。** [SSH 示例](docs/m15.md)对照 `eth0`、`eth1` 和 `lo`，缺少网卡名时保留未知。[本地复验](docs/VERIFICATION.md#m151-入站网卡复验)覆盖精确和前缀匹配、跳转与返回、预算中断、双侧行号和原包回放。
+- [x] **M15.2 排除条件。** [示例](docs/m15.md#m152-地址与端口排除)在同一次比较中发现 TCP 22 收回放行和 TCP 24 新增放行。[本地复验](docs/VERIFICATION.md#m152-排除条件复验)覆盖四轴排除、全域端点、入站网卡、链间返回、预算中断和双侧回放。协议与网卡取反仍保守未知。
+
+### M16 协议与地址族
+
+- [x] **M16.1 UDP 范围比较。** [DNS 示例](docs/m16.md)只改 UDP 放行来源。已核对同号端口、两种协议的规则顺序、用户链、端口排除、三类预算和原包回放。
+- [x] **IPv6 可行性评估。** [三例单表实测](docs/m16-ipv6.md)覆盖跨 `/64` 进位、最大地址和子链返回，列出双版手算预期。
+- [ ] **[M16.2 IPv6 范围比较 #23](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/23)。** 先验证地址族一致性及 128 位覆盖，再开放命令行。IPv4 保持默认，继续按每次一个协议、一种地址族比较。
+
+### 赛前与赛后安排
+
+| 优先级 | 议题 | 验收重点 |
+|---|---|---|
+| **🔥 必做 1** | [M16.2 IPv6 范围比较 #23](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/23) | IPv4 和 IPv6 各自覆盖 TCP、UDP，验证跨 `/64` 进位、最大地址及双侧回放 |
+| **🔥 必做 2** | [M18 三条内置链 #18](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/18) | 每次选 `INPUT`、`OUTPUT` 或 `FORWARD`，默认 `INPUT`。只修改一个入口时，核对另两个入口的裁决及共享用户链的返回路径 |
+| 轻量可选 | [M19 显式连接状态 #19](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/19) | 两项必做完成后视时间安排。每次指定 `NEW`、`ESTABLISHED` 或 `RELATED`，不实现 TCP 状态机 |
+| 赛后维护 | [M17 ICMP 与 ICMPv6 #22](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/22) | 单独定义消息类型和代码的切分与回放 |
+| 赛后维护 | [M20 NAT 范围验证 #20](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/20) | 先验证单目标 DNAT 的原包覆盖与多对一映射，另评估 SNAT |
+| 赛后维护 | [M21 千至万条规则性能 #21](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/21) | 分阶段测量双版比较耗时与内存，用独立逐包结果和预算边界复核优化 |
+
+### 下一步建议
+
+**先验证 IPv6 的相邻区间。** 以 [IPv6 评估](docs/m16-ipv6.md)的三例为起点，分别测试源和目的地址。确认首尾、进位、漏格、重叠与合并的未知后缀，再检查两版规则、查询、代表包和回放共用同一个地址族。
+
+**暂缓在主仓另做结果摘要。** [Playgrounds v0.9.0](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/tag/v0.9.0) 已能在 VS Code 中展示新增放行、收回放行和未裁决的源地址范围，并提供规则定位。它尚未直接读取 M14 报告。后续如需展示多地址、多端口的比较结果，优先评估由插件读取主仓报告，复用现有界面。主仓继续维护分析准确性、性能、回放证据和现有网页。见[交接建议](agent.md#下一步建议)。
 
 **并行与暂缓。** [M10 独立留出集](#集成与独立验证)可并行准备，排除已见家族。M9 内核试验另行授权。配套仓先按[既有分工](agent.md#季度赛与配套项目)维护，Moon-Nftcheck 新一轮工作留到 2027 年 1 月。等有实际下游使用 M12 报告后再评估共享字段和工作台展示。
 
@@ -213,7 +244,7 @@ COMMIT
 |---|---|---|
 | M9 · [CI 主线已验收](docs/m9.md#托管验收记录) | [教学模板](examples/github-actions/firewall-check.yml)与[手动门禁](examples/github-actions/firewall-gate.yml)在独立接入仓库实测。已拦住[四包全部相同的 SSH 回归](docs/m9.md#四个包都通过时还会漏掉什么)，从失败报告回放反例，修复后通过 | [v0.3.0](docs/release.md) 包含分词修复。用脱敏的[离线流量样例](docs/ecosystem.md#离线流量联动)验证查询复用。输入、超时、错误和版本约定稳定后再评估只读 MCP 与 `SKILL.md` |
 | M9 · [可选内核试验](docs/m9.md#内核试验先选三例) | 在另获授权的隔离环境中，固定一套路由，分别核对本机接收、DNAT 转发和只改地址的反例 | 三例的实测证据均与模型逐段一致，且重建环境后可复现，才判定本批通过。独立手动运行，不阻塞工具接入、三平台检查或 Pages |
-| M10.1 · [已见样本与统计演练](docs/m10.md) | 本地登记 12 份开发文件，按 9 个已见家族排除。9 次离线演练无可比内核证据，正确率未计算 | 新家族需逐项复核来源、许可、脱敏和历史接触情况。初筛未命中只进入复核 |
+| M10.1 · [已见样本与统计演练](docs/m10.md) | 首批登记 12 份开发文件，M16.1 后共 17 份，按 10 个已见家族排除。9 次离线演练无可比内核证据，正确率未计算 | 新家族需逐项复核来源、许可、脱敏和历史接触情况。初筛未命中只进入复核 |
 | M10.2 · [双栈回环试评](docs/m10-pilot.md) | 10 个合成家族，120 个主样本查询及 120 个配对查询，模型的裁决和终止行均与两轮 WSL2 内核观测一致 | 样本已用于回归并从未来留出集排除。结论仅覆盖本批回环 INPUT，不外推到生产配置 |
 | M10 · 独立留出评测 | 按家族去重，预先固定代表样本、查询、环境及记录方式，封存独立留出集。先在受控环境评估 `iptables-restore --test` 的规则接受情况 | 在获授权的隔离环境扩大逐包对照，记录系统、后端与模块。保留失败样例，分列总数、可判定数、正确数、错误数、未知、超时和缺少可比证据的原因 |
 

@@ -2,16 +2,18 @@
 
 ## 接手状态
 
-**2026-12-28 · [M14 双版用户链比较](docs/m14.md)完成本地验收与提交前交叉复审。** `compare-range` 已能比较无环用户链，旧平面输入保持原分区方式。详见[复验记录](docs/VERIFICATION.md#m14-双版用户链复验)。本轮提交并推送 `main`，最终 SHA 及三平台和 Pages 的结果随交付回复提供。此前 [Actions #91](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/52310504377) 已核对 [`fe615c47c0e520054f2862f6198d96bc6da30d97`](https://github.com/Dieci-Faust/Moon-Fwcheck/commit/fe615c47c0e520054f2862f6198d96bc6da30d97) 三平台及 Pages 全绿。未发版。Windows 本机使用 `moon 0.1.20261218` / `moonc v1.0.0-rc3+59b6157b9`。
+**2026-12-28 · 已按维护者确定的[赛前与赛后安排](ROADMAP.md#赛前与赛后安排)建立六条 GitHub Issue。** 两项必做均已置顶，先做 [M16.2 IPv6 范围比较 #23](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/23)，再做 [M18 内置入口链选择 #18](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/18)。M19 轻量可选，M17、M20、M21 排到赛后。六项均待实现。
+
+**2026-12-28 · [GitHub 预发布版 v0.3.5](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/tag/v0.3.5) 作为 M16.2 开发前的[回滚点](#历史版本与恢复点)。** 收录 M15.1、M15.2 和 [M16.1 UDP 范围比较](docs/m16.md)。[本地复验](docs/VERIFICATION.md#m161-udp-范围比较复验)和 [IPv6 评估](docs/m16-ipv6.md)已完成。Latest 和 Mooncakes 保留 `v0.3.0`。提交、Actions 链接和四件附件以预发布记录为准。[Actions #92](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/52316049975) 仅覆盖 M14。Windows 本机使用 `moon 0.1.20261218` / `moonc v1.0.0-rc3+59b6157b9`。
 
 M11.6 的 `6be47c2fe4200f7732b5aff27cf4f9a529868a26`，[Actions #84](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/52265728643) 三平台及 Pages 全绿，[#17](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/17) 已关闭。该运行仅覆盖 M11.6。正式版 [`v0.3.0`](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/tag/v0.3.0) 仍对应 `00229a37fce219b64696ff517eae9aab92919b41`，见 [Actions #68](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/51589664420)。
 
 | 接手时先确认 | 当前结论 |
 |---|---|
-| 评委验收 | 中英文首页共用[一张演示 GIF](docs/images/ssh-replay.gif)。Actions #91 部署后已从线上 README 打开[工作台演示](https://dieci-faust.github.io/Moon-Fwcheck/#demo)，默认选中管理网 SSH 第 4 包。第 6 行首次分歧，旧版第 6 行、新版第 8 行均放行。此前已通过离线与静态子路径测试、快速切换、草稿保护、320 像素布局和 10 项网页变异检查。后续推送按[验收捷径](web/README.md#评委-3-分钟验收捷径)复核 |
+| 评委验收 | 中英文首页共用[一张演示 GIF](docs/images/ssh-replay.gif)。Actions #92 部署后已从线上 README 打开[工作台演示](https://dieci-faust.github.io/Moon-Fwcheck/#demo)，默认选中管理网 SSH 第 4 包。第 6 行首次分歧，旧版第 6 行、新版第 8 行均放行。此前已通过离线与静态子路径测试、快速切换、草稿保护、320 像素布局和 10 项网页变异检查。后续推送按[验收捷径](web/README.md#评委-3-分钟验收捷径)复核 |
 | VS Code 扩展 | 已在 Windows 隔离安装 [Playgrounds v0.8.0](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/tag/v0.8.0) 试用包的 VSIX。盾牌打开 `moon-fwcheck-replay/replay.json`，第 4 条首次分歧为两侧第 6 行，停止位置为旧版第 6 行、新版第 8 行。更换试用包或规则示例时同步核对两份 README、链接和录屏 |
 | 停止点 | 阶段一止于 M10.1。已补充 [M10.2 双栈回环试评](docs/m10-pilot.md)、CI 实时覆盖率及[真实内核示例外部基线](docs/baseline.md)。已收紧读表与计数校验，保留原始记录。外部留出集由独立保管方在仓外管理，封存与评测状态以保管方记录为准。M9 三例内核试验尚未执行 |
-| 当前主线 | [M12](docs/m12.md) 的 `compare-range` 比较给定 IPv4 TCP 范围内两版规则的最终动作。[外审整改](docs/VERIFICATION.md#m124-外审整改)已补齐子网切分、诊断转义、证据与预算校验。`v0.3.0` 不含新命令。[M14](docs/m14.md) 复用了单表 `verify` 的用户链切分，网页和根包接口不变。[M13.3](docs/m13.md#整份报告) 复算 637 次调用，54,626 个已判包次符合独立预期。含预算变化和重复输入，另有 81,213 个未知包次 |
+| 当前主线 | [M12](docs/m12.md) 的 `compare-range` 比较指定 IPv4 TCP 或 [UDP](docs/m16.md) 范围内两版规则的最终动作。[外审整改](docs/VERIFICATION.md#m124-外审整改)已补齐子网切分、诊断转义、证据与预算校验。`v0.3.0` 不含新命令。[M14](docs/m14.md) 复用了单表 `verify` 的用户链切分。[M15.1](docs/m15.md) 让两侧共用给定的 `inIface`。[M15.2](docs/m15.md#m152-地址与端口排除)支持源和目的地址、端口各自取反。网页和根包接口不变。[M13.3](docs/m13.md#整份报告) 复算 637 次调用，54,626 个已判包次符合独立预期。含预算变化和重复输入，另有 81,213 个未知包次 |
 | 已完成 | [M8b 策略验证 #15](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/15) 与 [M8c 入站追踪 #16](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/16) 各 4/4，均已按完成关闭。复审修正、中英文 README 和工作台双版诊断均已上线 |
 | 版本选择 | [v0.3.0](docs/release.md) 包含[分词修复](docs/m8c-review.md#分词对照)、`trace-path` 和工作台双版诊断。旧版 `v0.2.0` 对应 `876c25f772bc0362fc7ca1a6282ee8e65fef3080`。历史开发构建与旧正式版可能显示同一版本号，复现请固定完整 SHA |
 | 验收入口 | [中文 README](README.md) · [English](README.en.md) · [验证与审计总览](docs/VERIFICATION.md) · [外部基线](docs/baseline.md) · [学习笔记](docs/security-learning-notes.md) · [架构](docs/ARCHITECTURE.md) · [技术贡献](docs/CONTRIBUTIONS.md) · [最新开发日志](docs/development-log.md) |
@@ -19,8 +21,8 @@ M11.6 的 `6be47c2fe4200f7732b5aff27cf4f9a529868a26`，[Actions #84](https://git
 ## 下一位 AI 从这里开始
 
 1. 读 [AGENTS.md](AGENTS.md)、[本页开发原则](#开发原则--以-moonbit-为核心)与[最新一条开发日志](docs/development-log.md)。在仓库根目录执行下方命令，区分本地改动、当前提交与远端分支。需要回到旧版本时再看[历史版本与恢复点](#历史版本与恢复点)。
-2. 按[第一次运行](#第一次运行)做严格检查和默认测试。继续主线先看下方 [M13.3 接手清单](#m133-接手清单)和[用户链接手建议](#用户链接手建议)。其他任务按需查[专项检查](#按改动选检查)和[代码入口](#从哪里继续查代码)。
-3. 交付前[更新两处记录](#每位接手者都要亲自写交接和开发日志)。本次推送仅限 M14 双版用户链比较及相关测试和说明。后续推送、关单和发版按当次授权处理。推送后按[月赛提交验收](#月赛提交验收)核对同一 SHA 的三平台和 Pages。
+2. 按[第一次运行](#第一次运行)做严格检查和默认测试。继续主线先看[下一步建议](#下一步建议)，再查 [M13.3 接手清单](#m133-接手清单)和[用户链接手建议](#用户链接手建议)。其他任务按需查[专项检查](#按改动选检查)和[代码入口](#从哪里继续查代码)。
+3. 交付前[更新两处记录](#每位接手者都要亲自写交接和开发日志)。推送、关单和发版按当次授权处理。推送后按[月赛提交验收](#月赛提交验收)核对同一 SHA 的三平台和 Pages。
 
 ```sh
 git status --short --branch
@@ -28,6 +30,20 @@ git log -1 --oneline
 git rev-parse HEAD
 git ls-remote origin refs/heads/main
 ```
+
+### 下一步建议
+
+**[M16.2 必做，先验证 IPv6 覆盖](ROADMAP.md#下一步建议)**　[IPv6 评估](docs/m16-ipv6.md)已复核单表追踪、切分和进位。双版 `compare-range` 仍限 IPv4。先用手算的三例检验 [`comparison_bounds`](internal/verify/comparison.mbt) 的 128 位相邻区间、未知后缀和最大地址，再让命令、双侧解析、分区、代表包、复核及回放共用一个地址族。建议沿用 `--family ipv6` 并默认 IPv4，此选项尚未开放。
+
+**[M18 必做，随后验证入口隔离](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/18)**　每次在 `filter` 里选择一条内置链。先让同表三链都有规则且仅 `FORWARD` 变化，再测共享用户链、接口方向与默认策略。检查[适配器](internal/verify/iptables_adapter.mbt)、切点、追踪与[路径复核](internal/verify/comparison_chains.mbt)是否共用同一个入口。路由和 NAT 不在本项范围。
+
+**M16.1 维护要点**　JSON `proto` 必填，字符串 `"6"` 和 `"17"` 在[查询](internal/verify/comparison_query.mbt)中规范为 `Tcp` 和 `Udp`。内部两个入口默认 TCP，传枚举时使用规范值。两类规则可混写，异协议的已建模规则跳过仍计步，不参与切点和提前终结。[预检](internal/verify/iptables_adapter.mbt)仍检查未访问的条件。平面切点与链切点共用 `domain.proto`，单包和链内复核使用 `packet.proto`。[报告](internal/verify/comparison_report.mbt)即使没有成对证据也保留 `model.proto`。给两次 `trace` 传相同的 `--proto`。见[DNS 示例](docs/m16.md)、[四轴网格](internal/verify/m16_grid_wbtest.mbt)及[混合协议用户链](internal/verify/m16_chains_wbtest.mbt)。
+
+**M15.2 维护要点**　带地址或端口取反的规则即使只在 `INPUT` 中，也必须保留原始 `Rule`。[预检](internal/verify/iptables_adapter.mbt)通过后走[链切分](internal/verify/partition.mbt)，[路径复核](internal/verify/comparison_chains.mbt)用 `Rule::matches_v4`。平面 `MatchSpace` 不保留取反标志，可能把排除范围误当成终结范围。取反地址向子链传递父域上界，端口取补后求交，超过 32 段时保留父域。见[四轴与端点](internal/verify/m152_exclusions_wbtest.mbt)、[子链返回与预算](internal/verify/m152_chains_wbtest.mbt)和[可回放示例](docs/m15.md#m152-地址与端口排除)。协议取反、网卡取反和未建模的重复条件仍整域未知。
+
+**M15.1 维护要点**　[查询](internal/verify/comparison_query.mbt)的 `inIface` 固定整个范围。含 `-i` 的一侧即使没有用户链，也用链索引保留网卡选择和未命中的检查步数。不能让网卡不匹配的全域规则截断后续切点。未指定时保持旧准入，含 `-i +` 也保守未知。仅指定时输出 `model.inIface`，回放要同时传给两次 `trace`。内部 `verify` 接口的两个入口和三个结构新增 `in_iface`，其余包接口正文不变。见[九个名称的逐包对照](internal/verify/m15_oracle_wbtest.mbt)。
+
+**展示分工。** 主仓维护 MoonBit 分析、准确性、性能和可回放的报告，保留现有网页。Playgrounds 维护 VS Code 的筛选、展示与规则跳转。[v0.9.0 的范围报告](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/blob/v0.9.0/bridges/policy/README.md)按给定要求固定目的地址和端口，只改变源地址。插件尚未直接读取 M14 的 `compare-range` 报告。如有展示需求，优先在配套仓评估接入，保留每段的地址、端口、未知原因和两侧规则位置。不要把某个端口的变化说成整个地址的权限变化。
 
 ### M13.3 接手清单
 
@@ -42,8 +58,7 @@ git ls-remote origin refs/heads/main
 - 先看 [480 包输入](docs/m13.md#用户链与切分成本)与[修正复验](docs/VERIFICATION.md#用户链切分与选表复验)。旧代码将不可达的子链条件用于整域切分，270 格只查完 256 格，余 56 包未知。当前 480 包和 432 包两档均两格、六步完成。串行与并行进程结果一致。选表已去掉临时换位，底层规则仍共享，追踪期间保持输入不变。
 - 维护[切分器](internal/verify/partition.mbt)时，分别复验[手写递归参考](internal/verify/chain_oracle_wbtest.mbt)和[切分边界](internal/verify/chain_cuts_wbtest.mbt)。独立预期由手写条件生成。切点按可达上界收集，同链仅记最近一条可精确表示的终止规则。第三个未覆盖入口按整条要求重扫，单轴超过 32 段时沿用父域。仍可能有多余切点。
 - [M14](docs/m14.md#支持范围) 允许两侧分别使用无环用户链。检查所有用户链，含未访问的链。`FW004` 和循环截断提示映射为 `chain`，未支持的动作或目标映射为 `action`，原有输入错误优先。已声明的同名扩展目标按链处理。
-- 含用户链或 `RETURN` 的一侧使用 `PreparedInput.multi` 和[调用栈复核](internal/verify/comparison_chains.mbt)，平面一侧保留 M11 的 `rules` 与原切点。两侧合并边界后只分区一次。`Goto` 返回后可能直接采用 INPUT 默认动作，此时停止位置与最后一步不同。成对证据只按最终动作判等，未知后缀和首个已证实差异可同时存在。
-- 下一项建议先评估比较报告摘要，让使用者直接看到新增放行、丢弃和未知范围，并保留到原始格子和规则行的定位。接口、取反、UDP、IPv6 仍待分别评估。详见[路线图](ROADMAP.md#m14-比较含用户链的两版规则)。
+- 含用户链、`RETURN`、网卡条件或地址及端口取反的一侧使用 `PreparedInput.multi` 和[调用栈复核](internal/verify/comparison_chains.mbt)，平面一侧保留 M11 的 `rules` 与原切点。两侧合并边界后只分区一次。`Goto` 返回后可能直接采用 INPUT 默认动作，此时停止位置与最后一步不同。成对证据只按最终动作判等，未知后缀和首个已证实差异可同时存在。
 
 ### 季度赛与配套项目
 
@@ -66,8 +81,8 @@ git ls-remote origin refs/heads/main
 **基线。** [M11.6 的 `6be47c2`](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/52265728643) 已通过三平台及 Pages。[当时的验收](docs/VERIFICATION.md#m116-复验)包含 38 项 M11 测试，仓外 Wasm 覆盖率 5,831/6,116（95.34%）。七份生成接口正文不变，根接口与 `a91052c` 一致。
 
 1. **变异回归**　按下表维护 [11 项注入](scripts/check_m11_mutations.py)与[判定器单测](scripts/test_m11_mutations.py)。改动测试名、断言或工具链输出时先核对失败现场。IPv4 两个用例共用[一致性测试](internal/verify/m11_consistency_wbtest.mbt)中的断言，须保留报文或规则位置、失败值和单项失败汇总。编译错误、超时、其他失败均不能算检出。
-2. **输入诊断**　[双侧适配](internal/verify/iptables_adapter.mbt)保留原解析诊断。后续修改 [CLI 名称检查](cmd/main/main.mbt)时同步核对 [check_name](internal/terminal/input.mbt) 与[左右交换用例](internal/verify/m11_adapter_wbtest.mbt)。紧接取反符的词元报输入错误，合法取反仍未支持。闭引号后的选项沿用单表行为，见[分词差异](docs/m11.md#名称与分词)。不得把路径入口的保守停止套到旧命令上。
-3. **兼容性**　按[专项检查](#按改动选检查)复测旧命令、工作台与接口。`python3 scripts/check_source.py` 验证当前检出，`python3 scripts/check_package.py --version 0.3.0` 和[下载附件回放](docs/release.md#一分钟验收)只验证历史版本。两者报告的版本号相同，记录开发提交和实际依赖来源。
+2. **输入诊断**　[双侧适配](internal/verify/iptables_adapter.mbt)保留原解析诊断。后续修改 [CLI 名称检查](cmd/main/main.mbt)时同步核对 [check_name](internal/terminal/input.mbt) 与[左右交换用例](internal/verify/m11_adapter_wbtest.mbt)。紧接取反符的词元报输入错误。M15.2 支持有分隔的地址和端口取反，未支持的协议取反仍报 `negation`。闭引号后的选项沿用单表行为，见[分词差异](docs/m11.md#名称与分词)。不得把路径入口的保守停止套到旧命令上。
+3. **兼容性**　按[专项检查](#按改动选检查)复测旧命令、工作台与接口。`python3 scripts/check_source.py` 验证当前检出，`python3 scripts/check_package.py --version 0.3.0` 和[下载附件回放](docs/release.md#一分钟验收)只验证历史版本。预发布版单独核对标签、附件及版本号。
 
 | 变异分组 | 应由哪些断言检出 |
 |---|---|
@@ -89,7 +104,7 @@ git ls-remote origin refs/heads/main
 
 **复验与限制。** [Windows RC3 四后端调试与发布](docs/VERIFICATION.md#m124-外审整改)均通过，仓外 Wasm 覆盖率 6,109/6,410（95.30%）。[进程对照](scripts/check_m12.py)比较 33 份 JSON 和退出码，每端回放 30 条单侧证据。WSL2 RC2 已复验 Wasm，缺少系统 C 编译器，未测该环境 Native。保持 JSON 测试断言分段，避免 MSVC C1061。M8b、M8c 变异副本不复制示例目录，依赖示例的检查放在进程脚本。内部 `terminal` 新增转义函数，`verify` 报告多一行私有字段标记，根包与 `a91052c` 一致。
 
-M13.2 已在有限合成样本上逐点核对 D4，M13.3 已完成[分组统计与最小注入例](docs/m13.md#m133-结果与扩展评估)。跨后端一致性和独立验证分别记录。单表多链已完成[有限样本核对](docs/VERIFICATION.md#用户链切分与选表复验)。双版多链已通过 [M14 复验](docs/VERIFICATION.md#m14-双版用户链复验)，接口、取反和新协议仍须分别评估。公共 IR 留待有第二种语义接入时评审。
+M13.2 已在有限合成样本上逐点核对 D4，M13.3 已完成[分组统计与最小注入例](docs/m13.md#m133-结果与扩展评估)。跨后端一致性和独立验证分别记录。单表多链已完成[有限样本核对](docs/VERIFICATION.md#用户链切分与选表复验)。双版多链已通过 [M14 复验](docs/VERIFICATION.md#m14-双版用户链复验)，[M15](docs/m15.md)已支持固定入站网卡和地址、端口取反。[M16.1](docs/m16.md)已支持 UDP。公共 IR 留待有第二种语义接入时评审。
 
 ### M10 独立评测
 
@@ -103,7 +118,7 @@ M13.2 已在有限合成样本上逐点核对 D4，M13.3 已完成[分组统计�
 
 **工具横向定位对照（2026-12-26）**　[docs/baseline.md](docs/baseline.md) 第 4 节新增非基准定位表：Moon-Fwcheck、Batfish/PyBatfish、iptables-translate/iptables-restore-translate、nft、iptables-restore --test/真实内核。本环境安装 Temurin JRE 21.0.13.1、社区 allinone 构建的 Batfish 0.36.0（README 声称基于官方 commit `bd675b56…`，SHA-256 `c72669…`，未独立验证构建；PyBatfish 2026.9.17.3748）并抽测：ai-order/after/dual-v4 文件解析 PASSED，11 个 IPv4 查询按动作 8 一致、按外部基线 §1 的裁决+停止行口径 7/11（ai-order 第 6 行 `-m multiport` 未建模，3 个动作不同；管理网 SSH 命中第 8 行而非第 6 行），dual-stack.v6 仅解析通过但查询异常、无可比结果；`filterLineReachability` 在 3 份示例返回 0 行（合成简单遮蔽样例 1 行）。iptables-translate/nft 实测 7/7 翻译（LF 归一，原样 6/7）与 7/7 nft 语法检查通过，原始 iptables-save 被 nft 拒。raw 输出未入库，非性能/准确率基准。
 
-[已见清单](benchmarks/m10/seen.json)仍为 11 份规则文件和 1 份词法模板，分属 9 个家族。按[历史登记步骤](docs/m10.md#同一路径更新时如何保留旧版)保留来源提交与旧摘要。检查使用 `510dd4b..HEAD` 的完整历史，覆盖已合并分支中登记后又撤回的版本。遇到 `lost version` 或 `lost history`，按报错中的提交和路径核对原清单。临时 Git 回归验证删除清单并恢复后仍能检出漏项。
+[已见清单](benchmarks/m10/seen.json)现有 16 份规则文件和 1 份词法模板，分属 10 个家族。M15 的两份 `eth*.v4` 和 `exclusions.v4` 均归入 `admin-ssh`，M16.1 的两份 `dns-*.v4` 归入 `dns-transports`，后续提交时与清单一起保留。基线后新增的路径从首次登记开始检查。按[历史登记步骤](docs/m10.md#同一路径更新时如何保留旧版)保留来源提交与旧摘要。检查使用 `510dd4b..HEAD` 的完整历史，覆盖已合并分支中登记后又撤回的版本。遇到 `lost version` 或 `lost history`，按报错中的提交和路径核对原清单。临时 Git 回归验证删除清单并恢复后仍能检出漏项。
 
 **M10 留出集交接**　开发侧未接收样本，封存情况未经核实。由保管方核实新来源、许可、脱敏与历史接触记录。同项目另开会话不能证明独立性。初筛不能识别改名并改写的同源样例，`needsReview` 须复核。原件、映射、候选清单和含标识的初筛输出均留在仓外，开发侧只收汇总与待决事项。后续内核试验仍须单独授权。本轮没有开展自动 PR 防护、WASI 权限审计或 M9 路由及改写试验。
 
@@ -129,7 +144,7 @@ M13.2 已在有限合成样本上逐点核对 D4，M13.3 已完成[分组统计�
 
 **发布与后续工作**　[v0.3.0 发布说明](docs/release.md)列明分词修复的行为变化和旧版本复现方式。[三例内核试验](docs/m9.md#内核试验先选三例)可选，尚未执行。只改地址的离线样例需要 `maxSteps = 3` 才能看到默认 DROP。真实内核试验需另获授权，在隔离环境中进行。M10 的独立评测见[路线图](ROADMAP.md#集成与独立验证)。[跳转回归](scripts/check_m8c.py#L248-L258)含 NAT 子链规则级 DROP，即使测试包不命中，也不能推断整份配置可加载。
 
-**开发分工**　规则分析、验证与关键回归继续放在 MoonBit。维护[门禁脚本](examples/github-actions/run_gate.py)时同步复核[退出码优先级](cmd/main/verify_wbtest.mbt#L331)和报告字段。按[开发日志](docs/development-log.md)中的原 Git 文件字节口径，M14 的 MoonBit 约 64.97%（1,202,747 / 1,851,112），用户链切分修正后约 64.60%（1,175,262 / 1,819,239），M13.3 的 MoonBit 约 64.16%（1,152,927 / 1,796,904），M13.2 的 MoonBit 约 63.93%（1,141,142 / 1,785,119），M13.1 的 MoonBit 约 63.49%（1,119,764 / 1,763,741），M12.4 整改后的 MoonBit 约 63.13%（1,102,553 / 1,746,530），整改前约 63.49%（1,094,109 / 1,723,312），M12.3 约 63.60%（1,083,953 / 1,704,265），M12.2 约 63.48%（1,057,165 / 1,665,281），M12.1 约 63.31%（1,049,127 / 1,657,243），M11.6 P2 约 62.88%（1,029,940 / 1,638,056），`1ea1f55` 约 63.20%（1,022,248 / 1,617,490），M11.5 约 62.62%（997,302 / 1,592,544），`v0.3.0` 约 65.80%。该口径未计入三个独立 MoonBit `.mbtx` 脚本的 23,612 字节。后续功能提交前用同一口径比较增量。
+**开发分工**　规则分析、验证与关键回归继续放在 MoonBit。维护[门禁脚本](examples/github-actions/run_gate.py)时同步复核[退出码优先级](cmd/main/verify_wbtest.mbt#L331)和报告字段。按[开发日志](docs/development-log.md)中的原 Git 文件字节口径，M16.1 本地工作区的 MoonBit 约 65.37%（1,247,426 / 1,908,369），M15.2 约 65.22%（1,230,338 / 1,886,332），M14 的 MoonBit 约 64.97%（1,202,747 / 1,851,112），用户链切分修正后约 64.60%（1,175,262 / 1,819,239），M13.3 的 MoonBit 约 64.16%（1,152,927 / 1,796,904），M13.2 的 MoonBit 约 63.93%（1,141,142 / 1,785,119），M13.1 的 MoonBit 约 63.49%（1,119,764 / 1,763,741），M12.4 整改后的 MoonBit 约 63.13%（1,102,553 / 1,746,530），整改前约 63.49%（1,094,109 / 1,723,312），M12.3 约 63.60%（1,083,953 / 1,704,265），M12.2 约 63.48%（1,057,165 / 1,665,281），M12.1 约 63.31%（1,049,127 / 1,657,243），M11.6 P2 约 62.88%（1,029,940 / 1,638,056），`1ea1f55` 约 63.20%（1,022,248 / 1,617,490），M11.5 约 62.62%（997,302 / 1,592,544），`v0.3.0` 约 65.80%。该口径未计入三个独立 MoonBit `.mbtx` 脚本的 23,612 字节。后续功能提交前用同一口径比较增量。
 
 ## 开发原则 · 以 MoonBit 为核心
 
@@ -190,13 +205,16 @@ moon test
 
 | 范围 | 从仓库根目录执行 |
 |---|---|
+| M16.1 UDP 范围比较 | `moon test internal/verify --filter 'M16.1*'` 核对 6 项，`python3 scripts/check_m12.py --target native --release` 新增 12 份报告。见[本地复验](docs/VERIFICATION.md#m161-udp-范围比较复验)和 [IPv6 评估](docs/m16-ipv6.md) |
+| M15.2 排除条件 | `moon test internal/verify --filter 'M15.2*'` 核对 9 项，`python3 scripts/check_m12.py --target native --release` 新增 11 份报告，含 6 次双侧回放。见[复验](docs/VERIFICATION.md#m152-排除条件复验) |
+| M15.1 入站网卡 | `moon test internal/verify --filter 'M15.1*'` 核对 6 项。`python3 scripts/check_m12.py --target native --release` 含 7 份网卡报告、双侧回放及无效请求。`python3 scripts/check_m10.py` 核对 17 份开发文件和历史版本。见[复验](docs/VERIFICATION.md#m151-入站网卡复验) |
 | M14 双版用户链 | `moon test internal/verify --filter 'M14*'` 核对 13 项。运行 `python3 scripts/check_m12.py --target native --release` 覆盖原平面报告和新增 8 份用户链报告。见[手写参考和反例](docs/VERIFICATION.md#m14-双版用户链复验) |
 | 用户链切分与选表 | `moon test internal/verify/chain_oracle_wbtest.mbt`、`moon test internal/verify/chain_cuts_wbtest.mbt`、`moon test internal/compare` 分别核对 2、7、11 项。按[复验记录](docs/VERIFICATION.md#用户链切分与选表复验)检查多入口、预算、端口取反和选表原序号 |
 | M13.3 扩展评估 | `moon test internal/verify --filter 'M13.3*'` 复跑 3 项。另按[分组统计](docs/m13.md#如何重算)导出 M13.2 的 10 行 JSON。两包切点注入只在仓外副本复现 |
 | M13.2 范围对照 | `moon test internal/verify --filter 'M13.2*'` 复跑 6 项。核对[各包唯一归属](internal/verify/m13_coverage_wbtest.mbt)、[双侧证据](internal/verify/m13_evidence_wbtest.mbt)和[首个反例](internal/verify/m13_compare_wbtest.mbt)。原文或预算变更同步检查 3 个专项输入 |
 | M13 独立模型 | `moon test internal/verify --filter 'M13.1*'` 复跑 4 项。`moon bench internal/verify/m13_bench_wbtest.mbt --release --target wasm` 比较两条求值路径，也可改 `native`。更改校验值前先按[复现与导出](docs/m13.md#复现与导出)复核两侧原文、范围和逐包预期 |
 | M12 交叉复审 | `moon test internal/verify/m12_review_wbtest.mbt` 核对 9 项，`moon test internal/verify --filter 'M12.4*'` 核对 14 项。复跑下行进程检查，留意子网切分、121/122 步边界、同名来源、10,001 步回放和含 LF 的 16 MiB 上限。见[整改复验](docs/VERIFICATION.md#m124-外审整改) |
-| M12 范围比较命令 | `moon test internal/verify/m12_query_wbtest.mbt`、`moon test internal/verify/m12_report_wbtest.mbt`、`moon test cmd/main/compare_range_wbtest.mbt` 分别核对 4、6、4 项。运行 `python3 scripts/check_m12.py --target native --release`，核对[原 33 份报告、双侧回放和输出边界](docs/VERIFICATION.md#m124-外审整改)以及 [M14 的 8 份补测](docs/VERIFICATION.md#m14-双版用户链复验) |
+| M12 范围比较命令 | `moon test internal/verify/m12_query_wbtest.mbt`、`moon test internal/verify/m12_report_wbtest.mbt`、`moon test cmd/main/compare_range_wbtest.mbt` 分别核对 4、6、4 项。运行 `python3 scripts/check_m12.py --target native --release`，核对[原 33 份报告、双侧回放和输出边界](docs/VERIFICATION.md#m124-外审整改)、[M14 的 8 份补测](docs/VERIFICATION.md#m14-双版用户链复验)、[M15 的 18 份补测](docs/VERIFICATION.md#m152-排除条件复验)及 [M16.1 的 12 份补测](docs/VERIFICATION.md#m161-udp-范围比较复验)，共 71 份 |
 | M12 整域判定 | `moon test internal/verify/m12_comparison_wbtest.mbt` 核对 11 项判定与证据，`moon test internal/verify/m12_coverage_wbtest.mbt` 核对 2 项覆盖，`moon test internal/verify/m12_replay_wbtest.mbt` 核对 5 项回放。保留 20/21 步分界、未知与差异共存、缺格及重叠被拒绝、左右步数及停止位置不同的用例 |
 | M11 内部策略比较 | 执行 `moon test internal/verify`，或逐个执行 `moon test internal/verify/m11_regions_wbtest.mbt`，将文件名中的 `regions` 依次换成 `baseline`、`adapter`、`consistency`、`ipv4`。核对 9、4、16、7、2 项 |
 | M11 定向变异 | `python3 scripts/test_m11_mutations.py` 复测判定器，`python3 scripts/check_m11_mutations.py` 在临时副本运行 Wasm 发布版。11 项逐一命中指定断言，前后各 9 + 2 项正常对照通过 |
@@ -329,6 +347,8 @@ git status --short
 - **v0.3.0 版本核对**　[模块清单](moon.mod)、[库与命令行版本](moon_fwcheck.mbt)和[版本测试](moon_fwcheck_test.mbt)已同步。后续升版同时更新三处和 README 安装命令。[本地发布构建](scripts/build_release.py)检查附件 `main.wasm --version`，[独立调用方](scripts/check_package.py)对照实际导入包的 `version()` 与该包清单。历史对照保留 `v0.1.0`。
 
 ## 历史版本与恢复点
+
+**M16.1 回滚点**　用 `git fetch origin tag v0.3.5` 获取带注释标签。核对 `git rev-parse 'v0.3.5^{commit}'` 与[预发布页](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/tag/v0.3.5)和 `build.json` 的提交号。用 `git worktree add --detach ../Moon-Fwcheck-v035 v0.3.5` 在新目录中检出，保留当前分支。按[DNS 示例](docs/m16.md)验证 UDP 不同、TCP 等价。只在 GitHub 预发布，库安装仍用 Mooncakes 0.3.0。
 
 **M8b 回滚点**　带注释的标签 [`m8b-checkpoint`](https://github.com/Dieci-Faust/Moon-Fwcheck/tree/m8b-checkpoint) 固定审计修复提交 `97853e7806535ab8d9fe853970de5bb687677b58`。可用 `git rev-parse 'm8b-checkpoint^{commit}'` 核对提交，或用 `git worktree add --detach ../Moon-Fwcheck-m8b m8b-checkpoint` 在独立目录恢复这版源码。若要回到开发前的稳定版本，仍使用 `m8a.1-stable`。
 

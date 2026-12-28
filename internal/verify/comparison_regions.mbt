@@ -25,6 +25,7 @@ pub struct ComparisonCell {
 fn comparison_cuts(
   input : PreparedInput,
   domain : @lib.MatchSpace,
+  in_iface : String?,
   cuts : Array[@lib.MatchSpace],
 ) -> Unit {
   if input.multi is Some(index) {
@@ -34,7 +35,7 @@ fn comparison_cuts(
       sports: domain.src_port,
       dports: domain.dst_port,
     }
-    collect_chain_cuts(index, root, "INPUT", Tcp, None, None, cuts)
+    collect_chain_cuts(index, root, "INPUT", domain.proto, in_iface, None, cuts)
     return
   }
   for rule in input.rules {
@@ -89,13 +90,18 @@ fn trace_comparison_side(
 }
 
 ///|
-fn Region::comparison_packet(self : Region) -> @lib.Packet raise VerifyError {
+fn Region::comparison_packet(
+  self : Region,
+  proto : @lib.Protocol,
+  in_iface : String?,
+) -> @lib.Packet raise VerifyError {
   guard @lib.Packet::new(
       first_ip(self.src),
       first_ip(self.dst),
-      Tcp,
+      proto,
       self.sport.start,
       self.dport.start,
+      in_iface?,
     )
     is Some(packet) else {
     raise Invalid("invalid comparison region")
@@ -109,7 +115,7 @@ fn PreparedComparison::trace_cell(
   region : Region,
   remaining : Int32,
 ) -> ComparisonCell raise VerifyError {
-  let packet = region.comparison_packet()
+  let packet = region.comparison_packet(self.proto, self.in_iface)
   let l = match
     trace_comparison_side(self.left, packet, self.max_steps, remaining) {
     Ok(trace) => trace
@@ -142,20 +148,23 @@ fn PreparedComparison::trace_cell(
 pub fn PreparedComparison::trace_regions(
   self : PreparedComparison,
 ) -> Array[ComparisonCell] raise VerifyError {
-  validate_comparison_budgets(
+  validate_comparison_options(
     self.max_regions,
     self.max_total_steps,
     self.max_steps,
+    self.proto,
+    self.in_iface,
   )
   let r = self.region
   guard r.src is V4(_) &&
-    @lib.MatchSpace::new(r.src, r.dst, Tcp, r.sport, r.dport) is Some(domain) else {
+    @lib.MatchSpace::new(r.src, r.dst, self.proto, r.sport, r.dport)
+    is Some(domain) else {
     raise Invalid("invalid comparison domain")
   }
   let cuts = []
   if self.max_regions > 0 {
-    comparison_cuts(self.left, domain, cuts)
-    comparison_cuts(self.right, domain, cuts)
+    comparison_cuts(self.left, domain, self.in_iface, cuts)
+    comparison_cuts(self.right, domain, self.in_iface, cuts)
   }
   // Allocation precedes fuel accounting, including when total fuel is zero.
   let (cells, rest) = partition(r, cuts, self.max_regions)

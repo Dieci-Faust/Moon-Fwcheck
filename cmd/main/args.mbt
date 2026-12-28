@@ -166,14 +166,14 @@ fn command() -> @argparse.Command {
       ),
       Command(
         "compare-range",
-        about="Compare final actions on one IPv4 TCP range in two filter/INPUT policies. Use - for at most one input. Exit 0 if equivalent, 4 if different, 3 if unknown, 2 on error.",
+        about="Compare final actions on one IPv4 TCP or UDP range in two filter/INPUT policies. Use - for at most one input. Exit 0 if equivalent, 4 if different, 3 if unknown, 2 on error.",
         positionals=[
           left,
           right,
           PositionArg(
             "RANGE",
             num_args=@argparse.ValueRange::single(),
-            about="One UTF-8 JSON object (1 MiB). Supply src and dst (IPv4 or CIDR), proto (tcp), sport and dport (port or inclusive [lo,hi]). Optional maxRegions (0-256, default 256), maxTotalSteps (0-50000, default 50000) and maxSteps per side per packet (1-100000, default 10000).",
+            about="One UTF-8 JSON object (1 MiB). Supply src and dst (IPv4 or CIDR), proto (tcp or udp), sport and dport (port or inclusive [lo,hi]). Set inIface to one inbound name for both policies when using -i rules. Optional maxRegions (0-256, default 256), maxTotalSteps (0-50000, default 50000) and maxSteps per side per packet (1-100000, default 10000).",
           ),
         ],
         options=[OptionArg("format", about="json", default_values=["json"])],

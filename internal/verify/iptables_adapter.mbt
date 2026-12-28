@@ -19,8 +19,8 @@ pub enum ComparisonPreparation {
 }
 
 ///|
-/// Validate the domain before consulting either policy. IPv4 TCP filter/INPUT
-/// is fixed by this entry point. A port singleton is represented by (p, p).
+/// Validate the IPv4 filter/INPUT domain before consulting either policy.
+/// Existing callers default to TCP. A port singleton is represented by (p, p).
 pub fn prepare_comparison(
   left : Bytes,
   right : Bytes,
@@ -33,15 +33,25 @@ pub fn prepare_comparison(
   max_regions~ : Int32,
   max_total_steps~ : Int32,
   max_steps~ : Int32 = 10000,
+  proto~ : @lib.Protocol = Tcp,
+  in_iface? : String,
 ) -> ComparisonPreparation raise VerifyError {
   let query = comparison_query(
-    src, dst, sport, dport, max_regions, max_total_steps, max_steps,
+    src,
+    dst,
+    sport,
+    dport,
+    max_regions,
+    max_total_steps,
+    max_steps,
+    proto~,
+    in_iface?,
   )
   query.preflight(left, right, left_uri~, right_uri~)
 }
 
 ///|
-/// Only a validated request reaches the two full policy scans.
+/// Package-local callers can construct a query without the JSON parser.
 fn ComparisonQuery::preflight(
   self : ComparisonQuery,
   left : Bytes,
@@ -49,11 +59,28 @@ fn ComparisonQuery::preflight(
   left_uri~ : String,
   right_uri~ : String,
 ) -> ComparisonPreparation raise VerifyError {
+  validate_comparison_options(
+    self.max_regions,
+    self.max_total_steps,
+    self.max_steps,
+    self.proto,
+    self.in_iface,
+  )
+  guard self.region.src is V4(_) && self.region.dst is V4(_) else {
+    raise Invalid("expected IPv4 comparison bounds")
+  }
   let invalid = []
   let unsupported = []
   // Inspect both sides before applying precedence, including with zero fuel.
-  let a = adapt_input(Left, left_uri, left, invalid, unsupported)
-  let b = adapt_input(Right, right_uri, right, invalid, unsupported)
+  let a = adapt_input(Left, left_uri, left, self.in_iface, invalid, unsupported)
+  let b = adapt_input(
+    Right,
+    right_uri,
+    right,
+    self.in_iface,
+    invalid,
+    unsupported,
+  )
   if !invalid.is_empty() {
     InvalidPolicies(ReadOnlyArray::from_array(invalid))
   } else if !unsupported.is_empty() {
@@ -66,6 +93,8 @@ fn ComparisonQuery::preflight(
       left: l,
       right: r,
       region: self.region,
+      proto: self.proto,
+      in_iface: self.in_iface,
       max_regions: self.max_regions,
       max_total_steps: self.max_total_steps,
       max_steps: self.max_steps,
@@ -120,14 +149,21 @@ fn diagnostic_tables(
 }
 
 ///|
-/// Every selector here must be fully captured by a positive MatchSpace.
-/// In particular, an interface wildcard can pass is_exact_match_space().
-fn unsupported_input_rule(rule : @lib.Rule) -> (String, String)? {
-  if rule.in_iface is Some(_) ||
-    rule.out_iface is Some(_) ||
-    rule.negate_in_iface ||
-    rule.negate_out_iface {
-    return Some(("interface", "interface conditions are unsupported"))
+/// A fixed inbound name is checked separately from the tuple selectors.
+/// Keep the existing conservative admission for requests without a name.
+fn unsupported_input_rule(
+  rule : @lib.Rule,
+  in_iface : String?,
+) -> (String, String)? {
+  if rule.out_iface is Some(_) || rule.negate_in_iface || rule.negate_out_iface {
+    return Some(
+      ("interface", "outbound or negated interface conditions are unsupported"),
+    )
+  }
+  if rule.in_iface is Some(_) && in_iface is None {
+    return Some(
+      ("interface", "supply inIface for inbound interface conditions"),
+    )
   }
   if !rule.state_clauses.is_empty() {
     return Some(("state", "state conditions are unsupported"))
@@ -137,11 +173,12 @@ fn unsupported_input_rule(rule : @lib.Rule) -> (String, String)? {
     !rule.unmodeled_flags.is_empty() {
     return Some(("unmodeled", "rule contains an unmodeled condition"))
   }
-  if !rule.is_exact_match_space() {
-    return Some(("negation", "negated selectors are unsupported"))
+  if rule.negate_proto {
+    return Some(("negation", "negated protocols are unsupported"))
   }
-  if !(rule.match_space.proto is (Tcp | Any)) {
-    return Some(("protocol", "expected TCP or a wildcard protocol"))
+  // A rule for the other transport is a counted skip in the original trace.
+  if !(rule.match_space.proto is (Tcp | Udp | Any)) {
+    return Some(("protocol", "expected TCP, UDP or a wildcard protocol"))
   }
   None
 }
@@ -151,6 +188,7 @@ fn adapt_input(
   side : PolicySide,
   source_uri : String,
   bytes : Bytes,
+  in_iface : String?,
   invalid : Array[PolicyDiagnostic],
   unsupported : Array[PolicyDiagnostic],
 ) -> PreparedInput? {
@@ -334,7 +372,12 @@ fn adapt_input(
       )
     }
   }
-  let multi = if has_users || chain.rules.any(r => r.action is Return) {
+  // OrderedRule stores only the positive tuple. Flattening an exclusion
+  // could treat the excluded set as terminal and hide later cuts.
+  let multi = if has_users ||
+    chain.rules.any(r => {
+      r.action is Return || r.in_iface is Some(_) || !r.is_exact_match_space()
+    }) {
     Some(partition_index(Some(table)))
   } else {
     None
@@ -346,7 +389,7 @@ fn adapt_input(
     // Inspect even unreachable rules. Like trace_packet, resolve a declared
     // user chain before considering target extensions such as MARK.
     for rule in other.rules {
-      if unsupported_input_rule(rule) is Some((code, message)) {
+      if unsupported_input_rule(rule, in_iface) is Some((code, message)) {
         unsupported.push(issue(code, message, Some(index), Some(rule.span)))
         continue
       }

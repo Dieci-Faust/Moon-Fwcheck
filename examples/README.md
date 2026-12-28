@@ -32,6 +32,35 @@ moon run cmd/main -- compare examples/ai-order.v4 examples/compare/after.v4 exam
 moon run cmd/main -- compare-range examples/ai-order.v4 examples/compare/after.v4 examples/compare/range.json
 ```
 
+## 把入站网卡从精确名称改成前缀
+
+[旧版](compare/eth0.v4)只允许来自 `eth0` 的 TCP 22，[新版](compare/eth-prefix.v4)改成 `eth+`。[从 eth1 查询](compare/eth1.json)端口 21–23，退出 4。`cells[1]` 中旧版按第 2 行丢弃，新版命中第 3 行放行。将 `inIface` 改成 `eth0`，两版在这三个端口上的裁决相同，退出 0。见[回放与限制](../docs/m15.md)。
+
+```sh
+moon run cmd/main -- compare-range examples/compare/eth0.v4 examples/compare/eth-prefix.v4 examples/compare/eth1.json
+```
+
+## 排除子网和端口后，哪些裁决变了？
+
+把上例的 [`eth+` 规则](compare/eth-prefix.v4)换成[排除条件](compare/exclusions.v4)，在 `eth1` 上检查[八个来源和四个目的端口](compare/exclusions.json)。这条演示规则会意外扩大放行范围，请仅用于离线检查。
+
+```sh
+moon run cmd/main -- compare-range examples/compare/eth-prefix.v4 examples/compare/exclusions.v4 examples/compare/exclusions.json
+```
+
+预期退出 4。`cells[3]` 和 `cells[11]` 显示 TCP 24 新增放行，`cells[5]` 显示 `192.0.2.2/31` 的 TCP 22 改为丢弃。见[两种变化的回放](../docs/m15.md#m152-地址与端口排除)。
+
+## 同为 53 端口，UDP 和 TCP 是否一起改变？
+
+[旧版](compare/dns-before.v4)与[新版](compare/dns-after.v4)的第 3 行相同，第 4 行把 UDP 53 的来源从 `192.0.2.0/31` 扩到 `192.0.2.0/30`。在两份查询中只改变 `proto`。
+
+```sh
+moon run cmd/main -- compare-range examples/compare/dns-before.v4 examples/compare/dns-after.v4 examples/compare/dns-udp.json
+moon run cmd/main -- compare-range examples/compare/dns-before.v4 examples/compare/dns-after.v4 examples/compare/dns-tcp.json
+```
+
+[UDP](compare/dns-udp.json) 退出 4，`cells[4]` 显示 `192.0.2.2` 和 `192.0.2.3` 新增放行。[TCP](compare/dns-tcp.json) 退出 0，裁决相同。见[逐步回放](../docs/m16.md#回放-udp-53)。
+
 ## 复现命令
 
 添加 `--format json` 可以从 JSON 的 `traces[0].packet` 查看规范化的五元组。只改变目的端口或接口，可以对照逐步路径。

@@ -83,9 +83,13 @@ def check_versions(entries, history, *, repo=ROOT, base=BASE):
         read("merge-base", "--is-ancestor", commit, "HEAD")
         expect(digest(read("show", f"{commit}:{path}")), sha, f"history {commit}:{path}")
         versions[path].add(sha)
+    # Newly published examples did not exist at the fixed baseline. Their
+    # first registered version is covered by the manifest walk below.
+    baseline_paths = set(read("ls-tree", "-r", "-z", "--name-only", base).decode().split("\0"))
     for path, (_, sha) in entries.items():
         expect(digest((repo / path).read_bytes()), sha, f"working tree {path}")
-        expect(digest(read("show", f"{base}:{path}")) in versions[path], True, f"baseline {path}")
+        if path in baseline_paths:
+            expect(digest(read("show", f"{base}:{path}")) in versions[path], True, f"baseline {path}")
 
     # A merge can keep one parent's manifest while the other parent has
     # already reverted a registration. Walk both sides, oldest parents first.
@@ -179,6 +183,21 @@ def check_merge_history():
         prior = dict(path=path, commit=side, sha256LF=digest(b"intermediate"))
         check_versions(entries, [original, prior], repo=repo, base=base)
         expect_version_error(f"lost version {side}:{path}:", entries, [original], repo=repo, base=base)
+        expect_version_error(f"baseline {path}:", entries, [prior], repo=repo, base=base)
+
+        added = "added.v4"
+        (repo / added).write_bytes(b"first")
+        inventory = json.loads(manifest.read_bytes())
+        inventory["families"][0]["sha256LF"][added] = digest(b"first")
+        manifest.write_text(json.dumps(inventory), encoding="utf8")
+        local("add", "--", added, MANIFEST)
+        first = commit("register a new example after the baseline")
+        (repo / added).write_bytes(b"second")
+        entries[added] = ("dev", digest(b"second"))
+        expect_version_error(f"lost version {first}:{added}:", entries, [original, prior], repo=repo, base=base)
+        history = [original, prior, dict(path=added, commit=first, sha256LF=digest(b"first"))]
+        check_versions(entries, history, repo=repo, base=base)
+        print("PASS retained baseline content and first registration of later examples")
     print("PASS merged inventory retains intermediate content across deletion and restoration")
 
 

@@ -134,6 +134,9 @@ fn ComparisonWriter::report(
   guard report.original_steps.length() == report.cells.length() else {
     raise Invalid("inconsistent comparison snapshot count")
   }
+  guard report.proto is (Tcp | Udp) else {
+    raise Invalid("invalid comparison protocol")
+  }
   let (verdict, index) = match report.verdict {
     Different(i) => ("DIFFERENT", @json.to_json(i))
     Equivalent => ("EQUIVALENT", Json::null())
@@ -146,6 +149,14 @@ fn ComparisonWriter::report(
       Unsupported(items) => diagnostics = items
       RegionLimit => ()
       Both(left, right) => {
+        guard left.packet.proto == report.proto &&
+          right.packet.proto == report.proto else {
+          raise Invalid("inconsistent comparison protocol")
+        }
+        guard left.packet.in_iface == report.in_iface &&
+          right.packet.in_iface == report.in_iface else {
+          raise Invalid("inconsistent comparison interface")
+        }
         guard left.steps.length() == cell.left_steps &&
           right.steps.length() == cell.right_steps else {
           raise Invalid("inconsistent comparison trace length")
@@ -160,11 +171,14 @@ fn ComparisonWriter::report(
       StepBudget(_, _) | StepLimit(_, _) => used += 1
     }
   }
-  let model : Json = {
+  let model : Map[String, Json] = {
     "family": "ipv4",
-    "proto": "tcp",
+    "proto": Json::string(report.proto.to_string()),
     "table": "filter",
     "chain": "INPUT",
+  }
+  if report.in_iface is Some(name) {
+    model["inIface"] = Json::string(name)
   }
   let budget : Json = {
     "maxSteps": @json.to_json(report.max_steps),
@@ -176,7 +190,7 @@ fn ComparisonWriter::report(
   self.append(
     "\"verdict\":\"\{verdict}\",\"firstDifference\":\{index.stringify()},",
   )
-  self.append("\"model\":\{model.stringify()},")
+  self.append("\"model\":\{Json::object(model).stringify()},")
   self.append("\"leftUri\":\{Json::string(report.left_uri).stringify()},")
   self.append("\"rightUri\":\{Json::string(report.right_uri).stringify()},")
   self.append("\"region\":\{report.region.comparison_json().stringify()},")

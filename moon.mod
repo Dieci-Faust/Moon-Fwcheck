@@ -1,6 +1,6 @@
 name = "Dieci-Faust/moon_fwcheck"
 
-version = "0.3.0"
+version = "0.3.5"
 
 readme = "README.md"
 

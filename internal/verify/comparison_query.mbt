@@ -1,8 +1,9 @@
 ///|
-/// Normalized before any input file is opened. Only the IPv4 TCP INPUT
-/// model can be requested. Neither policy supplies the expected verdict.
+/// Each query fixes a single transport before either policy is opened.
 pub struct ComparisonQuery {
   region : Region
+  proto : @lib.Protocol
+  in_iface : String?
   max_regions : Int32
   max_total_steps : Int32
   max_steps : Int32
@@ -17,8 +18,12 @@ fn comparison_query(
   max_regions : Int32,
   max_total_steps : Int32,
   max_steps : Int32,
+  proto~ : @lib.Protocol = Tcp,
+  in_iface? : String,
 ) -> ComparisonQuery raise VerifyError {
-  validate_comparison_budgets(max_regions, max_total_steps, max_steps)
+  validate_comparison_options(
+    max_regions, max_total_steps, max_steps, proto, in_iface,
+  )
   guard @lib.Ipv4Cidr::parse(src) is Some(s) &&
     @lib.Ipv4Cidr::parse(dst) is Some(d) else {
     raise Invalid("expected IPv4 addresses or CIDRs")
@@ -34,6 +39,8 @@ fn comparison_query(
       sport: sp,
       dport: dp,
     },
+    proto,
+    in_iface,
     max_regions,
     max_total_steps,
     max_steps,
@@ -61,12 +68,13 @@ pub fn parse_comparison_query(
       | "proto"
       | "sport"
       | "dport"
+      | "inIface"
       | "maxRegions"
       | "maxTotalSteps"
       | "maxSteps" => ()
       _ =>
         raise Invalid(
-          "unexpected range field (expected src, dst, proto, sport, dport, maxRegions, maxTotalSteps or maxSteps)",
+          "unexpected range field (expected src, dst, proto, sport, dport, inIface, maxRegions, maxTotalSteps or maxSteps)",
         )
     }
   }
@@ -74,9 +82,14 @@ pub fn parse_comparison_query(
     fields.get("dst") is Some(String(dst)) else {
     raise Invalid("src and dst must be IPv4 addresses or CIDRs")
   }
-  guard fields.get("proto") is Some(String(proto)) &&
-    @lib.Protocol::parse(proto) is Some(Tcp) else {
-    raise Invalid("compare-range requires proto tcp")
+  guard fields.get("proto") is Some(String(raw)) &&
+    @lib.Protocol::parse(raw) is Some(proto) else {
+    raise Invalid("compare-range requires proto tcp or udp")
+  }
+  let in_iface = match fields.get("inIface") {
+    None => None
+    Some(String(name)) => Some(name)
+    _ => raise Invalid("inIface must be a string")
   }
   fn ports(key : String) -> (Int32, Int32) raise VerifyError {
     guard fields.contains(key) else { raise Invalid("missing \{key} in range") }
@@ -100,5 +113,7 @@ pub fn parse_comparison_query(
     budget("maxRegions", 256),
     budget("maxTotalSteps", 50000),
     budget("maxSteps", 10000),
+    proto~,
+    in_iface?,
   )
 }

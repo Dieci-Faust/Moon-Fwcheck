@@ -43,7 +43,7 @@ test "M12.3 range fields are mandatory and no implicit query changes are allowed
     m12_json + "{}",
     m12_json.replace(old="/24", new="/33"),
     m12_json.replace(old="198.51.100.20", new="::1"),
-    m12_json.replace(old="tcp", new="udp"),
+    m12_json.replace(old="tcp", new="icmp"),
     m12_json.replace(old="\"proto\":\"tcp\",", new=""),
     m12_json.replace(old="\"sport\":42000,", new=""),
     m12_json.replace(old=",\"dport\":[22,443]", new=""),
@@ -55,7 +55,7 @@ test "M12.3 range fields are mandatory and no implicit query changes are allowed
   ]
   for
     field in [
-      "\"src\":\"192.0.2.1\"", "\"chain\":\"INPUT\"", "\"expect\":\"ACCEPT\"", "\"inIface\":\"eth0\"",
+      "\"src\":\"192.0.2.1\"", "\"chain\":\"INPUT\"", "\"expect\":\"ACCEPT\"", "\"outIface\":\"eth0\"",
       "\"family\":\"ipv4\"", "\"maxSteps\":null", "\"maxSteps\":0", "\"maxSteps\":100001",
       "\"maxTotalSteps\":50001", "\"maxTotalSteps\":1e1", "\"maxRegions\":257", "\"maxRegions\":-1",
       "\"maxRegions\":-0", "\"maxRegions\":1.0000000000000001", "\"maxRegions\":4294967296",

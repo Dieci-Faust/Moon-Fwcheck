@@ -23,6 +23,7 @@ Moon-Fwcheck uses **MoonBit** to check `iptables-save` and `ip6tables-save` rule
 | Check rules in your browser | The [online workbench](https://dieci-faust.github.io/Moon-Fwcheck/) follows tested builds of `main`. Click 「保存离线版」 to save a single HTML file |
 | Check rules in VS Code | [Moon-Fwcheck-Playgrounds](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds) has a [VSIX installation guide and examples](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds#第一次用先装-vs-code-扩展) in Chinese. Search rules by IP and port, compare related lines, and trace packets from a JSON file in batches |
 | Run the current CLI | [Run from source](#analyze-rules-from-the-command-line) for `analyze`, `trace`, `compare`, [`compare-range`](#compare-final-verdicts-over-a-range), `verify`, and `trace-path`. See the [workflow with a pinned CLI revision](examples/github-actions/firewall-check.yml) |
+| Try prerelease `v0.3.5` | Download `main.wasm` and the matching source archive from the [GitHub prerelease](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/tag/v0.3.5). Compare IPv4 TCP and UDP ranges with the [DNS example](docs/m16.md) |
 | Reproduce release `v0.3.0` | Download [index.html](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/download/v0.3.0/index.html) or [main.wasm](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/download/v0.3.0/main.wasm) and follow the [artifact verification instructions](docs/release.md) |
 | Call from MoonBit | `moon add Dieci-Faust/moon_fwcheck@0.3.0` · [Mooncakes docs](https://mooncakes.io/docs/Dieci-Faust/moon_fwcheck) · [Library example](#library-usage-example) |
 
@@ -115,7 +116,7 @@ The query array accepts one leading UTF-8 BOM. The CLI reads at most one of the 
 
 ### Compare final verdicts over a range
 
-Use `compare-range` to check whether the two policies give different final verdicts for any packet in [one range](examples/compare/range.json). Run it from the current source. It checks IPv4 TCP traffic starting at `INPUT` in a single `filter` table, including calls to user-defined chains without cycles. The `v0.3.0` release predates this command.
+Use `compare-range` to check whether the two policies give different final verdicts for any packet in [one range](examples/compare/range.json). Each query checks IPv4 TCP or UDP traffic starting at `INPUT` in a single `filter` table, including calls to user-defined chains without cycles. The commands below run from source. To use prerelease `v0.3.5`, put the verified `main.wasm` in the matching source root and replace `moon run cmd/main --` with `moonrun main.wasm --`. The `v0.3.0` release predates this command.
 
 ```sh
 moon run cmd/main -- compare-range examples/ai-order.v4 examples/compare/after.v4 examples/compare/range.json
@@ -123,7 +124,13 @@ moon run cmd/main -- compare-range examples/ai-order.v4 examples/compare/after.v
 
 This example covers `203.0.113.0/24` on source port 42000 to `198.51.100.20` on destination ports 22–443. Expect exit **4**. With `firstDifference` equal to `0`, inspect `cells[0]` to see SSH accepted at line 6 on the left and dropped by the default policy at line 3 on the right. Use the original file on both sides to get exit **0**.
 
+The [DNS example](docs/m16.md) checks the same policies for [UDP](examples/compare/dns-udp.json) and [TCP](examples/compare/dns-tcp.json). With `"proto": "udp"`, two sources, `192.0.2.2` and `192.0.2.3`, gain access to destination port 53 in the model. Changing only the protocol to `"tcp"` gives equivalent results over this range. Pass `model.proto` as `--proto` to both `trace` runs when replaying a difference.
+
 In the [user-defined chain example](docs/m14.md), changing the SSH source address on line 5 blocks `192.0.2.1` and admits `192.0.2.2`. Each completed cell shows both paths in `steps` and the deciding chain and location in `stopChain` and `stopSpan`. A cycle anywhere in either policy leaves the entire range unknown with a diagnostic.
+
+If either policy uses `-i`, set `"inIface": "eth1"` in the query to use the same inbound interface on both sides. Omitting it leaves the range unknown. In the [interface example](docs/m15.md), changing `-i eth0` to `-i eth+` newly permits TCP port 22 on `eth1`. The verdict on `eth0` stays the same. Pass `--in-iface=eth1` to both `trace` runs to replay the difference.
+
+Rules can use `!` to exclude a source or destination subnet, a single port, a range or a list of ports. In the [exclusion example](docs/m15.md#m152-地址与端口排除), combining `! -s 192.0.2.2/31` with `! --dports 21,23` blocks TCP port 22 for two sources and newly permits port 24 for six others. Negated protocols or interfaces still leave the whole range unknown.
 
 Equivalence requires full coverage and matching final actions in every region. If no difference is proven and unsupported rules or budget limits leave gaps, the command exits **3**. To [replay the difference](docs/m12.md#回放报告中的差异包), keep the original files in left/right order and pass `budget.maxSteps` as `--max-steps` to both `trace` runs. For exit **2**, check stderr and only use a complete diagnostics object from stdout. See the [range request and report format](docs/m12.md#m123-命令行与-json) and [syntax limits](docs/m11.md#名称与分词).
 
@@ -174,7 +181,7 @@ The first `--` after `moonrun` passes the remaining arguments to the program. Wa
 | `trace FILE` | Emit static diagnostics plus one trace. Requires `--src IP --dst IP --proto PROTO`. |
 | `trace-path FILE QUERY` | Available since `v0.3.0`. Reads a [path query](examples/path/forward.json) and outputs JSON only. At most one of the two inputs may be `-`. Both tables share the query's `maxSteps`; single-table options such as `--family` and `--fail-on` are not accepted. |
 | `compare LEFT RIGHT PACKETS` | Use the same [ordered queries](examples/compare/packets.json) against both policies. Outputs diagnostics, traces, change classification, and the first difference position for both sides. |
-| `compare-range LEFT RIGHT RANGE` | Run from source with [one range object](examples/compare/range.json). JSON only. Each region includes both traces or a reason for the unknown result. |
+| `compare-range LEFT RIGHT RANGE` | Run from source or prerelease `v0.3.5` with [one range object](examples/compare/range.json). JSON only. Each region includes both traces or a reason for the unknown result. |
 | `verify FILE REQUIREMENTS` | Check one policy against a set of [expectations](examples/verify/requirements.json); outputs JSON only. Defaults to `--mode packets`; use `--mode ranges` for ranges. Use `--table-index` for the zero-based table index in the source file. |
 | `--family` | Defaults to `ipv4`. IPv6 rules require an explicit `ipv6`; the extension is never inferred. |
 | `--format` | `analyze` and `trace` default to `text` and also accept `json` or `sarif`. `compare` defaults to `json` and also accepts `sarif`. Reports go to stdout; argument and I/O errors go to stderr. |
@@ -306,7 +313,7 @@ The CLI and workbench share the MoonBit root package. Both validate input first,
 
 For shadowing and redundancy, `FW001` and `FW002` use the full index. For conflicts, `FW003` queries only opposite verdicts. Long chains may switch index axes depending on address and port distribution. [Benchmark reports](benchmarks/m7/review.md) distinguish candidate visits from full comparisons.
 
-`-i +` and `-o +` do not restrict the interface. This holds even when `INPUT` jumps into a subchain with `-o +`, or when tracing starts directly from a user chain with no interface given. `! -i +` and `! -o +` never match. Non-empty prefixes such as `eth+` still need an actual interface name. Identical input can reuse subchain results across entry points, while concrete interface constraints from the input still participate in [cache matching](flow_budget.mbt). See the [regression cases](flow_entry_audit_wbtest.mbt) and [verification basis](benchmarks/m7/review.md#接口通配).
+In packet tracing, `-i +` and `-o +` do not restrict the interface. [Range comparison](docs/m15.md#匹配与边界) has separate admission rules. This holds even when `INPUT` jumps into a subchain with `-o +`, or when tracing starts directly from a user chain with no interface given. `! -i +` and `! -o +` never match. Non-empty prefixes such as `eth+` still need an actual interface name. Identical input can reuse subchain results across entry points, while concrete interface constraints from the input still participate in [cache matching](flow_budget.mbt). See the [regression cases](flow_entry_audit_wbtest.mbt) and [verification basis](benchmarks/m7/review.md#接口通配).
 
 `FW008` asks for review. For the same entry, protocol, and port, if known-port and unknown-port possible acceptance sources are each below half and only their union covers at least half the source address space, the program emits a generic unknown-port-range notice and keeps source lines from both sides. It does not claim that a concrete service such as SSH is exposed. [Examples and boundaries](entry_scope_wbtest.mbt) cover IPv4, IPv6, cross-chain cases, and default policies.
 
@@ -317,7 +324,7 @@ For shadowing and redundancy, `FW001` and `FW002` use the full index. For confli
 
 ## Reproducing tests and cross-validation
 
-Run from the repository root. Historical comparisons need the baseline commits locally, so a full clone is recommended. Measure coverage with [`python3 scripts/check_coverage.py`](scripts/check_coverage.py) (run by Linux CI on every CI run; locally use a fresh checkout or a clean copy outside other build directories). The [shared lexer cases](examples/tokenization-cases.json) cover LF and CRLF in the CLI and browser bridge. The current checks compare 36 packet comparison reports, 33 range comparison reports and 92 inbound-path reports across Native and Wasm.
+Run from the repository root. Historical comparisons need the baseline commits locally, so a full clone is recommended. Measure coverage with [`python3 scripts/check_coverage.py`](scripts/check_coverage.py) (run by Linux CI on every CI run; locally use a fresh checkout or a clean copy outside other build directories). The [shared lexer cases](examples/tokenization-cases.json) cover LF and CRLF in the CLI and browser bridge. The current checks compare 36 packet comparison reports, 71 range comparison reports and 92 inbound-path reports across Native and Wasm.
 
 ```sh
 moon check --target all --deny-warn

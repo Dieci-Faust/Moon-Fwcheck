@@ -1,5 +1,5 @@
 ///|
-// Re-evaluate the admitted positive selectors in execution order. With a
+// Re-evaluate selectors, including exclusions, in execution order. With a
 // trace, check every instruction against this side's own source, including
 // the pending instruction at a limit. No recursion or second trace array.
 fn PreparedInput::walk_chains(
@@ -55,13 +55,9 @@ fn PreparedInput::walk_chains(
     let event : @lib.TraceEvent = match rule {
       None => EndOfChain
       Some(r) =>
-        if r.match_space.matches_v4(
-            src,
-            dst,
-            Tcp,
-            packet.src_port,
-            packet.dst_port,
-          ) {
+        if interface_matches(r.in_iface, r.negate_in_iface, packet.in_iface) ==
+          Some(true) &&
+          r.matches_v4(src, dst, packet.proto, packet.src_port, packet.dst_port) {
           Matched(r.action)
         } else {
           Skipped(r.action)
