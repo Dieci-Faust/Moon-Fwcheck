@@ -164,6 +164,46 @@ test "selected duplicate tables retain parse flags, source and static order" {
 }
 
 ///|
+test "nonleading tables have a private trace view with the original source index" {
+  let source =
+    #|*nat
+    #|:INPUT ACCEPT
+    #|COMMIT
+    #|*filter
+    #|:INPUT DROP
+    #|COMMIT
+  let v6 = @lib.Packet::new(
+    @lib.IpAddr::parse("2001:db8::1").unwrap(),
+    @lib.IpAddr::parse("2001:db8::2").unwrap(),
+    Tcp,
+    42000,
+    443,
+  ).unwrap()
+  let q = tcp_query(443)
+  for
+    (policy, probe) in [
+      (@lib.parse_iptables_v4(source).policy, q),
+      (@lib.parse_iptables_v6(source).policy, { ..q, packet: v6, }),
+    ] {
+    let original = policy.tables.copy()
+    let nat = select_table(policy, "nat", Some(0)).unwrap()
+    let implicit = select_table(policy, "filter", None).unwrap()
+    let explicit = select_table(policy, "filter", Some(1)).unwrap()
+    for chosen in [implicit, explicit] {
+      assert_eq(chosen.index, Some(1))
+      assert_eq(chosen.policy.is_ipv6, policy.is_ipv6)
+      assert_eq(chosen.policy.tables, [original[1]])
+      let result = chosen.trace(probe)
+      assert_eq(result.outcome, DefaultPolicy(Drop))
+      assert_eq(result.stop_span.unwrap().line, 5)
+      assert_eq(nat.trace(probe).outcome, DefaultPolicy(Accept))
+      assert_eq(chosen.trace(probe), result)
+      assert_eq(policy.tables, original)
+    }
+  }
+}
+
+///|
 test "uncertain events take precedence even on identical paths" {
   let q = tcp_query(8080)
   let unknown = filter_selection(

@@ -4,7 +4,7 @@
 
 [使用与安装](README.md) · [开发交接](agent.md) · [生态与外部参考](docs/ecosystem.md) · [开放的 Issue](https://github.com/Dieci-Faust/Moon-Fwcheck/issues?q=is%3Aissue%20is%3Aopen)
 
-**2026-12-28 · [M13.3 结果与扩展评估](docs/m13.md#m133-结果与扩展评估)完成本地复验。** 637 次比较中，已判的 54,626 包次符合独立预期。下一项建议先用独立样本检查 [IPv4 TCP 用户链](agent.md#用户链接手建议)。此前 [M13.2 的 `f95602e`](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/52300944277) 三平台和 Pages 全绿。当前源码提供 [`compare-range`](docs/m12.md)，正式版 `v0.3.0` 尚未包含该命令。
+**2026-12-28 · [用户链切分与选表修正](docs/VERIFICATION.md#用户链切分与选表复验)完成本地复验。** M13.3 的 480 包样本从 270 格降到两格，六步即可验证。已用独立控制流样本检查多入口、返回和预算。此前 [M13.3 的 `e2b318a`](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/52305723340) 三平台和 Pages 全绿。当前源码提供 [`compare-range`](docs/m12.md)，正式版 `v0.3.0` 尚未包含该命令。
 
 [M8b #15](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/15) 的[四项验收](#m8b-开发进度)均已完成。[M8c #16](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/16) 聚焦入站首包的多表追踪，[四项技术验收](#m8c--给多表追踪单独的入口)均已通过。[M11 #17](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/17) 已完成逐格比较。
 
@@ -20,7 +20,8 @@
 | 已实现 | [M13.1 独立小域样本](docs/m13.md) | 8 组手算、32 组固定种子，独立保留左右动作和差异包集合 |
 | 已实现 | [M13.2 覆盖与预算](docs/m13.md#m132-覆盖与预算) | 6,021 格逐点核对，验证预算中断、剩余范围、差异包回放与充足预算下的左右交换 |
 | 已实现 | [M13.3 结果与扩展评估](docs/m13.md#m133-结果与扩展评估) | 按包、格子与报告复算，保留两包注入反例，验证跳转、返回及额外切点的预算影响 |
-| 下一项建议 | [IPv4 TCP 用户链独立验证](docs/m13.md#用户链与切分成本) | 先在 M8b 上验证独立控制流预期与切分成本，再评估双版比较的准入和证据 |
+| 已实现 | [IPv4 TCP 用户链独立验证](docs/m13.md#用户链与切分成本) | 已用独立控制流样本验证 M8b，减少子链与同链遮蔽产生的额外切点，追踪不再交换原始表 |
+| 下一项建议 | [双版用户链语义评估](agent.md#用户链接手建议) | 明确循环和非法目标的处置、调用栈证据与共享预算，再决定是否接入双版比较 |
 
 主仓保留唯一的浏览器工作台。配套项目通过已发布的公共接口复用主仓。见[生态边界](docs/ecosystem.md#依赖与职责)和[配套仓进度](agent.md#季度赛与配套项目)。
 
@@ -67,7 +68,9 @@ P1 基线 [`1ea1f55`](https://github.com/Dieci-Faust/Moon-Fwcheck/commit/1ea1f55
 - [x] **M13.2　检验覆盖和预算。** [逐包核对](docs/m13.md#m132-覆盖与预算)通过，充足预算下 38 组不同、2 组域内等价。三种限额分别降低，另测组合预算、剩余区域与首个已证实反例。充分时交换左右，证据对调，结论一致。[受限时](docs/m12.md#m124-交叉复审)两种顺序可能查到不同的差异。见[复审与变异](docs/VERIFICATION.md#m132-覆盖与预算复验)。
 - [x] **M13.3　记录结果并选择下一项扩展。** [分组统计](docs/m13.md#整份报告)区分 118 份完整差异、238 份仍有未知的差异、6 份等价和 275 份未知。输入错误另测。已保存[两包最小注入反例](docs/m13.md#两包最小反例)与[复审记录](docs/VERIFICATION.md#m133-结果复验)。
 
-**下一项建议。** 先对 IPv4 TCP 用户链建立独立的调用栈与逐包答案，核对 M8b [`cut_spaces`](internal/verify/partition.mbt) 的覆盖和预算。已有[两包与 480 包样例](docs/m13.md#用户链与切分成本)。确认返回、循环和追踪中断的语义后再决定双版接入方式。接口需要固定方向和缺失信息的处理，取反需要补集与离散端口边界，UDP 需要协议匹配样本，IPv6 需要跨字进位和最大地址样本。四项分别评估，当前 `compare-range` 范围不变。
+**M13 后续修正。** 已在 M8b [`cut_spaces`](internal/verify/partition.mbt) 中按入口范围过滤子链切点。用[递归参考](internal/verify/chain_oracle_wbtest.mbt)和[专项输入](internal/verify/chain_cuts_wbtest.mbt)检查覆盖、动作、路径与预算。历史提交、并行进程及旧选表路径复核见[验证记录](docs/VERIFICATION.md#用户链切分与选表复验)。
+
+**下一项建议。** 先为双版比较设计用户链准入与路径证据，明确缺失目标、非法目标、重入、循环和预算中断。接口需要固定方向和缺失信息的处理，取反需要补集与离散端口边界，UDP 需要协议匹配样本，IPv6 需要跨字进位和最大地址样本。四项分别评估，当前 `compare-range` 范围不变。
 
 **并行与暂缓。** [M10 独立留出集](#集成与独立验证)可并行准备，排除已见家族。M9 内核试验另行授权。配套仓先按[既有分工](agent.md#季度赛与配套项目)维护，Moon-Nftcheck 新一轮工作留到 2027 年 1 月。等有实际下游使用 M12 报告后再评估共享字段和工作台展示。
 

@@ -47,9 +47,9 @@ flowchart TD
 | 跨链暴露 | `analyzer.mbt`、`flow_*.mbt`、`entry_audit.mbt` | 带接口/地址/端口约束的流传播、入口审计、预算与缓存（`FW007`/`FW008`） |
 | 追踪与报告 | `trace.mbt`、`report.mbt`、`diagnostic.mbt` | 单表逐步追踪、未裁决原因、Text/JSON/SARIF 渲染 |
 | 共享输入安全 | `internal/terminal` | 行数/行宽/孤立 CR/NUL/控制字符与符号名校验 |
-| 双版对比 | `internal/compare` | 一次解析两侧，复用追踪，分类与 `firstDifference` |
-| 策略验证 | `internal/verify` | 逐包预期与有限范围分区；`Satisfied`/`Violated`/`Undecided` |
-| 双策略范围比较（内部） | [准入](../internal/verify/iptables_adapter.mbt)、[有序表示](../internal/verify/ordered_input.mbt)、[逐格追踪](../internal/verify/comparison_regions.mbt) | 两份 IPv4 TCP INPUT 策略分别选取切点，合并后分区。原始引擎执行代表包，IR 求值供转换对照。尚无整域结论或新命令 |
+| 双版对比 | [`internal/compare`](../internal/compare/compare.mbt) | 选表保留原序号，追踪不重排来源列表。比较同一包的裁决、路径与 `firstDifference` |
+| 策略验证 | [单表分区](../internal/verify/partition.mbt)与[范围验证](../internal/verify/range.mbt) | 按各链可能到达的范围选取切点，保留未查区域。追踪仍使用完整原表 |
+| 双策略范围比较 | [准入](../internal/verify/iptables_adapter.mbt)、[逐格追踪](../internal/verify/comparison_regions.mbt)、[判定](../internal/verify/comparison.mbt) | [`compare-range`](m12.md) 在支持的 IPv4 TCP INPUT 子集上合并两侧切点，按最终动作判定。用户链仍为整域未知 |
 | 入站路径 | `internal/path` | 目标证据、两表执行、路由核对与路径 JSON |
 
 ## 关键不变式

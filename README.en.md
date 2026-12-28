@@ -138,7 +138,7 @@ The first command should report `summary.satisfied = 4`. Switch the policy to `e
 
 The second command should report `summary.proven = 3`. Range mode accepts CIDRs and closed port intervals; the example's three requirements cover 16 combinations. A definite counterexample gives `VIOLATED` first; no counterexample but unknown regions gives `UNKNOWN`. Only a definite satisfying verdict across the entire declared range returns `PROVEN`. Passing concrete packets proves only those packets.
 
-Both modes check one selected `filter` table. Check the optional `checks[i].assumptions` in the report to make sure default policies and interface assumptions match the real environment. Each mode shares a 50,000-step budget across the batch. Exceeding it in packet mode rejects the batch with exit code `2`. Range mode records regions it could not cover. Verify critical requirements separately. See [input limits, exit codes, partitioning, and counterexample replay](docs/m8b.md).
+Both modes check one selected `filter` table. Check the optional `checks[i].assumptions` in the report to make sure default policies and interface assumptions match the real environment. Each mode shares a 50,000-step budget across the batch. Exceeding it in packet mode rejects the batch with exit code `2`. Range mode records regions it could not cover. The current source uses [conditions on calls to user chains](docs/m8b.md#用户链切分的边界) to avoid unnecessary partitions. Verify critical requirements separately. See [input limits, exit codes, partitioning, and counterexample replay](docs/m8b.md).
 
 ### Trace inbound first-packet destination rewrites
 

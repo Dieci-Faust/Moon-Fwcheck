@@ -94,25 +94,130 @@ fn port_coverage(
 }
 
 ///|
+// A conservative upper bound on packets entering a chain. A port set can
+// have holes, unlike a report rectangle. This never changes the original
+// rules used for tracing.
+priv struct CutDomain {
+  src : @lib.IpRange
+  dst : @lib.IpRange
+  sports : @lib.PortSet
+  dports : @lib.PortSet
+}
+
+///|
+fn CutDomain::contains(self : CutDomain, other : CutDomain) -> Bool {
+  self.src.contains(other.src) &&
+  self.dst.contains(other.dst) &&
+  self.sports.contains(other.sports) &&
+  self.dports.contains(other.dports)
+}
+
+///|
+// Compute a complement in 0..65535 before intersecting. Two negated
+// multiport lists of 15 singletons can already produce 31 runs. Cap
+// propagation at 32, falling back to the parent rather than dropping runs.
+fn called_ports(
+  current : @lib.PortSet,
+  selector : @lib.PortSet,
+  negated : Bool,
+) -> @lib.PortSet {
+  if selector.is_any() {
+    return current
+  }
+  let allowed = if negated {
+    let gaps = []
+    let mut start = 0
+    for r in selector.ranges() {
+      if start < r.start {
+        gaps.push(@lib.PortRange::new(start, r.start - 1).unwrap())
+      }
+      start = r.end + 1
+    }
+    if start <= 65535 {
+      gaps.push(@lib.PortRange::new(start, 65535).unwrap())
+    }
+    @lib.PortSet::from_ranges(gaps).unwrap()
+  } else {
+    selector
+  }
+  match current.intersect(allowed) {
+    Some(ports) if ports.ranges().length() <= 32 => ports
+    _ => current
+  }
+}
+
+///|
+// Only called for reachable, modeled jump/goto edges. A negated address
+// may split a range in two, so retain its parent bound.
+fn CutDomain::called(self : CutDomain, rule : @lib.Rule) -> CutDomain {
+  let m = rule.match_space
+  {
+    src: if rule.negate_src_ip {
+      self.src
+    } else {
+      self.src.intersect(m.src_ip).unwrap()
+    },
+    dst: if rule.negate_dst_ip {
+      self.dst
+    } else {
+      self.dst.intersect(m.dst_ip).unwrap()
+    },
+    sports: called_ports(self.sports, m.src_port, rule.negate_src_port),
+    dports: called_ports(self.dports, m.dst_port, rule.negate_dst_port),
+  }
+}
+
+///|
+// Inside the call domain D, testing S and testing S intersect D produce
+// the same transitions, even for a negated test. A constant axis needs
+// no new cuts. D's boundaries have already been added at the call site.
+fn CutDomain::cuts(self : CutDomain, m : @lib.MatchSpace) -> @lib.MatchSpace {
+  fn clip(selector : @lib.PortSet, domain : @lib.PortSet) -> @lib.PortSet {
+    if selector.is_any() || domain.is_any() {
+      return selector
+    }
+    if selector.contains(domain) {
+      return @lib.PortSet::any()
+    }
+    selector.intersect(domain).unwrap_or(@lib.PortSet::any())
+  }
+  @lib.MatchSpace::from_port_sets(
+    self.src.intersect(m.src_ip).unwrap_or(self.src),
+    self.dst.intersect(m.dst_ip).unwrap_or(self.dst),
+    m.proto,
+    clip(m.src_port, self.sports),
+    clip(m.dst_port, self.dports),
+  ).unwrap()
+}
+
+///|
 /// Coverage here means "not ruled out", including UncertainMatch. As in
 /// trace_tuple_status, an ambiguous selector cannot exclude a packet, but
 /// a mismatch on any other selector can. Keep --ports independent.
 fn tuple_coverage(
   rule : @lib.Rule,
-  req : RangeRequirement,
-  sports : @lib.PortSet,
-  dports : @lib.PortSet,
+  domain : CutDomain,
+  proto : @lib.Protocol,
 ) -> Coverage {
-  let proto = req.proto
   if rule.match_space.proto.contains(proto) == rule.negate_proto &&
     !rule.unmodeled_flags.any(f => f == "-p" || f == "--protocol") {
     return Outside
   }
   let m = rule.match_space
-  let mut src = ip_coverage(m.src_ip, req.region.src, rule.negate_src_ip)
-  let mut dst = ip_coverage(m.dst_ip, req.region.dst, rule.negate_dst_ip)
-  let mut sport = port_coverage(m.src_port, sports, rule.negate_src_port, proto)
-  let mut dport = port_coverage(m.dst_port, dports, rule.negate_dst_port, proto)
+  let mut src = ip_coverage(m.src_ip, domain.src, rule.negate_src_ip)
+  let mut dst = ip_coverage(m.dst_ip, domain.dst, rule.negate_dst_ip)
+  let mut sport = port_coverage(
+    m.src_port,
+    domain.sports,
+    rule.negate_src_port,
+    proto,
+  )
+  let mut dport = port_coverage(
+    m.dst_port,
+    domain.dports,
+    rule.negate_dst_port,
+    proto,
+  )
   for flag in rule.unmodeled_flags {
     match flag {
       "-s" | "--source" | "--src" => src = Whole
@@ -144,16 +249,43 @@ fn cut_spaces(
   req : RangeRequirement,
 ) -> Array[@lib.MatchSpace] {
   let region = req.region
-  let sports = @lib.PortSet::from_range(region.sport)
-  let dports = @lib.PortSet::from_range(region.dport)
+  let root : CutDomain = {
+    src: region.src,
+    dst: region.dst,
+    sports: @lib.PortSet::from_range(region.sport),
+    dports: @lib.PortSet::from_range(region.dport),
+  }
   let spaces = []
-  let pending = [req.chain]
-  let seen = Map([(req.chain, true)])
-  while pending.pop() is Some(name) {
+  let pending = [(req.chain, root)]
+  let seen = Map([(req.chain, [root])])
+  // A later caller may reach packets absent from the first call. Keep
+  // two distinct incoming bounds, then revisit with the entire request.
+  // This caps work at three scans per chain even for cyclic call graphs.
+  fn enqueue(target : String, incoming : CutDomain) -> Unit {
+    match seen.get(target) {
+      None => seen[target] = [incoming]
+      Some(previous) => {
+        if previous.any(d => d.contains(incoming)) {
+          return
+        }
+        if previous.length() == 2 {
+          seen[target] = [root]
+          pending.push((target, root))
+          return
+        }
+        previous.push(incoming)
+      }
+    }
+    pending.push((target, incoming))
+  }
+  while pending.pop() is Some((name, domain)) {
     guard index.get(name) is Some(chains) else { continue }
     for chain in chains {
+      // Remember just the most recent exact terminal. Testing all earlier
+      // terminals for containment here would be quadratic on long chains.
+      let mut shadow : @lib.MatchSpace? = None
       for rule in chain.rules {
-        let scope = tuple_coverage(rule, req, sports, dports)
+        let scope = tuple_coverage(rule, domain, req.proto)
         if scope is Outside {
           continue
         }
@@ -170,8 +302,14 @@ fn cut_spaces(
         if inbound == Some(false) || outbound == Some(false) {
           continue
         }
+        let exact = rule.is_exact_match_space() &&
+          rule.unmodeled_flags.is_empty()
+        if exact && shadow is Some(prior) && prior.contains(rule.match_space) {
+          continue
+        }
         if scope is Partial {
-          spaces.push(rule.match_space)
+          let m = rule.match_space
+          spaces.push(if name == req.chain { m } else { domain.cuts(m) })
         }
         // A possible UncertainMatch needs its own cuts, but never takes
         // the action. Invalid targets likewise stop at the calling rule.
@@ -183,15 +321,24 @@ fn cut_spaces(
             !index.contains(target) ||
             target == name {
             stops = true
-          } else if !seen.contains(target) {
-            seen[target] = true
-            pending.push(target)
+          } else {
+            // A typed caller can append ambiguous flags while leaving
+            // has_unmodeled_match false. Never intersect stale selectors.
+            let child = if scope is Whole || !rule.unmodeled_flags.is_empty() {
+              domain
+            } else {
+              domain.called(rule)
+            }
+            enqueue(target, child)
           }
         }
         // A successful Jump can return to the following rule. A Goto
         // replaces this frame, so its continuation is in a caller instead.
         if scope is Whole && stops {
           break
+        }
+        if stops && exact {
+          shadow = Some(rule.match_space)
         }
       }
     }

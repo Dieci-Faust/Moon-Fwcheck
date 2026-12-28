@@ -21,28 +21,33 @@ pub fn select_table(
   table : String,
   index : Int32?,
 ) -> Selection? {
-  if index is Some(i) {
-    guard policy.tables.get(i) is Some(t) && t.name == table else {
-      return None
+  let selected = match index {
+    Some(i) => {
+      guard policy.tables.get(i) is Some(t) && t.name == table else {
+        return None
+      }
+      Some(i)
     }
-    return Some({ policy, table, index, })
+    None => policy.tables.search_by(t => t.name == table)
   }
-  Some({ policy, table, index: policy.tables.search_by(t => t.name == table), })
+  guard selected is Some(i) && i > 0 else {
+    return Some({ policy, table, index: selected, })
+  }
+  // trace_packet picks the first table by name. Give it the selected table
+  // once, without ever swapping entries in the caller's array. PolicyFile
+  // has no public constructor, so obtain a fresh table list from empty input.
+  // Reuse the original table, including its parse flags and source spans.
+  let view = if policy.is_ipv6 {
+    @lib.parse_iptables_v6("").policy
+  } else {
+    @lib.parse_iptables_v4("").policy
+  }
+  view.tables.push(policy.tables[i])
+  Some({ policy: view, table, index: selected, })
 }
 
 ///|
 pub fn Selection::trace(self : Selection, query : Query) -> @lib.TraceResult {
-  // The library looks up the first occurrence by name. Expose the requested
-  // table with its original parse flags just for this synchronous trace.
-  let tables = self.policy.tables
-  let i = self.index.unwrap_or(0)
-  fn swap_selected() -> Unit {
-    if i != 0 {
-      tables.swap(0, i)
-    }
-  }
-  swap_selected()
-  defer swap_selected()
   @lib.trace_packet(
     self.policy,
     query.packet,
