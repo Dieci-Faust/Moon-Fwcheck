@@ -1,6 +1,6 @@
 ///|
 // Keep the direct parse independent of the adapter's retained Selection.
-// Only handwritten rules and points enter the reference calculation.
+// No production parse result enters the reference calculation.
 priv struct M11Fixture {
   uri : String
   text : String
@@ -33,18 +33,51 @@ fn m11_span(p : (Int32, Int32, Int32)) -> @lib.SourceSpan {
 }
 
 ///|
+fn m11_action(actual : InputAction) -> M11Action {
+  match actual {
+    Accept => Permit
+    Drop => Deny
+  }
+}
+
+///|
+// Inspect the stored selectors directly. TCP probes alone cannot detect
+// a wildcard narrowed to TCP, or bounds widened outside the test domain.
+fn m11_check_rule(actual : OrderedRule, expected : M11Rule) -> Unit raise {
+  errdefer println("rule at line \{expected.position.0}")
+  assert_eq(actual.span, m11_span(expected.position))
+  assert_eq(m11_action(actual.action), expected.action)
+  let space = actual.space
+  guard space.src_ip is V4(src) && space.dst_ip is V4(dst) else {
+    fail("expected two IPv4 selectors")
+  }
+  assert_eq((src.start, src.end), expected.src)
+  assert_eq((dst.start, dst.end), expected.dst)
+  assert_eq(
+    space.proto,
+    match expected.proto {
+      Wildcard => Any
+      TcpOnly => Tcp
+    },
+  )
+  assert_eq(space.src_port.ranges().map(p => (p.start, p.end)), expected.sports)
+  assert_eq(space.dst_port.ranges().map(p => (p.start, p.end)), expected.dports)
+}
+
+///|
 fn m11_pair(
   left : M11Fixture,
   right : M11Fixture,
   limit : Int32,
+  all_addresses~ : Bool = false,
 ) -> PreparedComparison raise {
   guard prepare_comparison(
       @utf8.encode(left.text),
       @utf8.encode(right.text),
       left_uri=left.uri,
       right_uri=right.uri,
-      src="192.0.2.11/24",
-      dst="198.51.100.20/24",
+      src=if all_addresses { "255.255.255.255/0" } else { "192.0.2.11/24" },
+      dst=if all_addresses { "128.0.0.1/0" } else { "198.51.100.20/24" },
       sport=(0, 65535),
       dport=(0, 65535),
       max_regions=256,
@@ -58,8 +91,13 @@ fn m11_pair(
   guard pair.region.src is V4(s) && pair.region.dst is V4(d) else {
     fail("expected two IPv4 domains")
   }
-  assert_eq((s.start, s.end), (0xc0000200U, 0xc00002ffU))
-  assert_eq((d.start, d.end), (0xc6336400U, 0xc63364ffU))
+  if all_addresses {
+    assert_eq((s.start, s.end), (0U, 0xffffffffU))
+    assert_eq((d.start, d.end), (0U, 0xffffffffU))
+  } else {
+    assert_eq((s.start, s.end), (0xc0000200U, 0xc00002ffU))
+    assert_eq((d.start, d.end), (0xc6336400U, 0xc63364ffU))
+  }
   for ports in [pair.region.sport, pair.region.dport] {
     assert_eq((ports.start, ports.end), (0, 65535))
   }
@@ -80,9 +118,10 @@ fn m11_pair(
     assert_eq(input.origin.chain_span, m11_span(fixture.model.chain))
     assert_eq(input.original.index, Some(0))
     assert_eq(input.text, fixture.text)
+    assert_eq(m11_action(input.fallback), fixture.model.fallback)
     assert_eq(input.rules.length(), fixture.model.rules.length())
     for i, r in fixture.model.rules {
-      assert_eq(input.rules[i].span, m11_span(r.position))
+      m11_check_rule(input.rules[i], r)
     }
   }
   pair
@@ -95,15 +134,25 @@ fn m11_point(
   dst~ : Int32 = 20,
   sport~ : Int32 = 42000,
 ) -> M11Point {
-  { src, dst, sport, dport, }
+  {
+    src: 0xc0000200U + src.reinterpret_as_uint(),
+    dst: 0xc6336400U + dst.reinterpret_as_uint(),
+    sport,
+    dport,
+  }
+}
+
+///|
+fn m11_dotted(ip : UInt32) -> String {
+  "\{ip >> 24}.\{(ip >> 16) & 255U}.\{(ip >> 8) & 255U}.\{ip & 255U}"
 }
 
 ///|
 fn M11Point::packet(p : M11Point) -> @lib.Packet raise {
-  let src = @lib.Ipv4Addr::parse("192.0.2.\{p.src}").unwrap()
-  let dst = @lib.Ipv4Addr::parse("198.51.100.\{p.dst}").unwrap()
-  assert_eq(src.value, 0xc0000200U + p.src.reinterpret_as_uint())
-  assert_eq(dst.value, 0xc6336400U + p.dst.reinterpret_as_uint())
+  let src = @lib.Ipv4Addr::parse(m11_dotted(p.src)).unwrap()
+  let dst = @lib.Ipv4Addr::parse(m11_dotted(p.dst)).unwrap()
+  assert_eq(src.value, p.src)
+  assert_eq(dst.value, p.dst)
   let packet = @lib.Packet::new(V4(src), V4(dst), Tcp, p.sport, p.dport).unwrap()
   assert_eq(packet.src_ip, V4(src))
   assert_eq(packet.dst_ip, V4(dst))
@@ -134,7 +183,7 @@ fn M11Fixture::check(
   errdefer {
     let label = if side == Left { "left" } else { "right" }
     println(
-      "\{label} \{self.uri} TCP 192.0.2.\{p.src}:\{p.sport} -> 198.51.100.\{p.dst}:\{p.dport} limit=\{limit}",
+      "\{label} \{self.uri} TCP \{m11_dotted(p.src)}:\{p.sport} -> \{m11_dotted(p.dst)}:\{p.dport} limit=\{limit}",
     )
   }
   assert_eq(self.model.predict(p, limit), hand)
@@ -223,7 +272,7 @@ test "M11.5 S4 same coordinates, distinct defaults and explicit ACCEPT" {
   let explicit = m11_fixture(
     "explicit",
     "*filter\n:INPUT DROP\n-A INPUT -j ACCEPT\nCOMMIT",
-    [m11_rule(Permit, (3, 1, 2))],
+    [m11_rule(Permit, Wildcard, (3, 1, 2))],
   )
   let p = m11_point(22)
   let yes = m11_expect(Tail(Permit), 1, (2, 1, 6))
@@ -243,15 +292,25 @@ test "M11.5 S4 same coordinates, distinct defaults and explicit ACCEPT" {
 test "M11.5 six packets at three limits survive side reversal" {
   let (text_a, text_b, text_c) = m11_example_texts()
   let a = m11_fixture("A", text_a, [
-    m11_rule(Permit, (5, 1, 2), src=(10, 11), dports=[(65534, 65535)]),
+    m11_rule(Permit, TcpOnly, (5, 1, 2), src=(0xc000020aU, 0xc000020bU), dports=[
+      (65534, 65535),
+    ]),
   ])
   let b = m11_fixture("B", text_b, [
-    m11_rule(Deny, (5, 1, 2), src=(11, 11), dports=[(65535, 65535)]),
-    m11_rule(Permit, (6, 1, 2), src=(10, 11), dports=[(65534, 65535)]),
+    m11_rule(Deny, TcpOnly, (5, 1, 2), src=(0xc000020bU, 0xc000020bU), dports=[
+      (65535, 65535),
+    ]),
+    m11_rule(Permit, TcpOnly, (6, 1, 2), src=(0xc000020aU, 0xc000020bU), dports=[
+      (65534, 65535),
+    ]),
   ])
   let c = m11_fixture("C", text_c, [
-    m11_rule(Permit, (5, 1, 2), src=(10, 10), dports=[(65534, 65535)]),
-    m11_rule(Permit, (6, 1, 2), src=(11, 11), dports=[(65534, 65535)]),
+    m11_rule(Permit, TcpOnly, (5, 1, 2), src=(0xc000020aU, 0xc000020aU), dports=[
+      (65534, 65535),
+    ]),
+    m11_rule(Permit, TcpOnly, (6, 1, 2), src=(0xc000020bU, 0xc000020bU), dports=[
+      (65534, 65535),
+    ]),
   ])
   // Columns are the six queries in docs/m11.md. Each row is a complete
   // hand calculation at the indicated budget, independent of the oracle.
@@ -301,16 +360,16 @@ test "M11.5 six packets at three limits survive side reversal" {
 ///|
 test "M11.5 S1 counters and insertion keep the next rule and chain tail distinct" {
   let left = m11_fixture("same", inserted_input, [
-    m11_rule(Permit, (6, 7, 2), dports=[(65535, 65535)]),
-    m11_rule(Deny, (5, 1, 2)),
+    m11_rule(Permit, TcpOnly, (6, 7, 2), dports=[(65535, 65535)]),
+    m11_rule(Deny, Wildcard, (5, 1, 2)),
   ])
   let moved = "\r\n*filter\r\n  :INPUT DROP [0:0]\r\n-A INPUT -p tcp --dport 22 -j ACCEPT\r\n[0:0] --insert INPUT 1 -p tcp --dport 443 -j DROP\r\nCOMMIT\r\n"
   let right = m11_fixture(
     "same",
     moved,
     [
-      m11_rule(Deny, (5, 7, 8), dports=[(443, 443)]),
-      m11_rule(Permit, (4, 1, 2), dports=[(22, 22)]),
+      m11_rule(Deny, TcpOnly, (5, 7, 8), dports=[(443, 443)]),
+      m11_rule(Permit, TcpOnly, (4, 1, 2), dports=[(22, 22)]),
     ],
     table_line=2,
     chain=(3, 3, 6),
@@ -375,7 +434,7 @@ test "M11.5 S5 every port in the multiport gap at one and two steps" {
     #|-A INPUT -p tcp -m multiport --dports 0,65535 -j ACCEPT
     #|COMMIT
   let edge = m11_fixture("edges", text, [
-    m11_rule(Permit, (3, 1, 2), dports=[(0, 0), (65535, 65535)]),
+    m11_rule(Permit, TcpOnly, (3, 1, 2), dports=[(0, 0), (65535, 65535)]),
   ])
   let empty = m11_fixture("empty", empty_input, [])
   let hit = m11_expect(Hit(Permit, 0), 1, (3, 1, 2))
@@ -408,9 +467,10 @@ test "M11.5 S5 four axes, unaligned CIDRs and an overlapping exception" {
   let exception = "--append INPUT -s 192.0.2.11 -d 198.51.100.21 -p tcp --sport 42000 --dport 2 -j DROP"
   let region = m11_rule(
     Permit,
+    TcpOnly,
     (5, 1, 2),
-    src=(10, 11),
-    dst=(20, 21),
+    src=(0xc000020aU, 0xc000020bU),
+    dst=(0xc6336414U, 0xc6336415U),
     sports=[(0, 0), (41999, 42001), (65535, 65535)],
     dports=[(1, 2)],
   )
@@ -421,14 +481,15 @@ test "M11.5 S5 four axes, unaligned CIDRs and an overlapping exception" {
     [
       m11_rule(
         Deny,
+        TcpOnly,
         (5, 1, 8),
-        src=(11, 11),
-        dst=(21, 21),
+        src=(0xc000020bU, 0xc000020bU),
+        dst=(0xc6336415U, 0xc6336415U),
         sports=[(42000, 42000)],
         dports=[(2, 2)],
       ),
       { ..region, position: (6, 1, 2), },
-      m11_rule(Deny, (7, 1, 2)),
+      m11_rule(Deny, Wildcard, (7, 1, 2)),
     ],
   )
   for limit in [1, 2, 3] {

@@ -362,7 +362,7 @@ python3 benchmarks/m7/check_web_mutations.py
 | [M8c · Issue #16](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/16) · v0.3.0，4/4 | [入站首包的多表追踪](docs/m8c.md)按给定路由离线模拟 DNAT 和过滤，不读取主机路由。[`518ee12` 三平台和 Pages 验收通过](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/51349564777) |
 | [M9 · CI 主线已验收](docs/m9.md#托管验收记录) | 独立接入仓库已验证教学报告、候选规则阻断、失败反例回放和修复后通过。可运行 [`python3 scripts/check_m9.py`](scripts/check_m9.py) 复测。三例可选内核试验尚未执行 |
 | [M10.2 · 双栈回环试评](docs/m10-pilot.md) | 在隔离的 WSL2 环境下，10 个合成家族的 120 个主样本查询和 120 个配对查询均与内核裁决一致。探针与两轮原始记录已入库（`benchmarks/m10/probe/`），[外部基线](docs/baseline.md)用真实内核核对 13 个示例查询（13/13 一致）和 7 份文件的接受性（7/7 一致）。完整克隆中运行 [`python3 scripts/check_m10.py`](scripts/check_m10.py) 与 [`python3 benchmarks/baseline/check_baseline.py`](benchmarks/baseline/check_baseline.py) 离线复跑。外部独立留出集尚未封存 |
-| [M11 · 双策略比较进度](docs/m11.md) | [#17](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/17) 已完成 5/6。对两份 IPv4 `filter/INPUT` 规则，用[独立参考](docs/m11.md#m115-转换一致性)核对转换前后的 TCP 单包裁决、停止位置和步数。尚无比较整个范围的新命令 |
+| [M11 · 双策略比较进度](docs/m11.md) | [#17](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/17) 已完成 5/6。在限定的 IPv4 TCP `filter/INPUT` 子集内，[独立参考](docs/m11.md#m115-转换一致性)核对单包转换。内部已能对两份规则共同分区并逐格追踪，尚无整域结论或新命令 |
 
 **继续阅读**　[学习笔记](docs/security-learning-notes.md)用一个 SSH 反例解释为什么四个包都通过，范围验证仍会失败。主仓进度与配套项目分工见[路线图](ROADMAP.md)和[生态边界](docs/ecosystem.md)。
 

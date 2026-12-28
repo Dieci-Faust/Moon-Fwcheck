@@ -1,0 +1,157 @@
+///|
+/// Only Both carries replayable traces. A budget stop has no span if the
+/// indicated side could not start. RegionLimit means no slot was assigned.
+pub enum ComparisonEvidence {
+  Both(@lib.TraceResult, @lib.TraceResult)
+  StepLimit(PolicySide, @lib.SourceSpan)
+  StepBudget(PolicySide, @lib.SourceSpan?)
+  RegionLimit
+}
+
+///|
+pub struct ComparisonCell {
+  region : Region
+  left_steps : Int32
+  right_steps : Int32
+  evidence : ComparisonEvidence
+}
+
+///|
+/// Admission has checked both complete inputs, including unreachable rules.
+/// Here all selectors are positive and every action terminates INPUT. A rule
+/// disjoint on ANY axis cannot split the domain. After a rule containing the
+/// entire domain no later rule on this side can run. Keep all original steps.
+fn comparison_cuts(
+  input : PreparedInput,
+  domain : @lib.MatchSpace,
+  cuts : Array[@lib.MatchSpace],
+) -> Unit {
+  for rule in input.rules {
+    if !rule.space.overlaps(domain) {
+      continue
+    }
+    if rule.space.contains(domain) {
+      break
+    }
+    cuts.push(rule.space)
+  }
+}
+
+///|
+/// Every call is bounded by the fuel available immediately before this side.
+/// Do not expose a truncated trace as a completed verdict.
+fn trace_comparison_side(
+  input : PreparedInput,
+  packet : @lib.Packet,
+  max_steps : Int32,
+  remaining : Int32,
+) -> Result[@lib.TraceResult, (ComparisonEvidence, Int32)] raise VerifyError {
+  let side = input.origin.side
+  if remaining == 0 {
+    return Err((StepBudget(side, None), 0))
+  }
+  let limit = remaining.min(max_steps)
+  let trace = input.original.trace({
+    packet,
+    chain: input.origin.chain,
+    max_steps: limit,
+  })
+  match trace.outcome {
+    RuleVerdict(Accept | Drop) | DefaultPolicy(Accept | Drop) => Ok(trace)
+    StepLimit => {
+      guard trace.stop_span is Some(span) else {
+        raise Invalid("missing stop position in comparison trace")
+      }
+      let reason : ComparisonEvidence = if remaining < max_steps {
+        StepBudget(side, Some(span))
+      } else {
+        StepLimit(side, span)
+      }
+      Err((reason, trace.steps.length()))
+    }
+    _ => raise Invalid("unexpected trace outcome for admitted INPUT")
+  }
+}
+
+///|
+fn PreparedComparison::trace_cell(
+  self : PreparedComparison,
+  region : Region,
+  remaining : Int32,
+) -> ComparisonCell raise VerifyError {
+  guard @lib.Packet::new(
+      first_ip(region.src),
+      first_ip(region.dst),
+      Tcp,
+      region.sport.start,
+      region.dport.start,
+    )
+    is Some(packet) else {
+    raise Invalid("invalid comparison region")
+  }
+  let l = match
+    trace_comparison_side(self.left, packet, self.max_steps, remaining) {
+    Ok(trace) => trace
+    Err((evidence, left_steps)) =>
+      return { region, left_steps, right_steps: 0, evidence, }
+  }
+  let left_steps = l.steps.length()
+  match
+    trace_comparison_side(
+      self.right,
+      packet,
+      self.max_steps,
+      remaining - left_steps,
+    ) {
+    Ok(r) =>
+      {
+        region,
+        left_steps,
+        right_steps: r.steps.length(),
+        evidence: Both(l, r),
+      }
+    Err((evidence, right_steps)) =>
+      { region, left_steps, right_steps, evidence, }
+  }
+}
+
+///|
+/// Return the assigned prefix in traversal order followed by the disjoint
+/// remainder rectangles. This operation makes no whole-domain verdict.
+pub fn PreparedComparison::trace_regions(
+  self : PreparedComparison,
+) -> Array[ComparisonCell] raise VerifyError {
+  validate_comparison_budgets(
+    self.max_regions,
+    self.max_total_steps,
+    self.max_steps,
+  )
+  let r = self.region
+  guard r.src is V4(_) &&
+    @lib.MatchSpace::new(r.src, r.dst, Tcp, r.sport, r.dport) is Some(domain) else {
+    raise Invalid("invalid comparison domain")
+  }
+  let cuts = []
+  if self.max_regions > 0 {
+    comparison_cuts(self.left, domain, cuts)
+    comparison_cuts(self.right, domain, cuts)
+  }
+  // Allocation precedes fuel accounting, including when total fuel is zero.
+  let (cells, rest) = partition(r, cuts, self.max_regions)
+  let mut remaining = self.max_total_steps
+  let result = []
+  for region in cells {
+    let cell = self.trace_cell(region, remaining)
+    remaining -= cell.left_steps + cell.right_steps
+    result.push(cell)
+  }
+  for region in rest {
+    result.push({
+      region,
+      left_steps: 0,
+      right_steps: 0,
+      evidence: RegionLimit,
+    })
+  }
+  result
+}

@@ -1,12 +1,18 @@
 ///|
-// A handwritten TCP oracle for the two documentation /24s only.
-// Address fields are the last octets of 192.0.2.x and 198.51.100.y.
+// A handwritten IPv4 TCP oracle. Addresses are unsigned network-order words.
 // No production packet, parser, match, partition or trace types enter here.
 priv struct M11Point {
-  src : Int32
-  dst : Int32
+  src : UInt32
+  dst : UInt32
   sport : Int32
   dport : Int32
+}
+
+///|
+// Both selectors match the test packets, but conversion must preserve which.
+priv enum M11Protocol {
+  TcpOnly
+  Wildcard
 }
 
 ///|
@@ -18,8 +24,9 @@ priv enum M11Action {
 
 ///|
 priv struct M11Rule {
-  src : (Int32, Int32)
-  dst : (Int32, Int32)
+  src : (UInt32, UInt32)
+  dst : (UInt32, UInt32)
+  proto : M11Protocol
   sports : Array[(Int32, Int32)]
   dports : Array[(Int32, Int32)]
   action : M11Action
@@ -29,13 +36,14 @@ priv struct M11Rule {
 ///|
 fn m11_rule(
   action : M11Action,
+  proto : M11Protocol,
   position : (Int32, Int32, Int32),
-  src~ : (Int32, Int32) = (0, 255),
-  dst~ : (Int32, Int32) = (0, 255),
+  src~ : (UInt32, UInt32) = (0U, 0xffffffffU),
+  dst~ : (UInt32, UInt32) = (0U, 0xffffffffU),
   sports~ : Array[(Int32, Int32)] = [(0, 65535)],
   dports~ : Array[(Int32, Int32)] = [(0, 65535)],
 ) -> M11Rule {
-  { src, dst, sports, dports, action, position, }
+  { src, dst, proto, sports, dports, action, position, }
 }
 
 ///|
@@ -75,8 +83,10 @@ fn M11Model::predict(
   let n = self.rules.length()
   let terminal = self.rules
     .search_by(r => {
-      inside(p.src, r.src) &&
-      inside(p.dst, r.dst) &&
+      r.src.0 <= p.src &&
+      p.src <= r.src.1 &&
+      r.dst.0 <= p.dst &&
+      p.dst <= r.dst.1 &&
       r.sports.any(range => inside(p.sport, range)) &&
       r.dports.any(range => inside(p.dport, range))
     })

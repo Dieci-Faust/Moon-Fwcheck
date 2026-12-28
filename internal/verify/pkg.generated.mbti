@@ -34,6 +34,20 @@ pub struct Check {
   status : Status
 }
 
+pub struct ComparisonCell {
+  region : Region
+  left_steps : Int32
+  right_steps : Int32
+  evidence : ComparisonEvidence
+}
+
+pub enum ComparisonEvidence {
+  Both(@moon_fwcheck.TraceResult, @moon_fwcheck.TraceResult)
+  StepLimit(PolicySide, @moon_fwcheck.SourceSpan)
+  StepBudget(PolicySide, @moon_fwcheck.SourceSpan?)
+  RegionLimit
+}
+
 pub enum ComparisonPreparation {
   Ready(PreparedComparison)
   InvalidPolicies(ReadOnlyArray[PolicyDiagnostic])
@@ -89,6 +103,7 @@ pub struct PreparedComparison {
   max_steps : Int32
 }
 pub fn PreparedComparison::evaluate_packet(Self, PolicySide, @moon_fwcheck.Packet) -> InputDecision raise VerifyError
+pub fn PreparedComparison::trace_regions(Self) -> Array[ComparisonCell] raise VerifyError
 
 pub struct PreparedInput {
   origin : PolicyOrigin

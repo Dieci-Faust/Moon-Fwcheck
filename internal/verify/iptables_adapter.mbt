@@ -34,14 +34,7 @@ pub fn prepare_comparison(
   max_total_steps~ : Int32,
   max_steps~ : Int32 = 10000,
 ) -> ComparisonPreparation raise VerifyError {
-  guard 0 <= max_regions &&
-    max_regions <= 256 &&
-    0 <= max_total_steps &&
-    max_total_steps <= 50000 &&
-    1 <= max_steps &&
-    max_steps <= 100000 else {
-    raise Invalid("invalid comparison budgets")
-  }
+  validate_comparison_budgets(max_regions, max_total_steps, max_steps)
   guard @lib.Ipv4Cidr::parse(src) is Some(s) &&
     @lib.Ipv4Cidr::parse(dst) is Some(d) else {
     raise Invalid("expected IPv4 addresses or CIDRs")

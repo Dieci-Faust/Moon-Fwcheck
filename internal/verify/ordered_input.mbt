@@ -63,6 +63,23 @@ pub struct PreparedComparison {
 }
 
 ///|
+/// Reuse the request bounds when consuming a package-local snapshot.
+fn validate_comparison_budgets(
+  regions : Int32,
+  total : Int32,
+  steps : Int32,
+) -> Unit raise VerifyError {
+  guard 0 <= regions &&
+    regions <= 256 &&
+    0 <= total &&
+    total <= 50000 &&
+    1 <= steps &&
+    steps <= 100000 else {
+    raise Invalid("invalid comparison budgets")
+  }
+}
+
+///|
 /// A StepLimit span identifies the next unexecuted point, never a rule hit.
 pub struct InputDecision {
   origin : PolicyOrigin
@@ -75,12 +92,17 @@ pub struct InputDecision {
 
 ///|
 /// Evaluate one admitted packet, independently of the original trace engine.
-/// The two aggregate budgets are reserved for range traversal, not this probe.
+/// The two aggregate budgets constrain trace_regions, not this probe.
 pub fn PreparedComparison::evaluate_packet(
   self : PreparedComparison,
   side : PolicySide,
   packet : @lib.Packet,
 ) -> InputDecision raise VerifyError {
+  validate_comparison_budgets(
+    self.max_regions,
+    self.max_total_steps,
+    self.max_steps,
+  )
   guard packet.proto is Tcp &&
     packet.in_iface is None &&
     packet.out_iface is None &&

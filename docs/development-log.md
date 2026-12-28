@@ -4,6 +4,25 @@
 
 记录日期、接手者、任务、改动理由、实际检查及结果、未验证项与下一步。提交和 Actions 只引用已核实的版本。最终提交自己的 SHA 和运行链接随交付回复提供，避免为回填自身 SHA 反复产生新提交。
 
+## 2026-12-28（UTC） · Codex · M11.6 三项 P1 整改
+
+从 [M11.5 的 `5c4e582`](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/52249279335) 接手，按维护者要求更新[路线图](../ROADMAP.md#m116-外审整改与验收)，优先处理下条外审复核中的三项 P1。主仓 [#17](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/17) 保持 5/6。本轮授权推送 `main`，暂不发版。
+
+- **独立参考**　[整数模型](../internal/verify/m11_reference_wbtest.mbt)使用完整 UInt32 地址。保留原有 134,695 次对照，增加[逐前缀与交叠规则测试](../internal/verify/m11_ipv4_wbtest.mbt) 2,574 次，共 137,269 次单侧对照。[转换检查](../internal/verify/m11_consistency_wbtest.mbt)逐条核对 IP 区间、端口段、协议、动作、位置和默认动作。
+- **分区和执行**　[逐格追踪](../internal/verify/comparison_regions.mbt)在完整预检后独立筛选两侧切点，复用原有分区，再用原表追踪。无关切点反例从 257 格缩为两格，真实 257 格仍保留最后一格未判定。原始单包上限与剩余总量相等且未完成时记单包限制。适配器和两个使用入口共用预算校验。[九项回归](../internal/verify/m11_regions_wbtest.mbt)另查 20 与 21 步、零步数、四个剩余矩形和 IPv4 上界。
+- **仓外负对照**　分别改错无交集过滤、全域截断、右侧切点、预算相等归因、右侧剩余步数、零预算名额、实际追踪上限、参考模型的源下界与目的上界、参考停止条件和适配器动作。11 次均触发指定测试的断言失败，前后各通过 9 + 2 项正常对照。临时变异未入库。
+- **本地复验**　Windows RC3 全目标严格检查通过，M11 专项 34 项。调试与发布各通过 Wasm 439、Wasm GC 391、JS 402、Native 428 项。干净副本 Wasm 覆盖率 5,802/6,088（95.30%），独立源码调用 README 成功。Native 与 Wasm 的 36 份双版报告、28 份验证报告及退出码对照通过。只有 `internal/verify` 新增接口。按原 Git 口径新增 MoonBit 24,946 字节。
+- **后续**　仍需把关键变异纳入可复跑的检查并完成 M11.6 整体验收。未做独立下载安装、真实内核试验或外部留出评测。尚未实现整域结论、命令行和 JSON 输出。推送后在交付回复中记录最终提交和三平台、Pages 结果。
+
+## 2026-12-28（UTC） · Codex · M11 外审复核
+
+核对 DeepSeek 和 Gemini 对 [`5c4e582`](https://github.com/Dieci-Faust/Moon-Fwcheck/commit/5c4e582a7ea29bb4196fd04b581a8d1f71cd2581) 的审查。两份报告都未指出已支持子集内可复现的错误裁决。独立模型只比较两个 /24 内的 TCP 包，134,695 次单侧对照中有 131,072 次来自同一规则的目的端口枚举。[适配测试](../internal/verify/m11_adapter_wbtest.mbt#L448)另有 IPv4 两端的断言。建议将高位地址、跨八位组网段、多次插入和规则字段逐项核对加入一致性测试。
+
+- **准入复测**　在仓外副本中逐份将原始输入与显式空 INPUT 默认 DROP 表配对，调用 [prepare_comparison](../internal/verify/iptables_adapter.mbt)。源、目的均为 IPv4 /0，端口均为 0–65535。示例及网页样本 10 份，3 份 Ready、6 份未支持、1 份解析错误。M10.2 的 10 个 IPv4 家族仅 `pilot01-p09` 进入 Ready。按[试评查询](../benchmarks/m10/pilot.json)拆分，6 个家族使用 UDP，4 个使用 TCP。其余 3 个 TCP 家族都有用户链。这些比例只描述所选输入的准入情况。
+- **接口与诊断**　RC3 允许其他包读取 `PreparedComparison.max_steps`，拒绝赋值、复制改写和直接构造。包内白盒手工改为 −1 后空链仍取默认动作，正常入口拒绝 −1、0、100001。实测 `!-s` 和 129 字符用户链分别为未支持的取反和链。闭引号紧接选项的两例进入 Ready。接入 CLI 前再核对[词法约定](m8c-review.md#分词对照)与名称检查。
+- **切点实验**　在仓外组合现有 [M8b 分区函数](../internal/verify/partition.mbt)和原始追踪。固定 TCP `203.0.113.8:42000 → 198.51.100.20:0–256`，两侧默认 DROP，右侧只放行端口 256。左侧分别试两种写法，第一种仅对域外源 192.0.2.0/24 逐条放行 128 个奇数端口，第二种先无条件 DROP，再逐条放行这 128 个奇数端口。逐端口追踪均只在 256 发现差异。全量取切点得到 257 格，限 256 格时末格未分配。按侧调用 `cut_spaces` 再合并只得到 0–255 和 256 两格，双侧代表包合计分别耗 261 和 5 步。建议仅裁剪切点，保留原始规则与计步，按[预算约定](m11.md#双侧判定与预算)先分配名额，再用原始引擎逐侧追踪。
+- **验证范围**　Windows RC3 全目标严格检查、M11 定向 4 + 12 + 7 项通过。调试和发布各通过 Wasm 428、Wasm GC 380、JS 391、Native 417 项。独立干净副本的 Wasm 覆盖率为 5,759/6,042（95.32%），README 本地源码调用通过。远端 `main` 同一提交的 [Windows、macOS、Linux 和 Pages](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/52249279335) 均成功。本轮仅更新交接与日志，临时实验未入库。未重跑独立下载安装、旧入口全套验收或变异，未实现 M12。[#17](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/17) 仍为 5/6。
+
 ## 2026-12-28（UTC） · Codex · M11.5 转换一致性
 
 从 [`5873495`](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/52234868965) 接手 [M11 #17](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/17)。原始追踪和适配器共用解析器及部分匹配逻辑，单靠二者相符可能漏掉共同错误。本轮只修改 MoonBit 白盒测试及文档。M11 进度为 5/6，维护者授权提交并推送 `main`，暂不发版。
