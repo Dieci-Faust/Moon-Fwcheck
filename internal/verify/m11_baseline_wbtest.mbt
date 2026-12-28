@@ -1,19 +1,24 @@
 ///|
 // Handwritten M11 baselines for the existing parser, M8a and M8b.
-// Do not derive the expected decisions from the future adapter or solver.
-fn m11_policy(body : String) -> @lib.PolicyFile raise {
+// Only the input text is shared with the conversion tests.
+fn m11_text(body : String) -> String {
   let header =
     #|*filter
     #|:INPUT DROP [0:0]
     #|:FORWARD DROP [0:0]
     #|:OUTPUT ACCEPT [0:0]
-  let parsed = @lib.parse_iptables_v4(header + "\n" + body + "\nCOMMIT\n")
+  header + "\n" + body + "\nCOMMIT\n"
+}
+
+///|
+fn m11_policy(text : String) -> @lib.PolicyFile raise {
+  let parsed = @lib.parse_iptables_v4(text)
   assert_true(parsed.diagnostics.is_empty())
   parsed.policy
 }
 
 ///|
-fn m11_examples() -> (@lib.PolicyFile, @lib.PolicyFile, @lib.PolicyFile) raise {
+fn m11_example_texts() -> (String, String, String) {
   let a =
     #|-A INPUT -s 192.0.2.10/31 -p tcp --dport 65534:65535 -j ACCEPT
   let b =
@@ -21,8 +26,24 @@ fn m11_examples() -> (@lib.PolicyFile, @lib.PolicyFile, @lib.PolicyFile) raise {
   let c =
     #|-A INPUT -s 192.0.2.10/32 -p tcp --dport 65534:65535 -j ACCEPT
     #|-A INPUT -s 192.0.2.11/32 -p tcp --dport 65534:65535 -j ACCEPT
-  (m11_policy(a), m11_policy(b + "\n" + a), m11_policy(c))
+  (m11_text(a), m11_text(b + "\n" + a), m11_text(c))
 }
+
+///|
+fn m11_examples() -> (@lib.PolicyFile, @lib.PolicyFile, @lib.PolicyFile) raise {
+  let (a, b, c) = m11_example_texts()
+  (m11_policy(a), m11_policy(b), m11_policy(c))
+}
+
+///|
+let inserted_input =
+  #|*filter
+  #|:INPUT DROP [0:0]
+  #|:FORWARD DROP [0:0]
+  #|:OUTPUT ACCEPT [0:0]
+  #|-A INPUT -j DROP
+  #|[0:0] -I INPUT 1 -p tcp --dport 65535 -j ACCEPT
+  #|COMMIT
 
 ///|
 fn m11_query(host : Int32, port : Int32) -> @compare.Query {
@@ -151,12 +172,7 @@ test "M11 a committed table need not have an explicit header" {
 
 ///|
 test "M11 insertion order and counters preserve the original action location" {
-  let policy = m11_policy(
-    (
-      #|-A INPUT -j DROP
-      #|[0:0] -I INPUT 1 -p tcp --dport 65535 -j ACCEPT
-    ),
-  )
+  let policy = m11_policy(inserted_input + "\n")
   let selected = @compare.select_table(policy, "filter", Some(0)).unwrap()
   let hit = selected.trace(m11_query(10, 65535))
   assert_eq(hit.outcome, RuleVerdict(Accept))

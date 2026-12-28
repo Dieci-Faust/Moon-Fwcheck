@@ -25,16 +25,6 @@ fn prepare_sample(
 let empty_input = "*filter\n:INPUT DROP [0:0]\nCOMMIT\n"
 
 ///|
-let inserted_input =
-  #|*filter
-  #|:INPUT DROP [0:0]
-  #|:FORWARD DROP [0:0]
-  #|:OUTPUT ACCEPT [0:0]
-  #|-A INPUT -j DROP
-  #|[0:0] -I INPUT 1 -p tcp --dport 65535 -j ACCEPT
-  #|COMMIT
-
-///|
 test "M11 IR preserves insertion order, independent sources and exact fuel" {
   let moved = "\r\n" +
     inserted_input
