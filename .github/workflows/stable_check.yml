@@ -94,6 +94,13 @@ jobs:
       - name: Test M8b mutation verdicts
         run: python scripts/test_m8b_mutations.py
 
+      - name: Test M11 mutation verdicts
+        run: python scripts/test_m11_mutations.py
+
+      - name: Verify the eleven M11 regressions on Wasm
+        if: runner.os == 'Linux'
+        run: python3 scripts/check_m11_mutations.py
+
       - name: Verify packet and range expectations on Native and Wasm
         run: python scripts/check_m8b.py --target native --release
 

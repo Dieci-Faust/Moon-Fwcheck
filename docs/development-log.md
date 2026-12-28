@@ -4,6 +4,26 @@
 
 记录日期、接手者、任务、改动理由、实际检查及结果、未验证项与下一步。提交和 Actions 只引用已核实的版本。最终提交自己的 SHA 和运行链接随交付回复提供，避免为回填自身 SHA 反复产生新提交。
 
+## 2026-12-28（UTC） · Codex · M11.6 变异回归、输入诊断和整体验收
+
+接手时本地和远端均为 [P1 的 `1ea1f55`](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/52259623641)。保留上轮未提交的规划与日志，更新[路线图](../ROADMAP.md#m116-外审整改与验收)、中英文首页、[验收记录](VERIFICATION.md#m116-复验)和[交接](../agent.md#m116-接手清单)。维护者授权复审和本地验收后推送 `main`，同一 SHA 的三平台与 Pages 全绿后再更新并关闭 [#17](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/17)，不发版。
+
+- **P2-1**　[变异脚本](../scripts/check_m11_mutations.py)仅在临时副本注入错误，分别核对测试名、断言位置、失败值和汇总。Windows RC3 和 WSL RC2 的[判定器单测](../scripts/test_m11_mutations.py)各 7/7，Wasm 发布模式各检出 11/11，原版与还原版每轮各通过 9 + 2 项。三平台 CI 增加判定器单测，Linux 增加实际变异。
+- **P2-2**　先补[四项适配回归](../internal/verify/m11_adapter_wbtest.mbt)。原实现有三项分类失败，闭引号相邻选项的对照通过。[适配器](../internal/verify/iptables_adapter.mbt)现按 CLI 规则检查所有链与规则中的名称，新增错误不回显原名。独立 `!` 紧接参数时报输入错误，带分隔的取反归未支持。交换两侧、零预算、额外表与终结后的规则均核对诊断。WSL 只用 `iptables-restore-translate` 1.8.10 做[离线词法对照](m11.md#名称与分词)。
+- **本机验收**　Windows RC3 全目标严格检查、M11 专项 38 项和 `internal/verify` 76 项通过。调试与发布各通过 Wasm 443、Wasm GC 395、JS 406、Native 432 项。仓外干净副本 Wasm 覆盖率为 5,831/6,116（95.34%）。`moon info`、`moon fmt`、格式检查和七份接口正文检查通过，已还原生成器首行差异。根接口与 `a91052c` 一致。
+- **兼容性**　Wasm 与 Native 各通过 12 次 A/B/C 回放和 52 条参考追踪，双版 36 份、验证 28 份、入站 92 份报告对照通过。M8b、M8c 定向变异分别检出 14 和 18 项。M9 门禁、M10 离线计分与 240 项回放、示例基线 13 个查询及 7 份文件通过。JS 桥与 Wasm 的单版 62 份、双版 36 份报告一致。图布局 7 项、离线 Chrome 10 场景和静态子路径通过。网页变异首轮 9 项检出，`web-ignore-incomplete-table` 超时，单项重跑命中第 398 行。未改超时或判据，随后整轮重跑检出 10/10，无错误。
+- **独立调用**　当前源码由 `check_source.py` 核实本地依赖边。另用 `check_package.py --version 0.3.0` 从 Mooncakes 安装，核对独立项目中 `.mooncakes` 下模块的版本。两者的 README 均得到 `TRACE001`、TCP 443、第 3 行 ACCEPT。下载的四个 [v0.3.0 附件](release.md)与标签提交 `00229a37fce219b64696ff517eae9aab92919b41` 核对通过。历史 HTML 和 Wasm 一分钟验收、两次违反要求退出 4 和范围反例回放均通过。另对两个版本执行相同的 15 次名称与分词检查，退出码和两路输出逐项一致。历史安装结果只对应 v0.3.0。
+- **复审**　三位智能体分别复核变异与判据、输入语义和位置、兼容性与验收证据。补记旧式取反的转换结果，修正[验证总览](VERIFICATION.md)中仍沿用旧样本数的报告对照说明。未另请外部评审。
+- **范围**　按原 Git 文件字节口径新增 MoonBit 7,692 字节、Python 12,874 字节。匹配语义、准入与关键断言保留在 MoonBit。未运行内核试验、外部留出评测或修改配套仓。整域判定和新命令留给 M12。最终提交号与 Actions 链接随交付回复提供。
+
+## 2026-12-28（UTC） · Codex · M11 收尾与 M12–13 规划
+
+从 [`1ea1f55`](https://github.com/Dieci-Faust/Moon-Fwcheck/commit/1ea1f5524fab06400fa4cc9ff2ea1b47a973d5ae) 接手，核实该提交的 [Windows、macOS、Linux 和 Pages](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/52259623641) 均通过。本轮仅更新[交接清单](../agent.md#m116-接手清单)、[路线图](../ROADMAP.md#m116-外审整改与验收)和本日志。三项 P1 已完成，[#17](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/17) 保持开放，进度 5/6。
+
+- **M11.6**　先把上轮只在仓外验证的 11 项变异固定为可重复的回归检查，再核对名称、分词、错误优先级和左右交换诊断。整体验收时分别记录开发源码调用和已发布包的独立安装，避免把历史版本的安装结果算作新代码验证。
+- **[M12 与 M13](../ROADMAP.md#m12-与-m13)**　先用 D1–D3 验证整域结论和差异包回放，再接入命令行与 JSON 并交叉复审。M13 按 D4 独立穷举小域，核对覆盖、未知范围、预算和对称性后再评估扩展。
+- **本轮检查**　在仓外临时副本运行全目标严格检查、默认测试（439/439）、`moon info`、`moon fmt` 和 `moon fmt --check`，均通过。按仓库脚本核对 7 份接口正文，归一化换行后核对 113 份 MoonBit 源文件，内容均未变。未重跑四后端全套、覆盖率、变异或独立安装，未修改实现或远端 Issue。
+
 ## 2026-12-28（UTC） · Codex · M11.6 三项 P1 整改
 
 从 [M11.5 的 `5c4e582`](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/52249279335) 接手，按维护者要求更新[路线图](../ROADMAP.md#m116-外审整改与验收)，优先处理下条外审复核中的三项 P1。主仓 [#17](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/17) 保持 5/6。本轮授权推送 `main`，暂不发版。

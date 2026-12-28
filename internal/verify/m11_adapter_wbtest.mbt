@@ -284,6 +284,7 @@ test "M11 adapter checks unsupported predicates and actions even after ACCEPT" {
 ///|
 fn m11_preflight(
   bytes : Bytes,
+  other~ : Bytes = @utf8.encode(empty_input),
   src~ : String = "0.0.0.0/0",
   dst~ : String = "255.255.255.255",
   sport~ : (Int32, Int32) = (0, 65535),
@@ -294,7 +295,7 @@ fn m11_preflight(
 ) -> ComparisonPreparation raise VerifyError {
   prepare_comparison(
     bytes,
-    @utf8.encode(empty_input),
+    other,
     left_uri="a",
     right_uri="b",
     src~,
@@ -305,6 +306,186 @@ fn m11_preflight(
     max_total_steps=total,
     max_steps=steps,
   )
+}
+
+///|
+// Keep both aggregate budgets at zero. An input error must still displace
+// the other side's unsupported condition, regardless of argument order.
+fn check_m11_diagnostic(
+  text : String,
+  code : String,
+  span : @lib.SourceSpan,
+  invalid~ : Bool,
+  table~ : Int32 = 0,
+) -> Unit raise {
+  let sample = @utf8.encode(text)
+  let other = @utf8.encode(
+    if invalid {
+      m11_text("-A INPUT -j REJECT")
+    } else {
+      empty_input
+    },
+  )
+  for side in [Left, Right] {
+    let result = if side == Left {
+      m11_preflight(sample, other~)
+    } else {
+      m11_preflight(other, other=sample)
+    }
+    let diagnostics = match result {
+      InvalidPolicies(ds) if invalid => ds
+      UnsupportedPolicies(ds) if !invalid => ds
+      _ => fail("wrong classification for \{code}")
+    }
+    assert_eq(diagnostics.length(), 1)
+    let d = diagnostics[0]
+    assert_eq(d.side, side)
+    assert_eq(d.source_uri, if side == Left { "a" } else { "b" })
+    assert_eq(d.code, code)
+    assert_eq(d.table_index, Some(table))
+    assert_eq(d.span, Some(span))
+    if invalid {
+      assert_false(d.message.any(@terminal.is_control))
+    }
+  }
+}
+
+///|
+test "M11 counts Unicode name characters and checks all chains before support" {
+  let limit = "🌙".repeat(128)
+  check_m11_diagnostic(
+    m11_text(":\{limit} -"),
+    "chain",
+    @lib.SourceSpan::new(5, 1, 129),
+    invalid=false,
+  )
+  for bad in [limit + "x", "\u{b}" + limit] {
+    check_m11_diagnostic(
+      m11_text(":\{bad} -"),
+      "nameTooLong",
+      @lib.SourceSpan::new(5, 1, 130),
+      invalid=true,
+    )
+  }
+  check_m11_diagnostic(
+    empty_input + "*raw\n:bad\u{202e}name -\nCOMMIT",
+    "invalidName",
+    @lib.SourceSpan::new(5, 1, 9),
+    invalid=true,
+    table=1,
+  )
+  check_m11_diagnostic(
+    "*\{limit}x\nCOMMIT\n" + empty_input,
+    "PARSE002",
+    @lib.SourceSpan::new(1, 1, 130),
+    invalid=true,
+  )
+}
+
+///|
+test "M11 validates rule symbols without restricting comment text" {
+  let long = "x".repeat(129)
+  for
+    (option, code) in [
+      ("-j \{long}", "nameTooLong"),
+      ("-g \"bad name\"", "invalidName"),
+      ("-i eth\u{b}0 -j DROP", "invalidName"),
+      ("-o \"eth\t0\" -j DROP", "invalidName"),
+      ("-m opaque\u{7f} -j DROP", "invalidName"),
+      ("--unknown\u{c}flag -j DROP", "invalidName"),
+    ] {
+    check_m11_diagnostic(
+      m11_text("-A INPUT -j ACCEPT\n[0:0] -A INPUT \{option}"),
+      code,
+      @lib.SourceSpan::new(6, 7, 2),
+      invalid=true,
+    )
+  }
+  let comment = m11_text(
+    "-A INPUT -m comment --comment \"\{long}\u{b}!-s\" -j ACCEPT",
+  )
+  assert_true(prepare_sample(empty_input, comment) is Ready(_))
+  let other_chain = m11_text("-A OUTPUT -o \{long} -j DROP")
+  let invalid = m11_text("-A INPUT -j \"bad name\"")
+  guard prepare_sample(other_chain, invalid) is InvalidPolicies(ds) else {
+    fail("check rule symbols on both sides")
+  }
+  assert_eq(ds.length(), 2)
+  assert_eq(ds[0].side, Left)
+  assert_eq(ds[0].code, "nameTooLong")
+  assert_eq(ds[1].side, Right)
+  assert_eq(ds[1].code, "invalidName")
+}
+
+///|
+test "M11 rejects a joined bang but keeps separated negation unsupported" {
+  for (args, col) in [("!-s 192.0.2.10", 10), ("-s !192.0.2.10", 13)] {
+    check_m11_diagnostic(
+      m11_text("-A INPUT \{args} -j DROP"),
+      "missingSeparator",
+      @lib.SourceSpan::new(5, col, 1),
+      invalid=true,
+    )
+  }
+  for args in ["! -s 192.0.2.10", "!\t-s 192.0.2.10", "-s ! 192.0.2.10"] {
+    check_m11_diagnostic(
+      m11_text("-A INPUT \{args} -j DROP"),
+      "negation",
+      @lib.SourceSpan::new(5, 1, 2),
+      invalid=false,
+    )
+  }
+  let joined = m11_text(
+    "-A INPUT -j ACCEPT\n[0:0] -A INPUT !-s 192.0.2.10 -j DROP",
+  )
+  let bad = m11_text("-A INPUT -p tcp --dport xxx -j DROP")
+  guard prepare_sample(bad, "*raw\nCOMMIT\n" + joined) is InvalidPolicies(ds) else {
+    fail("both sides must be checked")
+  }
+  assert_eq(ds.length(), 2)
+  assert_eq(ds[0].side, Left)
+  assert_eq(ds[0].code, "PARSE006")
+  assert_eq(ds[1].side, Right)
+  assert_eq(ds[1].code, "missingSeparator")
+  assert_eq(ds[1].table_index, Some(1))
+  assert_eq(ds[1].span, Some(@lib.SourceSpan::new(8, 16, 1)))
+}
+
+///|
+test "M11 replays adjacent and separated options after a closing quote" {
+  for separator in ["", " ", "\t"] {
+    for
+      args in [
+        "-p \"tcp\"\{separator}--dport 443 -j ACCEPT",
+        "-p tcp --dport 443 -m comment --comment \"ok\"\{separator}-j ACCEPT",
+        "-p tcp --dport 443 --comment \"ok\"\{separator}-j ACCEPT",
+      ] {
+      let text = m11_text("-A INPUT \{args}").replace_all(old="\n", new="\r\n")
+      for side in [Left, Right] {
+        let prep = if side == Left {
+          prepare_sample(text, empty_input)
+        } else {
+          prepare_sample(empty_input, text)
+        }
+        guard prep is Ready(pair) else { fail("expected replay for \{args}") }
+        let policy = if side == Left { pair.left } else { pair.right }
+        for port in [443, 444] {
+          let q = m11_query(10, port)
+          let expected : @lib.TraceOutcome = if port == 443 {
+            RuleVerdict(Accept)
+          } else {
+            DefaultPolicy(Drop)
+          }
+          let decision = pair.evaluate_packet(side, q.packet)
+          let original = policy.original.trace(q)
+          assert_eq(decision.outcome, expected)
+          assert_eq(original.outcome, expected)
+          assert_eq(decision.stop_span.line, if port == 443 { 5 } else { 2 })
+          assert_eq(original.stop_span, Some(decision.stop_span))
+        }
+      }
+    }
+  }
 }
 
 ///|

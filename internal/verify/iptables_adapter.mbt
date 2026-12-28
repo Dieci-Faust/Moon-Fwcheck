@@ -202,6 +202,10 @@ fn adapt_input(
     }
     return None
   }
+  // Match the CLI's validate_symbols on the whole file, including chains
+  // outside INPUT. The AST retains a rule's directive span, not the argument
+  // span. Never interpolate the rejected name into a new diagnostic.
+  let prior_errors = invalid.length()
   for i, table in tables {
     if !table.committed || table.has_parse_errors {
       invalid.push(
@@ -209,6 +213,59 @@ fn adapt_input(
       )
       return None
     }
+    fn check_symbol(name : String, span : @lib.SourceSpan) -> Unit {
+      let (code, message) = match @terminal.check_name(name) {
+        Some(NameTooLong) => ("nameTooLong", "name exceeds 128 characters")
+        Some(InvalidCharacter) =>
+          ("invalidName", "control character or whitespace in name")
+        None => return
+      }
+      invalid.push(issue(code, message, Some(i), Some(span)))
+    }
+    check_symbol(table.name, table.span)
+    for chain in table.chains {
+      check_symbol(chain.name, chain.span)
+      for rule in chain.rules {
+        if rule.action.target_chain() is Some(target) {
+          check_symbol(target, rule.span)
+        }
+        if rule.in_iface is Some(name) {
+          check_symbol(name, rule.span)
+        }
+        if rule.out_iface is Some(name) {
+          check_symbol(name, rule.span)
+        }
+        rule.unmodeled_flags.each(name => check_symbol(name, rule.span))
+        rule.unmodeled_modules.each(name => check_symbol(name, rule.span))
+      }
+    }
+  }
+  // Unlike a closing quote, a standalone negation must be separated from
+  // the next field. Use the lexer so quoted comments and escapes stay opaque.
+  // After a clean parse each Bang belongs to a rule in the latest table.
+  let mut owner = 0
+  for i, token in tokens {
+    if token.kind is Bang &&
+      tokens.get(i + 1) is Some(next) &&
+      !(next.kind is Newline) &&
+      token.span.line == next.span.line &&
+      token.span.col + token.span.len == next.span.col {
+      while owner + 1 < tables.length() &&
+            tables[owner + 1].span.line <= token.span.line {
+        owner += 1
+      }
+      invalid.push(
+        issue(
+          "missingSeparator",
+          "expected whitespace after '!'",
+          Some(owner),
+          Some(token.span),
+        ),
+      )
+    }
+  }
+  if invalid.length() != prior_errors {
+    return None
   }
   guard tables.search_by(t => t.name == "filter") is Some(index) else {
     invalid.push(issue("missingFilter", "missing *filter table", None, None))
