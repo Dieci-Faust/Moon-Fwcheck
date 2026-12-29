@@ -49,7 +49,7 @@ flowchart TD
 | 共享输入安全 | `internal/terminal` | 行数/行宽/孤立 CR/NUL/控制字符与符号名校验 |
 | 双版对比 | [`internal/compare`](../internal/compare/compare.mbt) | 选表保留原序号，追踪不重排来源列表。比较同一包的裁决、路径与 `firstDifference` |
 | 策略验证 | [单表分区](../internal/verify/partition.mbt)与[范围验证](../internal/verify/range.mbt) | 按各链可能到达的范围选取切点，保留未查区域。追踪仍使用完整原表 |
-| 双策略范围比较 | [准入](../internal/verify/iptables_adapter.mbt)、[逐格追踪](../internal/verify/comparison_regions.mbt)、[判定](../internal/verify/comparison.mbt) | [`compare-range`](m12.md) 为每份 IPv4 INPUT 查询固定 [TCP 或 UDP](m16.md)，合并两侧切点，按最终动作判定。含[无环用户链或返回](m14.md)、[网卡条件](m15.md)或[地址与端口排除](m15.md#m152-地址与端口排除)的一侧保留原始规则，按可达范围切分，使用[独立的执行栈](../internal/verify/comparison_chains.mbt)逐步复核。两侧代表包、路径复核和报告共用查询协议和可选的入站网卡名。不同协议的规则仍计检查步数 |
+| 双策略范围比较 | [准入](../internal/verify/iptables_adapter.mbt)、[逐格追踪](../internal/verify/comparison_regions.mbt)、[判定](../internal/verify/comparison.mbt) | [`compare-range`](m12.md) 为每份 INPUT 查询固定 [IPv4 或 IPv6](m16-ipv6.md) 和 [TCP 或 UDP](m16.md)，合并两侧切点，按最终动作判定。含[无环用户链或返回](m14.md)、[网卡条件](m15.md)或[地址与端口排除](m15.md#m152-地址与端口排除)的一侧保留原始规则，按可达范围切分，使用[独立的执行栈](../internal/verify/comparison_chains.mbt)逐步复核。平面规则的[有序求值器](../internal/verify/ordered_input.mbt)同时用于单包检查与逐步复核。两条路径共用侧别、入口、步骤与停止位置校验。两侧代表包、路径复核和报告共用查询的地址族、协议和可选的入站网卡名。不同协议的规则仍计检查步数 |
 | 入站路径 | `internal/path` | 目标证据、两表执行、路由核对与路径 JSON |
 
 ## 关键不变式

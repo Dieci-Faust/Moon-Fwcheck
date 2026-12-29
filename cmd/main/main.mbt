@@ -480,9 +480,9 @@ async fn run(argv : ArrayView[String]) -> Int32 {
       let requirements = parse_verification(opts, text)
       evaluate_verification(opts, load_input(opts.file, Rules), requirements)
     }
-    CompareRange(left, right, range) => {
+    CompareRange(left, right, range, ipv6) => {
       let input = load_input(range, ComparisonRange)
-      let query = @verify.parse_comparison_query(input) catch {
+      let query = @verify.parse_comparison_query(input, ipv6~) catch {
         @verify.Invalid(message) => raise Invalid(message)
       }
       evaluate_range_comparison(

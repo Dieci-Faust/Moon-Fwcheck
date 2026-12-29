@@ -131,11 +131,15 @@ fn ComparisonWriter::report(
   self : ComparisonWriter,
   report : ComparisonReport,
 ) -> Unit raise VerifyError {
-  guard report.original_steps.length() == report.cells.length() else {
+  guard report.original_traces.length() == report.cells.length() else {
     raise Invalid("inconsistent comparison snapshot count")
   }
   guard report.proto is (Tcp | Udp) else {
     raise Invalid("invalid comparison protocol")
+  }
+  let ipv6 = report.region.src.is_v6()
+  guard report.region.dst.is_v6() == ipv6 else {
+    raise Invalid("mixed address families in comparison report")
   }
   let (verdict, index) = match report.verdict {
     Different(i) => ("DIFFERENT", @json.to_json(i))
@@ -145,25 +149,25 @@ fn ComparisonWriter::report(
   let mut used = 0
   let mut diagnostics = ReadOnlyArray::from_array([])
   for i, cell in report.cells {
+    guard cell.region.matches_family(ipv6) else {
+      raise Invalid("inconsistent comparison cell family")
+    }
     match cell.evidence {
       Unsupported(items) => diagnostics = items
       RegionLimit => ()
       Both(left, right) => {
-        guard left.packet.proto == report.proto &&
-          right.packet.proto == report.proto else {
-          raise Invalid("inconsistent comparison protocol")
-        }
-        guard left.packet.in_iface == report.in_iface &&
-          right.packet.in_iface == report.in_iface else {
-          raise Invalid("inconsistent comparison interface")
+        guard left.packet == right.packet &&
+          left.packet ==
+          cell.region.comparison_packet(report.proto, report.in_iface) else {
+          raise Invalid("inconsistent comparison representative packet")
         }
         guard left.steps.length() == cell.left_steps &&
           right.steps.length() == cell.right_steps else {
           raise Invalid("inconsistent comparison trace length")
         }
-        guard report.original_steps[i] is Some((l, r)) &&
-          left.steps[:] == l[:] &&
-          right.steps[:] == r[:] else {
+        guard report.original_traces[i] is Some((l, r)) &&
+          l.matches(left) &&
+          r.matches(right) else {
           raise Invalid("comparison trace changed after evaluation")
         }
         used += 1
@@ -172,7 +176,11 @@ fn ComparisonWriter::report(
     }
   }
   let model : Map[String, Json] = {
-    "family": "ipv4",
+    "family": if ipv6 {
+      "ipv6"
+    } else {
+      "ipv4"
+    },
     "proto": Json::string(report.proto.to_string()),
     "table": "filter",
     "chain": "INPUT",

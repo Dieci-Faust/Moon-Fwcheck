@@ -215,14 +215,18 @@ test "M11 shorter aggregate fuel, ties and subsequent cells have distinct stops"
   let tail = @lib.SourceSpan::new(2, 1, 6)
   let second = @lib.SourceSpan::new(6, 1, 2)
   for (steps, total) in [(1, 1), (2, 1), (2, 2), (2, 3), (2, 4), (3, 5)] {
-    let c = m11_regions(
-        a,
-        b,
-        src="192.0.2.10",
-        dport=(65533, 65533),
-        steps~,
-        total~,
-      )[0]
+    let cells = m11_regions(
+      a,
+      b,
+      src="192.0.2.10",
+      dport=(65533, 65533),
+      steps~,
+      total~,
+    ) catch {
+      Invalid(msg) => fail("\{msg}, steps=\{steps} total=\{total}")
+      e => raise e
+    }
+    let c = cells[0]
     assert_eq(c.left_steps, total.min(2))
     assert_eq(c.right_steps, total - c.left_steps)
     match (c.evidence, steps, total) {

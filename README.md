@@ -116,13 +116,21 @@ moon run cmd/main -- compare examples/ai-order.v4 examples/compare/after.v4 exam
 
 ### 比较指定范围内的最终裁决
 
-用 `compare-range` 检查两版规则在[指定范围](examples/compare/range.json)内是否有任何包的最终动作不同。每次从单张 `filter` 表的 `INPUT` 进入，比较一个 IPv4 TCP 或 UDP 范围，支持无环用户链。以下命令从源码运行。使用预发布版 `v0.3.5` 时，将校验过的 `main.wasm` 放在同版本源码根目录，把 `moon run cmd/main --` 换成 `moonrun main.wasm --`。正式版 `v0.3.0` 未包含此命令。
+用 `compare-range` 检查两版规则在[指定范围](examples/compare/range.json)内是否有任何包的最终动作不同。每次从单张 `filter` 表的 `INPUT` 进入，比较一个 TCP 或 UDP 范围，支持无环用户链。源码默认 IPv4，加 [`--family ipv6`](docs/m16-ipv6.md) 可让查询与两份规则都使用 IPv6。回放差异包时给两次 `trace` 传入相同的 `--family`。
+
+以下 IPv4 命令从源码运行。预发布版 `v0.3.5` 的范围比较仅支持 IPv4。使用该版本时，将校验过的 `main.wasm` 放在同版本源码根目录，把 `moon run cmd/main --` 换成 `moonrun main.wasm --`。正式版 `v0.3.0` 未包含此命令。
 
 ```sh
 moon run cmd/main -- compare-range examples/ai-order.v4 examples/compare/after.v4 examples/compare/range.json
 ```
 
 示例覆盖源网段 `203.0.113.0/24`、源端口 42000 到 `198.51.100.20` 的目的端口 22–443。预期退出 **4**。`firstDifference` 为 `0`，查看 `cells[0]` 可见 SSH 在左侧第 6 行放行，在右侧按第 3 行默认策略丢弃。将两侧都换成原规则，范围内等价，退出 **0**。
+
+[IPv6 SSH 示例](docs/m16-ipv6.md#回放-ipv6-ssh-变化)将放行来源收窄到 `2001:db8::/64`。从源码检查相邻两个 `/64`，预期退出 **4**。`cells[3]` 显示 `2001:db8:0:1::` 的 TCP 22 从旧版第 6 行放行改为新版第 3 行默认丢弃。两个网段的 HTTPS 均保持放行。
+
+```sh
+moon run cmd/main -- compare-range examples/dual-stack.v6 examples/compare/ssh-limited.v6 examples/compare/ssh-ipv6.json --family ipv6
+```
 
 [DNS 示例](docs/m16.md)用同一对规则分别检查 [UDP](examples/compare/dns-udp.json) 和 [TCP](examples/compare/dns-tcp.json)。查询中填 `"proto": "udp"` 时，`192.0.2.2` 和 `192.0.2.3` 的目的端口 53 新增放行。只把协议改为 `"tcp"`，两版在该范围内等价。回放时将 `model.proto` 传给两次 `trace` 的 `--proto`。
 
@@ -324,7 +332,7 @@ let report = @moon_fwcheck.render_report(
 
 ## 复现测试与交叉验证
 
-在仓库根目录运行。历史对照需要本地已有基线提交，建议完整克隆。覆盖率用 [`python3 scripts/check_coverage.py`](scripts/check_coverage.py) 重测（Linux CI 每次执行；本地请在全新检出或仓库外的干净副本中运行）。[共享词法用例](examples/tokenization-cases.json)覆盖 CLI 和工作台桥的 LF、CRLF 输入。当前脚本在 Native 和 Wasm 间核对 36 份双版回放报告、71 份范围比较报告及 92 份入站路径报告。
+在仓库根目录运行。历史对照需要本地已有基线提交，建议完整克隆。覆盖率用 [`python3 scripts/check_coverage.py`](scripts/check_coverage.py) 重测（Linux CI 每次执行；本地请在全新检出或仓库外的干净副本中运行）。[共享词法用例](examples/tokenization-cases.json)覆盖 CLI 和工作台桥的 LF、CRLF 输入。当前脚本在 Native 和 Wasm 间核对 36 份双版回放报告、[89 份范围比较报告](docs/VERIFICATION.md#m1624-交付复验)（IPv4 71 份、IPv6 18 份）及 92 份入站路径报告。
 
 ```sh
 moon check --target all --deny-warn

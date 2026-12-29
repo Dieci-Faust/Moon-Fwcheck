@@ -61,6 +61,16 @@ moon run cmd/main -- compare-range examples/compare/dns-before.v4 examples/compa
 
 [UDP](compare/dns-udp.json) 退出 4，`cells[4]` 显示 `192.0.2.2` 和 `192.0.2.3` 新增放行。[TCP](compare/dns-tcp.json) 退出 0，裁决相同。见[逐步回放](../docs/m16.md#回放-udp-53)。
 
+## IPv6 的 SSH 来源限制
+
+对比[原规则](dual-stack.v6)和[限制 SSH 来源后的规则](compare/ssh-limited.v6)，用[一个 `/63`](compare/ssh-ipv6.json)同时检查管理网段和相邻网段。
+
+```sh
+moon run cmd/main -- compare-range examples/dual-stack.v6 examples/compare/ssh-limited.v6 examples/compare/ssh-ipv6.json --family ipv6
+```
+
+预期退出 4。只有 `2001:db8:0:1::/64` 的 TCP 22 从放行变为丢弃。见[格号 3 的两侧回放](../docs/m16-ipv6.md#回放-ipv6-ssh-变化)。
+
 ## 复现命令
 
 添加 `--format json` 可以从 JSON 的 `traces[0].packet` 查看规范化的五元组。只改变目的端口或接口，可以对照逐步路径。

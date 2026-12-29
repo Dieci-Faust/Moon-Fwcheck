@@ -43,7 +43,7 @@ priv enum Request {
   Run(Options)
   TracePath(String, String)
   Compare(CompareOptions)
-  CompareRange(String, String, String)
+  CompareRange(String, String, String, Bool)
   Verify(VerifyOptions)
 }
 
@@ -166,17 +166,20 @@ fn command() -> @argparse.Command {
       ),
       Command(
         "compare-range",
-        about="Compare final actions on one IPv4 TCP or UDP range in two filter/INPUT policies. Use - for at most one input. Exit 0 if equivalent, 4 if different, 3 if unknown, 2 on error.",
+        about="Compare final actions on one TCP or UDP range in two filter/INPUT policies. Use IPv4 (default) or IPv6 for the range and both policies. Use - for at most one input. Exit 0 if equivalent, 4 if different, 3 if unknown, 2 on error.",
         positionals=[
           left,
           right,
           PositionArg(
             "RANGE",
             num_args=@argparse.ValueRange::single(),
-            about="One UTF-8 JSON object (1 MiB). Supply src and dst (IPv4 or CIDR), proto (tcp or udp), sport and dport (port or inclusive [lo,hi]). Set inIface to one inbound name for both policies when using -i rules. Optional maxRegions (0-256, default 256), maxTotalSteps (0-50000, default 50000) and maxSteps per side per packet (1-100000, default 10000).",
+            about="One UTF-8 JSON object (1 MiB). Supply src and dst (addresses or CIDRs matching --family), proto (tcp or udp), sport and dport (port or inclusive [lo,hi]). Set inIface to one inbound name for both policies when using -i rules. Optional maxRegions (0-256, default 256), maxTotalSteps (0-50000, default 50000) and maxSteps per side per packet (1-100000, default 10000).",
           ),
         ],
-        options=[OptionArg("format", about="json", default_values=["json"])],
+        options=[
+          family,
+          OptionArg("format", about="json", default_values=["json"]),
+        ],
       ),
       Command(
         "verify",
@@ -305,6 +308,11 @@ fn parse_args(argv : ArrayView[String]) -> Request raise CliError {
     }
     return TracePath(file, query)
   }
+  let ipv6 = match m.values["family"][0] {
+    "ipv4" => false
+    "ipv6" => true
+    _ => raise Invalid("--family must be ipv4 or ipv6")
+  }
   if name == "compare-range" {
     let left = m.values["LEFT"][0]
     let right = m.values["RIGHT"][0]
@@ -315,12 +323,7 @@ fn parse_args(argv : ArrayView[String]) -> Request raise CliError {
     guard m.values["format"][0] == "json" else {
       raise Invalid("compare-range --format must be json")
     }
-    return CompareRange(left, right, range)
-  }
-  let ipv6 = match m.values["family"][0] {
-    "ipv4" => false
-    "ipv6" => true
-    _ => raise Invalid("--family must be ipv4 or ipv6")
+    return CompareRange(left, right, range, ipv6)
   }
   let format : @lib.ReportFormat = match m.values["format"][0] {
     "json" => Json

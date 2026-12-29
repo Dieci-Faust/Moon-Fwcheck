@@ -17,11 +17,12 @@
       "family": "admin-ssh",
       "source": "examples/README.md, web/samples/leading-zero.v4",
       "license": "Apache-2.0 (repository files)",
-      "handling": "Handwritten dual-stack pair. Conservatively group the invalid SSH source example and the M15 interface, subnet and port variants.",
+      "handling": "Handwritten dual-stack pair, the IPv6 SSH source restriction, the invalid SSH example and the M15 interface, subnet and port variants.",
       "sha256LF": {
         "examples/compare/eth0.v4": "b4b7845bd614f3e6dd861cf7740bd713d95b4d276a3a9e02ed5f7703c98c6563",
         "examples/compare/eth-prefix.v4": "e2209d882303ceccb60f635693350a249990bebc59a6024d1a06e570a66326b5",
         "examples/compare/exclusions.v4": "e5737b3678c87b9a8505d36d43ceb6d076aaed555a545d51e67602b29bfe4ed2",
+        "examples/compare/ssh-limited.v6": "ad80025401d12e9f838317e6e6c7f0f4f5c19a58cd70e0048302ecbc7a7a66f6",
         "examples/dual-stack.v4": "78b042ae0b90438a0269643bef568eaaa2fedc1474423af3be61ddc965e973b6",
         "examples/dual-stack.v6": "714cc34a8180ad22bdb51617af0e40c8bc9178468c7522ca5bdfadb73aaff191",
         "web/samples/leading-zero.v4": "3c40efe5725b2dd1b3e7ed1484f3ae3be0e8c63f8b5931b6512b66b9fc04abaf"

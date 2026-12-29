@@ -1,7 +1,8 @@
 ///|
-/// Each query fixes a single transport before either policy is opened.
+/// Fix one address family and transport before opening either policy.
 pub struct ComparisonQuery {
   region : Region
+  ipv6 : Bool
   proto : @lib.Protocol
   in_iface : String?
   max_regions : Int32
@@ -18,27 +19,27 @@ fn comparison_query(
   max_regions : Int32,
   max_total_steps : Int32,
   max_steps : Int32,
+  ipv6~ : Bool = false,
   proto~ : @lib.Protocol = Tcp,
   in_iface? : String,
 ) -> ComparisonQuery raise VerifyError {
   validate_comparison_options(
     max_regions, max_total_steps, max_steps, proto, in_iface,
   )
-  guard @lib.Ipv4Cidr::parse(src) is Some(s) &&
-    @lib.Ipv4Cidr::parse(dst) is Some(d) else {
-    raise Invalid("expected IPv4 addresses or CIDRs")
+  guard @lib.IpRange::parse_cidr(src) is Some(s) &&
+    s.is_v6() == ipv6 &&
+    @lib.IpRange::parse_cidr(dst) is Some(d) &&
+    d.is_v6() == ipv6 else {
+    let family = if ipv6 { "IPv6" } else { "IPv4" }
+    raise Invalid("expected \{family} addresses or CIDRs")
   }
   guard @lib.PortRange::new(sport.0, sport.1) is Some(sp) &&
     @lib.PortRange::new(dport.0, dport.1) is Some(dp) else {
     raise Invalid("expected inclusive port ranges in 0..65535")
   }
   {
-    region: {
-      src: V4(s.to_range()),
-      dst: V4(d.to_range()),
-      sport: sp,
-      dport: dp,
-    },
+    region: { src: s, dst: d, sport: sp, dport: dp, },
+    ipv6,
     proto,
     in_iface,
     max_regions,
@@ -50,6 +51,7 @@ fn comparison_query(
 ///|
 pub fn parse_comparison_query(
   text : String,
+  ipv6~ : Bool = false,
 ) -> ComparisonQuery raise VerifyError {
   let value = @json.parse(
     text,
@@ -80,7 +82,8 @@ pub fn parse_comparison_query(
   }
   guard fields.get("src") is Some(String(src)) &&
     fields.get("dst") is Some(String(dst)) else {
-    raise Invalid("src and dst must be IPv4 addresses or CIDRs")
+    let family = if ipv6 { "IPv6" } else { "IPv4" }
+    raise Invalid("src and dst must be \{family} addresses or CIDRs")
   }
   guard fields.get("proto") is Some(String(raw)) &&
     @lib.Protocol::parse(raw) is Some(proto) else {
@@ -113,6 +116,7 @@ pub fn parse_comparison_query(
     budget("maxRegions", 256),
     budget("maxTotalSteps", 50000),
     budget("maxSteps", 10000),
+    ipv6~,
     proto~,
     in_iface?,
   )

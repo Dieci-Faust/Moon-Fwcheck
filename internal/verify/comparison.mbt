@@ -8,7 +8,7 @@ pub enum ComparisonVerdict {
 }
 
 ///|
-/// IPv4 TCP or UDP in filter/INPUT. Cells retain both the original complete
+/// TCP or UDP in one filter/INPUT family. Cells retain the original complete
 /// traces and every unclassified rectangle, in partition traversal order.
 pub struct ComparisonReport {
   left_uri : String
@@ -22,11 +22,42 @@ pub struct ComparisonReport {
   steps_used : Int32
   cells : ReadOnlyArray[ComparisonCell]
   verdict : ComparisonVerdict
-  // The public trace API exposes mutable step arrays. Keep the admitted
-  // steps for a later render, bounded by the same shared step budget.
-  priv original_steps : ReadOnlyArray[
-    (ReadOnlyArray[@lib.TraceStep], ReadOnlyArray[@lib.TraceStep])?,
+  priv original_traces : ReadOnlyArray[
+    (ComparisonTraceSnapshot, ComparisonTraceSnapshot)?,
   ]
+}
+
+///|
+// EndOfChain is the same instruction for opposite default policies.
+// Preserve the decision and stop alongside the immutable copy of the steps.
+priv struct ComparisonTraceSnapshot {
+  steps : ReadOnlyArray[@lib.TraceStep]
+  outcome : @lib.TraceOutcome
+  stop_chain : String
+  stop_span : @lib.SourceSpan?
+}
+
+///|
+fn comparison_snapshot(t : @lib.TraceResult) -> ComparisonTraceSnapshot {
+  {
+    steps: ReadOnlyArray::from_array(t.steps),
+    outcome: t.outcome,
+    stop_chain: t.stop_chain,
+    stop_span: t.stop_span,
+  }
+}
+
+///|
+fn ComparisonTraceSnapshot::matches(
+  self : ComparisonTraceSnapshot,
+  t : @lib.TraceResult,
+) -> Bool {
+  t.table == "filter" &&
+  t.entry_chain == "INPUT" &&
+  self.outcome == t.outcome &&
+  self.stop_chain == t.stop_chain &&
+  self.stop_span == t.stop_span &&
+  self.steps[:] == t.steps[:]
 }
 
 ///|
@@ -45,6 +76,7 @@ pub fn compare_policies(
   max_regions~ : Int32,
   max_total_steps~ : Int32,
   max_steps~ : Int32 = 10000,
+  ipv6~ : Bool = false,
   proto~ : @lib.Protocol = Tcp,
   in_iface? : String,
 ) -> Result[ComparisonReport, ReadOnlyArray[PolicyDiagnostic]] raise VerifyError {
@@ -56,6 +88,7 @@ pub fn compare_policies(
     max_regions,
     max_total_steps,
     max_steps,
+    ipv6~,
     proto~,
     in_iface?,
   )
@@ -100,15 +133,9 @@ pub fn ComparisonQuery::compare_bytes(
     steps_used,
     cells,
     verdict,
-    original_steps: cells.map(cell => {
+    original_traces: cells.map(cell => {
       match cell.evidence {
-        Both(l, r) =>
-          Some(
-            (
-              ReadOnlyArray::from_array(l.steps),
-              ReadOnlyArray::from_array(r.steps),
-            ),
-          )
+        Both(l, r) => Some((comparison_snapshot(l), comparison_snapshot(r)))
         _ => None
       }
     }),
@@ -121,13 +148,14 @@ fn comparison_action(
   trace : @lib.TraceResult,
   input? : PreparedInput,
 ) -> @lib.TraceVerdict raise VerifyError {
-  if input is Some(source) && source.multi is Some(_) {
-    let result = source.walk_chains(trace.packet, trace.steps.length(), trace~)
+  if input is Some(source) {
+    let result = source.walk_packet(trace.packet, trace.steps.length(), trace~)
     guard result.outcome is (RuleVerdict(v) | DefaultPolicy(v)) else {
-      raise Invalid("incomplete comparison chain trace")
+      raise Invalid("incomplete comparison trace")
     }
     return v
   }
+  // Standalone coverage checks without an admitted policy can only verify shape.
   guard trace.table == "filter" &&
     trace.entry_chain == "INPUT" &&
     trace.stop_chain == "INPUT" &&
@@ -167,6 +195,32 @@ fn ComparisonCell::valid_charges(self : ComparisonCell) -> Bool {
 }
 
 ///|
+// A region tail starts only after all slots are assigned. For a pending
+// instruction, a tie belongs to the per-packet limit, on either side.
+fn ComparisonCell::fits_budget(
+  self : ComparisonCell,
+  pair : PreparedComparison,
+  index : Int32,
+  remaining : Int32,
+) -> Bool {
+  if self.evidence is RegionLimit {
+    return index >= pair.max_regions && index < pair.max_regions + 4
+  }
+  let l = self.left_steps
+  let r = self.right_steps
+  if index >= pair.max_regions || l > pair.max_steps || r > pair.max_steps {
+    return false
+  }
+  match self.evidence {
+    Both(_, _) => true
+    StepLimit(side, _) => (if side == Left { l } else { r }) == pair.max_steps
+    StepBudget(side, _) =>
+      l + r == remaining && (if side == Left { l } else { r }) < pair.max_steps
+    Unsupported(_) | RegionLimit => false
+  }
+}
+
+///|
 /// Only internal traces can enter this fold. Check the whole cover even
 /// after finding a difference, and keep searching after an interruption.
 fn summarize_comparison(
@@ -177,7 +231,17 @@ fn summarize_comparison(
 ) -> (ComparisonVerdict, Int32) raise VerifyError {
   check_comparison_coverage(domain, cells)
   let (proto, in_iface) = match prepared {
-    Some(pair) => (pair.proto, pair.in_iface)
+    Some(pair) => {
+      pair.validate()
+      // Evidence may describe a subrange of the original request.
+      guard pair.region.src.contains(domain.src) &&
+        pair.region.dst.contains(domain.dst) &&
+        pair.region.sport.contains(domain.sport) &&
+        pair.region.dport.contains(domain.dport) else {
+        raise Invalid("comparison evidence outside the admitted domain")
+      }
+      (pair.proto, pair.in_iface)
+    }
     // Only unsupported inputs lack a prepared pair in production. The
     // standalone coverage tests use the original TCP domain.
     None => (Tcp, None)
@@ -185,11 +249,19 @@ fn summarize_comparison(
   let mut first = None
   let mut complete = true
   let mut spent = 0
+  let total = match prepared {
+    Some(pair) => pair.max_total_steps.min(max_total_steps)
+    None => max_total_steps
+  }
   for i, cell in cells {
+    let remaining = total - spent
     guard cell.valid_charges() &&
-      cell.left_steps <= max_total_steps - spent &&
-      cell.right_steps <= max_total_steps - spent - cell.left_steps else {
+      cell.left_steps <= remaining &&
+      cell.right_steps <= remaining - cell.left_steps else {
       raise Invalid("inconsistent comparison step charges")
+    }
+    if prepared is Some(pair) && !cell.fits_budget(pair, i, remaining) {
+      raise Invalid("comparison cell inconsistent with original limits")
     }
     spent += cell.left_steps + cell.right_steps
     match cell.evidence {
@@ -199,13 +271,6 @@ fn summarize_comparison(
           left.steps.length() == cell.left_steps &&
           right.steps.length() == cell.right_steps else {
           raise Invalid("inconsistent packet or step count in comparison")
-        }
-        if prepared is Some(pair) &&
-          (
-            cell.left_steps > pair.max_steps ||
-            cell.right_steps > pair.max_steps
-          ) {
-          raise Invalid("comparison trace exceeds its per-packet limit")
         }
         let a = comparison_action(left, input?=prepared.map(p => p.left))
         let b = comparison_action(right, input?=prepared.map(p => p.right))
@@ -226,25 +291,71 @@ fn summarize_comparison(
 }
 
 ///|
-/// Innermost axis first. No address or packet-count product is needed.
-fn Region::comparison_bounds(
-  self : Region,
-) -> Array[(UInt32, UInt32)] raise VerifyError {
-  guard self.src is V4(src) && self.dst is V4(dst) else {
-    raise Invalid("expected IPv4 comparison bounds")
+/// Return the carry into the next outer axis. Only an unfinished axis
+/// needs a successor, so even the maximum IPv6 address never wraps.
+fn[A : Compare] comparison_axis(
+  bounds : (A, A),
+  previous : (A, A),
+  current : (A, A),
+  carry : Bool,
+  next : (A) -> A,
+) -> Bool raise VerifyError {
+  let reset = carry && previous.1 == bounds.1
+  let follows = if !carry {
+    current == previous
+  } else if reset {
+    current.0 == bounds.0
+  } else {
+    current.0 == next(previous.1)
   }
-  [
-    (
-      self.dport.start.reinterpret_as_uint(),
-      self.dport.end.reinterpret_as_uint(),
-    ),
-    (
-      self.sport.start.reinterpret_as_uint(),
-      self.sport.end.reinterpret_as_uint(),
-    ),
-    (dst.start, dst.end),
-    (src.start, src.end),
-  ]
+  guard follows && current.0 <= current.1 && current.1 <= bounds.1 else {
+    raise Invalid("gap, overlap or out-of-domain comparison cell")
+  }
+  reset
+}
+
+///|
+fn comparison_port_axis(
+  bounds : @lib.PortRange,
+  previous : @lib.PortRange,
+  current : @lib.PortRange,
+  carry : Bool,
+) -> Bool raise VerifyError {
+  comparison_axis(
+    (bounds.start, bounds.end),
+    (previous.start, previous.end),
+    (current.start, current.end),
+    carry,
+    n => n + 1,
+  )
+}
+
+///|
+fn comparison_ip_axis(
+  bounds : @lib.IpRange,
+  previous : @lib.IpRange,
+  current : @lib.IpRange,
+  carry : Bool,
+) -> Bool raise VerifyError {
+  match (bounds, previous, current) {
+    (V4(b), V4(p), V4(c)) =>
+      comparison_axis(
+        (b.start, b.end),
+        (p.start, p.end),
+        (c.start, c.end),
+        carry,
+        n => n + 1U,
+      )
+    (V6(b), V6(p), V6(c)) =>
+      comparison_axis(
+        (b.start, b.end),
+        (p.start, p.end),
+        (c.start, c.end),
+        carry,
+        next_ipv6,
+      )
+    _ => raise Invalid("comparison cell does not match the domain family")
+  }
 }
 
 ///|
@@ -257,31 +368,33 @@ fn check_comparison_coverage(
   cells : Array[ComparisonCell],
 ) -> Unit raise VerifyError {
   guard !cells.is_empty() else { raise Invalid("empty comparison cover") }
-  let bounds = domain.comparison_bounds()
-  let mut previous = bounds
+  guard domain.src.same_family(domain.dst) else {
+    raise Invalid("mixed address families in comparison domain")
+  }
+  let mut previous = domain
   for i, cell in cells {
-    let current = cell.region.comparison_bounds()
-    let mut carry = true
-    for axis, (lo, hi) in current {
-      let (start, end) = bounds[axis]
-      let follows = if !carry {
-        current[axis] == previous[axis]
-      } else if previous[axis].1 == end {
-        lo == start
-      } else {
-        carry = false
-        lo == previous[axis].1 + 1U
-      }
-      guard follows && lo <= hi && hi <= end else {
-        raise Invalid("gap, overlap or out-of-domain comparison cell")
-      }
-    }
+    let current = cell.region
+    let carry = comparison_port_axis(
+      domain.dport,
+      previous.dport,
+      current.dport,
+      true,
+    )
+    let carry = comparison_port_axis(
+      domain.sport,
+      previous.sport,
+      current.sport,
+      carry,
+    )
+    let carry = comparison_ip_axis(domain.dst, previous.dst, current.dst, carry)
+    let carry = comparison_ip_axis(domain.src, previous.src, current.src, carry)
     guard !carry || i == 0 else { raise Invalid("repeated comparison cover") }
     previous = current
   }
-  for axis, (_, end) in bounds {
-    guard previous[axis].1 == end else {
-      raise Invalid("incomplete comparison cover")
-    }
+  guard previous.dport.end == domain.dport.end &&
+    previous.sport.end == domain.sport.end &&
+    last_ip(previous.dst) == last_ip(domain.dst) &&
+    last_ip(previous.src) == last_ip(domain.src) else {
+    raise Invalid("incomplete comparison cover")
   }
 }

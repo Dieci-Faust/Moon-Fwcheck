@@ -419,6 +419,16 @@ fn[A : Compare, T] split_axis(
 }
 
 ///|
+/// Both partitioning and cover validation advance only below the domain end.
+fn next_ipv6(n : @lib.Ipv6Addr) -> @lib.Ipv6Addr {
+  if n.lo == 0xffff_ffff_ffff_ffffUL {
+    @lib.Ipv6Addr::new(n.hi + 1UL, 0UL)
+  } else {
+    @lib.Ipv6Addr::new(n.hi, n.lo + 1UL)
+  }
+}
+
+///|
 fn address_axis(
   spaces : Array[@lib.MatchSpace],
   bounds : @lib.IpRange,
@@ -448,13 +458,7 @@ fn address_axis(
         r.start,
         r.end,
         (space, cut) => if field(space) is V6(raw) { cut(raw.start, raw.end) },
-        n => {
-          if n.lo == 0xffff_ffff_ffff_ffffUL {
-            @lib.Ipv6Addr::new(n.hi + 1UL, 0UL)
-          } else {
-            @lib.Ipv6Addr::new(n.hi, n.lo + 1UL)
-          }
-        },
+        next_ipv6,
         n => {
           if n.lo == 0UL {
             @lib.Ipv6Addr::new(n.hi - 1UL, 0xffff_ffff_ffff_ffffUL)

@@ -116,13 +116,21 @@ The query array accepts one leading UTF-8 BOM. The CLI reads at most one of the 
 
 ### Compare final verdicts over a range
 
-Use `compare-range` to check whether the two policies give different final verdicts for any packet in [one range](examples/compare/range.json). Each query checks IPv4 TCP or UDP traffic starting at `INPUT` in a single `filter` table, including calls to user-defined chains without cycles. The commands below run from source. To use prerelease `v0.3.5`, put the verified `main.wasm` in the matching source root and replace `moon run cmd/main --` with `moonrun main.wasm --`. The `v0.3.0` release predates this command.
+Use `compare-range` to check whether the two policies give different final verdicts for any packet in [one range](examples/compare/range.json). Each query checks TCP or UDP traffic starting at `INPUT` in a single `filter` table, including calls to user-defined chains without cycles. The source build defaults to IPv4. Use [`--family ipv6`](docs/m16-ipv6.md) for an IPv6 range and two IPv6 policies. Pass the same `--family` to both `trace` calls when replaying a difference.
+
+The IPv4 example below runs from source. Prerelease `v0.3.5` only supports IPv4 for `compare-range`. To use that version, put the verified `main.wasm` in the matching source root and replace `moon run cmd/main --` with `moonrun main.wasm --`. The `v0.3.0` release predates this command.
 
 ```sh
 moon run cmd/main -- compare-range examples/ai-order.v4 examples/compare/after.v4 examples/compare/range.json
 ```
 
 This example covers `203.0.113.0/24` on source port 42000 to `198.51.100.20` on destination ports 22–443. Expect exit **4**. With `firstDifference` equal to `0`, inspect `cells[0]` to see SSH accepted at line 6 on the left and dropped by the default policy at line 3 on the right. Use the original file on both sides to get exit **0**.
+
+The [IPv6 SSH example](docs/m16-ipv6.md#回放-ipv6-ssh-变化) restricts SSH to `2001:db8::/64`. Run this from source to check two adjacent `/64` networks. Expect exit **4**. In `cells[3]`, the TCP packet from `2001:db8:0:1::` to port 22 changes from ACCEPT at line 6 to the default DROP at line 3. HTTPS stays allowed on both networks.
+
+```sh
+moon run cmd/main -- compare-range examples/dual-stack.v6 examples/compare/ssh-limited.v6 examples/compare/ssh-ipv6.json --family ipv6
+```
 
 The [DNS example](docs/m16.md) checks the same policies for [UDP](examples/compare/dns-udp.json) and [TCP](examples/compare/dns-tcp.json). With `"proto": "udp"`, two sources, `192.0.2.2` and `192.0.2.3`, gain access to destination port 53 in the model. Changing only the protocol to `"tcp"` gives equivalent results over this range. Pass `model.proto` as `--proto` to both `trace` runs when replaying a difference.
 
@@ -324,7 +332,7 @@ In packet tracing, `-i +` and `-o +` do not restrict the interface. [Range compa
 
 ## Reproducing tests and cross-validation
 
-Run from the repository root. Historical comparisons need the baseline commits locally, so a full clone is recommended. Measure coverage with [`python3 scripts/check_coverage.py`](scripts/check_coverage.py) (run by Linux CI on every CI run; locally use a fresh checkout or a clean copy outside other build directories). The [shared lexer cases](examples/tokenization-cases.json) cover LF and CRLF in the CLI and browser bridge. The current checks compare 36 packet comparison reports, 71 range comparison reports and 92 inbound-path reports across Native and Wasm.
+Run from the repository root. Historical comparisons need the baseline commits locally, so a full clone is recommended. Measure coverage with [`python3 scripts/check_coverage.py`](scripts/check_coverage.py) (run by Linux CI on every CI run; locally use a fresh checkout or a clean copy outside other build directories). The [shared lexer cases](examples/tokenization-cases.json) cover LF and CRLF in the CLI and browser bridge. The current checks compare 36 packet comparison reports, [89 range comparison reports](docs/VERIFICATION.md#m1624-交付复验) (71 IPv4 and 18 IPv6) and 92 inbound-path reports across Native and Wasm.
 
 ```sh
 moon check --target all --deny-warn

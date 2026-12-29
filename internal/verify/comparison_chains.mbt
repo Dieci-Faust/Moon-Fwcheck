@@ -9,15 +9,19 @@ fn PreparedInput::walk_chains(
   trace? : @lib.TraceResult,
 ) -> InputDecision raise VerifyError {
   guard self.multi is Some(index) &&
-    index.get("INPUT") is Some([entry]) &&
-    packet.src_ip is V4(src) &&
-    packet.dst_ip is V4(dst) else {
+    index.get(self.origin.chain) is Some([entry]) else {
     raise Invalid("invalid chain comparison input")
   }
-  if trace is Some(t) {
-    guard t.packet == packet && t.table == "filter" && t.entry_chain == "INPUT" else {
-      raise Invalid("unexpected chain trace source")
-    }
+  let matches : (@lib.Rule) -> Bool = match (packet.src_ip, packet.dst_ip) {
+    (V4(src), V4(dst)) if !self.ipv6 =>
+      r => {
+        r.matches_v4(src, dst, packet.proto, packet.src_port, packet.dst_port)
+      }
+    (V6(src), V6(dst)) if self.ipv6 =>
+      r => {
+        r.matches_v6(src, dst, packet.proto, packet.src_port, packet.dst_port)
+      }
+    _ => raise Invalid("packet and chain use different address families")
   }
   let mut spent = 0
   fn finish(
@@ -25,15 +29,7 @@ fn PreparedInput::walk_chains(
     span : @lib.SourceSpan,
     outcome : @lib.TraceOutcome,
     rule_index : Int32?,
-  ) -> InputDecision raise VerifyError {
-    if trace is Some(t) {
-      guard t.steps.length() == spent &&
-        t.outcome == outcome &&
-        t.stop_chain == chain.name &&
-        t.stop_span == Some(span) else {
-        raise Invalid("inconsistent chain stop or step count")
-      }
-    }
+  ) -> InputDecision {
     {
       origin: { ..self.origin, chain: chain.name, chain_span: chain.span, },
       packet,
@@ -57,19 +53,14 @@ fn PreparedInput::walk_chains(
       Some(r) =>
         if interface_matches(r.in_iface, r.negate_in_iface, packet.in_iface) ==
           Some(true) &&
-          r.matches_v4(src, dst, packet.proto, packet.src_port, packet.dst_port) {
+          matches(r) {
           Matched(r.action)
         } else {
           Skipped(r.action)
         }
     }
     if trace is Some(t) {
-      guard t.steps.get(spent) is Some(step) &&
-        step.chain == chain.name &&
-        step.span == span &&
-        step.event == event else {
-        raise Invalid("inconsistent chain trace instruction")
-      }
+      check_comparison_step(t, spent, chain.name, span, event)
     }
     spent += 1
     match event {

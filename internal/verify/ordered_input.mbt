@@ -47,6 +47,10 @@ pub struct PreparedInput {
   origin : PolicyOrigin
   text : String
   original : @compare.Selection
+  // The selected policy can have no rules from which to infer a family.
+  priv ipv6 : Bool
+  // Admission of rules containing -i depends on this name.
+  priv admitted_iface : String?
   priv rules : ReadOnlyArray[OrderedRule]
   // Calls, RETURN, interfaces and exclusions need the original rules.
   priv multi : Map[String, Array[@lib.Chain]]?
@@ -54,7 +58,7 @@ pub struct PreparedInput {
 }
 
 ///|
-/// One nonempty IPv4 TCP or UDP domain. There is no expected verdict.
+/// One nonempty TCP or UDP domain. There is no expected verdict.
 pub struct PreparedComparison {
   left : PreparedInput
   right : PreparedInput
@@ -94,6 +98,46 @@ fn validate_comparison_options(
 }
 
 ///|
+fn Region::matches_family(self : Region, ipv6 : Bool) -> Bool {
+  self.src.is_v6() == ipv6 && self.dst.is_v6() == ipv6
+}
+
+///|
+/// Check both snapshots even when no region or step can be assigned.
+fn PreparedComparison::validate(
+  self : PreparedComparison,
+) -> Unit raise VerifyError {
+  validate_comparison_options(
+    self.max_regions,
+    self.max_total_steps,
+    self.max_steps,
+    self.proto,
+    self.in_iface,
+  )
+  guard self.left.ipv6 == self.right.ipv6 &&
+    self.region.matches_family(self.left.ipv6) else {
+    raise Invalid("comparison domain and policies must use one address family")
+  }
+  guard self.left.origin.side == Left &&
+    self.right.origin.side == Right &&
+    self.left.admitted_iface == self.in_iface &&
+    self.right.admitted_iface == self.in_iface else {
+    raise Invalid(
+      "comparison policies do not match the admitted sides or interface",
+    )
+  }
+}
+
+///|
+fn comparison_contains_ip(range : @lib.IpRange, ip : @lib.IpAddr) -> Bool {
+  match (range, ip) {
+    (V4(r), V4(a)) => r.start <= a.value && a.value <= r.end
+    (V6(r), V6(a)) => r.start <= a && a <= r.end
+    _ => false
+  }
+}
+
+///|
 /// A StepLimit span identifies the next unexecuted point, never a rule hit.
 pub struct InputDecision {
   origin : PolicyOrigin
@@ -112,34 +156,97 @@ pub fn PreparedComparison::evaluate_packet(
   side : PolicySide,
   packet : @lib.Packet,
 ) -> InputDecision raise VerifyError {
-  validate_comparison_options(
-    self.max_regions,
-    self.max_total_steps,
-    self.max_steps,
-    self.proto,
-    self.in_iface,
-  )
+  self.validate()
   guard packet.proto == self.proto &&
     packet.in_iface == self.in_iface &&
     packet.out_iface is None &&
-    packet.src_ip is V4(src) &&
-    packet.dst_ip is V4(dst) &&
-    self.region.src is V4(sources) &&
-    self.region.dst is V4(destinations) &&
-    sources.start <= src.value &&
-    src.value <= sources.end &&
-    destinations.start <= dst.value &&
-    dst.value <= destinations.end &&
+    comparison_contains_ip(self.region.src, packet.src_ip) &&
+    comparison_contains_ip(self.region.dst, packet.dst_ip) &&
     self.region.sport.contains_port(packet.src_port) &&
     self.region.dport.contains_port(packet.dst_port) else {
-    raise Invalid("packet outside the declared IPv4 comparison domain")
+    raise Invalid("packet outside the declared comparison domain")
   }
   let input = match side {
     Left => self.left
     Right => self.right
   }
-  if input.multi is Some(_) {
-    return input.walk_chains(packet, self.max_steps)
+  input.walk_packet(packet, self.max_steps)
+}
+
+///|
+// The probe and the trace checker use the same ordered evaluator. Checking
+// a trace needs no second array and never visits more than its charged steps.
+fn PreparedInput::walk_packet(
+  self : PreparedInput,
+  packet : @lib.Packet,
+  limit : Int32,
+  trace? : @lib.TraceResult,
+) -> InputDecision raise VerifyError {
+  let result = if self.multi is Some(_) {
+    self.walk_chains(packet, limit, trace?)
+  } else {
+    self.walk_flat(packet, limit, trace?)
+  }
+  if trace is Some(t) {
+    guard t.packet == packet &&
+      t.table == self.origin.table &&
+      t.entry_chain == self.origin.chain &&
+      t.steps.length() == result.steps &&
+      t.outcome == result.outcome &&
+      t.stop_chain == result.origin.chain &&
+      t.stop_span == Some(result.stop_span) else {
+      raise Invalid("inconsistent comparison trace source, stop or step count")
+    }
+  }
+  result
+}
+
+///|
+fn check_comparison_step(
+  trace : @lib.TraceResult,
+  i : Int32,
+  chain : String,
+  span : @lib.SourceSpan,
+  event : @lib.TraceEvent,
+) -> Unit raise VerifyError {
+  guard trace.steps.get(i) is Some(step) &&
+    step.chain == chain &&
+    step.span == span &&
+    step.event == event else {
+    raise Invalid("inconsistent comparison trace instruction")
+  }
+}
+
+///|
+fn PreparedInput::walk_flat(
+  self : PreparedInput,
+  packet : @lib.Packet,
+  limit : Int32,
+  trace? : @lib.TraceResult,
+) -> InputDecision raise VerifyError {
+  let matches : (@lib.MatchSpace) -> Bool = match
+    (packet.src_ip, packet.dst_ip) {
+    (V4(src), V4(dst)) if !self.ipv6 =>
+      space => {
+        space.matches_v4(
+          src,
+          dst,
+          packet.proto,
+          packet.src_port,
+          packet.dst_port,
+        )
+      }
+    (V6(src), V6(dst)) if self.ipv6 =>
+      space => {
+        space.matches_v6(
+          src,
+          dst,
+          packet.proto,
+          packet.src_port,
+          packet.dst_port,
+        )
+      }
+    _ => raise Invalid("mixed address families in comparison packet")
   }
   fn finish(
     steps : Int32,
@@ -147,20 +254,31 @@ pub fn PreparedComparison::evaluate_packet(
     stop_span : @lib.SourceSpan,
     rule_index : Int32?,
   ) -> InputDecision {
-    { origin: input.origin, packet, steps, outcome, stop_span, rule_index, }
+    { origin: self.origin, packet, steps, outcome, stop_span, rule_index, }
   }
-  for i in 0..<input.rules.length() {
-    let rule = input.rules[i]
-    if i == self.max_steps {
+  for i, rule in self.rules {
+    if i == limit {
       return finish(i, StepLimit, rule.span, None)
     }
-    if rule.space.matches_v4(
-        src,
-        dst,
-        packet.proto,
-        packet.src_port,
-        packet.dst_port,
-      ) {
+    let hit = matches(rule.space)
+    if trace is Some(t) {
+      let action : @lib.PolicyAction = match rule.action {
+        Accept => Accept
+        Drop => Drop
+      }
+      check_comparison_step(
+        t,
+        i,
+        self.origin.chain,
+        rule.span,
+        if hit {
+          Matched(action)
+        } else {
+          Skipped(action)
+        },
+      )
+    }
+    if hit {
       return finish(
         i + 1,
         RuleVerdict(rule.action.verdict()),
@@ -169,11 +287,14 @@ pub fn PreparedComparison::evaluate_packet(
       )
     }
   }
-  let n = input.rules.length()
-  let span = input.origin.chain_span
-  if n == self.max_steps {
+  let n = self.rules.length()
+  let span = self.origin.chain_span
+  if n == limit {
     finish(n, StepLimit, span, None)
   } else {
-    finish(n + 1, DefaultPolicy(input.fallback.verdict()), span, None)
+    if trace is Some(t) {
+      check_comparison_step(t, n, self.origin.chain, span, EndOfChain)
+    }
+    finish(n + 1, DefaultPolicy(self.fallback.verdict()), span, None)
   }
 }

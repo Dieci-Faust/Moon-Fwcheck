@@ -35,7 +35,15 @@ fn comparison_cuts(
       sports: domain.src_port,
       dports: domain.dst_port,
     }
-    collect_chain_cuts(index, root, "INPUT", domain.proto, in_iface, None, cuts)
+    collect_chain_cuts(
+      index,
+      root,
+      input.origin.chain,
+      domain.proto,
+      in_iface,
+      None,
+      cuts,
+    )
     return
   }
   for rule in input.rules {
@@ -71,10 +79,11 @@ fn trace_comparison_side(
   match trace.outcome {
     RuleVerdict(Accept | Drop) | DefaultPolicy(Accept | Drop) => Ok(trace)
     StepLimit => {
-      if input.multi is Some(_) {
-        // Check the pending instruction before discarding this partial path.
-        ignore(input.walk_chains(packet, limit, trace~))
+      guard trace.steps.length() == limit else {
+        raise Invalid("incomplete comparison step allowance")
       }
+      // Check the pending instruction before discarding this partial path.
+      ignore(input.walk_packet(packet, limit, trace~))
       guard trace.stop_span is Some(span) else {
         raise Invalid("missing stop position in comparison trace")
       }
@@ -148,16 +157,9 @@ fn PreparedComparison::trace_cell(
 pub fn PreparedComparison::trace_regions(
   self : PreparedComparison,
 ) -> Array[ComparisonCell] raise VerifyError {
-  validate_comparison_options(
-    self.max_regions,
-    self.max_total_steps,
-    self.max_steps,
-    self.proto,
-    self.in_iface,
-  )
+  self.validate()
   let r = self.region
-  guard r.src is V4(_) &&
-    @lib.MatchSpace::new(r.src, r.dst, self.proto, r.sport, r.dport)
+  guard @lib.MatchSpace::new(r.src, r.dst, self.proto, r.sport, r.dport)
     is Some(domain) else {
     raise Invalid("invalid comparison domain")
   }

@@ -19,8 +19,8 @@ pub enum ComparisonPreparation {
 }
 
 ///|
-/// Validate the IPv4 filter/INPUT domain before consulting either policy.
-/// Existing callers default to TCP. A port singleton is represented by (p, p).
+/// Validate the filter/INPUT domain before consulting either policy.
+/// Existing callers default to IPv4 TCP. A port singleton is (p, p).
 pub fn prepare_comparison(
   left : Bytes,
   right : Bytes,
@@ -33,6 +33,7 @@ pub fn prepare_comparison(
   max_regions~ : Int32,
   max_total_steps~ : Int32,
   max_steps~ : Int32 = 10000,
+  ipv6~ : Bool = false,
   proto~ : @lib.Protocol = Tcp,
   in_iface? : String,
 ) -> ComparisonPreparation raise VerifyError {
@@ -44,6 +45,7 @@ pub fn prepare_comparison(
     max_regions,
     max_total_steps,
     max_steps,
+    ipv6~,
     proto~,
     in_iface?,
   )
@@ -66,21 +68,14 @@ fn ComparisonQuery::preflight(
     self.proto,
     self.in_iface,
   )
-  guard self.region.src is V4(_) && self.region.dst is V4(_) else {
-    raise Invalid("expected IPv4 comparison bounds")
+  guard self.region.matches_family(self.ipv6) else {
+    raise Invalid("comparison bounds do not match the selected address family")
   }
   let invalid = []
   let unsupported = []
   // Inspect both sides before applying precedence, including with zero fuel.
-  let a = adapt_input(Left, left_uri, left, self.in_iface, invalid, unsupported)
-  let b = adapt_input(
-    Right,
-    right_uri,
-    right,
-    self.in_iface,
-    invalid,
-    unsupported,
-  )
+  let a = self.adapt_input(Left, left_uri, left, invalid, unsupported)
+  let b = self.adapt_input(Right, right_uri, right, invalid, unsupported)
   if !invalid.is_empty() {
     InvalidPolicies(ReadOnlyArray::from_array(invalid))
   } else if !unsupported.is_empty() {
@@ -184,11 +179,11 @@ fn unsupported_input_rule(
 }
 
 ///|
-fn adapt_input(
+fn ComparisonQuery::adapt_input(
+  self : ComparisonQuery,
   side : PolicySide,
   source_uri : String,
   bytes : Bytes,
-  in_iface : String?,
   invalid : Array[PolicyDiagnostic],
   unsupported : Array[PolicyDiagnostic],
 ) -> PreparedInput? {
@@ -220,9 +215,14 @@ fn adapt_input(
     invalid.push(issue("input", message, None, None))
     return None
   }
-  // parse_iptables_v4 includes lexer diagnostics. Use the same decoded text
-  // for the token evidence since the public AST omits TableBuilder.explicit.
-  let parsed = @lib.parse_iptables_v4(text)
+  // Policies without address conditions still inherit the query's family.
+  let parsed = if self.ipv6 {
+    @lib.parse_iptables_v6(text)
+  } else {
+    @lib.parse_iptables_v4(text)
+  }
+  // The parser includes lexer diagnostics. Use the same decoded text for
+  // token evidence since the public AST omits TableBuilder.explicit.
   let lex = @lib.lex_iptables(text)
   let tokens = lex.tokens
   let tables = parsed.policy.tables
@@ -389,7 +389,7 @@ fn adapt_input(
     // Inspect even unreachable rules. Like trace_packet, resolve a declared
     // user chain before considering target extensions such as MARK.
     for rule in other.rules {
-      if unsupported_input_rule(rule, in_iface) is Some((code, message)) {
+      if unsupported_input_rule(rule, self.in_iface) is Some((code, message)) {
         unsupported.push(issue(code, message, Some(index), Some(rule.span)))
         continue
       }
@@ -451,6 +451,8 @@ fn adapt_input(
   }
   Some({
     origin,
+    ipv6: parsed.policy.is_ipv6,
+    admitted_iface: self.in_iface,
     text,
     original,
     multi,

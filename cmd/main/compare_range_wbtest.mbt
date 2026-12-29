@@ -8,12 +8,22 @@ test "compare-range uses one range file and at most one stream" {
     parse_args(["compare-range", "--help"]) is Display(help) &&
     help.contains("maxTotalSteps") &&
     help.contains("inIface") &&
-    help.contains("IPv4 TCP or UDP") &&
+    help.contains("TCP or UDP") &&
+    help.contains("IPv6") &&
+    help.contains("--family") &&
     help.contains("4 if different"),
   )
   assert_true(
     parse_args(["compare-range", "old", "new", "-", "--format", "json"])
-    is CompareRange("old", "new", "-"),
+    is CompareRange("old", "new", "-", false),
+  )
+  assert_true(
+    parse_args(["compare-range", "old", "new", "q", "--family", "ipv4"])
+    is CompareRange("old", "new", "q", false),
+  )
+  assert_true(
+    parse_args(["compare-range", "old", "new", "q", "--family", "ipv6"])
+    is CompareRange("old", "new", "q", true),
   )
   for
     args in [
@@ -24,11 +34,61 @@ test "compare-range uses one range file and at most one stream" {
       ["compare-range", "-", "b", "-"],
       ["compare-range", "a", "b", "q", "--format", "sarif"],
       ["compare-range", "a", "b", "q", "--left-table-index", "0"],
-      ["compare-range", "a", "b", "q", "--family", "ipv6"],
+      ["compare-range", "a", "b", "q", "--family", "both"],
+      ["compare-range", "a", "b", "q", "--family"],
+      ["compare-range", "a", "b", "q", "--family=ipv4", "--family=ipv6"],
+      ["compare-range", "a", "b", "q", "--family", "ipv6", "--chain", "OUTPUT"],
       ["compare-range", "a", "b", "q", "--fail-on", "error"],
     ] {
     assert_true((Some(parse_args(args)) catch { _ => None }) is None)
   }
+}
+
+///|
+test "M16.2.2 compare-range binds both policies to IPv6 even with zero regions" {
+  guard parse_args(["compare-range", "old", "new", "-", "--family=ipv6"])
+    is CompareRange(left_path, right_path, "-", ipv6) else {
+    fail("expected a range comparison")
+  }
+  let input =
+    #|{"src":"::ffff:192.0.2.1","dst":"::1","proto":"udp","sport":42000,"dport":53,"maxRegions":0}
+  let query = @verify.parse_comparison_query(input, ipv6~)
+  let plain = b"*filter\n:INPUT DROP\nCOMMIT\n"
+  let (text, status) = evaluate_range_comparison(
+    query,
+    plain,
+    plain,
+    left_path~,
+    right_path~,
+  )
+  assert_eq(status, 3)
+  assert_true(
+    @json.parse(text)
+    is {
+      "model": { "family": "ipv6", "proto": "udp", .. },
+      "verdict": "UNKNOWN",
+      "cells": [{ "reason": { "kind": "regionLimit", .. }, .. }],
+      ..
+    },
+  )
+  let wrong = b"*filter\n:INPUT DROP\n-A INPUT -s 192.0.2.1 -j ACCEPT\nCOMMIT\n"
+  let (text, status) = evaluate_range_comparison(
+    query,
+    plain,
+    wrong,
+    left_path~,
+    right_path~,
+  )
+  assert_eq(status, 2)
+  assert_true(
+    @json.parse(text)
+    is {
+      "diagnostics": [
+        { "side": "right", "code": "PARSE005", "span": { "line": 3, .. }, .. },
+      ],
+      ..
+    },
+  )
 }
 
 ///|

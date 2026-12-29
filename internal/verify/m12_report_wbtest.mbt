@@ -307,11 +307,11 @@ test "M12.3 JSON keeps unsupported diagnostics separate from input errors" {
 ///|
 test "M12.4 JSON rejects missing and extra step snapshots without indexing past them" {
   let report = m12_compare(empty_input, empty_input)
-  let original = report.original_steps[0]
+  let original = report.original_traces[0]
   for snapshots in [[], [original, original]] {
     let bad = {
       ..report,
-      original_steps: ReadOnlyArray::from_array(snapshots),
+      original_traces: ReadOnlyArray::from_array(snapshots),
     }
     let rejected = try {
       ignore(render_comparison(Ok(bad), max_bytes=100000))
