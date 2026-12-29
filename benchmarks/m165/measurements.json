@@ -1,0 +1,312 @@
+{
+  "utc": "2026-12-29T14:56:24.556646+00:00",
+  "platform": "Windows-11-10.0.22631-SP0",
+  "python": "3.12.6",
+  "moon": [
+    "moon 0.1.20261218 (6ec65ea 2026-12-18)",
+    "moonc v1.0.0-rc3+59b6157b9 (2026-12-22)",
+    "moonrun 0.1.20261218 (6ec65ea 2026-12-18)"
+  ],
+  "warmups": 2,
+  "rounds": 7,
+  "base": "386e411c9cdebaacb054f087d2387673b885abc1",
+  "scriptSHA256": "16a05c88092dade35b92dd1fd3d91a9f147aed450b89abc3aa4894132116becf",
+  "baseline": {
+    "sourceSHA256": "1c415ca8727a4eb1f07f9db6642399cc4d72a7b0db7ed73dcc3e1a493b2379f5",
+    "rows": [
+      {
+        "source": "positive",
+        "partition": "global",
+        "verdict": "UNKNOWN",
+        "firstDifference": null,
+        "assigned": 256,
+        "steps": 1532,
+        "decided": 3081,
+        "unknown": 1015,
+        "outputBytes": 386712,
+        "outputSHA256": "bbcc00aa103cd4d29bcc89cead256f6ad4736b7c79ab9a15ae3a8f49e65c7408",
+        "samplesNs": {
+          "native": [
+            31442400,
+            32686600,
+            31155300,
+            30763000,
+            29782900,
+            30001800,
+            29713100
+          ],
+          "wasm": [
+            68012400,
+            64898900,
+            75717600,
+            70678100,
+            67110900,
+            68872300,
+            72071400
+          ]
+        },
+        "medianMs": {
+          "native": 30.763,
+          "wasm": 68.872
+        }
+      },
+      {
+        "source": "positive",
+        "partition": "local",
+        "verdict": "DIFFERENT",
+        "firstDifference": 11,
+        "assigned": 16,
+        "steps": 90,
+        "decided": 4096,
+        "unknown": 0,
+        "outputBytes": 23891,
+        "outputSHA256": "00a2c6800e7614599c615c98610f9e91818b3749cf55a748b19b834e8131a49c",
+        "samplesNs": {
+          "native": [
+            17512700,
+            19628900,
+            18999000,
+            19066900,
+            17735600,
+            17988500,
+            17799000
+          ],
+          "wasm": [
+            49628700,
+            48978300,
+            56433700,
+            49857400,
+            47170900,
+            48586700,
+            52766300
+          ]
+        },
+        "medianMs": {
+          "native": 17.988,
+          "wasm": 49.629
+        }
+      },
+      {
+        "source": "negated",
+        "partition": "global",
+        "verdict": "UNKNOWN",
+        "firstDifference": null,
+        "assigned": 256,
+        "steps": 1532,
+        "decided": 3081,
+        "unknown": 1015,
+        "outputBytes": 386712,
+        "outputSHA256": "bbcc00aa103cd4d29bcc89cead256f6ad4736b7c79ab9a15ae3a8f49e65c7408",
+        "samplesNs": {
+          "native": [
+            32142600,
+            33209300,
+            31414400,
+            30752200,
+            29576100,
+            30399800,
+            31953000
+          ],
+          "wasm": [
+            72473900,
+            72062400,
+            68342300,
+            74368500,
+            71648200,
+            68996800,
+            67017500
+          ]
+        },
+        "medianMs": {
+          "native": 31.414,
+          "wasm": 71.648
+        }
+      },
+      {
+        "source": "negated",
+        "partition": "local",
+        "verdict": "UNKNOWN",
+        "firstDifference": null,
+        "assigned": 256,
+        "steps": 1532,
+        "decided": 3081,
+        "unknown": 1015,
+        "outputBytes": 386712,
+        "outputSHA256": "bbcc00aa103cd4d29bcc89cead256f6ad4736b7c79ab9a15ae3a8f49e65c7408",
+        "samplesNs": {
+          "native": [
+            31694600,
+            31014700,
+            31030400,
+            31924100,
+            31243000,
+            30742300,
+            31111300
+          ],
+          "wasm": [
+            69102900,
+            71139200,
+            69634200,
+            71130800,
+            69313800,
+            69319400,
+            68165800
+          ]
+        },
+        "medianMs": {
+          "native": 31.111,
+          "wasm": 69.319
+        }
+      }
+    ]
+  },
+  "m165": {
+    "sourceSHA256": "f9ed2f092249afd59b9f94060c2dbf34c4d895bc10c9cc03335a75db25289672",
+    "rows": [
+      {
+        "source": "positive",
+        "partition": "global",
+        "verdict": "UNKNOWN",
+        "firstDifference": null,
+        "assigned": 256,
+        "steps": 1532,
+        "decided": 3081,
+        "unknown": 1015,
+        "outputBytes": 386712,
+        "outputSHA256": "bbcc00aa103cd4d29bcc89cead256f6ad4736b7c79ab9a15ae3a8f49e65c7408",
+        "samplesNs": {
+          "native": [
+            29072000,
+            32203400,
+            31039000,
+            30940400,
+            30112300,
+            30376400,
+            32029500
+          ],
+          "wasm": [
+            65585900,
+            82112200,
+            67378600,
+            72131300,
+            64296200,
+            70380000,
+            66508600
+          ]
+        },
+        "medianMs": {
+          "native": 30.94,
+          "wasm": 67.379
+        }
+      },
+      {
+        "source": "positive",
+        "partition": "local",
+        "verdict": "DIFFERENT",
+        "firstDifference": 11,
+        "assigned": 16,
+        "steps": 90,
+        "decided": 4096,
+        "unknown": 0,
+        "outputBytes": 23891,
+        "outputSHA256": "00a2c6800e7614599c615c98610f9e91818b3749cf55a748b19b834e8131a49c",
+        "samplesNs": {
+          "native": [
+            16586500,
+            17690800,
+            16685100,
+            17605300,
+            16831900,
+            18505200,
+            17061300
+          ],
+          "wasm": [
+            48245800,
+            49591100,
+            48053300,
+            47737100,
+            53229600,
+            48311300,
+            49223900
+          ]
+        },
+        "medianMs": {
+          "native": 17.061,
+          "wasm": 48.311
+        }
+      },
+      {
+        "source": "negated",
+        "partition": "global",
+        "verdict": "UNKNOWN",
+        "firstDifference": null,
+        "assigned": 256,
+        "steps": 1532,
+        "decided": 3081,
+        "unknown": 1015,
+        "outputBytes": 386712,
+        "outputSHA256": "bbcc00aa103cd4d29bcc89cead256f6ad4736b7c79ab9a15ae3a8f49e65c7408",
+        "samplesNs": {
+          "native": [
+            30402700,
+            31017800,
+            30458900,
+            31152800,
+            30404800,
+            30744200,
+            32763600
+          ],
+          "wasm": [
+            71726000,
+            73674500,
+            70444200,
+            71774700,
+            69985800,
+            69373100,
+            70301100
+          ]
+        },
+        "medianMs": {
+          "native": 30.744,
+          "wasm": 70.444
+        }
+      },
+      {
+        "source": "negated",
+        "partition": "local",
+        "verdict": "DIFFERENT",
+        "firstDifference": 11,
+        "assigned": 16,
+        "steps": 90,
+        "decided": 4096,
+        "unknown": 0,
+        "outputBytes": 23891,
+        "outputSHA256": "00a2c6800e7614599c615c98610f9e91818b3749cf55a748b19b834e8131a49c",
+        "samplesNs": {
+          "native": [
+            16856000,
+            18633100,
+            17702300,
+            19466500,
+            17703500,
+            18691900,
+            18576400
+          ],
+          "wasm": [
+            48368400,
+            50518600,
+            53232600,
+            46138500,
+            52470600,
+            49370900,
+            50473900
+          ]
+        },
+        "medianMs": {
+          "native": 18.576,
+          "wasm": 50.474
+        }
+      }
+    ]
+  }
+}

@@ -416,6 +416,7 @@ python3 benchmarks/m7/check_web_mutations.py
 | [M16.4.2 · 局部切分原型](benchmarks/m164/local.md) | 同一四轴样例用 17 格判完 4,096 个包，能找到原来未分配的差异包 |
 | [M16.4.3 · 独立逐包复验](benchmarks/m164/differential.md) | 外审的 172 组小域和仓内的 146 组对照中，两版已判路径与逐包预期一致，未见已判包退回未知。大部分新增覆盖来自同一四轴样例的变体 |
 | [M16.4.4 · 切分选择](benchmarks/m164/selection.md) | 源码版 `compare-range --partition local` 按地址与端口顺序筛选规则。密集样例的已判覆盖从原型的 65,175 包增至 143,535 包，仍有 118,609 包未知。默认保留全局切分 |
+| [M16.5 · 源地址取反](benchmarks/m165/README.md) | `--partition local` 可按 `! -s` 排除后剩下的连续地址段筛选切点。示例中，原先未知的 1,015 个包全部判定，找到唯一一处放行改为丢弃的变化 |
 | [M18 · 内置链入口](docs/m18.md) | `compare-range` 在 `INPUT`、`OUTPUT`、`FORWARD` 中选一个入口，按给定的入接口和出接口复核最终动作。调用方提供到达 `filter` 时的包，工具不推导路由 |
 
 **继续阅读**　[学习笔记](docs/security-learning-notes.md)用一个 SSH 反例解释为什么四个包都通过，范围验证仍会失败。主仓进度与配套项目分工见[路线图](ROADMAP.md)和[生态边界](docs/ecosystem.md)。

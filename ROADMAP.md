@@ -4,7 +4,9 @@
 
 [使用与安装](README.md) · [开发交接](agent.md) · [生态与外部参考](docs/ecosystem.md) · [开放的 Issue](https://github.com/Dieci-Faust/Moon-Fwcheck/issues?q=is%3Aissue%20is%3Aopen)
 
-**[M18 内置链入口选择](#m18-内置链入口选择)已通过四项本地验收和定向复审。** 见[转发示例与回放](docs/m18.md)、[三链样例](#m181-三链样例)、[自审记录](docs/VERIFICATION.md#自审中的两个反例)和[交付记录 #18](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/18)。[#23](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/23) 已完成并关闭。M18 后优先评估 [M16.5 取反切分 #24](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/24)。其余任务见[赛前与赛后安排](#赛前与赛后安排)。
+**2026-12-29 · [M16.5 源地址取反](#m165-源地址取反)已通过四项本地验收和独立复审。** [#24](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/24) 的取反样例在局部模式下判完全部 4,096 个组合，定位唯一差异。见[复现与限制](benchmarks/m165/README.md)。
+
+**[M18 内置链入口选择](#m18-内置链入口选择)已交付。** 见[转发示例与回放](docs/m18.md)、[三链样例](#m181-三链样例)、[自审记录](docs/VERIFICATION.md#自审中的两个反例)和[交付记录 #18](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/18)。[#23](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/23) 已完成并关闭。其余任务见[赛前与赛后安排](#赛前与赛后安排)。
 
 **2026-12-29 · `main` 已完成 M16.2 至 M16.4.4。** [双栈 TCP/UDP 范围比较](docs/m16-ipv6.md)、[范围证据复核](docs/m16-evidence.md)和[分区评估](#m164-分区算法评估)已合入 [`126fcbd`](https://github.com/Dieci-Faust/Moon-Fwcheck/commit/126fcbdc0c501ceeee273eef8a10acb490670681)。[Actions #95](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/52483036090) 的 Windows、macOS、Linux 和 Pages 部署均通过。暂未发布新版。
 
@@ -35,6 +37,7 @@
 | 已实现原型 | [M16.4.2 局部切分](benchmarks/m164/local.md) | 保留默认全局网格。相同预算下，四轴样例用 17 格和 96 步覆盖全部 4,096 个包，交替端口仍保留必要边界 |
 | 已复验 | [M16.4.3 新旧算法独立差分](benchmarks/m164/differential.md) | 外审与仓内样本分别核对逐包预期、完整路径、预算中断和首差回放，未见已判包退回未知 |
 | 已验收 | [M16.4.4 分区选择](benchmarks/m164/selection.md) | `compare-range --partition local` 可按递增地址和源端口筛选内轴切点。保留原命令的全局网格与预算规则 |
+| 已实现 | [M16.5 源地址取反](#m165-源地址取反) | 局部模式按调用范围内的单段补集筛选，保留默认全局网格和整格复核 |
 | 已实现 | [M18 内置链入口选择](#m18-内置链入口选择) | JSON 查询可选 `chain` 和 `outIface`。两种分区均通过三链隔离与[逐包复验](docs/VERIFICATION.md#m18-入口选择复验) |
 
 主仓保留唯一的浏览器工作台。配套项目通过已发布的公共接口复用主仓。见[生态边界](docs/ecosystem.md#依赖与职责)和[配套仓进度](agent.md#季度赛与配套项目)。
@@ -117,6 +120,15 @@ P1 基线 [`1ea1f55`](https://github.com/Dieci-Faust/Moon-Fwcheck/commit/1ea1f55
 - [x] **M16.4.3 新旧算法独立差分。** [独立复验](benchmarks/m164/differential.md)分别核对两版覆盖、完整路径、差异见证与中断费用。外审小域新增 57,865 个已判包次，含 7 个差异包次。未见退回未知或共同已判动作冲突，收益主要集中在同一四轴样例。
 - [x] **M16.4.4 回归与验收。** [15 组同机对照与报告上限](benchmarks/m164/selection.md)。采用显式局部模式。密集样例的已判覆盖从原型的 65,175 提至 143,535 包，单轴和高度重叠样例持平。有限预算下的结论、首差位置和报告大小可能变化，保留默认全局入口。
 
+### M16.5 源地址取反
+
+M18 之后复测 [#24](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/24)。本轮限定在来源排除后只剩一个连续段的情形。多段补集、离散端口取反的局部索引和动态选轴留待另行评估。
+
+- [x] **独立预期。** 先用 [MoonBit 小域逐包检查](internal/verify/m165_oracle_wbtest.mbt)复现旧版的 1,015 个未知包。确认其中包含唯一差异，保留三项预算的临界值。
+- [x] **局部筛选。** 按原规则和每次用户链调用的保守来源范围求补集。只对筛选候选使用单段结果，保留原始切点与回退路径。
+- [x] **端点与证据。** 默认局部 16 格、90 步找到唯一差异，两侧原规则回放均停在第 4 行。[边界测试](internal/verify/m165_edges_wbtest.mbt)覆盖空集、整域、分裂、共享调用、IPv6 最高地址、扫描中断与损坏证据。
+- [x] **兼容与测量。** 默认全局、查询和报告约定不变。见 [Native 与 Wasm 同机结果](benchmarks/m165/README.md#同机结果)、[历史回归和独立复审](docs/VERIFICATION.md#m165-取反来源复验)。
+
 ### M18 内置链入口选择
 
 [议题 #18](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/18) 每次只比较 `filter` 中一条内置链的最终裁决。调用方给出到达过滤表时的包和网卡。两侧共用入口、地址族、协议和网卡条件。路由推导、内置链串联、NAT 和连接状态均在本项范围外。
@@ -162,7 +174,7 @@ COMMIT
 | 优先级 | 议题 | 验收重点 |
 |---|---|---|
 | 已实现 | [M18 三条内置链 #18](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/18) | [四项验收](#m18-内置链入口选择)和[定向复审](docs/development-log.md#2026-12-29utc--codex--m18-定向复审)均通过 |
-| 后续候选 · 优先评估 | [M16.5 取反下的局部切分 #24](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/24) | M18 后先试查询域内补集为单段的来源条件。让 `local` 在 4,096 个组合中找到唯一差异，保留整格复核和安全回退 |
+| 已实现 | [M16.5 取反下的局部切分 #24](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/24) | [四项验收](#m165-源地址取反)和[独立复审](docs/VERIFICATION.md#m165-独立复审)均通过 |
 | 后续候选 | [追踪步骤无损去重 #25](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/25) | 验证可选编码的逐字节还原、损坏检测、16 MiB 边界和端到端成本。保留默认 JSON |
 | 后续候选 | [范围变化演示 #26](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/26) | 提供主仓 CLI 样例，展示 SSH 四包抽样遗漏的变化、双向差异与未知范围，供 Playgrounds 复用 |
 | 轻量可选 | [M19 显式连接状态 #19](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/19) | M18 完成后视时间安排。每次指定 `NEW`、`ESTABLISHED` 或 `RELATED`，不实现 TCP 状态机 |
@@ -172,7 +184,7 @@ COMMIT
 
 ### 下一步建议
 
-**优先评估 [M16.5 取反切分 #24](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/24)。** 保留 [M18 的两个回归用例](docs/VERIFICATION.md#自审中的两个反例)，检查未选入口的网卡条件、平面规则遮蔽与预算。见[开发交接](agent.md#下一步建议)。
+**后续修改分区时复测 [M16.5 的预算边界](docs/VERIFICATION.md#m165-取反来源复验)。** 保留 [M18 的两个回归用例](docs/VERIFICATION.md#自审中的两个反例)，检查未选入口的网卡条件、平面规则遮蔽与预算。见[开发交接](agent.md#下一步建议)。
 
 **暂缓在主仓另做结果摘要。** [Playgrounds v0.9.0](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/tag/v0.9.0) 已能在 VS Code 中展示新增放行、收回放行和未裁决的源地址范围，并提供规则定位。它尚未直接读取 M14 报告。后续如需展示多地址、多端口的比较结果，优先评估由插件读取主仓报告，复用现有界面。主仓继续维护分析准确性、性能、回放证据和现有网页。见[交接建议](agent.md#下一步建议)。
 

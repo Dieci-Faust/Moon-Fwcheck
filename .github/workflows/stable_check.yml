@@ -107,6 +107,9 @@ jobs:
       - name: Compare range verdicts and output failures on Native and Wasm
         run: python scripts/check_m12.py --target native --release
 
+      - name: Replay the M16.5 negated source witness on Native and Wasm
+        run: python benchmarks/m165/run.py --warmups 0 --rounds 1
+
       - name: Cross-check dual-stack range evidence and inject comparison faults
         if: runner.os == 'Linux'
         run: |

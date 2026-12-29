@@ -279,7 +279,7 @@ fn collect_chain_cuts(
   in_iface : String?,
   out_iface : String?,
   spaces : Array[@lib.MatchSpace],
-  on_cut? : (@lib.Rule) -> Unit,
+  on_cut? : (@lib.Rule, @lib.IpRange, Int32) -> Unit,
 ) -> Unit {
   let pending = [(entry, root)]
   let seen = Map([(entry, [root])])
@@ -335,9 +335,10 @@ fn collect_chain_cuts(
         if scope is Partial {
           let m = rule.match_space
           spaces.push(if name == entry { m } else { domain.cuts(m) })
-          // A clipped space alone does not preserve selector polarity.
+          // Give local filtering the original selector and this call's bound.
+          // The shared array can already include flat cuts from the other side.
           if on_cut is Some(visit) {
-            visit(rule)
+            visit(rule, domain.src, spaces.length() - 1)
           }
         }
         // A possible UncertainMatch needs its own cuts, but never takes
@@ -434,6 +435,16 @@ fn next_ipv6(n : @lib.Ipv6Addr) -> @lib.Ipv6Addr {
 }
 
 ///|
+// Call only above the lower bound, including when borrowing across a /64.
+fn previous_ipv6(n : @lib.Ipv6Addr) -> @lib.Ipv6Addr {
+  if n.lo == 0UL {
+    @lib.Ipv6Addr::new(n.hi - 1UL, 0xffff_ffff_ffff_ffffUL)
+  } else {
+    @lib.Ipv6Addr::new(n.hi, n.lo - 1UL)
+  }
+}
+
+///|
 fn address_axis(
   spaces : Array[@lib.MatchSpace],
   bounds : @lib.IpRange,
@@ -464,13 +475,7 @@ fn address_axis(
         r.end,
         (space, cut) => if field(space) is V6(raw) { cut(raw.start, raw.end) },
         next_ipv6,
-        n => {
-          if n.lo == 0UL {
-            @lib.Ipv6Addr::new(n.hi - 1UL, 0xffff_ffff_ffff_ffffUL)
-          } else {
-            @lib.Ipv6Addr::new(n.hi, n.lo - 1UL)
-          }
-        },
+        previous_ipv6,
         (a, b) => V6(@lib.Ipv6Range::new(a, b).unwrap()),
       )
   }

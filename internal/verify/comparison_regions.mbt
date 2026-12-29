@@ -26,7 +26,7 @@ fn comparison_cuts(
   input : PreparedInput,
   domain : @lib.MatchSpace,
   cuts : Array[@lib.MatchSpace],
-  on_cut? : (@lib.Rule) -> Unit,
+  on_cut? : (@lib.Rule, @lib.IpRange, Int32) -> Unit,
 ) -> Unit {
   if input.multi is Some(index) {
     let root : CutDomain = {
@@ -183,7 +183,7 @@ fn PreparedComparison::trace_partition(
     Array[Region],
     Array[Region],
   ),
-  on_cut? : (@lib.Rule) -> Unit,
+  on_cut? : (@lib.Rule, @lib.IpRange, Int32) -> Unit,
 ) -> Array[ComparisonCell] raise VerifyError {
   self.validate()
   let r = self.region

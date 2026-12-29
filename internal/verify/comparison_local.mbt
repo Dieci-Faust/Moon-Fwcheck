@@ -142,11 +142,35 @@ priv struct GlobalInnerAxes {
 }
 
 ///|
+// Keep D minus S only if it is one closed interval. A disjoint exclusion
+// is true throughout D, even if CutDomain::cuts used D as a placeholder.
+// Empty differences are normally removed earlier by tuple_coverage.
+fn local_source_remainder(
+  domain : @lib.IpRange,
+  excluded : @lib.IpRange,
+) -> @lib.IpRange? {
+  guard domain.same_family(excluded) else { return None }
+  guard domain.intersect(excluded) is Some(hit) else { return Some(domain) }
+  match (domain, hit) {
+    (V4(d), V4(s)) if s.start == d.start && s.end < d.end =>
+      Some(V4(@lib.Ipv4Range::new(s.end + 1U, d.end).unwrap()))
+    (V4(d), V4(s)) if s.end == d.end && d.start < s.start =>
+      Some(V4(@lib.Ipv4Range::new(d.start, s.start - 1U).unwrap()))
+    (V6(d), V6(s)) if s.start == d.start && s.end < d.end =>
+      Some(V6(@lib.Ipv6Range::new(next_ipv6(s.end), d.end).unwrap()))
+    (V6(d), V6(s)) if s.end == d.end && d.start < s.start =>
+      Some(V6(@lib.Ipv6Range::new(d.start, previous_ipv6(s.start)).unwrap()))
+    _ => None
+  }
+}
+
+///|
 fn local_partition(
   r : Region,
   cuts : Array[@lib.MatchSpace],
   limit : Int32,
   scan_limit : Int32,
+  remainders~ : Array[(Int32, @lib.IpRange)] = [],
 ) -> (Array[Region], Array[Region]) {
   if limit <= 0 || cuts.is_empty() || cuts.length() > scan_limit {
     return partition(r, cuts, limit)
@@ -174,11 +198,26 @@ fn local_partition(
     global = Some(axes)
     axes
   }
-  // On each positive outer axis the cut projection contains the coordinate
-  // of every possible hit in its call domain. Filter only disjoint bands.
-  // The final (possibly negated) axis only supplies transition points.
+  // Retain the original source boundaries and all fallback axes. Only
+  // the candidate cursor uses the live side of a negated source test.
   let sources = address_axis(cuts, r.src, source=true)
-  let by_source = address_cursor(cuts, sources, m => m.src_ip, reserve)
+  let candidates = if remainders.is_empty() {
+    cuts
+  } else {
+    let live = cuts.copy()
+    for (i, src) in remainders {
+      let m = cuts[i]
+      live[i] = @lib.MatchSpace::from_port_sets(
+        src,
+        m.dst_ip,
+        m.proto,
+        m.src_port,
+        m.dst_port,
+      ).unwrap()
+    }
+    live
+  }
+  let by_source = address_cursor(candidates, sources, m => m.src_ip, reserve)
   partition_prefix(
     r,
     limit,
@@ -209,24 +248,33 @@ fn local_partition(
 }
 
 ///|
-// A clipped MatchSpace cannot tell which side of an exclusion is live.
-// Inspect the rules that contributed cuts. Flat inputs are always positive.
+// Record by cut index: the same rule can be reached with different bounds.
+// An unsupported projection on either side keeps the original global grid.
 fn PreparedComparison::trace_local_regions(
   self : PreparedComparison,
   scan_limit~ : Int32 = LocalScanLimit,
 ) -> Array[ComparisonCell] raise VerifyError {
-  let mut excluded = false
+  let mut use_global = false
+  let remainders = []
   self.trace_partition(
     (r, cuts, limit) => {
-      if excluded {
+      if use_global {
         partition(r, cuts, limit)
       } else {
-        local_partition(r, cuts, limit, scan_limit)
+        local_partition(r, cuts, limit, scan_limit, remainders~)
       }
     },
-    on_cut=rule => {
-      if rule.negate_src_ip || rule.negate_dst_ip || rule.negate_src_port {
-        excluded = true
+    on_cut=(rule, src, index) => {
+      if use_global ||
+        index >= scan_limit ||
+        rule.negate_dst_ip ||
+        rule.negate_src_port {
+        use_global = true
+      } else if rule.negate_src_ip {
+        match local_source_remainder(src, rule.match_space.src_ip) {
+          Some(live) => remainders.push((index, live))
+          None => use_global = true
+        }
       }
     },
   )
