@@ -110,6 +110,9 @@ jobs:
       - name: Replay the M16.5 negated source witness on Native and Wasm
         run: python benchmarks/m165/run.py --warmups 0 --rounds 1
 
+      - name: Check range examples, both change directions and M18 report compatibility
+        run: python scripts/check_range_demo.py --export _build/range-demo-ci
+
       - name: Cross-check dual-stack range evidence and inject comparison faults
         if: runner.os == 'Linux'
         run: |

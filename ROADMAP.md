@@ -4,6 +4,8 @@
 
 [使用与安装](README.md) · [开发交接](agent.md) · [生态与外部参考](docs/ecosystem.md) · [开放的 Issue](https://github.com/Dieci-Faust/Moon-Fwcheck/issues?q=is%3Aissue%20is%3Aopen)
 
+**2026-12-29 · [范围变化演示 #26](examples/range-demo/README.md)已完成本地验收。** 对照 SSH 四包抽样与整段收窄，再用三档预算复现新增放行、收回放行和未知区域。见[复验与兼容性](docs/VERIFICATION.md#范围变化演示复验)。
+
 **2026-12-29 · [M16.5 源地址取反](#m165-源地址取反)已通过四项本地验收和独立复审。** [#24](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/24) 的取反样例在局部模式下判完全部 4,096 个组合，定位唯一差异。见[复现与限制](benchmarks/m165/README.md)。
 
 **[M18 内置链入口选择](#m18-内置链入口选择)已交付。** 见[转发示例与回放](docs/m18.md)、[三链样例](#m181-三链样例)、[自审记录](docs/VERIFICATION.md#自审中的两个反例)和[交付记录 #18](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/18)。[#23](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/23) 已完成并关闭。其余任务见[赛前与赛后安排](#赛前与赛后安排)。
@@ -176,7 +178,7 @@ COMMIT
 | 已实现 | [M18 三条内置链 #18](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/18) | [四项验收](#m18-内置链入口选择)和[定向复审](docs/development-log.md#2026-12-29utc--codex--m18-定向复审)均通过 |
 | 已实现 | [M16.5 取反下的局部切分 #24](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/24) | [四项验收](#m165-源地址取反)和[独立复审](docs/VERIFICATION.md#m165-独立复审)均通过 |
 | 后续候选 | [追踪步骤无损去重 #25](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/25) | 验证可选编码的逐字节还原、损坏检测、16 MiB 边界和端到端成本。保留默认 JSON |
-| 后续候选 | [范围变化演示 #26](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/26) | 提供主仓 CLI 样例，展示 SSH 四包抽样遗漏的变化、双向差异与未知范围，供 Playgrounds 复用 |
+| 本地已验收 | [范围变化演示 #26](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/26) | [输入、原始报告与预期](examples/range-demo/README.md)在 Native、Wasm 和两种分区下通过，含双向回放与 IPv6 大数计数 |
 | 轻量可选 | [M19 显式连接状态 #19](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/19) | M18 完成后视时间安排。每次指定 `NEW`、`ESTABLISHED` 或 `RELATED`，不实现 TCP 状态机 |
 | 赛后维护 | [M17 ICMP 与 ICMPv6 #22](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/22) | 单独定义消息类型和代码的切分与回放 |
 | 赛后维护 | [M20 NAT 范围验证 #20](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/20) | 先验证单目标 DNAT 的原包覆盖与多对一映射，另评估 SNAT |
@@ -186,7 +188,7 @@ COMMIT
 
 **后续修改分区时复测 [M16.5 的预算边界](docs/VERIFICATION.md#m165-取反来源复验)。** 保留 [M18 的两个回归用例](docs/VERIFICATION.md#自审中的两个反例)，检查未选入口的网卡条件、平面规则遮蔽与预算。见[开发交接](agent.md#下一步建议)。
 
-**暂缓在主仓另做结果摘要。** [Playgrounds v0.9.0](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/tag/v0.9.0) 已能在 VS Code 中展示新增放行、收回放行和未裁决的源地址范围，并提供规则定位。它尚未直接读取 M14 报告。后续如需展示多地址、多端口的比较结果，优先评估由插件读取主仓报告，复用现有界面。主仓继续维护分析准确性、性能、回放证据和现有网页。见[交接建议](agent.md#下一步建议)。
+**范围报告兼容性。** 主仓提供[离线示例和逐包预期](examples/range-demo/README.md#复验与导出)。[Playgrounds P15 源码](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/blob/ec404a616b41fc8088d7f7bca958220bfe47c1c5/README.md#打开范围比较报告)已能读取 M18 原始报告，公开试用包 v0.9.0 尚未包含此入口。评估 [#25](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/25) 时保留当前默认 JSON 和旧版报告对照。编辑器交互由配套仓维护。
 
 **并行与暂缓。** [M10 独立留出集](#集成与独立验证)可并行准备，排除已见家族。M9 内核试验另行授权。配套仓先按[既有分工](agent.md#季度赛与配套项目)维护，Moon-Nftcheck 新一轮工作留到 2027 年 1 月。等有实际下游使用 M12 报告后再评估共享字段和工作台展示。
 

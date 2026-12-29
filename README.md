@@ -126,6 +126,8 @@ moon run cmd/main -- compare-range examples/ai-order.v4 examples/compare/after.v
 
 示例覆盖源网段 `203.0.113.0/24`、源端口 42000 到 `198.51.100.20` 的目的端口 22–443。预期退出 **4**。`firstDifference` 为 `0`，查看 `cells[0]` 可见 SSH 在左侧第 6 行放行，在右侧按第 3 行默认策略丢弃。将两侧都换成原规则，范围内等价，退出 **0**。
 
+**四包都相同，为什么仍有 255 个来源失去放行？** [SSH 收窄示例](examples/range-demo/README.md)改查 `192.0.2.0/24`，其中唯一被抽到的地址 `.10` 恰好保留放行。对照[四包结果](examples/range-demo/reports/sampled.json)与[全段结果](examples/range-demo/reports/ssh.json)，再看[相同首差下的双向变化](examples/range-demo/README.md#同一个首差两个变化方向)，了解剩余未知区域如何影响统计。
+
 [IPv6 SSH 示例](docs/m16-ipv6.md#回放-ipv6-ssh-变化)将放行来源收窄到 `2001:db8::/64`。从源码检查相邻两个 `/64`，预期退出 **4**。`cells[3]` 显示 `2001:db8:0:1::` 的 TCP 22 从旧版第 6 行放行改为新版第 3 行默认丢弃。两个网段的 HTTPS 均保持放行。
 
 ```sh

@@ -10,7 +10,8 @@
       "handling": "Handwritten A/B/C. Includes the narrower SSH variant and all M9 edits.",
       "sha256LF": {
         "examples/ai-order.v4": "44897b9b590df5f2d187f0057fa91aa1000a01a31fa5d88c8fdc9e203e347538",
-        "examples/compare/after.v4": "a921d8867aa66ca01b526feb550a8b7dfbbfb642e77e1ee7f2276dcb7f4bf27d"
+        "examples/compare/after.v4": "a921d8867aa66ca01b526feb550a8b7dfbbfb642e77e1ee7f2276dcb7f4bf27d",
+        "examples/range-demo/candidate.v4": "bcfce866a693a3295f368a70a43eff8656e1b393cdd72047ea69947dcbe1c280"
       }
     },
     {

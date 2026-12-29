@@ -18,6 +18,8 @@
 
 B 已经挡住 Redis，但网段外的 SSH 仍会放行。C 才让第 8 行的管理网段限制生效。三版的 HTTPS 都应放行。确定的 `DROP` 和 `ACCEPT` 默认都返回退出码 0，所以脚本还会核对裁决、命中行和静态诊断的关联行。
 
+如果再把 C 的管理网段收窄为 `192.0.2.10/32`，四个包的结果都不变。用[范围变化演示](range-demo/README.md)检查另外 255 个来源，或直接查看[完整范围报告](range-demo/reports/ssh.json)。
+
 直接比较 A 和 [C](compare/after.v4) 时，用[同一份查询列表](compare/packets.json)回放四个包。
 
 ```sh

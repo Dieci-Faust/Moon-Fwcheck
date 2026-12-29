@@ -126,6 +126,8 @@ moon run cmd/main -- compare-range examples/ai-order.v4 examples/compare/after.v
 
 This example covers `203.0.113.0/24` on source port 42000 to `198.51.100.20` on destination ports 22–443. Expect exit **4**. With `firstDifference` equal to `0`, inspect `cells[0]` to see SSH accepted at line 6 on the left and dropped by the default policy at line 3 on the right. Use the original file on both sides to get exit **0**.
 
+**How can four unchanged samples miss an SSH rule change?** In a separate example, the only [sampled address](examples/range-demo/reports/sampled.json) in `192.0.2.0/24` keeps access. The [full range report](examples/range-demo/reports/ssh.json) shows that the other 255 sources lose it. The [walkthrough](examples/range-demo/README.md) also shows how two budgets can reveal the same first difference while only one uncovers changes in both directions.
+
 The [IPv6 SSH example](docs/m16-ipv6.md#回放-ipv6-ssh-变化) restricts SSH to `2001:db8::/64`. Run this from source to check two adjacent `/64` networks. Expect exit **4**. In `cells[3]`, the TCP packet from `2001:db8:0:1::` to port 22 changes from ACCEPT at line 6 to the default DROP at line 3. HTTPS stays allowed on both networks.
 
 ```sh

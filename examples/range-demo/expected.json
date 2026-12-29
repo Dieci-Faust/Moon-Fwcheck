@@ -1,0 +1,151 @@
+{
+  "cliCommit": "b52bb1b7144af975547a2060c005b03c9b79d917",
+  "m18Commit": "386e411c9cdebaacb054f087d2387673b885abc1",
+  "partitions": [
+    "global",
+    "local"
+  ],
+  "inputSHA256LF": {
+    "compare/after.v4": "a921d8867aa66ca01b526feb550a8b7dfbbfb642e77e1ee7f2276dcb7f4bf27d",
+    "range-demo/candidate.v4": "bcfce866a693a3295f368a70a43eff8656e1b393cdd72047ea69947dcbe1c280",
+    "range-demo/ssh.json": "a1163478d953815f39ca3857a8203c4116a594fdcb0d3a4e8fd6b469b1fc1638",
+    "compare/packets.json": "73c06b5f4111eba8726d830bdfe90fd597088133330a162b08150661753f16bd",
+    "compare/eth-prefix.v4": "e2209d882303ceccb60f635693350a249990bebc59a6024d1a06e570a66326b5",
+    "compare/exclusions.v4": "e5737b3678c87b9a8505d36d43ceb6d076aaed555a545d51e67602b29bfe4ed2",
+    "range-demo/ports-12.json": "f25d0186e323216466765ce8ba730e713d9f6e4fa080a78fed5c468f69e103c3",
+    "range-demo/ports-13.json": "cf02f5a529008399182e2043b2ebf2a93d03f9ead9296685b857bd2be04703df",
+    "range-demo/ports-41.json": "cef5697cd5f4ff89069232a9ff9163f11930a427746c740e343e29460f73a80b",
+    "compare/forward-before.v6": "a10d9ad6a84c7ea7b58b8f50d67f700372b95252ba0533b7258c111ec028c14b",
+    "compare/forward-after.v6": "e7937ad99fdadecaedfc1dfbe21b59b9605e34b8f26b87327e933c81c875c618",
+    "range-demo/ipv6-wide.json": "cff4a80506d5df34c792644e344a63c8b52177d694758d8156bd103bb40cdd47",
+    "verify/ranges.json": "cb2fbfd28fc5f2772f9ed93329e8685dc1622bfbab1d52f0f9607867f64b6a57",
+    "verify/requirements.json": "a965e07a3666a3642bd5267f36a6143cb6c1a8d38b6553474deed27fa9bd2079"
+  },
+  "sampled": {
+    "exitCode": 0,
+    "same": 4,
+    "stdoutSHA256": "36c7b8e1299b6f26eca8f9f4ec1ea5a06dc6a3d4e9bb03a987d85418aef8e122"
+  },
+  "cases": {
+    "ssh": {
+      "m18Fixture": "10-ssh",
+      "left": "compare/after.v4",
+      "right": "range-demo/candidate.v4",
+      "query": "range-demo/ssh.json",
+      "family": "ipv4",
+      "exitCode": 4,
+      "verdict": "DIFFERENT",
+      "firstDifference": 0,
+      "budget": {
+        "maxSteps": 10000,
+        "maxRegions": 256,
+        "maxTotalSteps": 50000,
+        "stepsUsed": 20,
+        "regionsUsed": 3
+      },
+      "counts": {
+        "gained": "0",
+        "lost": "255",
+        "sameVerdict": "1",
+        "unknown": "0"
+      },
+      "stdoutSHA256": "fb022e419cfc46bde809a73857ca988147d211cec6059807fa189a1e0a8c06e6"
+    },
+    "ports-12": {
+      "m18Fixture": "07-ports-12",
+      "left": "compare/eth-prefix.v4",
+      "right": "compare/exclusions.v4",
+      "query": "range-demo/ports-12.json",
+      "family": "ipv4",
+      "exitCode": 3,
+      "verdict": "UNKNOWN",
+      "firstDifference": null,
+      "budget": {
+        "maxSteps": 10000,
+        "maxRegions": 256,
+        "maxTotalSteps": 12,
+        "stepsUsed": 12,
+        "regionsUsed": 12
+      },
+      "counts": {
+        "gained": "0",
+        "lost": "0",
+        "sameVerdict": "6",
+        "unknown": "26"
+      },
+      "stdoutSHA256": "8c4ffd75afc6bb27e85abbe029966420efdedadd013b2853e7ef67fa3928f6b6"
+    },
+    "ports-13": {
+      "m18Fixture": "08-ports-13",
+      "left": "compare/eth-prefix.v4",
+      "right": "compare/exclusions.v4",
+      "query": "range-demo/ports-13.json",
+      "family": "ipv4",
+      "exitCode": 4,
+      "verdict": "DIFFERENT",
+      "firstDifference": 3,
+      "budget": {
+        "maxSteps": 10000,
+        "maxRegions": 256,
+        "maxTotalSteps": 13,
+        "stepsUsed": 13,
+        "regionsUsed": 12
+      },
+      "counts": {
+        "gained": "2",
+        "lost": "0",
+        "sameVerdict": "6",
+        "unknown": "24"
+      },
+      "stdoutSHA256": "a1932b85a7ffa5072f9dd27aabe2a45fbe4e34aa981b023800f67b6d44014a13"
+    },
+    "ports-41": {
+      "m18Fixture": "09-ports-41",
+      "left": "compare/eth-prefix.v4",
+      "right": "compare/exclusions.v4",
+      "query": "range-demo/ports-41.json",
+      "family": "ipv4",
+      "exitCode": 4,
+      "verdict": "DIFFERENT",
+      "firstDifference": 3,
+      "budget": {
+        "maxSteps": 10000,
+        "maxRegions": 256,
+        "maxTotalSteps": 41,
+        "stepsUsed": 41,
+        "regionsUsed": 12
+      },
+      "counts": {
+        "gained": "6",
+        "lost": "2",
+        "sameVerdict": "24",
+        "unknown": "0"
+      },
+      "stdoutSHA256": "9349be5dcbf2ded2d026f204eb4c0963aaf60c2bde49c6c425a88940cf4a3877"
+    },
+    "ipv6-wide": {
+      "m18Fixture": "11-ipv6-wide",
+      "left": "compare/forward-before.v6",
+      "right": "compare/forward-after.v6",
+      "query": "range-demo/ipv6-wide.json",
+      "family": "ipv6",
+      "exitCode": 3,
+      "verdict": "UNKNOWN",
+      "firstDifference": null,
+      "budget": {
+        "maxSteps": 2,
+        "maxRegions": 0,
+        "maxTotalSteps": 50000,
+        "stepsUsed": 0,
+        "regionsUsed": 0
+      },
+      "counts": {
+        "gained": "0",
+        "lost": "0",
+        "sameVerdict": "0",
+        "unknown": "340282366920938463463374607431768211456"
+      },
+      "stdoutSHA256": "b0d0a8c2be6388a7b728fda0f4085028cf7af8f0790ab0db40b02e8a592f3ca6"
+    }
+  }
+}
