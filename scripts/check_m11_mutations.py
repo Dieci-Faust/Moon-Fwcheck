@@ -45,7 +45,7 @@ CASES = [
              "M11 prunes only outside the full tuple and stops each side independently",
              'assert_eq(cells.map(c => c.region.dport.to_string()), [\n    "0:4", "5", "6", "7", "8:9",\n  ])',
              difference('["0:3", "4", "5", "6", "7", "8:9"]', '["0:4", "5", "6", "7", "8:9"]')),
-    Mutation("right-cuts", REGIONS, "comparison_cuts(self.right, domain, self.in_iface, cuts)", "", CELLS,
+    Mutation("right-cuts", REGIONS, "comparison_cuts(self.right, domain, self.in_iface, cuts, on_cut?)", "", CELLS,
              "M11 genuinely relevant odd ports keep the final unallocated cell",
              "assert_eq(cells.length(), 257)", difference(1, 257)),
     Mutation("tie", REGIONS, "remaining < max_steps", "remaining <= max_steps", CELLS, LIMITS,

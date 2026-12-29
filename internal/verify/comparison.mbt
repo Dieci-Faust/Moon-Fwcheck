@@ -22,9 +22,9 @@ pub struct ComparisonReport {
   steps_used : Int32
   cells : ReadOnlyArray[ComparisonCell]
   verdict : ComparisonVerdict
-  priv original_traces : ReadOnlyArray[
-    (ComparisonTraceSnapshot, ComparisonTraceSnapshot)?,
-  ]
+  priv original_query : ComparisonQuery
+  priv original_sources : (String, String)
+  priv original_traces : ReadOnlyArray[ComparisonCellSnapshot]
 }
 
 ///|
@@ -52,8 +52,8 @@ fn ComparisonTraceSnapshot::matches(
   self : ComparisonTraceSnapshot,
   t : @lib.TraceResult,
 ) -> Bool {
-  t.table == "filter" &&
-  t.entry_chain == "INPUT" &&
+  t.table == ComparisonTable &&
+  t.entry_chain == ComparisonEntry &&
   self.outcome == t.outcome &&
   self.stop_chain == t.stop_chain &&
   self.stop_span == t.stop_span &&
@@ -103,13 +103,33 @@ pub fn ComparisonQuery::compare_bytes(
   left_uri~ : String,
   right_uri~ : String,
 ) -> Result[ComparisonReport, ReadOnlyArray[PolicyDiagnostic]] raise VerifyError {
+  self.compare_with(
+    left,
+    right,
+    left_uri~,
+    right_uri~,
+    PreparedComparison::trace_regions,
+  )
+}
+
+///|
+// The CLI can select a local grid. Both entry points must
+// validate, summarize and freeze the evidence in exactly the same way.
+fn ComparisonQuery::compare_with(
+  self : ComparisonQuery,
+  left : Bytes,
+  right : Bytes,
+  left_uri~ : String,
+  right_uri~ : String,
+  trace : (PreparedComparison) -> Array[ComparisonCell] raise VerifyError,
+) -> Result[ComparisonReport, ReadOnlyArray[PolicyDiagnostic]] raise VerifyError {
   let region = self.region
   let preparation = self.preflight(left, right, left_uri~, right_uri~)
   let cells : Array[ComparisonCell] = match preparation {
     InvalidPolicies(ds) => return Err(ds)
     UnsupportedPolicies(ds) =>
       [{ region, left_steps: 0, right_steps: 0, evidence: Unsupported(ds), }]
-    Ready(pair) => pair.trace_regions()
+    Ready(pair) => trace(pair)
   }
   let (verdict, steps_used) = summarize_comparison(
     region,
@@ -133,12 +153,9 @@ pub fn ComparisonQuery::compare_bytes(
     steps_used,
     cells,
     verdict,
-    original_traces: cells.map(cell => {
-      match cell.evidence {
-        Both(l, r) => Some((comparison_snapshot(l), comparison_snapshot(r)))
-        _ => None
-      }
-    }),
+    original_query: self,
+    original_sources: (left_uri, right_uri),
+    original_traces: cells.map(ComparisonCell::snapshot),
   })
 }
 
@@ -146,27 +163,33 @@ pub fn ComparisonQuery::compare_bytes(
 /// A rule hit and a chain default can give the same terminal action.
 fn comparison_action(
   trace : @lib.TraceResult,
+  region : Region,
   input? : PreparedInput,
 ) -> @lib.TraceVerdict raise VerifyError {
   if input is Some(source) {
-    let result = source.walk_packet(trace.packet, trace.steps.length(), trace~)
+    let result = source.walk_packet(
+      trace.packet,
+      trace.steps.length(),
+      trace~,
+      region~,
+    )
     guard result.outcome is (RuleVerdict(v) | DefaultPolicy(v)) else {
       raise Invalid("incomplete comparison trace")
     }
     return v
   }
   // Standalone coverage checks without an admitted policy can only verify shape.
-  guard trace.table == "filter" &&
-    trace.entry_chain == "INPUT" &&
-    trace.stop_chain == "INPUT" &&
+  guard trace.table == ComparisonTable &&
+    trace.entry_chain == ComparisonEntry &&
+    trace.stop_chain == ComparisonEntry &&
     trace.steps.last() is Some(last) &&
-    last.chain == "INPUT" &&
+    last.chain == ComparisonEntry &&
     trace.stop_span == Some(last.span) else {
     raise Invalid("expected a stop in filter/INPUT")
   }
   for i in 0..<(trace.steps.length() - 1) {
     let step = trace.steps[i]
-    guard step.chain == "INPUT" && step.event is Skipped(Accept | Drop) else {
+    guard step.chain == ComparisonEntry && step.event is Skipped(Accept | Drop) else {
       raise Invalid("expected a skipped INPUT rule before the verdict")
     }
   }
@@ -199,23 +222,27 @@ fn ComparisonCell::valid_charges(self : ComparisonCell) -> Bool {
 // instruction, a tie belongs to the per-packet limit, on either side.
 fn ComparisonCell::fits_budget(
   self : ComparisonCell,
-  pair : PreparedComparison,
+  regions : Int32,
+  steps : Int32,
   index : Int32,
   remaining : Int32,
 ) -> Bool {
   if self.evidence is RegionLimit {
-    return index >= pair.max_regions && index < pair.max_regions + 4
+    if regions == 0 {
+      return index == 0
+    }
+    return index >= regions && index < regions + 4
   }
   let l = self.left_steps
   let r = self.right_steps
-  if index >= pair.max_regions || l > pair.max_steps || r > pair.max_steps {
+  if index >= regions || l > steps || r > steps {
     return false
   }
   match self.evidence {
     Both(_, _) => true
-    StepLimit(side, _) => (if side == Left { l } else { r }) == pair.max_steps
+    StepLimit(side, _) => (if side == Left { l } else { r }) == steps
     StepBudget(side, _) =>
-      l + r == remaining && (if side == Left { l } else { r }) < pair.max_steps
+      l + r == remaining && (if side == Left { l } else { r }) < steps
     Unsupported(_) | RegionLimit => false
   }
 }
@@ -229,30 +256,51 @@ fn summarize_comparison(
   max_total_steps~ : Int32 = 50000,
   prepared? : PreparedComparison,
 ) -> (ComparisonVerdict, Int32) raise VerifyError {
-  check_comparison_coverage(domain, cells)
-  let (proto, in_iface) = match prepared {
-    Some(pair) => {
-      pair.validate()
-      // Evidence may describe a subrange of the original request.
-      guard pair.region.src.contains(domain.src) &&
-        pair.region.dst.contains(domain.dst) &&
-        pair.region.sport.contains(domain.sport) &&
-        pair.region.dport.contains(domain.dport) else {
-        raise Invalid("comparison evidence outside the admitted domain")
-      }
-      (pair.proto, pair.in_iface)
+  if prepared is Some(pair) {
+    pair.validate()
+    // Evidence may describe a subrange of the original request.
+    guard pair.region.src.contains(domain.src) &&
+      pair.region.dst.contains(domain.dst) &&
+      pair.region.sport.contains(domain.sport) &&
+      pair.region.dport.contains(domain.dport) else {
+      raise Invalid("comparison evidence outside the admitted domain")
     }
-    // Only unsupported inputs lack a prepared pair in production. The
-    // standalone coverage tests use the original TCP domain.
-    None => (Tcp, None)
+    return fold_comparison(
+      domain,
+      cells,
+      Admitted(pair),
+      pair.max_total_steps.min(max_total_steps),
+    )
+  }
+  // No prepared pair exists for unsupported policies or isolated shape tests.
+  fold_comparison(domain, cells, Standalone, max_total_steps)
+}
+
+///|
+// The writer reuses the same charge and verdict rules. It checks immutable
+// evidence captured after admission instead of keeping either parsed policy.
+priv enum ComparisonCheck {
+  Admitted(PreparedComparison)
+  Recorded(ComparisonReport)
+  Standalone
+}
+
+///|
+fn fold_comparison(
+  domain : Region,
+  cells : ArrayView[ComparisonCell],
+  check : ComparisonCheck,
+  total : Int32,
+) -> (ComparisonVerdict, Int32) raise VerifyError {
+  check_comparison_coverage(domain, cells)
+  let (proto, in_iface, limits) = match check {
+    Admitted(p) => (p.proto, p.in_iface, Some((p.max_regions, p.max_steps)))
+    Recorded(r) => (r.proto, r.in_iface, Some((r.max_regions, r.max_steps)))
+    Standalone => (Tcp, None, None)
   }
   let mut first = None
   let mut complete = true
   let mut spent = 0
-  let total = match prepared {
-    Some(pair) => pair.max_total_steps.min(max_total_steps)
-    None => max_total_steps
-  }
   for i, cell in cells {
     let remaining = total - spent
     guard cell.valid_charges() &&
@@ -260,26 +308,60 @@ fn summarize_comparison(
       cell.right_steps <= remaining - cell.left_steps else {
       raise Invalid("inconsistent comparison step charges")
     }
-    if prepared is Some(pair) && !cell.fits_budget(pair, i, remaining) {
+    if cell.evidence is Unsupported(items) {
+      guard !(check is Admitted(_)) &&
+        cells.length() == 1 &&
+        !items.is_empty() &&
+        items.all(PolicyDiagnostic::unsupported) else {
+        raise Invalid("expected a single unsupported domain with diagnostics")
+      }
+    } else if limits is Some((regions, steps)) &&
+      !cell.fits_budget(regions, steps, i, remaining) {
       raise Invalid("comparison cell inconsistent with original limits")
     }
     spent += cell.left_steps + cell.right_steps
     match cell.evidence {
       Both(left, right) => {
         guard left.packet == right.packet &&
-          left.packet == cell.region.comparison_packet(proto, in_iface) &&
-          left.steps.length() == cell.left_steps &&
-          right.steps.length() == cell.right_steps else {
-          raise Invalid("inconsistent packet or step count in comparison")
+          left.packet == cell.region.comparison_packet(proto, in_iface) else {
+          raise Invalid("inconsistent comparison representative packet")
         }
-        let a = comparison_action(left, input?=prepared.map(p => p.left))
-        let b = comparison_action(right, input?=prepared.map(p => p.right))
+        guard left.steps.length() == cell.left_steps &&
+          right.steps.length() == cell.right_steps else {
+          raise Invalid("inconsistent comparison trace length")
+        }
+        let (a, b) = match check {
+          Admitted(pair) =>
+            (
+              comparison_action(left, cell.region, input=pair.left),
+              comparison_action(right, cell.region, input=pair.right),
+            )
+          Recorded(report) =>
+            report.original_traces[i].actions(cell.region, left, right)
+          Standalone =>
+            (
+              comparison_action(left, cell.region),
+              comparison_action(right, cell.region),
+            )
+        }
         if a != b && first is None {
           first = Some(i)
         }
       }
-      RegionLimit | StepLimit(_, _) | StepBudget(_, _) | Unsupported(_) =>
+      other => {
+        match check {
+          Admitted(pair) =>
+            match other {
+              StepLimit(side, at) =>
+                pair.check_interruption(cell, side, Some(at))
+              StepBudget(side, at) => pair.check_interruption(cell, side, at)
+              _ => ()
+            }
+          Recorded(report) => report.original_traces[i].check_unknown(cell)
+          Standalone => ()
+        }
         complete = false
+      }
     }
   }
   let verdict : ComparisonVerdict = match first {
@@ -288,6 +370,41 @@ fn summarize_comparison(
     None => Unknown
   }
   (verdict, spent)
+}
+
+///|
+// After the original partial trace is discarded, charges alone cannot
+// establish that the reported side actually stopped at a pending instruction.
+fn PreparedComparison::check_interruption(
+  self : PreparedComparison,
+  cell : ComparisonCell,
+  side : PolicySide,
+  pending : @lib.SourceSpan?,
+) -> Unit raise VerifyError {
+  if side == Left && pending is None {
+    return
+  }
+  let region = cell.region
+  let packet = region.comparison_packet(self.proto, self.in_iface)
+  if side == Right {
+    let left = self.left.walk_packet(packet, cell.left_steps, region~)
+    guard left.steps == cell.left_steps &&
+      left.outcome is (RuleVerdict(_) | DefaultPolicy(_)) else {
+      raise Invalid("right stop without completed left comparison")
+    }
+  }
+  guard pending is Some(span) else { return }
+  let (input, cost) = if side == Left {
+    (self.left, cell.left_steps)
+  } else {
+    (self.right, cell.right_steps)
+  }
+  let stop = input.walk_packet(packet, cost, region~)
+  guard stop.outcome is StepLimit &&
+    stop.steps == cost &&
+    stop.stop_span == span else {
+    raise Invalid("inconsistent pending comparison instruction")
+  }
 }
 
 ///|
@@ -365,7 +482,7 @@ fn comparison_ip_axis(
 /// every axis reset on the first cell. Only that cell may reset all four.
 fn check_comparison_coverage(
   domain : Region,
-  cells : Array[ComparisonCell],
+  cells : ArrayView[ComparisonCell],
 ) -> Unit raise VerifyError {
   guard !cells.is_empty() else { raise Invalid("empty comparison cover") }
   guard domain.src.same_family(domain.dst) else {

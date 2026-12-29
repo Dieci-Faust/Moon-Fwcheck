@@ -132,6 +132,8 @@ The [IPv6 SSH example](docs/m16-ipv6.md#回放-ipv6-ssh-变化) restricts SSH to
 moon run cmd/main -- compare-range examples/dual-stack.v6 examples/compare/ssh-limited.v6 examples/compare/ssh-ipv6.json --family ipv6
 ```
 
+**Choosing a partition.** The default is `--partition global`. If many addresses each match a few ports and 256 cells leave part of the range unresolved, try adding `--partition local` when running from source. It restricts port boundaries to relevant address bands. In [one benchmark](benchmarks/m164/selection.md), the two modes decided 1,024 and 13,824 packets respectively in 768 steps. Local reports can grow larger. If the report exceeds 16 MiB, the command exits with code 2. Narrow the range or retry with the global grid. Cell indices can change, so replay the witness from `cells[firstDifference]` in the same report.
+
 The [DNS example](docs/m16.md) checks the same policies for [UDP](examples/compare/dns-udp.json) and [TCP](examples/compare/dns-tcp.json). With `"proto": "udp"`, two sources, `192.0.2.2` and `192.0.2.3`, gain access to destination port 53 in the model. Changing only the protocol to `"tcp"` gives equivalent results over this range. Pass `model.proto` as `--proto` to both `trace` runs when replaying a difference.
 
 In the [user-defined chain example](docs/m14.md), changing the SSH source address on line 5 blocks `192.0.2.1` and admits `192.0.2.2`. Each completed cell shows both paths in `steps` and the deciding chain and location in `stopChain` and `stopSpan`. A cycle anywhere in either policy leaves the entire range unknown with a diagnostic.
@@ -141,6 +143,8 @@ If either policy uses `-i`, set `"inIface": "eth1"` in the query to use the same
 Rules can use `!` to exclude a source or destination subnet, a single port, a range or a list of ports. In the [exclusion example](docs/m15.md#m152-地址与端口排除), combining `! -s 192.0.2.2/31` with `! --dports 21,23` blocks TCP port 22 for two sources and newly permits port 24 for six others. Negated protocols or interfaces still leave the whole range unknown.
 
 Equivalence requires full coverage and matching final actions in every region. If no difference is proven and unsupported rules or budget limits leave gaps, the command exits **3**. To [replay the difference](docs/m12.md#回放报告中的差异包), keep the original files in left/right order and pass `budget.maxSteps` as `--max-steps` to both `trace` runs. For exit **2**, check stderr and only use a complete diagnostics object from stdout. See the [range request and report format](docs/m12.md#m123-命令行与-json) and [syntax limits](docs/m11.md#名称与分词).
+
+**Save the witness packet and the original limits.** Raising only `maxSteps` can let earlier regions consume more of the shared budget, leaving a later difference `UNKNOWN`. Review `maxTotalSteps` as well. See the [two-port example and region checks](docs/m16-evidence.md). For rules used with other tools, write `-m multiport --dports 22,443` explicitly. Some tools reject the shorthand without the module.
 
 ### Verify concrete packets and bounded ranges
 
@@ -332,7 +336,7 @@ In packet tracing, `-i +` and `-o +` do not restrict the interface. [Range compa
 
 ## Reproducing tests and cross-validation
 
-Run from the repository root. Historical comparisons need the baseline commits locally, so a full clone is recommended. Measure coverage with [`python3 scripts/check_coverage.py`](scripts/check_coverage.py) (run by Linux CI on every CI run; locally use a fresh checkout or a clean copy outside other build directories). The [shared lexer cases](examples/tokenization-cases.json) cover LF and CRLF in the CLI and browser bridge. The current checks compare 36 packet comparison reports, [89 range comparison reports](docs/VERIFICATION.md#m1624-交付复验) (71 IPv4 and 18 IPv6) and 92 inbound-path reports across Native and Wasm.
+Run from the repository root. Historical comparisons need the baseline commits locally, so a full clone is recommended. Measure coverage with [`python3 scripts/check_coverage.py`](scripts/check_coverage.py) (run by Linux CI on every CI run; locally use a fresh checkout or a clean copy outside other build directories). The [shared lexer cases](examples/tokenization-cases.json) cover LF and CRLF in the CLI and browser bridge. The current checks compare 36 packet comparison reports, [89 range comparison reports](docs/VERIFICATION.md#m163-范围证据复验) (71 IPv4 and 18 IPv6) and 92 inbound-path reports across Native and Wasm.
 
 ```sh
 moon check --target all --deny-warn
@@ -351,6 +355,10 @@ python3 scripts/check_m10.py
 python3 scripts/test_m11_mutations.py
 python3 scripts/check_m11_mutations.py
 python3 scripts/check_m12.py --target native --release
+python3 scripts/check_m163.py --release
+python3 scripts/check_m163_mutations.py
+python3 benchmarks/m164/test_baseline.py
+python3 benchmarks/m164/test_local.py
 python3 benchmarks/baseline/check_baseline.py
 python3 benchmarks/m7/check_boundaries.py
 python3 benchmarks/m7/check_measurements.py
@@ -397,6 +405,11 @@ python3 benchmarks/m7/check_web_mutations.py
 | [M10.2 · Dual-stack loopback pilot](docs/m10-pilot.md) | Model and kernel verdicts agreed on 120 primary and 120 paired queries from 10 synthetic families in isolated WSL2 namespaces. The probe and both raw rounds are committed under `benchmarks/m10/probe/`, and the [external baseline](docs/baseline.md) matched the kernel on 13 example queries (13/13) plus parse acceptance on 7 files (7/7). Run [`python3 scripts/check_m10.py`](scripts/check_m10.py) and [`python3 benchmarks/baseline/check_baseline.py`](benchmarks/baseline/check_baseline.py) in a full clone for offline replay. These results cover known examples. The independent holdout stays with its custodian outside the repository |
 | [M11 · Policy comparison foundations](docs/m11.md) · [#17](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/17) | For a subset of IPv4 TCP `filter/INPUT` rules, the internal module checks [names and token boundaries](docs/m11.md#名称与分词) in both policies, partitions the range and traces each allocated cell within budget. [Validation](docs/VERIFICATION.md#m116-复验) includes an independent packet model and 11 mutation tests |
 | [M12.1–4 · Range verdicts and replay](docs/m12.md) | [`compare-range`](#compare-final-verdicts-over-a-range) reports the first proven action difference, equivalence over the requested range or an unknown result. It preserves reasons for unresolved regions. [Review fixes and tests](docs/VERIFICATION.md#m124-外审整改) cover differences inside a subnet, shared budgets and replay evidence |
+| [M16.3 · Range evidence](docs/m16-evidence.md) | The source build checks the complete path across each decided region for TCP and UDP on IPv4 and IPv6. [Independent packet checks and fault injection](docs/VERIFICATION.md#m163-范围证据复验) cover missed splits, budget stops and report rendering |
+| [M16.4.1 · Partition benchmarks](benchmarks/m164/README.md) | 24 dual-stack cases measure allocated cells, the share of unresolved packets, time and peak memory. In the four-axis example with two rules, four unallocated rectangles contain 3,054 of the 4,096 packets |
+| [M16.4.2 · Local partition prototype](benchmarks/m164/local.md) | A separate experimental build covers all 4,096 packets in 17 cells and finds the previously unallocated witness in the same example. The default CLI keeps the global grid |
+| [M16.4.3 · Independent packet checks](benchmarks/m164/differential.md) | Decided paths matched packet-level expectations in 172 small external cases and 146 in-repository comparisons. No decided packet became unknown. Most coverage gains came from variants of one four-axis example |
+| [M16.4.4 · Partition selection](benchmarks/m164/selection.md) | The source CLI supports `compare-range --partition local`. Sweeping addresses and ports raised coverage from 65,175 packets in the prototype to 143,535 in a dense example, leaving 118,609 unresolved. The global grid remains the default |
 
 **Further reading**　The [learning notes (Chinese)](docs/security-learning-notes.md) show why four passing packet checks can still miss an SSH regression. See the [roadmap](ROADMAP.md) and [ecosystem notes](docs/ecosystem.md) for project scope and dependencies.
 

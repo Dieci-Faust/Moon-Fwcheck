@@ -102,6 +102,27 @@ def bounds(region, family):
     return result
 
 
+def check_cell_count(cells, max_regions):
+    # At most one suffix rectangle per axis. With zero slots the whole domain remains.
+    max_cells = max_regions + 4 if max_regions else 1
+    if not isinstance(cells, list) or not 1 <= len(cells) <= max_cells:
+        raise ValueError("invalid number of comparison cells")
+
+
+def check_order(previous, box, outer, path):
+    """Advance the innermost unfinished axis without changing any outer interval."""
+    for k in reversed(range(len(outer))):
+        low, high = outer[k]
+        if previous is not None and previous[k][1] < high:
+            if box[:k] != previous[:k] or box[k][0] != previous[k][1] + 1:
+                raise ValueError(f"{path}: invalid successor on axis {k}")
+            return
+        if box[k][0] != low:
+            raise ValueError(f"{path}: expected lower bound on axis {k}")
+    if previous is not None:
+        raise ValueError(f"{path}: repeated comparison domain")
+
+
 def check_trace(cell, index, side, packet):
     path = f"cells[{index}].{side}"
     trace = require_trace(cell[side], path)
@@ -184,10 +205,7 @@ def check_evidence(report, query, code, *, family="ipv4", uris=None, trace_check
     outer = bounds(domain, family)
     limits = {key: query.get(key, value) for key, value in LIMITS.items()}
     max_regions = limits["maxRegions"]
-    # At most one suffix rectangle per axis. With zero slots the whole domain remains.
-    max_cells = max_regions + 4 if max_regions else 1
-    if not isinstance(report["cells"], list) or not 1 <= len(report["cells"]) <= max_cells:
-        raise ValueError("invalid number of comparison cells")
+    check_cell_count(report["cells"], max_regions)
     boxes = []
     spent = assigned = 0
     first = None
@@ -201,8 +219,7 @@ def check_evidence(report, query, code, *, family="ipv4", uris=None, trace_check
             raise ValueError(f"cell {i} outside request")
         if any(all(a <= d and c <= b for (a, b), (c, d) in zip(box, prev, strict=True)) for prev in boxes):
             raise ValueError(f"cell {i} overlaps an earlier cell")
-        if boxes and box <= boxes[-1]:
-            raise ValueError(f"cell {i} out of order")
+        check_order(boxes[-1] if boxes else None, box, outer, path)
         boxes.append(box)
         remaining = limits["maxTotalSteps"] - spent
         for side in ("left", "right"):
@@ -298,8 +315,14 @@ def invoke(commands, args, code, data=b"", *, cwd=ROOT, error=False, size=None, 
     query = None if code == 2 else json.loads(original(names[2]))
     index = check_evidence(report, query, code, family=family, uris=tuple(map(source_uri, names[:2])),
                            trace_check=trace_check)
+    samples = []
     if index is not None:
-        cell = report["cells"][index]
+        samples = [report["cells"][index]]
+    elif code in (0, 3):
+        # Replay the first and last complete cells once, even around unknown gaps.
+        complete = [cell for cell in report["cells"] if cell["reason"] is None]
+        samples = complete if len(complete) <= 2 else [complete[0], complete[-1]]
+    for cell in samples:
         request = {key: cell["region"][key][0] for key in ("src", "dst", "sport", "dport")}
         request.update(proto=report["model"]["proto"], maxSteps=report["budget"]["maxSteps"])
         if "inIface" in query:
@@ -435,7 +458,23 @@ def check_reports(commands):
         if assigned == 0:
             split = [cell | dict(region=DOMAIN | dict(dport=[lo, hi]))
                      for lo, hi in [(22, 22), (23, 23), (24, 24), (25, 25), (26, 443)]]
-            reject_changes(report, QUERY | change, code, [("cells", split)])
+            two = [split[0], cell | dict(region=DOMAIN | dict(dport=[23, 443]))]
+            reject_changes(report, QUERY | change, code, [("cells", two), ("cells", split)])
+
+    # Both tilings are ordered by lower corner, disjoint and cover the same volume.
+    # An unfinished dport axis forbids widening sport in the second cell.
+    def tile(sports, dports):
+        item = stopped(*dports, "stepBudget", "left")
+        item["region"]["sport"] = sports
+        return item
+
+    query = QUERY | dict(sport=[0, 3], maxTotalSteps=0)
+    first = tile([0, 1], [22, 22])
+    ordered = [first, tile([0, 1], [23, 443]), tile([2, 3], [22, 443])]
+    widened = [first, tile([0, 3], [23, 443]), tile([2, 3], [22, 22])]
+    valid = full | dict(region=DOMAIN | dict(sport=[0, 3]), cells=ordered, verdict="UNKNOWN",
+                        firstDifference=None, budget=LIMITS | dict(maxTotalSteps=0, stepsUsed=0, regionsUsed=3))
+    reject_changes(valid, query, 3, [("cells", widened)])
     print("PASS range evidence, trace replays, stdin, exact budgets and all three verdicts")
 
 
@@ -888,32 +927,41 @@ def check_long_replay(commands, folder):
     print("PASS identical URIs, 10001-step replay and default-limit negative control")
 
 
-def check_full_domain(commands, folder):
-    # Exactly one packet differs among 2**96. Each axis splits into three intervals.
+def check_full_domain(commands, folder, *, local_grid=False):
+    # Exactly one packet differs among 2**96. Each active axis has three intervals.
     (folder / "deny").write_bytes(b"*filter\n:INPUT DROP\nCOMMIT\n")
     (folder / "allow-one").write_bytes(
         b"*filter\n:INPUT DROP\n-A INPUT -s 128.0.0.0 -d 127.255.255.255 "
         b"-p tcp --sport 1 --dport 65534 -j ACCEPT\nCOMMIT\n")
     query = dict(src="0.0.0.0/0", dst="0.0.0.0/0", sport=[0, 65535], dport=[0, 65535], proto="tcp")
     point = dict(src=["128.0.0.0"] * 2, dst=["127.255.255.255"] * 2, sport=[1, 1], dport=[65534, 65534])
-    # The first 40 cells cost 1+2 each. The central hit costs 1+1.
-    for total, complete in [(121, 40), (122, 41), (242, 81)]:
+    # The global grid has 3**4 cells. Locally only the middle branch
+    # descends each time, giving four misses before and after the hit.
+    # A miss costs 1+2 and the singleton costs 1+1. Check both sides
+    # of the threshold and retain the original three budgets on both.
+    if local_grid:
+        index, size, full = 4, 9, 26
+        budgets = [(13, 4), (14, 5), (26, 9), (121, 9), (122, 9), (242, 9)]
+    else:
+        index, size, full = 40, 81, 242
+        budgets = [(121, 40), (122, 41), (242, 81)]
+    for total, complete in budgets:
         data = json.dumps(query | dict(maxTotalSteps=total)).encode()
-        report = invoke(commands, ["deny", "allow-one", "-"], 3 if total == 121 else 4, data, cwd=folder)
-        expect((report["budget"]["stepsUsed"], len(report["cells"])), (total, 81))
-        center = report["cells"][40]
+        report = invoke(commands, ["deny", "allow-one", "-"], 3 if complete == index else 4, data, cwd=folder)
+        expect((report["budget"]["stepsUsed"], len(report["cells"])), (min(total, full), size))
+        center = report["cells"][index]
         expect(center["region"], point)
-        expect(report["firstDifference"], None if total == 121 else 40)
+        expect(report["firstDifference"], None if complete == index else index)
         for i, cell in enumerate(report["cells"]):
             if i < complete:
                 expect(cell["reason"], None)
                 expect(cell["left"]["outcome"]["verdict"], "DROP")
-                expect(cell["right"]["outcome"]["verdict"], "ACCEPT" if i == 40 else "DROP")
+                expect(cell["right"]["outcome"]["verdict"], "ACCEPT" if i == index else "DROP")
             else:
-                side = "right" if i == 40 else "left"
+                side = "right" if i == index else "left"
                 expect(cell["reason"], dict(kind="stepBudget", side=side, span=None))
-                expect((cell["leftSteps"], cell["rightSteps"]), (1 if i == 40 else 0, 0))
-    print("PASS full IPv4 and port domain, single differing packet at steps 121/122")
+                expect((cell["leftSteps"], cell["rightSteps"]), (1 if i == index else 0, 0))
+    print(f"PASS full IPv4 and port domain, single differing packet at steps {3*index+1}/{3*index+2}")
 
 
 def check_default_budget(commands, folder):
@@ -1074,6 +1122,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--target", choices=("wasm", "native"), default="wasm")
     parser.add_argument("--release", action="store_true")
+    parser.add_argument("--local-grid", action="store_true", help="expect the staged CLI with local partitioning")
     args = parser.parse_args()
     commands = [build(args)]
     if args.target == "native":
@@ -1087,7 +1136,7 @@ def main():
         check_protocols(commands, Path(folder))
         check_ipv6(commands, Path(folder))
         check_inserted_ports(commands, Path(folder))
-        check_full_domain(commands, Path(folder))
+        check_full_domain(commands, Path(folder), local_grid=args.local_grid)
         check_long_replay(commands, Path(folder))
         check_default_budget(commands, Path(folder))
         check_errors(commands, Path(folder))

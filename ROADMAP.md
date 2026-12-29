@@ -4,7 +4,7 @@
 
 [使用与安装](README.md) · [开发交接](agent.md) · [生态与外部参考](docs/ecosystem.md) · [开放的 Issue](https://github.com/Dieci-Faust/Moon-Fwcheck/issues?q=is%3Aissue%20is%3Aopen)
 
-**赛前必做，按此顺序推进**　已完成 [M16.2 双栈 TCP/UDP 范围比较 #23](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/23) 的源码与本地验收，接下来推进 [M18 三条内置链的入口选择 #18](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/18)。两项已在 GitHub 置顶。[其余四项按优先级安排](#赛前与赛后安排)。
+**赛前必做，按此顺序推进**　已完成 [M16.2 双栈 TCP/UDP 范围比较 #23](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/23)、[M16.3 范围证据复核](docs/m16-evidence.md)和 [M16.4 分区评估](#m164-分区算法评估)的本地验收。下一项必做是 [M18 三条内置链的入口选择 #18](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/18)。[其余四项按优先级安排](#赛前与赛后安排)。
 
 **2026-12-28 · [预发布版 v0.3.5](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/tag/v0.3.5) 固定 M16.1 回滚点。** `compare-range` 每次固定 IPv4 TCP 或 UDP，允许两类规则混用，见[示例](docs/m16.md)与[本地复验](docs/VERIFICATION.md#m161-udp-范围比较复验)。后续源码已接入 [IPv6 范围比较](docs/m16-ipv6.md)。正式版 `v0.3.0` 尚未包含该命令。
 
@@ -28,6 +28,11 @@
 | 预发布版 v0.3.5 | [M15.2 地址与端口排除](docs/m15.md#m152-地址与端口排除) | 核对排除子网和离散端口产生的双向变化、判断所需的预算及对应追踪 |
 | 预发布版 v0.3.5 | [M16.1 UDP 范围比较](docs/m16.md) | 用两份 DNS 规则核对 UDP 53 新增放行、TCP 53 裁决不变 |
 | 已实现 | [M16.2 IPv6 范围比较](docs/m16-ipv6.md) | [四项本地验收](docs/VERIFICATION.md#m1624-交付复验)通过，含 128 位覆盖、地址族、双侧证据和独立复核。见 [SSH 原包回放](docs/m16-ipv6.md#回放-ipv6-ssh-变化) |
+| 已实现 | [M16.3 范围证据复核](docs/m16-evidence.md) | [本地验收](docs/VERIFICATION.md#m163-范围证据复验)覆盖整格路径、入口身份、中断、写出和两版历史报告对照 |
+| 已测量 | [M16.4.1 分区基准](benchmarks/m164/README.md) | 24 组固定输入，记录未知报文占比、CLI 时间和峰值内存。另测 MoonBit 切点收集与分区耗时 |
+| 已实现原型 | [M16.4.2 局部切分](benchmarks/m164/local.md) | 保留默认全局网格。相同预算下，四轴样例用 17 格和 96 步覆盖全部 4,096 个包，交替端口仍保留必要边界 |
+| 已本地复验 | [M16.4.3 新旧算法独立差分](benchmarks/m164/differential.md) | 外审与仓内样本分别核对逐包预期、完整路径、预算中断和首差回放，未见已判包退回未知 |
+| 已本地验收 | [M16.4.4 分区选择](benchmarks/m164/selection.md) | `compare-range --partition local` 可按递增地址和源端口筛选内轴切点。保留原命令的全局网格与预算规则 |
 
 主仓保留唯一的浏览器工作台。配套项目通过已发布的公共接口复用主仓。见[生态边界](docs/ecosystem.md#依赖与职责)和[配套仓进度](agent.md#季度赛与配套项目)。
 
@@ -94,6 +99,20 @@ P1 基线 [`1ea1f55`](https://github.com/Dieci-Faust/Moon-Fwcheck/commit/1ea1f55
 - [x] **[M16.2.2 双版 IPv6 接入 #23](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/23)。** `--family ipv6` 统一查询、两侧规则、追踪与报告的地址族。默认 IPv4，见[三例复验](docs/m16-ipv6.md)。
 - [x] **[M16.2.3 独立复核](docs/m16-ipv6.md#m1623-独立复核)。** 逐包核对 4 组各 256 个 IPv6 包，交换两版规则共检查 516 份预算报告。Native 与 Wasm 的 71 对 IPv4、17 对 IPv6 报告及退出码一致，每端回放 78 条单侧追踪。
 - [x] **[M16.2.4 文档与交付](docs/VERIFICATION.md#m1624-交付复验)。** 已验证 [IPv6 SSH 示例](docs/m16-ipv6.md#回放-ipv6-ssh-变化)、双侧回放和 [#23](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/23) 三组手算例。加固了平面路径、证据范围和预算校验。
+
+- [x] **M16.3.1 整格一致性。** [平面与用户链](internal/verify/comparison_uniform.mbt)逐步核对命中、跳过和取反条件，保留合法的子范围和合并后缀。
+- [x] **M16.3.2 准入与报告证据。** 固定入口身份，复核中断侧、实际步数和待执行位置，写出前[核对快照](internal/verify/comparison_snapshot.mbt)并重算结论。
+- [x] **M16.3.3 独立对照。** 加入[双栈逐包差分](scripts/check_m163.py)、[预算组合](internal/verify/m163_budget_wbtest.mbt)和 [11 项定向变异](scripts/check_m163_mutations.py)。Linux 工作流已加入逐包差分和变异检查。
+- [x] **M16.3.4 本地验收。** [复验记录](docs/VERIFICATION.md#m163-范围证据复验)列出四后端测试、89 份历史报告、原包回放和成本对照。
+
+### M16.4 分区算法评估
+
+此项与 M18 的入口选择分别验收。CLI 默认保留全局网格，按需选择局部切分。现有库调用与单表 `verify` 沿用原网格。
+
+- [x] **M16.4.1 基准。** [两条规则的四轴样例](benchmarks/m164/README.md)在默认预算下只判定 1,042/4,096 个包。记录 [24 组 CLI 原始数据](benchmarks/m164/reference.json)和[独立分区计时](benchmarks/m164/partition.txt)。
+- [x] **M16.4.2 优化原型。** [按外轴筛选内层切点](benchmarks/m164/local.md)。24 组中有 12 组增加已判报文，257 个动作交替的端口仍有最后一个未知。保留[候选数据](benchmarks/m164/local.json)及[单独构建方法](benchmarks/m164/stage.py)。
+- [x] **M16.4.3 新旧算法独立差分。** [独立复验](benchmarks/m164/differential.md)分别核对两版覆盖、完整路径、差异见证与中断费用。外审小域新增 57,865 个已判包次，含 7 个差异包次。未见退回未知或共同已判动作冲突，收益主要集中在同一四轴样例。
+- [x] **M16.4.4 回归与验收。** [15 组同机对照与报告上限](benchmarks/m164/selection.md)。采用显式局部模式。密集样例的已判覆盖从原型的 65,175 提至 143,535 包，单轴和高度重叠样例持平。有限预算下的结论、首差位置和报告大小可能变化，保留默认全局入口。
 
 ### 赛前与赛后安排
 

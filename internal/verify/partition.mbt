@@ -279,6 +279,7 @@ fn collect_chain_cuts(
   in_iface : String?,
   out_iface : String?,
   spaces : Array[@lib.MatchSpace],
+  on_cut? : (@lib.Rule) -> Unit,
 ) -> Unit {
   let pending = [(entry, root)]
   let seen = Map([(entry, [root])])
@@ -334,6 +335,10 @@ fn collect_chain_cuts(
         if scope is Partial {
           let m = rule.match_space
           spaces.push(if name == entry { m } else { domain.cuts(m) })
+          // A clipped space alone does not preserve selector polarity.
+          if on_cut is Some(visit) {
+            visit(rule)
+          }
         }
         // A possible UncertainMatch needs its own cuts, but never takes
         // the action. Invalid targets likewise stop at the calling rule.
@@ -513,13 +518,38 @@ fn partition(
   let destinations = address_axis(spaces, region.dst, source=false)
   let sports = port_axis(spaces, region.sport, source=true)
   let dports = port_axis(spaces, region.dport, source=false)
+  partition_prefix(
+    region,
+    limit,
+    sources,
+    _ => ((), destinations),
+    (_, _) => ((), sports),
+    (_, _) => dports,
+  )
+}
+
+///|
+// Ask for inner axes only along the assigned prefix. The global grid
+// reuses three fixed axes. A local grid can pass down surviving selectors.
+// Each tail uses its own prefix's cuts and restores all inner bounds.
+fn[T, U] partition_prefix(
+  region : Region,
+  limit : Int32,
+  sources : Axis[@lib.IpRange],
+  after_src : (@lib.IpRange) -> (T, Axis[@lib.IpRange]),
+  after_dst : (T, @lib.IpRange) -> (U, Axis[@lib.PortRange]),
+  after_sport : (U, @lib.PortRange) -> Axis[@lib.PortRange],
+) -> (Array[Region], Array[Region]) {
   let parts : Array[Region] = []
   for i in 0..<sources.length {
     let src = (sources.part)(i)
+    let (by_src, destinations) = after_src(src)
     for j in 0..<destinations.length {
       let dst = (destinations.part)(j)
+      let (by_dst, sports) = after_dst(by_src, dst)
       for k in 0..<sports.length {
         let sport = (sports.part)(k)
+        let dports = after_sport(by_dst, sport)
         for l in 0..<dports.length {
           if parts.length() == limit {
             let rest : Array[Region] = [

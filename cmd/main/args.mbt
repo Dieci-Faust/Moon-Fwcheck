@@ -38,12 +38,21 @@ priv struct VerifyOptions {
 }
 
 ///|
+const DefaultRangePartition : String = "global"
+
+///|
+priv enum RangePartition {
+  Global
+  Local
+}
+
+///|
 priv enum Request {
   Display(String)
   Run(Options)
   TracePath(String, String)
   Compare(CompareOptions)
-  CompareRange(String, String, String, Bool)
+  CompareRange(String, String, String, Bool, RangePartition)
   Verify(VerifyOptions)
 }
 
@@ -179,6 +188,11 @@ fn command() -> @argparse.Command {
         options=[
           family,
           OptionArg("format", about="json", default_values=["json"]),
+          OptionArg(
+            "partition",
+            about="global or local. Local cuts can improve coverage on correlated rules. Cell indices, budget usage and report sizes can change.",
+            default_values=[DefaultRangePartition],
+          ),
         ],
       ),
       Command(
@@ -323,7 +337,12 @@ fn parse_args(argv : ArrayView[String]) -> Request raise CliError {
     guard m.values["format"][0] == "json" else {
       raise Invalid("compare-range --format must be json")
     }
-    return CompareRange(left, right, range, ipv6)
+    let partition : RangePartition = match m.values["partition"][0] {
+      "global" => Global
+      "local" => Local
+      _ => raise Invalid("--partition must be global or local")
+    }
+    return CompareRange(left, right, range, ipv6, partition)
   }
   let format : @lib.ReportFormat = match m.values["format"][0] {
     "json" => Json

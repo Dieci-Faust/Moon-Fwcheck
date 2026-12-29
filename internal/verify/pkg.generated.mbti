@@ -71,6 +71,7 @@ pub struct ComparisonQuery {
   max_steps : Int32
 }
 pub fn ComparisonQuery::compare_bytes(Self, Bytes, Bytes, left_uri~ : String, right_uri~ : String) -> Result[ComparisonReport, ReadOnlyArray[PolicyDiagnostic]] raise VerifyError
+pub fn ComparisonQuery::compare_local_bytes(Self, Bytes, Bytes, left_uri~ : String, right_uri~ : String) -> Result[ComparisonReport, ReadOnlyArray[PolicyDiagnostic]] raise VerifyError
 
 pub struct ComparisonReport {
   left_uri : String

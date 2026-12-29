@@ -445,15 +445,16 @@ fn evaluate_range_comparison(
   right : Bytes,
   left_path~ : String,
   right_path~ : String,
+  partition~ : RangePartition = Global,
   max_output_bytes~ : Int32 = 16 * 1024 * 1024,
 ) -> (String, Int32) raise CliError {
   try {
-    let result = query.compare_bytes(
-      left,
-      right,
-      left_uri=file_uri(left_path),
-      right_uri=file_uri(right_path),
-    )
+    let left_uri = file_uri(left_path)
+    let right_uri = file_uri(right_path)
+    let result = match partition {
+      Global => query.compare_bytes(left, right, left_uri~, right_uri~)
+      Local => query.compare_local_bytes(left, right, left_uri~, right_uri~)
+    }
     // Finish the entire bounded document before touching stdout. Reserve LF.
     let text = @verify.render_comparison(result, max_bytes=max_output_bytes - 1)
     let status = match result {
@@ -480,7 +481,7 @@ async fn run(argv : ArrayView[String]) -> Int32 {
       let requirements = parse_verification(opts, text)
       evaluate_verification(opts, load_input(opts.file, Rules), requirements)
     }
-    CompareRange(left, right, range, ipv6) => {
+    CompareRange(left, right, range, ipv6, partition) => {
       let input = load_input(range, ComparisonRange)
       let query = @verify.parse_comparison_query(input, ipv6~) catch {
         @verify.Invalid(message) => raise Invalid(message)
@@ -491,6 +492,7 @@ async fn run(argv : ArrayView[String]) -> Int32 {
         load_comparison_policy(right),
         left_path=left,
         right_path=right,
+        partition~,
       )
     }
     Compare(opts) => {

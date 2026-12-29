@@ -305,7 +305,7 @@ fn ComparisonQuery::adapt_input(
   if invalid.length() != prior_errors {
     return None
   }
-  guard tables.search_by(t => t.name == "filter") is Some(index) else {
+  guard tables.search_by(t => t.name == ComparisonTable) is Some(index) else {
     invalid.push(issue("missingFilter", "missing *filter table", None, None))
     return None
   }
@@ -321,7 +321,7 @@ fn ComparisonQuery::adapt_input(
     )
     return None
   }
-  guard table.find_chain("INPUT") is Some(chain) else {
+  guard table.find_chain(ComparisonEntry) is Some(chain) else {
     invalid.push(
       issue("missingInput", "missing INPUT declaration", Some(index), None),
     )
@@ -361,7 +361,7 @@ fn ComparisonQuery::adapt_input(
   for other in table.chains {
     if other.default_policy is None {
       has_users = true
-    } else if other.name != "INPUT" && !other.rules.is_empty() {
+    } else if other.name != ComparisonEntry && !other.rules.is_empty() {
       unsupported.push(
         issue(
           "chain",
@@ -383,7 +383,7 @@ fn ComparisonQuery::adapt_input(
     None
   }
   for other in table.chains {
-    if other.name != "INPUT" && !(other.default_policy is None) {
+    if other.name != ComparisonEntry && !(other.default_policy is None) {
       continue
     }
     // Inspect even unreachable rules. Like trace_packet, resolve a declared
@@ -452,7 +452,12 @@ fn ComparisonQuery::adapt_input(
   Some({
     origin,
     ipv6: parsed.policy.is_ipv6,
-    admitted_iface: self.in_iface,
+    admission: {
+      origin,
+      default_policy: chain.default_policy,
+      in_iface: self.in_iface,
+      ipv6: self.ipv6,
+    },
     text,
     original,
     multi,

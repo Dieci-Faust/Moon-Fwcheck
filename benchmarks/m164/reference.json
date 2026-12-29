@@ -1,0 +1,2559 @@
+{
+  "meta": {
+    "utc": "2026-12-29T04:40:41.043536+00:00",
+    "platform": "Windows-11-10.0.22631-SP0",
+    "machine": "AMD64",
+    "python": "3.12.6",
+    "moon": [
+      "moon 0.1.20261218 (6ec65ea 2026-12-18)",
+      "moonc v1.0.0-rc3+59b6157b9 (2026-12-22)",
+      "moonrun 0.1.20261218 (6ec65ea 2026-12-18)"
+    ],
+    "sampleColumns": [
+      "elapsedNs",
+      "peakResidentBytes"
+    ],
+    "sourceSHA256": "694f5f6ddfd38d92dca884d0ff7d836201063f8f33c85a91985b1c4cc9a3098a",
+    "warmups": 2,
+    "rounds": 7,
+    "executables": {
+      "native": "9c349383530c5b60be3484fb8229c24168b2326eb7229f106aa27d0620c94523",
+      "wasm": "40255274e70ff374dffec62dbf54f03d60a4e90b2efcfca7b6b11ee4ff4afafc"
+    }
+  },
+  "cases": {
+    "axis-1": {
+      "inputSHA256": "8aeb04a63cd29a091e77c9f096186dedb9ab85356b7aa090d70235afd3ac22f8",
+      "family": "ipv4",
+      "query": {
+        "src": "192.0.2.0/29",
+        "dst": "198.51.100.0/29",
+        "proto": "tcp",
+        "sport": [
+          0,
+          7
+        ],
+        "dport": [
+          0,
+          7
+        ]
+      },
+      "rules": [
+        2,
+        2
+      ],
+      "referenceSegments": [
+        1,
+        1,
+        1,
+        5
+      ],
+      "referenceProduct": 5,
+      "verdict": "EQUIVALENT",
+      "firstDifference": null,
+      "steps": 24,
+      "assigned": 5,
+      "blocks": {
+        "both": 5
+      },
+      "packets": {
+        "both": 4096
+      },
+      "unknownPackets": 0,
+      "totalPackets": 4096,
+      "outputBytes": 7188,
+      "outputSHA256": "994392964fc19ee31199990b639c680875f88a2114fdb0e834db02e437676716",
+      "samples": {
+        "native": [
+          [
+            16482600,
+            8929280
+          ],
+          [
+            15475300,
+            8957952
+          ],
+          [
+            15473600,
+            8982528
+          ],
+          [
+            16020100,
+            8925184
+          ],
+          [
+            16421900,
+            8974336
+          ],
+          [
+            17124100,
+            8929280
+          ],
+          [
+            17647800,
+            8921088
+          ]
+        ],
+        "wasm": [
+          [
+            47542900,
+            22614016
+          ],
+          [
+            47288200,
+            22585344
+          ],
+          [
+            43574800,
+            22757376
+          ],
+          [
+            46720000,
+            22614016
+          ],
+          [
+            46760200,
+            22732800
+          ],
+          [
+            48349700,
+            22667264
+          ],
+          [
+            45681600,
+            22564864
+          ]
+        ]
+      }
+    },
+    "axis-2": {
+      "inputSHA256": "8e1514ad5f897cb03119c57933d0136a23b7359566b8638a7f8ca762cb7e7cfc",
+      "family": "ipv4",
+      "query": {
+        "src": "192.0.2.0/29",
+        "dst": "198.51.100.0/29",
+        "proto": "tcp",
+        "sport": [
+          0,
+          7
+        ],
+        "dport": [
+          0,
+          7
+        ]
+      },
+      "rules": [
+        2,
+        2
+      ],
+      "referenceSegments": [
+        1,
+        1,
+        5,
+        5
+      ],
+      "referenceProduct": 25,
+      "verdict": "EQUIVALENT",
+      "firstDifference": null,
+      "steps": 144,
+      "assigned": 25,
+      "blocks": {
+        "both": 25
+      },
+      "packets": {
+        "both": 4096
+      },
+      "unknownPackets": 0,
+      "totalPackets": 4096,
+      "outputBytes": 36890,
+      "outputSHA256": "b313a61d56e876f325f02f124c3c152ed54a7f76191d8e1bbbb7cc5eae65de21",
+      "samples": {
+        "native": [
+          [
+            17678100,
+            8945664
+          ],
+          [
+            17518400,
+            8933376
+          ],
+          [
+            16559000,
+            8937472
+          ],
+          [
+            18099200,
+            8970240
+          ],
+          [
+            17559600,
+            8982528
+          ],
+          [
+            17226700,
+            8933376
+          ],
+          [
+            16949900,
+            8962048
+          ]
+        ],
+        "wasm": [
+          [
+            59058800,
+            23871488
+          ],
+          [
+            47654800,
+            23928832
+          ],
+          [
+            48095900,
+            23904256
+          ],
+          [
+            48803000,
+            23977984
+          ],
+          [
+            48852900,
+            24313856
+          ],
+          [
+            52220700,
+            24002560
+          ],
+          [
+            56110300,
+            23855104
+          ]
+        ]
+      }
+    },
+    "axis-3": {
+      "inputSHA256": "bc254b762fe010d3d99b876f69059184366f26501d8ee418a8cb159cf77b02ab",
+      "family": "ipv4",
+      "query": {
+        "src": "192.0.2.0/29",
+        "dst": "198.51.100.0/29",
+        "proto": "tcp",
+        "sport": [
+          0,
+          7
+        ],
+        "dport": [
+          0,
+          7
+        ]
+      },
+      "rules": [
+        2,
+        2
+      ],
+      "referenceSegments": [
+        1,
+        5,
+        5,
+        5
+      ],
+      "referenceProduct": 125,
+      "verdict": "EQUIVALENT",
+      "firstDifference": null,
+      "steps": 744,
+      "assigned": 125,
+      "blocks": {
+        "both": 125
+      },
+      "packets": {
+        "both": 4096
+      },
+      "unknownPackets": 0,
+      "totalPackets": 4096,
+      "outputBytes": 185391,
+      "outputSHA256": "76613a36d539da2887b195338cb3c05b5bd70f74cda6a099b10c3b875425f45a",
+      "samples": {
+        "native": [
+          [
+            22104100,
+            9019392
+          ],
+          [
+            23393700,
+            9007104
+          ],
+          [
+            21567500,
+            8998912
+          ],
+          [
+            24303400,
+            9453568
+          ],
+          [
+            22726300,
+            9007104
+          ],
+          [
+            24073600,
+            9023488
+          ],
+          [
+            24802200,
+            9179136
+          ]
+        ],
+        "wasm": [
+          [
+            56766300,
+            24244224
+          ],
+          [
+            61714600,
+            24268800
+          ],
+          [
+            58173800,
+            24256512
+          ],
+          [
+            57367600,
+            24313856
+          ],
+          [
+            55559700,
+            24403968
+          ],
+          [
+            54687500,
+            24190976
+          ],
+          [
+            58140700,
+            24219648
+          ]
+        ]
+      }
+    },
+    "axis-4": {
+      "inputSHA256": "b2b6104312065bf8b297c52af67226b422833df0529b07d2a621a4f5fcb5e0c7",
+      "family": "ipv4",
+      "query": {
+        "src": "192.0.2.0/29",
+        "dst": "198.51.100.0/29",
+        "proto": "tcp",
+        "sport": [
+          0,
+          7
+        ],
+        "dport": [
+          0,
+          7
+        ]
+      },
+      "rules": [
+        2,
+        2
+      ],
+      "referenceSegments": [
+        5,
+        5,
+        5,
+        5
+      ],
+      "referenceProduct": 625,
+      "verdict": "UNKNOWN",
+      "firstDifference": null,
+      "steps": 1532,
+      "assigned": 256,
+      "blocks": {
+        "both": 256,
+        "regionLimit": 4
+      },
+      "packets": {
+        "both": 1042,
+        "regionLimit": 3054
+      },
+      "unknownPackets": 3054,
+      "totalPackets": 4096,
+      "outputBytes": 381010,
+      "outputSHA256": "36a468946116d270fda9b6be97ef909cdaff3fcab73b43ac0e3b41240b38cd75",
+      "samples": {
+        "native": [
+          [
+            29855300,
+            10055680
+          ],
+          [
+            30715000,
+            10018816
+          ],
+          [
+            29315200,
+            10092544
+          ],
+          [
+            29571800,
+            10063872
+          ],
+          [
+            32037200,
+            10067968
+          ],
+          [
+            31018000,
+            10010624
+          ],
+          [
+            28071200,
+            10047488
+          ]
+        ],
+        "wasm": [
+          [
+            64740400,
+            25305088
+          ],
+          [
+            65468900,
+            25608192
+          ],
+          [
+            65820600,
+            25497600
+          ],
+          [
+            66056800,
+            25776128
+          ],
+          [
+            67176600,
+            25399296
+          ],
+          [
+            66234300,
+            25288704
+          ],
+          [
+            67561700,
+            25624576
+          ]
+        ]
+      }
+    },
+    "early": {
+      "inputSHA256": "cbeb3c6403bf6e5151cc880c0b8e7154c595ecc1f8d9b1f3fc85ecd6e1174e9c",
+      "family": "ipv4",
+      "query": {
+        "src": "192.0.2.0/29",
+        "dst": "198.51.100.0/29",
+        "proto": "tcp",
+        "sport": [
+          0,
+          7
+        ],
+        "dport": [
+          0,
+          7
+        ]
+      },
+      "rules": [
+        2,
+        2
+      ],
+      "referenceSegments": [
+        5,
+        5,
+        5,
+        5
+      ],
+      "referenceProduct": 625,
+      "verdict": "DIFFERENT",
+      "firstDifference": 156,
+      "steps": 1532,
+      "assigned": 256,
+      "blocks": {
+        "both": 256,
+        "regionLimit": 4
+      },
+      "packets": {
+        "both": 1042,
+        "regionLimit": 3054
+      },
+      "unknownPackets": 3054,
+      "totalPackets": 4096,
+      "outputBytes": 380495,
+      "outputSHA256": "36ca087e808512aeeb54ab7c3dec91e25c9a9239744b8de90009fddcdf94aa87",
+      "samples": {
+        "native": [
+          [
+            29895300,
+            9994240
+          ],
+          [
+            27511600,
+            10010624
+          ],
+          [
+            28840700,
+            10084352
+          ],
+          [
+            28463300,
+            10088448
+          ],
+          [
+            28948400,
+            10067968
+          ],
+          [
+            29357200,
+            10076160
+          ],
+          [
+            30299700,
+            10014720
+          ]
+        ],
+        "wasm": [
+          [
+            64050600,
+            25292800
+          ],
+          [
+            69869300,
+            25489408
+          ],
+          [
+            65764500,
+            25169920
+          ],
+          [
+            64065300,
+            25735168
+          ],
+          [
+            66042000,
+            25608192
+          ],
+          [
+            65396700,
+            25522176
+          ],
+          [
+            64312400,
+            25423872
+          ]
+        ]
+      }
+    },
+    "late": {
+      "inputSHA256": "59de5397c51c7a504d61763faa3f714af9b292ec156e3f131c58b91a3311d0aa",
+      "family": "ipv4",
+      "query": {
+        "src": "192.0.2.0/29",
+        "dst": "198.51.100.0/29",
+        "proto": "tcp",
+        "sport": [
+          0,
+          7
+        ],
+        "dport": [
+          0,
+          7
+        ]
+      },
+      "rules": [
+        2,
+        2
+      ],
+      "referenceSegments": [
+        5,
+        5,
+        5,
+        5
+      ],
+      "referenceProduct": 625,
+      "verdict": "UNKNOWN",
+      "firstDifference": null,
+      "steps": 1532,
+      "assigned": 256,
+      "blocks": {
+        "both": 256,
+        "regionLimit": 4
+      },
+      "packets": {
+        "both": 1042,
+        "regionLimit": 3054
+      },
+      "unknownPackets": 3054,
+      "totalPackets": 4096,
+      "outputBytes": 380500,
+      "outputSHA256": "039615041bb940bf4b32f20ef47750b23cdaf6f9e3b26086d6e9b3aebde59e95",
+      "samples": {
+        "native": [
+          [
+            28475900,
+            10059776
+          ],
+          [
+            30373400,
+            10072064
+          ],
+          [
+            30502800,
+            10076160
+          ],
+          [
+            30711600,
+            10084352
+          ],
+          [
+            30266300,
+            9994240
+          ],
+          [
+            31053000,
+            10031104
+          ],
+          [
+            29153300,
+            10063872
+          ]
+        ],
+        "wasm": [
+          [
+            63781200,
+            25321472
+          ],
+          [
+            65710500,
+            25645056
+          ],
+          [
+            63650500,
+            25759744
+          ],
+          [
+            66212600,
+            25522176
+          ],
+          [
+            65803900,
+            25436160
+          ],
+          [
+            67952100,
+            25563136
+          ],
+          [
+            65000900,
+            25595904
+          ]
+        ]
+      }
+    },
+    "early-slots-156": {
+      "inputSHA256": "37aadf5ce482797ecbbdc839590352621587975f23660d1781d85c3280956fe4",
+      "family": "ipv4",
+      "query": {
+        "src": "192.0.2.0/29",
+        "dst": "198.51.100.0/29",
+        "proto": "tcp",
+        "sport": [
+          0,
+          7
+        ],
+        "dport": [
+          0,
+          7
+        ],
+        "maxRegions": 156
+      },
+      "rules": [
+        2,
+        2
+      ],
+      "referenceSegments": [
+        5,
+        5,
+        5,
+        5
+      ],
+      "referenceProduct": 625,
+      "verdict": "UNKNOWN",
+      "firstDifference": null,
+      "steps": 936,
+      "assigned": 156,
+      "blocks": {
+        "both": 156,
+        "regionLimit": 4
+      },
+      "packets": {
+        "both": 585,
+        "regionLimit": 3511
+      },
+      "unknownPackets": 3511,
+      "totalPackets": 4096,
+      "outputBytes": 232623,
+      "outputSHA256": "5dc4db8c5836d2ba7e6e8e2beb7895a9ac672a81c93eb49845eacb30e92bceda",
+      "samples": {
+        "native": [
+          [
+            24599800,
+            9814016
+          ],
+          [
+            23823800,
+            9826304
+          ],
+          [
+            24484600,
+            9269248
+          ],
+          [
+            25401000,
+            9261056
+          ],
+          [
+            23882400,
+            9265152
+          ],
+          [
+            25973700,
+            9269248
+          ],
+          [
+            24878400,
+            9273344
+          ]
+        ],
+        "wasm": [
+          [
+            60686300,
+            24379392
+          ],
+          [
+            58692100,
+            24571904
+          ],
+          [
+            58468000,
+            24449024
+          ],
+          [
+            61184100,
+            24637440
+          ],
+          [
+            60204800,
+            24780800
+          ],
+          [
+            58683700,
+            24322048
+          ],
+          [
+            57050500,
+            24588288
+          ]
+        ]
+      }
+    },
+    "early-slots-157": {
+      "inputSHA256": "16f0271b7df76722ca717847b8222b76c4a2a2dbbea79a11a5cb56420ebdc6cb",
+      "family": "ipv4",
+      "query": {
+        "src": "192.0.2.0/29",
+        "dst": "198.51.100.0/29",
+        "proto": "tcp",
+        "sport": [
+          0,
+          7
+        ],
+        "dport": [
+          0,
+          7
+        ],
+        "maxRegions": 157
+      },
+      "rules": [
+        2,
+        2
+      ],
+      "referenceSegments": [
+        5,
+        5,
+        5,
+        5
+      ],
+      "referenceProduct": 625,
+      "verdict": "DIFFERENT",
+      "firstDifference": 156,
+      "steps": 938,
+      "assigned": 157,
+      "blocks": {
+        "both": 157,
+        "regionLimit": 4
+      },
+      "packets": {
+        "both": 586,
+        "regionLimit": 3510
+      },
+      "unknownPackets": 3510,
+      "totalPackets": 4096,
+      "outputBytes": 233677,
+      "outputSHA256": "b9ae1545c1ca1093e7418d758bb4f9bc4f16180ade05867ff493cfb0083a0717",
+      "samples": {
+        "native": [
+          [
+            22289100,
+            9277440
+          ],
+          [
+            23914100,
+            9285632
+          ],
+          [
+            23427100,
+            9822208
+          ],
+          [
+            23428000,
+            9273344
+          ],
+          [
+            23197300,
+            9293824
+          ],
+          [
+            23623100,
+            9838592
+          ],
+          [
+            25543600,
+            9277440
+          ]
+        ],
+        "wasm": [
+          [
+            60733700,
+            24809472
+          ],
+          [
+            56315300,
+            24432640
+          ],
+          [
+            58637700,
+            24432640
+          ],
+          [
+            58962300,
+            24408064
+          ],
+          [
+            60987400,
+            24477696
+          ],
+          [
+            58680700,
+            24301568
+          ],
+          [
+            61502100,
+            24526848
+          ]
+        ]
+      }
+    },
+    "early-fuel-937": {
+      "inputSHA256": "2af4fffb78fdac2c8e29084137656c930ffad981881e88301fd6cb74a0e72f1d",
+      "family": "ipv4",
+      "query": {
+        "src": "192.0.2.0/29",
+        "dst": "198.51.100.0/29",
+        "proto": "tcp",
+        "sport": [
+          0,
+          7
+        ],
+        "dport": [
+          0,
+          7
+        ],
+        "maxTotalSteps": 937
+      },
+      "rules": [
+        2,
+        2
+      ],
+      "referenceSegments": [
+        5,
+        5,
+        5,
+        5
+      ],
+      "referenceProduct": 625,
+      "verdict": "UNKNOWN",
+      "firstDifference": null,
+      "steps": 937,
+      "assigned": 256,
+      "blocks": {
+        "both": 156,
+        "stepBudget": 100,
+        "regionLimit": 4
+      },
+      "packets": {
+        "both": 585,
+        "stepBudget": 457,
+        "regionLimit": 3054
+      },
+      "unknownPackets": 3511,
+      "totalPackets": 4096,
+      "outputBytes": 254822,
+      "outputSHA256": "6adb6d81f568b5f264f4377592b6b21143118a84ca5a3d441534e3e6089dbc3d",
+      "samples": {
+        "native": [
+          [
+            25732200,
+            9895936
+          ],
+          [
+            24703500,
+            9883648
+          ],
+          [
+            24401400,
+            9891840
+          ],
+          [
+            25278300,
+            9883648
+          ],
+          [
+            26378100,
+            9908224
+          ],
+          [
+            25067200,
+            9383936
+          ],
+          [
+            23259600,
+            9879552
+          ]
+        ],
+        "wasm": [
+          [
+            57410000,
+            25030656
+          ],
+          [
+            59397500,
+            24322048
+          ],
+          [
+            61066300,
+            24592384
+          ],
+          [
+            60949600,
+            24551424
+          ],
+          [
+            62662800,
+            24457216
+          ],
+          [
+            60918500,
+            24481792
+          ],
+          [
+            61756000,
+            24772608
+          ]
+        ]
+      }
+    },
+    "early-fuel-938": {
+      "inputSHA256": "9a3b8f6ab4de286029f9bed65cb42b1e333f93cea157d05a0e865efd53928e36",
+      "family": "ipv4",
+      "query": {
+        "src": "192.0.2.0/29",
+        "dst": "198.51.100.0/29",
+        "proto": "tcp",
+        "sport": [
+          0,
+          7
+        ],
+        "dport": [
+          0,
+          7
+        ],
+        "maxTotalSteps": 938
+      },
+      "rules": [
+        2,
+        2
+      ],
+      "referenceSegments": [
+        5,
+        5,
+        5,
+        5
+      ],
+      "referenceProduct": 625,
+      "verdict": "DIFFERENT",
+      "firstDifference": 156,
+      "steps": 938,
+      "assigned": 256,
+      "blocks": {
+        "both": 157,
+        "stepBudget": 99,
+        "regionLimit": 4
+      },
+      "packets": {
+        "both": 586,
+        "stepBudget": 456,
+        "regionLimit": 3054
+      },
+      "unknownPackets": 3510,
+      "totalPackets": 4096,
+      "outputBytes": 255653,
+      "outputSHA256": "a136f3d286cfc560224075a33b37b7fea765456a39ffe6dfe0630fb5bcd47eb5",
+      "samples": {
+        "native": [
+          [
+            25744300,
+            9916416
+          ],
+          [
+            25556700,
+            9408512
+          ],
+          [
+            24107100,
+            9375744
+          ],
+          [
+            24231000,
+            9383936
+          ],
+          [
+            24535300,
+            9367552
+          ],
+          [
+            25301700,
+            9375744
+          ],
+          [
+            26374800,
+            9924608
+          ]
+        ],
+        "wasm": [
+          [
+            62877200,
+            24608768
+          ],
+          [
+            60377800,
+            24690688
+          ],
+          [
+            60180300,
+            24276992
+          ],
+          [
+            61600900,
+            24342528
+          ],
+          [
+            59532900,
+            24670208
+          ],
+          [
+            61347300,
+            24657920
+          ],
+          [
+            63668200,
+            24403968
+          ]
+        ]
+      }
+    },
+    "slots-255": {
+      "inputSHA256": "c15080eefa03af3c22ece85378e3775448334c1a6cc4e63ca8a2978752a4a77b",
+      "family": "ipv4",
+      "query": {
+        "src": "192.0.2.0/29",
+        "dst": "198.51.100.0/29",
+        "proto": "tcp",
+        "sport": [
+          0,
+          7
+        ],
+        "dport": [
+          0,
+          7
+        ],
+        "maxRegions": 255
+      },
+      "rules": [
+        2,
+        2
+      ],
+      "referenceSegments": [
+        5,
+        5,
+        5,
+        5
+      ],
+      "referenceProduct": 625,
+      "verdict": "UNKNOWN",
+      "firstDifference": null,
+      "steps": 1526,
+      "assigned": 255,
+      "blocks": {
+        "both": 255,
+        "regionLimit": 4
+      },
+      "packets": {
+        "both": 1040,
+        "regionLimit": 3056
+      },
+      "unknownPackets": 3056,
+      "totalPackets": 4096,
+      "outputBytes": 379525,
+      "outputSHA256": "5208d183b46f9d447d426633bc81769bad0ae91fc9da73c2d8d55fea4aee096e",
+      "samples": {
+        "native": [
+          [
+            28313300,
+            10084352
+          ],
+          [
+            30252800,
+            10059776
+          ],
+          [
+            29052300,
+            10010624
+          ],
+          [
+            29387200,
+            10055680
+          ],
+          [
+            27974100,
+            10072064
+          ],
+          [
+            29158100,
+            10031104
+          ],
+          [
+            28654200,
+            10010624
+          ]
+        ],
+        "wasm": [
+          [
+            64221300,
+            25669632
+          ],
+          [
+            61898400,
+            25817088
+          ],
+          [
+            65558400,
+            25530368
+          ],
+          [
+            65988600,
+            25219072
+          ],
+          [
+            66118700,
+            25096192
+          ],
+          [
+            66257900,
+            25501696
+          ],
+          [
+            63666000,
+            25747456
+          ]
+        ]
+      }
+    },
+    "slots-0": {
+      "inputSHA256": "03ab8f2173fd0e7613ac3e76f91666d8e895aeed5d2a61942e1c5f8dd5ea4962",
+      "family": "ipv4",
+      "query": {
+        "src": "192.0.2.0/29",
+        "dst": "198.51.100.0/29",
+        "proto": "tcp",
+        "sport": [
+          0,
+          7
+        ],
+        "dport": [
+          0,
+          7
+        ],
+        "maxRegions": 0
+      },
+      "rules": [
+        2,
+        2
+      ],
+      "referenceSegments": [
+        5,
+        5,
+        5,
+        5
+      ],
+      "referenceProduct": 625,
+      "verdict": "UNKNOWN",
+      "firstDifference": null,
+      "steps": 0,
+      "assigned": 0,
+      "blocks": {
+        "regionLimit": 1
+      },
+      "packets": {
+        "regionLimit": 4096
+      },
+      "unknownPackets": 4096,
+      "totalPackets": 4096,
+      "outputBytes": 606,
+      "outputSHA256": "8916e68d0b5945271ef6282fc2db9c346d7b18e19bdc98e2ac483f85bb230915",
+      "samples": {
+        "native": [
+          [
+            16602700,
+            8925184
+          ],
+          [
+            16534900,
+            8904704
+          ],
+          [
+            14584400,
+            8908800
+          ],
+          [
+            16309400,
+            8937472
+          ],
+          [
+            14825500,
+            8937472
+          ],
+          [
+            14924700,
+            8933376
+          ],
+          [
+            15283200,
+            8916992
+          ]
+        ],
+        "wasm": [
+          [
+            47167400,
+            22589440
+          ],
+          [
+            38992000,
+            22593536
+          ],
+          [
+            40007800,
+            22622208
+          ],
+          [
+            42188900,
+            22634496
+          ],
+          [
+            44520500,
+            22781952
+          ],
+          [
+            43329700,
+            22712320
+          ],
+          [
+            42829600,
+            22638592
+          ]
+        ]
+      }
+    },
+    "fuel-0": {
+      "inputSHA256": "3fae59940ec5d058556c1188cd459291f91aaf4f3453ce3e0e6088c6bb9cba96",
+      "family": "ipv4",
+      "query": {
+        "src": "192.0.2.0/29",
+        "dst": "198.51.100.0/29",
+        "proto": "tcp",
+        "sport": [
+          0,
+          7
+        ],
+        "dport": [
+          0,
+          7
+        ],
+        "maxTotalSteps": 0
+      },
+      "rules": [
+        2,
+        2
+      ],
+      "referenceSegments": [
+        5,
+        5,
+        5,
+        5
+      ],
+      "referenceProduct": 625,
+      "verdict": "UNKNOWN",
+      "firstDifference": null,
+      "steps": 0,
+      "assigned": 256,
+      "blocks": {
+        "stepBudget": 256,
+        "regionLimit": 4
+      },
+      "packets": {
+        "stepBudget": 1042,
+        "regionLimit": 3054
+      },
+      "unknownPackets": 4096,
+      "totalPackets": 4096,
+      "outputBytes": 58101,
+      "outputSHA256": "357af2c99db28e6b073db0ed5e727a537e18df2725434f7d7cab58eb5322406f",
+      "samples": {
+        "native": [
+          [
+            17651400,
+            8937472
+          ],
+          [
+            17545200,
+            8949760
+          ],
+          [
+            20190300,
+            8945664
+          ],
+          [
+            18757900,
+            8953856
+          ],
+          [
+            18729700,
+            8962048
+          ],
+          [
+            17851100,
+            8962048
+          ],
+          [
+            17926500,
+            8945664
+          ]
+        ],
+        "wasm": [
+          [
+            55363000,
+            24326144
+          ],
+          [
+            61454200,
+            23904256
+          ],
+          [
+            49806600,
+            24608768
+          ],
+          [
+            47303400,
+            23896064
+          ],
+          [
+            48749300,
+            24174592
+          ],
+          [
+            51193900,
+            23859200
+          ],
+          [
+            49359900,
+            24498176
+          ]
+        ]
+      }
+    },
+    "per-side-1": {
+      "inputSHA256": "d518b14e8752bb902bee390086cafdbf4f806c6f8ad8619b24aa0a142bf6ad54",
+      "family": "ipv4",
+      "query": {
+        "src": "192.0.2.0/29",
+        "dst": "198.51.100.0/29",
+        "proto": "tcp",
+        "sport": [
+          0,
+          7
+        ],
+        "dport": [
+          0,
+          7
+        ],
+        "maxSteps": 1
+      },
+      "rules": [
+        2,
+        2
+      ],
+      "referenceSegments": [
+        5,
+        5,
+        5,
+        5
+      ],
+      "referenceProduct": 625,
+      "verdict": "UNKNOWN",
+      "firstDifference": null,
+      "steps": 257,
+      "assigned": 256,
+      "blocks": {
+        "stepLimit": 255,
+        "both": 1,
+        "regionLimit": 4
+      },
+      "packets": {
+        "stepLimit": 1041,
+        "both": 1,
+        "regionLimit": 3054
+      },
+      "unknownPackets": 4095,
+      "totalPackets": 4096,
+      "outputBytes": 65825,
+      "outputSHA256": "75bb3eea081f6216cd1809fb53391ead717e1ef653694494e415644a6b3d2fee",
+      "samples": {
+        "native": [
+          [
+            18172100,
+            8978432
+          ],
+          [
+            17883800,
+            8990720
+          ],
+          [
+            19850100,
+            8978432
+          ],
+          [
+            19817900,
+            8974336
+          ],
+          [
+            19876800,
+            8986624
+          ],
+          [
+            19931700,
+            8974336
+          ],
+          [
+            20325100,
+            8978432
+          ]
+        ],
+        "wasm": [
+          [
+            53109600,
+            24498176
+          ],
+          [
+            52855100,
+            24031232
+          ],
+          [
+            52677800,
+            24399872
+          ],
+          [
+            52071900,
+            24236032
+          ],
+          [
+            50884600,
+            24035328
+          ],
+          [
+            51135700,
+            24580096
+          ],
+          [
+            52699700,
+            24137728
+          ]
+        ]
+      }
+    },
+    "v6-goto": {
+      "inputSHA256": "6eb58b2e004af0cc04270d4ddd86bff25b9eadbc3bee7770c2d9ae60cfd0d588",
+      "family": "ipv6",
+      "query": {
+        "src": "2001:db8:1::/125",
+        "dst": "2001:db8:2::/125",
+        "proto": "udp",
+        "sport": [
+          0,
+          7
+        ],
+        "dport": [
+          0,
+          7
+        ],
+        "inIface": "eth1"
+      },
+      "rules": [
+        3,
+        3
+      ],
+      "referenceSegments": [
+        5,
+        5,
+        5,
+        5
+      ],
+      "referenceProduct": 625,
+      "verdict": "DIFFERENT",
+      "firstDifference": 156,
+      "steps": 2044,
+      "assigned": 256,
+      "blocks": {
+        "both": 256,
+        "regionLimit": 4
+      },
+      "packets": {
+        "both": 1042,
+        "regionLimit": 3054
+      },
+      "unknownPackets": 3054,
+      "totalPackets": 4096,
+      "outputBytes": 458022,
+      "outputSHA256": "4085ba48d7102bb6e88569bd78c62ec0f82d76bc942129fcd7bdb9ec55cdbcaf",
+      "samples": {
+        "native": [
+          [
+            31759900,
+            10424320
+          ],
+          [
+            31840100,
+            11476992
+          ],
+          [
+            32224300,
+            10539008
+          ],
+          [
+            31152900,
+            10412032
+          ],
+          [
+            32252200,
+            10424320
+          ],
+          [
+            31716200,
+            10457088
+          ],
+          [
+            31548300,
+            10395648
+          ]
+        ],
+        "wasm": [
+          [
+            67226200,
+            26791936
+          ],
+          [
+            69171600,
+            26152960
+          ],
+          [
+            72646700,
+            25841664
+          ],
+          [
+            69428300,
+            25968640
+          ],
+          [
+            74380100,
+            26632192
+          ],
+          [
+            72971900,
+            25956352
+          ],
+          [
+            73175900,
+            26214400
+          ]
+        ]
+      }
+    },
+    "v6-miss": {
+      "inputSHA256": "944340ae879561eff1c0e47e4d8e8395672f732f9b16d33d7a4d20daf6f85643",
+      "family": "ipv6",
+      "query": {
+        "src": "2001:db8:1::/125",
+        "dst": "2001:db8:2::/125",
+        "proto": "udp",
+        "sport": [
+          0,
+          7
+        ],
+        "dport": [
+          0,
+          7
+        ],
+        "inIface": "lo"
+      },
+      "rules": [
+        3,
+        3
+      ],
+      "referenceSegments": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "referenceProduct": 1,
+      "verdict": "EQUIVALENT",
+      "firstDifference": null,
+      "steps": 4,
+      "assigned": 1,
+      "blocks": {
+        "both": 1
+      },
+      "packets": {
+        "both": 4096
+      },
+      "unknownPackets": 0,
+      "totalPackets": 4096,
+      "outputBytes": 1802,
+      "outputSHA256": "32fdad77d469248f9f750cde36e1ec543cd762f5b39429720afc450bbd958358",
+      "samples": {
+        "native": [
+          [
+            13908300,
+            8957952
+          ],
+          [
+            16129500,
+            9003008
+          ],
+          [
+            15677400,
+            8974336
+          ],
+          [
+            15292800,
+            9019392
+          ],
+          [
+            15910400,
+            8982528
+          ],
+          [
+            15287400,
+            9011200
+          ],
+          [
+            16345800,
+            8970240
+          ]
+        ],
+        "wasm": [
+          [
+            44752300,
+            22564864
+          ],
+          [
+            46351800,
+            22777856
+          ],
+          [
+            45449500,
+            22626304
+          ],
+          [
+            46196400,
+            22601728
+          ],
+          [
+            44677300,
+            22556672
+          ],
+          [
+            46417900,
+            22679552
+          ],
+          [
+            42997900,
+            22675456
+          ]
+        ]
+      }
+    },
+    "v6-scale-8": {
+      "inputSHA256": "2f79098852af304ee63853f2e6312c302b828cfd38c3bb2c4e18f8ce47158730",
+      "family": "ipv6",
+      "query": {
+        "src": "2001:db8:1::/123",
+        "dst": "2001:db8:2::/123",
+        "proto": "udp",
+        "sport": [
+          0,
+          31
+        ],
+        "dport": [
+          0,
+          31
+        ]
+      },
+      "rules": [
+        8,
+        8
+      ],
+      "referenceSegments": [
+        17,
+        17,
+        17,
+        17
+      ],
+      "referenceProduct": 83521,
+      "verdict": "UNKNOWN",
+      "firstDifference": null,
+      "steps": 4608,
+      "assigned": 256,
+      "blocks": {
+        "both": 256,
+        "regionLimit": 4
+      },
+      "packets": {
+        "both": 705,
+        "regionLimit": 1047871
+      },
+      "unknownPackets": 1047871,
+      "totalPackets": 1048576,
+      "outputBytes": 746823,
+      "outputSHA256": "8fd4791978abf0194670e5fd662b600ed889f8930443fef1b5752211dcfac84c",
+      "samples": {
+        "native": [
+          [
+            40506900,
+            11841536
+          ],
+          [
+            39217200,
+            11931648
+          ],
+          [
+            42256600,
+            11845632
+          ],
+          [
+            47622600,
+            11890688
+          ],
+          [
+            41770800,
+            11862016
+          ],
+          [
+            42844800,
+            12914688
+          ],
+          [
+            40516500,
+            11853824
+          ]
+        ],
+        "wasm": [
+          [
+            80184900,
+            28438528
+          ],
+          [
+            79615500,
+            28164096
+          ],
+          [
+            80360700,
+            28610560
+          ],
+          [
+            80026100,
+            27979776
+          ],
+          [
+            80632700,
+            28241920
+          ],
+          [
+            81300200,
+            27955200
+          ],
+          [
+            82660600,
+            28827648
+          ]
+        ]
+      }
+    },
+    "v6-scale-32": {
+      "inputSHA256": "a2681240c35270c7fc33ee81398e3455a85a99fe32e5c24b9f52058bc1f8fad8",
+      "family": "ipv6",
+      "query": {
+        "src": "2001:db8:1::/121",
+        "dst": "2001:db8:2::/121",
+        "proto": "udp",
+        "sport": [
+          0,
+          127
+        ],
+        "dport": [
+          0,
+          127
+        ]
+      },
+      "rules": [
+        32,
+        32
+      ],
+      "referenceSegments": [
+        65,
+        65,
+        65,
+        65
+      ],
+      "referenceProduct": 17850625,
+      "verdict": "UNKNOWN",
+      "firstDifference": null,
+      "steps": 16896,
+      "assigned": 256,
+      "blocks": {
+        "both": 256,
+        "regionLimit": 4
+      },
+      "packets": {
+        "both": 603,
+        "regionLimit": 268434853
+      },
+      "unknownPackets": 268434853,
+      "totalPackets": 268435456,
+      "outputBytes": 2135654,
+      "outputSHA256": "561c43d399b38b816067f071684380807158fa25969850d8632a649e4c9590d0",
+      "samples": {
+        "native": [
+          [
+            92251700,
+            18944000
+          ],
+          [
+            85433100,
+            18944000
+          ],
+          [
+            93213200,
+            18952192
+          ],
+          [
+            90881200,
+            18923520
+          ],
+          [
+            90184600,
+            18911232
+          ],
+          [
+            88464300,
+            18972672
+          ],
+          [
+            87075300,
+            19005440
+          ]
+        ],
+        "wasm": [
+          [
+            128408100,
+            39682048
+          ],
+          [
+            129629500,
+            39665664
+          ],
+          [
+            133033200,
+            39645184
+          ],
+          [
+            132381400,
+            39657472
+          ],
+          [
+            131169900,
+            39981056
+          ],
+          [
+            127643500,
+            39563264
+          ],
+          [
+            129551600,
+            39284736
+          ]
+        ]
+      }
+    },
+    "v6-scale-128": {
+      "inputSHA256": "428df30ea522ec23366d89ebe4dfff247d89d674fb64d7c3ab21e65380bca2bf",
+      "family": "ipv6",
+      "query": {
+        "src": "2001:db8:1::/119",
+        "dst": "2001:db8:2::/119",
+        "proto": "udp",
+        "sport": [
+          0,
+          511
+        ],
+        "dport": [
+          0,
+          511
+        ]
+      },
+      "rules": [
+        128,
+        128
+      ],
+      "referenceSegments": [
+        257,
+        257,
+        257,
+        257
+      ],
+      "referenceProduct": 4362470401,
+      "verdict": "UNKNOWN",
+      "firstDifference": null,
+      "steps": 50000,
+      "assigned": 256,
+      "blocks": {
+        "both": 193,
+        "stepBudget": 63,
+        "regionLimit": 4
+      },
+      "packets": {
+        "both": 289,
+        "stepBudget": 94,
+        "regionLimit": 68719476353
+      },
+      "unknownPackets": 68719476447,
+      "totalPackets": 68719476736,
+      "outputBytes": 5827359,
+      "outputSHA256": "f728b71776fe70c269661f7750bba57ef2668bdc8796abdd3114f1f71d944cec",
+      "samples": {
+        "native": [
+          [
+            201389800,
+            37486592
+          ],
+          [
+            211959500,
+            37474304
+          ],
+          [
+            203003600,
+            37486592
+          ],
+          [
+            206645500,
+            37523456
+          ],
+          [
+            206527300,
+            37494784
+          ],
+          [
+            210847500,
+            37507072
+          ],
+          [
+            206080100,
+            37457920
+          ]
+        ],
+        "wasm": [
+          [
+            248785700,
+            61800448
+          ],
+          [
+            249486700,
+            61730816
+          ],
+          [
+            241748400,
+            61947904
+          ],
+          [
+            251259600,
+            61841408
+          ],
+          [
+            249972300,
+            61886464
+          ],
+          [
+            248571500,
+            61882368
+          ],
+          [
+            243768400,
+            61673472
+          ]
+        ]
+      }
+    },
+    "alternating-255": {
+      "inputSHA256": "603a17cf4e330914e7540cb04d3f8856eacb3a9bc5716ea68016d5ab0a523495",
+      "family": "ipv4",
+      "query": {
+        "src": "192.0.2.1",
+        "dst": "198.51.100.1",
+        "proto": "tcp",
+        "sport": 0,
+        "dport": [
+          0,
+          254
+        ]
+      },
+      "rules": [
+        9,
+        9
+      ],
+      "referenceSegments": [
+        1,
+        1,
+        1,
+        255
+      ],
+      "referenceProduct": 255,
+      "verdict": "EQUIVALENT",
+      "firstDifference": null,
+      "steps": 3766,
+      "assigned": 255,
+      "blocks": {
+        "both": 255
+      },
+      "packets": {
+        "both": 255
+      },
+      "unknownPackets": 0,
+      "totalPackets": 255,
+      "outputBytes": 634768,
+      "outputSHA256": "25f8d90c472ba5898d636bf532df4ad7d55cfd63eabc60b89a51f4a9701915da",
+      "samples": {
+        "native": [
+          [
+            37136700,
+            11337728
+          ],
+          [
+            36495400,
+            11354112
+          ],
+          [
+            40571200,
+            11325440
+          ],
+          [
+            38904200,
+            11296768
+          ],
+          [
+            41782600,
+            11333632
+          ],
+          [
+            39142000,
+            11309056
+          ],
+          [
+            39500800,
+            11337728
+          ]
+        ],
+        "wasm": [
+          [
+            78139000,
+            27656192
+          ],
+          [
+            78449300,
+            27664384
+          ],
+          [
+            78159900,
+            27914240
+          ],
+          [
+            79224100,
+            27492352
+          ],
+          [
+            78486100,
+            27799552
+          ],
+          [
+            78882400,
+            27426816
+          ],
+          [
+            78838200,
+            27193344
+          ]
+        ]
+      }
+    },
+    "alternating-256": {
+      "inputSHA256": "7f69acd91a6b190e1c83fde66ea1aa50ca9c7ed4d020375844b3164af8eade78",
+      "family": "ipv4",
+      "query": {
+        "src": "192.0.2.1",
+        "dst": "198.51.100.1",
+        "proto": "tcp",
+        "sport": 0,
+        "dport": [
+          0,
+          255
+        ]
+      },
+      "rules": [
+        9,
+        9
+      ],
+      "referenceSegments": [
+        1,
+        1,
+        1,
+        256
+      ],
+      "referenceProduct": 256,
+      "verdict": "EQUIVALENT",
+      "firstDifference": null,
+      "steps": 3784,
+      "assigned": 256,
+      "blocks": {
+        "both": 256
+      },
+      "packets": {
+        "both": 256
+      },
+      "unknownPackets": 0,
+      "totalPackets": 256,
+      "outputBytes": 637633,
+      "outputSHA256": "9ccf3b0a7d49f1d3a30e3bb16351954e723e54a695f909c21a6f972d5c8dd53d",
+      "samples": {
+        "native": [
+          [
+            36768100,
+            11415552
+          ],
+          [
+            40231100,
+            11358208
+          ],
+          [
+            38928500,
+            11362304
+          ],
+          [
+            39249700,
+            11374592
+          ],
+          [
+            39247000,
+            11366400
+          ],
+          [
+            38413100,
+            11382784
+          ],
+          [
+            41591100,
+            11403264
+          ]
+        ],
+        "wasm": [
+          [
+            77144300,
+            27385856
+          ],
+          [
+            78724100,
+            27594752
+          ],
+          [
+            78419300,
+            27324416
+          ],
+          [
+            78198100,
+            27574272
+          ],
+          [
+            79225600,
+            27439104
+          ],
+          [
+            78607400,
+            27467776
+          ],
+          [
+            77279900,
+            27340800
+          ]
+        ]
+      }
+    },
+    "alternating-257": {
+      "inputSHA256": "26a0f627058dfb0885c2e90ede3175d177f0484e9e43c87f3ae192f6b19a4da3",
+      "family": "ipv4",
+      "query": {
+        "src": "192.0.2.1",
+        "dst": "198.51.100.1",
+        "proto": "tcp",
+        "sport": 0,
+        "dport": [
+          0,
+          256
+        ]
+      },
+      "rules": [
+        9,
+        9
+      ],
+      "referenceSegments": [
+        1,
+        1,
+        1,
+        257
+      ],
+      "referenceProduct": 257,
+      "verdict": "UNKNOWN",
+      "firstDifference": null,
+      "steps": 3784,
+      "assigned": 256,
+      "blocks": {
+        "both": 256,
+        "regionLimit": 1
+      },
+      "packets": {
+        "both": 256,
+        "regionLimit": 1
+      },
+      "unknownPackets": 1,
+      "totalPackets": 257,
+      "outputBytes": 637855,
+      "outputSHA256": "11270a81f7d634399c368d20baa75fe5de83f90984f5fac94b355a14da42e737",
+      "samples": {
+        "native": [
+          [
+            37843100,
+            11476992
+          ],
+          [
+            36895100,
+            11419648
+          ],
+          [
+            38908600,
+            11472896
+          ],
+          [
+            38144100,
+            11472896
+          ],
+          [
+            38390200,
+            11378688
+          ],
+          [
+            37474900,
+            11386880
+          ],
+          [
+            38958800,
+            11427840
+          ]
+        ],
+        "wasm": [
+          [
+            78158300,
+            27881472
+          ],
+          [
+            78114600,
+            27504640
+          ],
+          [
+            87746200,
+            27627520
+          ],
+          [
+            76489200,
+            27922432
+          ],
+          [
+            90680500,
+            27586560
+          ],
+          [
+            77751700,
+            27570176
+          ],
+          [
+            77610900,
+            27492352
+          ]
+        ]
+      }
+    },
+    "many-slots-0": {
+      "inputSHA256": "dfc61807603adecf8580c9289e2d39409ac918c21139d4335d68b34e39528505",
+      "family": "ipv4",
+      "query": {
+        "src": "192.0.2.1",
+        "dst": "198.51.100.1",
+        "proto": "tcp",
+        "sport": 0,
+        "dport": [
+          0,
+          65535
+        ],
+        "maxRegions": 0
+      },
+      "rules": [
+        6000,
+        6000
+      ],
+      "referenceSegments": [
+        1,
+        1,
+        1,
+        12002
+      ],
+      "referenceProduct": 12002,
+      "verdict": "UNKNOWN",
+      "firstDifference": null,
+      "steps": 0,
+      "assigned": 0,
+      "blocks": {
+        "regionLimit": 1
+      },
+      "packets": {
+        "regionLimit": 65536
+      },
+      "unknownPackets": 65536,
+      "totalPackets": 65536,
+      "outputBytes": 614,
+      "outputSHA256": "1e54a27b08b273ea6566287f56bdb30855f7a49ccbb1eb330cfc85a28c7234ea",
+      "samples": {
+        "native": [
+          [
+            126100100,
+            31170560
+          ],
+          [
+            137952400,
+            31027200
+          ],
+          [
+            130814500,
+            31191040
+          ],
+          [
+            129234500,
+            31145984
+          ],
+          [
+            175815500,
+            31170560
+          ],
+          [
+            133974000,
+            31191040
+          ],
+          [
+            135454600,
+            31195136
+          ]
+        ],
+        "wasm": [
+          [
+            164215500,
+            42721280
+          ],
+          [
+            167506400,
+            42250240
+          ],
+          [
+            168216300,
+            42422272
+          ],
+          [
+            183772700,
+            42541056
+          ],
+          [
+            173806200,
+            42352640
+          ],
+          [
+            172422200,
+            42610688
+          ],
+          [
+            168947000,
+            42258432
+          ]
+        ]
+      }
+    },
+    "many-fuel-0": {
+      "inputSHA256": "ec3d171ff084ba201fab3917a5e11ea0f46985004378d72fd484bfff5ddbf6d3",
+      "family": "ipv4",
+      "query": {
+        "src": "192.0.2.1",
+        "dst": "198.51.100.1",
+        "proto": "tcp",
+        "sport": 0,
+        "dport": [
+          0,
+          65535
+        ],
+        "maxTotalSteps": 0
+      },
+      "rules": [
+        6000,
+        6000
+      ],
+      "referenceSegments": [
+        1,
+        1,
+        1,
+        12002
+      ],
+      "referenceProduct": 12002,
+      "verdict": "UNKNOWN",
+      "firstDifference": null,
+      "steps": 0,
+      "assigned": 256,
+      "blocks": {
+        "stepBudget": 256,
+        "regionLimit": 1
+      },
+      "packets": {
+        "stepBudget": 256,
+        "regionLimit": 65280
+      },
+      "unknownPackets": 65536,
+      "totalPackets": 65536,
+      "outputBytes": 58252,
+      "outputSHA256": "a52ee37862f32d11036b1def15d7905761602eab406ffb0b1ba35bdb5d070604",
+      "samples": {
+        "native": [
+          [
+            128862200,
+            31150080
+          ],
+          [
+            136749300,
+            31191040
+          ],
+          [
+            131422600,
+            31043584
+          ],
+          [
+            134602100,
+            31195136
+          ],
+          [
+            131063800,
+            31195136
+          ],
+          [
+            137577500,
+            30998528
+          ],
+          [
+            138259200,
+            31150080
+          ]
+        ],
+        "wasm": [
+          [
+            177040500,
+            45088768
+          ],
+          [
+            192257200,
+            45125632
+          ],
+          [
+            181096300,
+            44716032
+          ],
+          [
+            191974400,
+            44851200
+          ],
+          [
+            182590100,
+            44879872
+          ],
+          [
+            199657700,
+            44257280
+          ],
+          [
+            183899500,
+            44556288
+          ]
+        ]
+      }
+    }
+  }
+}

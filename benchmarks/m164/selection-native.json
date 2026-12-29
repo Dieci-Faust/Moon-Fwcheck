@@ -1,0 +1,3180 @@
+{
+  "meta": {
+    "utc": "2026-12-29T08:21:16.948123+00:00",
+    "platform": "Windows-11-10.0.22631-SP0",
+    "target": "native",
+    "warmups": 2,
+    "rounds": 7,
+    "executables": {
+      "global": "145ec695c7aaddfeddf3cf7c295f17bb4cc1e4a4e4c273aebad6a96576a0ad9e",
+      "old": "cf000d6d00e537780ffa079e034830ca7e3da9d63e19d1885991fe9f2c614f1d",
+      "local": "145ec695c7aaddfeddf3cf7c295f17bb4cc1e4a4e4c273aebad6a96576a0ad9e"
+    },
+    "partitionFlags": {
+      "global": "global",
+      "old": null,
+      "local": "local"
+    },
+    "sampleColumns": [
+      "elapsedNs",
+      "peakResidentBytes"
+    ]
+  },
+  "cases": {
+    "axis-4": {
+      "inputSHA256": "b2b6104312065bf8b297c52af67226b422833df0529b07d2a621a4f5fcb5e0c7",
+      "family": "ipv4",
+      "query": {
+        "src": "192.0.2.0/29",
+        "dst": "198.51.100.0/29",
+        "proto": "tcp",
+        "sport": [
+          0,
+          7
+        ],
+        "dport": [
+          0,
+          7
+        ]
+      },
+      "rules": [
+        2,
+        2
+      ],
+      "referenceSegments": [
+        5,
+        5,
+        5,
+        5
+      ],
+      "referenceProduct": 625,
+      "variants": {
+        "global": {
+          "verdict": "UNKNOWN",
+          "firstDifference": null,
+          "steps": 1532,
+          "assigned": 256,
+          "blocks": {
+            "both": 256,
+            "regionLimit": 4
+          },
+          "packets": {
+            "both": 1042,
+            "regionLimit": 3054
+          },
+          "unknownPackets": 3054,
+          "totalPackets": 4096,
+          "outputBytes": 381010,
+          "outputSHA256": "36a468946116d270fda9b6be97ef909cdaff3fcab73b43ac0e3b41240b38cd75",
+          "exit": 3,
+          "complete": 256,
+          "decided": 1042,
+          "samples": [
+            [
+              32559100,
+              10084352
+            ],
+            [
+              29471800,
+              10092544
+            ],
+            [
+              27974400,
+              10104832
+            ],
+            [
+              28355400,
+              10035200
+            ],
+            [
+              35464000,
+              10072064
+            ],
+            [
+              27757700,
+              10055680
+            ],
+            [
+              26640300,
+              10067968
+            ]
+          ],
+          "medianNs": 28355400,
+          "medianPeakBytes": 10072064
+        },
+        "old": {
+          "verdict": "EQUIVALENT",
+          "firstDifference": null,
+          "steps": 96,
+          "assigned": 17,
+          "blocks": {
+            "both": 17
+          },
+          "packets": {
+            "both": 4096
+          },
+          "unknownPackets": 0,
+          "totalPackets": 4096,
+          "outputBytes": 25009,
+          "outputSHA256": "c6a50bd7666a966410e029e773dc8361057c9f3b9686a17097c306b4ef2abd3c",
+          "exit": 0,
+          "complete": 17,
+          "decided": 4096,
+          "samples": [
+            [
+              16136800,
+              8941568
+            ],
+            [
+              16319500,
+              8949760
+            ],
+            [
+              15017200,
+              8941568
+            ],
+            [
+              15537700,
+              8945664
+            ],
+            [
+              15316200,
+              8970240
+            ],
+            [
+              16470900,
+              8953856
+            ],
+            [
+              15954600,
+              8962048
+            ]
+          ],
+          "medianNs": 15954600,
+          "medianPeakBytes": 8949760
+        },
+        "local": {
+          "verdict": "EQUIVALENT",
+          "firstDifference": null,
+          "steps": 96,
+          "assigned": 17,
+          "blocks": {
+            "both": 17
+          },
+          "packets": {
+            "both": 4096
+          },
+          "unknownPackets": 0,
+          "totalPackets": 4096,
+          "outputBytes": 25009,
+          "outputSHA256": "c6a50bd7666a966410e029e773dc8361057c9f3b9686a17097c306b4ef2abd3c",
+          "exit": 0,
+          "complete": 17,
+          "decided": 4096,
+          "samples": [
+            [
+              17245200,
+              9007104
+            ],
+            [
+              15992200,
+              9007104
+            ],
+            [
+              17112700,
+              8994816
+            ],
+            [
+              15887700,
+              9015296
+            ],
+            [
+              16021700,
+              9003008
+            ],
+            [
+              15089700,
+              9023488
+            ],
+            [
+              15953100,
+              9007104
+            ]
+          ],
+          "medianNs": 15992200,
+          "medianPeakBytes": 9007104
+        }
+      },
+      "comparisons": {
+        "global->old": {
+          "common": 1042,
+          "gained": 3054,
+          "lost": 0,
+          "conflicts": 0
+        },
+        "global->local": {
+          "common": 1042,
+          "gained": 3054,
+          "lost": 0,
+          "conflicts": 0
+        },
+        "old->local": {
+          "common": 4096,
+          "gained": 0,
+          "lost": 0,
+          "conflicts": 0
+        }
+      }
+    },
+    "late": {
+      "inputSHA256": "59de5397c51c7a504d61763faa3f714af9b292ec156e3f131c58b91a3311d0aa",
+      "family": "ipv4",
+      "query": {
+        "src": "192.0.2.0/29",
+        "dst": "198.51.100.0/29",
+        "proto": "tcp",
+        "sport": [
+          0,
+          7
+        ],
+        "dport": [
+          0,
+          7
+        ]
+      },
+      "rules": [
+        2,
+        2
+      ],
+      "referenceSegments": [
+        5,
+        5,
+        5,
+        5
+      ],
+      "referenceProduct": 625,
+      "variants": {
+        "old": {
+          "verdict": "DIFFERENT",
+          "firstDifference": 12,
+          "steps": 96,
+          "assigned": 17,
+          "blocks": {
+            "both": 17
+          },
+          "packets": {
+            "both": 4096
+          },
+          "unknownPackets": 0,
+          "totalPackets": 4096,
+          "outputBytes": 24970,
+          "outputSHA256": "ded50b9ee7f4f906078f4ffa4e5c757b169f6eb5d3b95d96f25a3b8d460367cb",
+          "exit": 4,
+          "complete": 17,
+          "decided": 4096,
+          "samples": [
+            [
+              17251700,
+              9007104
+            ],
+            [
+              17515500,
+              9015296
+            ],
+            [
+              16425300,
+              8990720
+            ],
+            [
+              15738500,
+              8990720
+            ],
+            [
+              14603100,
+              8970240
+            ],
+            [
+              17820700,
+              8994816
+            ],
+            [
+              14984500,
+              8990720
+            ]
+          ],
+          "medianNs": 16425300,
+          "medianPeakBytes": 8990720
+        },
+        "local": {
+          "verdict": "DIFFERENT",
+          "firstDifference": 12,
+          "steps": 96,
+          "assigned": 17,
+          "blocks": {
+            "both": 17
+          },
+          "packets": {
+            "both": 4096
+          },
+          "unknownPackets": 0,
+          "totalPackets": 4096,
+          "outputBytes": 24970,
+          "outputSHA256": "ded50b9ee7f4f906078f4ffa4e5c757b169f6eb5d3b95d96f25a3b8d460367cb",
+          "exit": 4,
+          "complete": 17,
+          "decided": 4096,
+          "samples": [
+            [
+              15024800,
+              9043968
+            ],
+            [
+              15613200,
+              9043968
+            ],
+            [
+              15766300,
+              9048064
+            ],
+            [
+              16134400,
+              9027584
+            ],
+            [
+              14190900,
+              9064448
+            ],
+            [
+              16542600,
+              9056256
+            ],
+            [
+              16130500,
+              9023488
+            ]
+          ],
+          "medianNs": 15766300,
+          "medianPeakBytes": 9043968
+        },
+        "global": {
+          "verdict": "UNKNOWN",
+          "firstDifference": null,
+          "steps": 1532,
+          "assigned": 256,
+          "blocks": {
+            "both": 256,
+            "regionLimit": 4
+          },
+          "packets": {
+            "both": 1042,
+            "regionLimit": 3054
+          },
+          "unknownPackets": 3054,
+          "totalPackets": 4096,
+          "outputBytes": 380500,
+          "outputSHA256": "039615041bb940bf4b32f20ef47750b23cdaf6f9e3b26086d6e9b3aebde59e95",
+          "exit": 3,
+          "complete": 256,
+          "decided": 1042,
+          "samples": [
+            [
+              29020800,
+              10039296
+            ],
+            [
+              29584700,
+              10088448
+            ],
+            [
+              28100200,
+              10182656
+            ],
+            [
+              27794200,
+              10084352
+            ],
+            [
+              26519600,
+              10145792
+            ],
+            [
+              27423600,
+              10108928
+            ],
+            [
+              26926600,
+              10039296
+            ]
+          ],
+          "medianNs": 27794200,
+          "medianPeakBytes": 10088448
+        }
+      },
+      "comparisons": {
+        "global->old": {
+          "common": 1042,
+          "gained": 3054,
+          "lost": 0,
+          "conflicts": 0
+        },
+        "global->local": {
+          "common": 1042,
+          "gained": 3054,
+          "lost": 0,
+          "conflicts": 0
+        },
+        "old->local": {
+          "common": 4096,
+          "gained": 0,
+          "lost": 0,
+          "conflicts": 0
+        }
+      }
+    },
+    "v6-scale-32": {
+      "inputSHA256": "a2681240c35270c7fc33ee81398e3455a85a99fe32e5c24b9f52058bc1f8fad8",
+      "family": "ipv6",
+      "query": {
+        "src": "2001:db8:1::/121",
+        "dst": "2001:db8:2::/121",
+        "proto": "udp",
+        "sport": [
+          0,
+          127
+        ],
+        "dport": [
+          0,
+          127
+        ]
+      },
+      "rules": [
+        32,
+        32
+      ],
+      "referenceSegments": [
+        65,
+        65,
+        65,
+        65
+      ],
+      "referenceProduct": 17850625,
+      "variants": {
+        "local": {
+          "verdict": "UNKNOWN",
+          "firstDifference": null,
+          "steps": 15840,
+          "assigned": 256,
+          "blocks": {
+            "both": 256,
+            "regionLimit": 1
+          },
+          "packets": {
+            "both": 199229440,
+            "regionLimit": 69206016
+          },
+          "unknownPackets": 69206016,
+          "totalPackets": 268435456,
+          "outputBytes": 2018370,
+          "outputSHA256": "96042b7f73d24c31f152a916223e3204cbd2ee1b6724080ed97d3b2c7e4c562b",
+          "exit": 3,
+          "complete": 256,
+          "decided": 199229440,
+          "samples": [
+            [
+              81759100,
+              18370560
+            ],
+            [
+              80701000,
+              18362368
+            ],
+            [
+              82321100,
+              18370560
+            ],
+            [
+              80008300,
+              18333696
+            ],
+            [
+              81149200,
+              18329600
+            ],
+            [
+              80170300,
+              18296832
+            ],
+            [
+              80269200,
+              18345984
+            ]
+          ],
+          "medianNs": 80701000,
+          "medianPeakBytes": 18345984
+        },
+        "global": {
+          "verdict": "UNKNOWN",
+          "firstDifference": null,
+          "steps": 16896,
+          "assigned": 256,
+          "blocks": {
+            "both": 256,
+            "regionLimit": 4
+          },
+          "packets": {
+            "both": 603,
+            "regionLimit": 268434853
+          },
+          "unknownPackets": 268434853,
+          "totalPackets": 268435456,
+          "outputBytes": 2135654,
+          "outputSHA256": "561c43d399b38b816067f071684380807158fa25969850d8632a649e4c9590d0",
+          "exit": 3,
+          "complete": 256,
+          "decided": 603,
+          "samples": [
+            [
+              85159600,
+              19017728
+            ],
+            [
+              93176300,
+              19001344
+            ],
+            [
+              96285800,
+              19001344
+            ],
+            [
+              84964600,
+              18964480
+            ],
+            [
+              89978800,
+              18976768
+            ],
+            [
+              101864800,
+              18989056
+            ],
+            [
+              86881900,
+              18984960
+            ]
+          ],
+          "medianNs": 89978800,
+          "medianPeakBytes": 18989056
+        },
+        "old": {
+          "verdict": "UNKNOWN",
+          "firstDifference": null,
+          "steps": 15840,
+          "assigned": 256,
+          "blocks": {
+            "both": 256,
+            "regionLimit": 1
+          },
+          "packets": {
+            "both": 199229440,
+            "regionLimit": 69206016
+          },
+          "unknownPackets": 69206016,
+          "totalPackets": 268435456,
+          "outputBytes": 2018370,
+          "outputSHA256": "96042b7f73d24c31f152a916223e3204cbd2ee1b6724080ed97d3b2c7e4c562b",
+          "exit": 3,
+          "complete": 256,
+          "decided": 199229440,
+          "samples": [
+            [
+              80286200,
+              18292736
+            ],
+            [
+              81652000,
+              18321408
+            ],
+            [
+              83432700,
+              18292736
+            ],
+            [
+              79721200,
+              18247680
+            ],
+            [
+              80970900,
+              18227200
+            ],
+            [
+              82931100,
+              18280448
+            ],
+            [
+              99933000,
+              18292736
+            ]
+          ],
+          "medianNs": 81652000,
+          "medianPeakBytes": 18292736
+        }
+      },
+      "comparisons": {
+        "global->old": {
+          "common": 603,
+          "gained": 199228837,
+          "lost": 0,
+          "conflicts": 0
+        },
+        "global->local": {
+          "common": 603,
+          "gained": 199228837,
+          "lost": 0,
+          "conflicts": 0
+        },
+        "old->local": {
+          "common": 199229440,
+          "gained": 0,
+          "lost": 0,
+          "conflicts": 0
+        }
+      }
+    },
+    "v6-scale-128": {
+      "inputSHA256": "428df30ea522ec23366d89ebe4dfff247d89d674fb64d7c3ab21e65380bca2bf",
+      "family": "ipv6",
+      "query": {
+        "src": "2001:db8:1::/119",
+        "dst": "2001:db8:2::/119",
+        "proto": "udp",
+        "sport": [
+          0,
+          511
+        ],
+        "dport": [
+          0,
+          511
+        ]
+      },
+      "rules": [
+        128,
+        128
+      ],
+      "referenceSegments": [
+        257,
+        257,
+        257,
+        257
+      ],
+      "referenceProduct": 4362470401,
+      "variants": {
+        "global": {
+          "verdict": "UNKNOWN",
+          "firstDifference": null,
+          "steps": 50000,
+          "assigned": 256,
+          "blocks": {
+            "both": 193,
+            "stepBudget": 63,
+            "regionLimit": 4
+          },
+          "packets": {
+            "both": 289,
+            "stepBudget": 94,
+            "regionLimit": 68719476353
+          },
+          "unknownPackets": 68719476447,
+          "totalPackets": 68719476736,
+          "outputBytes": 5827359,
+          "outputSHA256": "f728b71776fe70c269661f7750bba57ef2668bdc8796abdd3114f1f71d944cec",
+          "exit": 3,
+          "complete": 193,
+          "decided": 289,
+          "samples": [
+            [
+              203655700,
+              37494784
+            ],
+            [
+              205776200,
+              37519360
+            ],
+            [
+              203230500,
+              37502976
+            ],
+            [
+              200098200,
+              37519360
+            ],
+            [
+              205006000,
+              37490688
+            ],
+            [
+              209021000,
+              37515264
+            ],
+            [
+              203689000,
+              37494784
+            ]
+          ],
+          "medianNs": 203689000,
+          "medianPeakBytes": 37502976
+        },
+        "old": {
+          "verdict": "UNKNOWN",
+          "firstDifference": null,
+          "steps": 50000,
+          "assigned": 256,
+          "blocks": {
+            "both": 217,
+            "stepBudget": 39,
+            "regionLimit": 2
+          },
+          "packets": {
+            "both": 11005853696,
+            "stepBudget": 1744830464,
+            "regionLimit": 55968792576
+          },
+          "unknownPackets": 57713623040,
+          "totalPackets": 68719476736,
+          "outputBytes": 5841353,
+          "outputSHA256": "808cfbbcc4f3f921b45c80130a9053b901d68f9429d4263b0668ec612d745950",
+          "exit": 3,
+          "complete": 217,
+          "decided": 11005853696,
+          "samples": [
+            [
+              204593000,
+              37629952
+            ],
+            [
+              202621500,
+              37625856
+            ],
+            [
+              206062400,
+              37662720
+            ],
+            [
+              205530400,
+              37621760
+            ],
+            [
+              207370600,
+              37593088
+            ],
+            [
+              209068600,
+              37634048
+            ],
+            [
+              203003700,
+              37601280
+            ]
+          ],
+          "medianNs": 205530400,
+          "medianPeakBytes": 37625856
+        },
+        "local": {
+          "verdict": "UNKNOWN",
+          "firstDifference": null,
+          "steps": 50000,
+          "assigned": 256,
+          "blocks": {
+            "both": 217,
+            "stepBudget": 39,
+            "regionLimit": 2
+          },
+          "packets": {
+            "both": 11005853696,
+            "stepBudget": 1744830464,
+            "regionLimit": 55968792576
+          },
+          "unknownPackets": 57713623040,
+          "totalPackets": 68719476736,
+          "outputBytes": 5841353,
+          "outputSHA256": "808cfbbcc4f3f921b45c80130a9053b901d68f9429d4263b0668ec612d745950",
+          "exit": 3,
+          "complete": 217,
+          "decided": 11005853696,
+          "samples": [
+            [
+              204598000,
+              37666816
+            ],
+            [
+              204539200,
+              37654528
+            ],
+            [
+              213921500,
+              37752832
+            ],
+            [
+              205982600,
+              37703680
+            ],
+            [
+              204158600,
+              37666816
+            ],
+            [
+              215928200,
+              37756928
+            ],
+            [
+              203858600,
+              37728256
+            ]
+          ],
+          "medianNs": 204598000,
+          "medianPeakBytes": 37703680
+        }
+      },
+      "comparisons": {
+        "global->old": {
+          "common": 289,
+          "gained": 11005853407,
+          "lost": 0,
+          "conflicts": 0
+        },
+        "global->local": {
+          "common": 289,
+          "gained": 11005853407,
+          "lost": 0,
+          "conflicts": 0
+        },
+        "old->local": {
+          "common": 11005853696,
+          "gained": 0,
+          "lost": 0,
+          "conflicts": 0
+        }
+      }
+    },
+    "v6-dup-1": {
+      "inputSHA256": "a5bdde3421d84f15f3f6bf2e3707dd9578a9f01582c9d8417aedaa7bf8b5d478",
+      "family": "ipv6",
+      "query": {
+        "src": "2001:db8:1::/119",
+        "dst": "2001:db8:2::/119",
+        "proto": "udp",
+        "sport": [
+          0,
+          511
+        ],
+        "dport": [
+          0,
+          511
+        ]
+      },
+      "rules": [
+        129,
+        128
+      ],
+      "referenceSegments": [
+        257,
+        257,
+        257,
+        257
+      ],
+      "referenceProduct": 4362470401,
+      "variants": {
+        "old": {
+          "verdict": "UNKNOWN",
+          "firstDifference": null,
+          "steps": 50000,
+          "assigned": 256,
+          "blocks": {
+            "both": 217,
+            "stepBudget": 39,
+            "regionLimit": 2
+          },
+          "packets": {
+            "both": 11005853696,
+            "stepBudget": 1744830464,
+            "regionLimit": 55968792576
+          },
+          "unknownPackets": 57713623040,
+          "totalPackets": 68719476736,
+          "outputBytes": 5863010,
+          "outputSHA256": "ec5c62024b39bb208181deeb94bb3fee89bc36ac523d2747bf142ab9810ed3ee",
+          "exit": 3,
+          "complete": 217,
+          "decided": 11005853696,
+          "samples": [
+            [
+              204482600,
+              37793792
+            ],
+            [
+              202053700,
+              37830656
+            ],
+            [
+              211842200,
+              37875712
+            ],
+            [
+              204618700,
+              37662720
+            ],
+            [
+              207633100,
+              37777408
+            ],
+            [
+              206051000,
+              37695488
+            ],
+            [
+              208366200,
+              37670912
+            ]
+          ],
+          "medianNs": 206051000,
+          "medianPeakBytes": 37777408
+        },
+        "local": {
+          "verdict": "UNKNOWN",
+          "firstDifference": null,
+          "steps": 50000,
+          "assigned": 256,
+          "blocks": {
+            "both": 217,
+            "stepBudget": 39,
+            "regionLimit": 2
+          },
+          "packets": {
+            "both": 11005853696,
+            "stepBudget": 1744830464,
+            "regionLimit": 55968792576
+          },
+          "unknownPackets": 57713623040,
+          "totalPackets": 68719476736,
+          "outputBytes": 5863010,
+          "outputSHA256": "ec5c62024b39bb208181deeb94bb3fee89bc36ac523d2747bf142ab9810ed3ee",
+          "exit": 3,
+          "complete": 217,
+          "decided": 11005853696,
+          "samples": [
+            [
+              202565100,
+              37744640
+            ],
+            [
+              207355700,
+              37769216
+            ],
+            [
+              223030800,
+              37859328
+            ],
+            [
+              210623300,
+              37855232
+            ],
+            [
+              203713300,
+              37789696
+            ],
+            [
+              208704400,
+              37748736
+            ],
+            [
+              210745500,
+              37871616
+            ]
+          ],
+          "medianNs": 208704400,
+          "medianPeakBytes": 37789696
+        },
+        "global": {
+          "verdict": "UNKNOWN",
+          "firstDifference": null,
+          "steps": 50000,
+          "assigned": 256,
+          "blocks": {
+            "both": 193,
+            "stepBudget": 63,
+            "regionLimit": 4
+          },
+          "packets": {
+            "both": 289,
+            "stepBudget": 94,
+            "regionLimit": 68719476353
+          },
+          "unknownPackets": 68719476447,
+          "totalPackets": 68719476736,
+          "outputBytes": 5849358,
+          "outputSHA256": "8a5adbd54985c1d3dd39b4b9d07703a468e8ff004aba9054087eadda00b21362",
+          "exit": 3,
+          "complete": 193,
+          "decided": 289,
+          "samples": [
+            [
+              205852700,
+              37675008
+            ],
+            [
+              209411400,
+              37687296
+            ],
+            [
+              204411200,
+              37650432
+            ],
+            [
+              209456000,
+              37826560
+            ],
+            [
+              216906800,
+              37797888
+            ],
+            [
+              206953800,
+              37609472
+            ],
+            [
+              201767400,
+              37621760
+            ]
+          ],
+          "medianNs": 206953800,
+          "medianPeakBytes": 37675008
+        }
+      },
+      "comparisons": {
+        "global->old": {
+          "common": 289,
+          "gained": 11005853407,
+          "lost": 0,
+          "conflicts": 0
+        },
+        "global->local": {
+          "common": 289,
+          "gained": 11005853407,
+          "lost": 0,
+          "conflicts": 0
+        },
+        "old->local": {
+          "common": 11005853696,
+          "gained": 0,
+          "lost": 0,
+          "conflicts": 0
+        }
+      }
+    },
+    "v6-dup-128": {
+      "inputSHA256": "e51a4950705fe73491113a11dafd1628092d32281f6a9d25ce57d13e1f23e1c3",
+      "family": "ipv6",
+      "query": {
+        "src": "2001:db8:1::/119",
+        "dst": "2001:db8:2::/119",
+        "proto": "udp",
+        "sport": [
+          0,
+          511
+        ],
+        "dport": [
+          0,
+          511
+        ]
+      },
+      "rules": [
+        256,
+        128
+      ],
+      "referenceSegments": [
+        257,
+        257,
+        257,
+        257
+      ],
+      "referenceProduct": 4362470401,
+      "variants": {
+        "local": {
+          "verdict": "UNKNOWN",
+          "firstDifference": null,
+          "steps": 50000,
+          "assigned": 256,
+          "blocks": {
+            "both": 146,
+            "stepBudget": 110,
+            "regionLimit": 2
+          },
+          "packets": {
+            "both": 7396392960,
+            "stepBudget": 5354291200,
+            "regionLimit": 55968792576
+          },
+          "unknownPackets": 61323083776,
+          "totalPackets": 68719476736,
+          "outputBytes": 5806573,
+          "outputSHA256": "1ce2e4770a0a2fa780518736d76420302bd4772f1c38086b376d7db539a9a8b6",
+          "exit": 3,
+          "complete": 146,
+          "decided": 7396392960,
+          "samples": [
+            [
+              205814800,
+              37761024
+            ],
+            [
+              209093100,
+              37785600
+            ],
+            [
+              208769600,
+              37769216
+            ],
+            [
+              203618000,
+              37904384
+            ],
+            [
+              221540200,
+              37769216
+            ],
+            [
+              224357200,
+              37748736
+            ],
+            [
+              205193200,
+              37834752
+            ]
+          ],
+          "medianNs": 208769600,
+          "medianPeakBytes": 37769216
+        },
+        "global": {
+          "verdict": "UNKNOWN",
+          "firstDifference": null,
+          "steps": 50000,
+          "assigned": 256,
+          "blocks": {
+            "both": 129,
+            "stepBudget": 127,
+            "regionLimit": 4
+          },
+          "packets": {
+            "both": 193,
+            "stepBudget": 190,
+            "regionLimit": 68719476353
+          },
+          "unknownPackets": 68719476543,
+          "totalPackets": 68719476736,
+          "outputBytes": 5800158,
+          "outputSHA256": "2e307c2b4d60949a28d4492620797b4f4179edb829301030eab0280b3cc8c82d",
+          "exit": 3,
+          "complete": 129,
+          "decided": 193,
+          "samples": [
+            [
+              216694700,
+              37826560
+            ],
+            [
+              218113000,
+              37679104
+            ],
+            [
+              214657600,
+              37699584
+            ],
+            [
+              219434500,
+              37761024
+            ],
+            [
+              206837400,
+              37732352
+            ],
+            [
+              209714300,
+              37666816
+            ],
+            [
+              211590300,
+              37756928
+            ]
+          ],
+          "medianNs": 214657600,
+          "medianPeakBytes": 37732352
+        },
+        "old": {
+          "verdict": "UNKNOWN",
+          "firstDifference": null,
+          "steps": 50000,
+          "assigned": 256,
+          "blocks": {
+            "both": 146,
+            "stepBudget": 110,
+            "regionLimit": 2
+          },
+          "packets": {
+            "both": 7396392960,
+            "stepBudget": 5354291200,
+            "regionLimit": 55968792576
+          },
+          "unknownPackets": 61323083776,
+          "totalPackets": 68719476736,
+          "outputBytes": 5806573,
+          "outputSHA256": "1ce2e4770a0a2fa780518736d76420302bd4772f1c38086b376d7db539a9a8b6",
+          "exit": 3,
+          "complete": 146,
+          "decided": 7396392960,
+          "samples": [
+            [
+              206829400,
+              37732352
+            ],
+            [
+              210302100,
+              37736448
+            ],
+            [
+              205942800,
+              37842944
+            ],
+            [
+              206810900,
+              37789696
+            ],
+            [
+              202145000,
+              37916672
+            ],
+            [
+              212171400,
+              37892096
+            ],
+            [
+              209245800,
+              37695488
+            ]
+          ],
+          "medianNs": 206829400,
+          "medianPeakBytes": 37789696
+        }
+      },
+      "comparisons": {
+        "global->old": {
+          "common": 193,
+          "gained": 7396392767,
+          "lost": 0,
+          "conflicts": 0
+        },
+        "global->local": {
+          "common": 193,
+          "gained": 7396392767,
+          "lost": 0,
+          "conflicts": 0
+        },
+        "old->local": {
+          "common": 7396392960,
+          "gained": 0,
+          "lost": 0,
+          "conflicts": 0
+        }
+      }
+    },
+    "alternating-257": {
+      "inputSHA256": "26a0f627058dfb0885c2e90ede3175d177f0484e9e43c87f3ae192f6b19a4da3",
+      "family": "ipv4",
+      "query": {
+        "src": "192.0.2.1",
+        "dst": "198.51.100.1",
+        "proto": "tcp",
+        "sport": 0,
+        "dport": [
+          0,
+          256
+        ]
+      },
+      "rules": [
+        9,
+        9
+      ],
+      "referenceSegments": [
+        1,
+        1,
+        1,
+        257
+      ],
+      "referenceProduct": 257,
+      "variants": {
+        "global": {
+          "verdict": "UNKNOWN",
+          "firstDifference": null,
+          "steps": 3784,
+          "assigned": 256,
+          "blocks": {
+            "both": 256,
+            "regionLimit": 1
+          },
+          "packets": {
+            "both": 256,
+            "regionLimit": 1
+          },
+          "unknownPackets": 1,
+          "totalPackets": 257,
+          "outputBytes": 637855,
+          "outputSHA256": "11270a81f7d634399c368d20baa75fe5de83f90984f5fac94b355a14da42e737",
+          "exit": 3,
+          "complete": 256,
+          "decided": 256,
+          "samples": [
+            [
+              40349500,
+              11489280
+            ],
+            [
+              37970500,
+              11489280
+            ],
+            [
+              39096300,
+              11464704
+            ],
+            [
+              36625200,
+              11476992
+            ],
+            [
+              37718200,
+              11452416
+            ],
+            [
+              40317100,
+              11489280
+            ],
+            [
+              36218200,
+              11530240
+            ]
+          ],
+          "medianNs": 37970500,
+          "medianPeakBytes": 11489280
+        },
+        "old": {
+          "verdict": "UNKNOWN",
+          "firstDifference": null,
+          "steps": 3784,
+          "assigned": 256,
+          "blocks": {
+            "both": 256,
+            "regionLimit": 1
+          },
+          "packets": {
+            "both": 256,
+            "regionLimit": 1
+          },
+          "unknownPackets": 1,
+          "totalPackets": 257,
+          "outputBytes": 637855,
+          "outputSHA256": "11270a81f7d634399c368d20baa75fe5de83f90984f5fac94b355a14da42e737",
+          "exit": 3,
+          "complete": 256,
+          "decided": 256,
+          "samples": [
+            [
+              40807100,
+              11440128
+            ],
+            [
+              38540600,
+              11427840
+            ],
+            [
+              39583200,
+              11444224
+            ],
+            [
+              43131900,
+              11452416
+            ],
+            [
+              35383500,
+              11427840
+            ],
+            [
+              38968600,
+              11448320
+            ],
+            [
+              38812000,
+              11448320
+            ]
+          ],
+          "medianNs": 38968600,
+          "medianPeakBytes": 11444224
+        },
+        "local": {
+          "verdict": "UNKNOWN",
+          "firstDifference": null,
+          "steps": 3784,
+          "assigned": 256,
+          "blocks": {
+            "both": 256,
+            "regionLimit": 1
+          },
+          "packets": {
+            "both": 256,
+            "regionLimit": 1
+          },
+          "unknownPackets": 1,
+          "totalPackets": 257,
+          "outputBytes": 637855,
+          "outputSHA256": "11270a81f7d634399c368d20baa75fe5de83f90984f5fac94b355a14da42e737",
+          "exit": 3,
+          "complete": 256,
+          "decided": 256,
+          "samples": [
+            [
+              40927300,
+              12517376
+            ],
+            [
+              38429200,
+              11489280
+            ],
+            [
+              35895900,
+              11378688
+            ],
+            [
+              38633200,
+              11481088
+            ],
+            [
+              38679400,
+              11497472
+            ],
+            [
+              37867500,
+              11489280
+            ],
+            [
+              38078700,
+              11472896
+            ]
+          ],
+          "medianNs": 38429200,
+          "medianPeakBytes": 11489280
+        }
+      },
+      "comparisons": {
+        "global->old": {
+          "common": 256,
+          "gained": 0,
+          "lost": 0,
+          "conflicts": 0
+        },
+        "global->local": {
+          "common": 256,
+          "gained": 0,
+          "lost": 0,
+          "conflicts": 0
+        },
+        "old->local": {
+          "common": 256,
+          "gained": 0,
+          "lost": 0,
+          "conflicts": 0
+        }
+      }
+    },
+    "scanf": {
+      "inputSHA256": "a1e3c50fb98f41a3e473365de88e83b11f825c98688ba85bbc09a4755b1875d7",
+      "family": "ipv4",
+      "query": {
+        "src": "192.0.2.1",
+        "dst": "198.51.100.0/23",
+        "proto": "tcp",
+        "sport": [
+          0,
+          511
+        ],
+        "dport": 0,
+        "maxRegions": 256,
+        "maxTotalSteps": 50000,
+        "maxSteps": 10000
+      },
+      "rules": [
+        256,
+        256
+      ],
+      "referenceSegments": [
+        1,
+        258,
+        128,
+        1
+      ],
+      "referenceProduct": 33024,
+      "variants": {
+        "old": {
+          "verdict": "UNKNOWN",
+          "firstDifference": null,
+          "steps": 49026,
+          "assigned": 256,
+          "blocks": {
+            "both": 256,
+            "regionLimit": 3
+          },
+          "packets": {
+            "both": 65175,
+            "regionLimit": 196969
+          },
+          "unknownPackets": 196969,
+          "totalPackets": 262144,
+          "outputBytes": 5764424,
+          "outputSHA256": "266629f3140703de380d86cc97ada396ed381401e27e5f1d6871d6fe02e4d353",
+          "exit": 3,
+          "complete": 256,
+          "decided": 65175,
+          "samples": [
+            [
+              204932700,
+              36712448
+            ],
+            [
+              212810000,
+              36765696
+            ],
+            [
+              200327000,
+              36761600
+            ],
+            [
+              202178900,
+              36724736
+            ],
+            [
+              211858200,
+              36765696
+            ],
+            [
+              202283900,
+              36810752
+            ],
+            [
+              205168900,
+              36872192
+            ]
+          ],
+          "medianNs": 204932700,
+          "medianPeakBytes": 36765696
+        },
+        "local": {
+          "verdict": "UNKNOWN",
+          "firstDifference": null,
+          "steps": 50000,
+          "assigned": 256,
+          "blocks": {
+            "both": 205,
+            "stepBudget": 51,
+            "regionLimit": 2
+          },
+          "packets": {
+            "both": 143535,
+            "stepBudget": 8721,
+            "regionLimit": 109888
+          },
+          "unknownPackets": 118609,
+          "totalPackets": 262144,
+          "outputBytes": 5837889,
+          "outputSHA256": "472354d879cba4275a37b2eefd6f94f411cf6cb909983f1ea6315c1694e33046",
+          "exit": 3,
+          "complete": 205,
+          "decided": 143535,
+          "samples": [
+            [
+              208684200,
+              37842944
+            ],
+            [
+              204470500,
+              37806080
+            ],
+            [
+              205837600,
+              37830656
+            ],
+            [
+              207554800,
+              37830656
+            ],
+            [
+              208374900,
+              37822464
+            ],
+            [
+              207994500,
+              37855232
+            ],
+            [
+              207873300,
+              37744640
+            ]
+          ],
+          "medianNs": 207873300,
+          "medianPeakBytes": 37830656
+        },
+        "global": {
+          "verdict": "UNKNOWN",
+          "firstDifference": null,
+          "steps": 768,
+          "assigned": 256,
+          "blocks": {
+            "both": 256,
+            "regionLimit": 3
+          },
+          "packets": {
+            "both": 1024,
+            "regionLimit": 261120
+          },
+          "unknownPackets": 261120,
+          "totalPackets": 262144,
+          "outputBytes": 302880,
+          "outputSHA256": "cfc17a808926bfd50d332a799e5adfee241e5fa6c30934cfd010656a1140f1ff",
+          "exit": 3,
+          "complete": 256,
+          "decided": 1024,
+          "samples": [
+            [
+              30342200,
+              10448896
+            ],
+            [
+              32026500,
+              10162176
+            ],
+            [
+              30393200,
+              9854976
+            ],
+            [
+              29039200,
+              9945088
+            ],
+            [
+              34251600,
+              10199040
+            ],
+            [
+              31086300,
+              10039296
+            ],
+            [
+              32462200,
+              10379264
+            ]
+          ],
+          "medianNs": 31086300,
+          "medianPeakBytes": 10162176
+        }
+      },
+      "comparisons": {
+        "global->old": {
+          "common": 1024,
+          "gained": 64151,
+          "lost": 0,
+          "conflicts": 0
+        },
+        "global->local": {
+          "common": 1024,
+          "gained": 142511,
+          "lost": 0,
+          "conflicts": 0
+        },
+        "old->local": {
+          "common": 65175,
+          "gained": 78360,
+          "lost": 0,
+          "conflicts": 0
+        }
+      }
+    },
+    "scanf-tight": {
+      "inputSHA256": "c161678ca0827f2a1fd55fc018a962c575619a5100cf58139080de3c35f15b77",
+      "family": "ipv4",
+      "query": {
+        "src": "192.0.2.1",
+        "dst": "198.51.100.0/23",
+        "proto": "tcp",
+        "sport": [
+          0,
+          511
+        ],
+        "dport": 0,
+        "maxRegions": 256,
+        "maxTotalSteps": 768,
+        "maxSteps": 10000
+      },
+      "rules": [
+        256,
+        256
+      ],
+      "referenceSegments": [
+        1,
+        258,
+        128,
+        1
+      ],
+      "referenceProduct": 33024,
+      "variants": {
+        "local": {
+          "verdict": "UNKNOWN",
+          "firstDifference": null,
+          "steps": 768,
+          "assigned": 256,
+          "blocks": {
+            "both": 27,
+            "stepBudget": 229,
+            "regionLimit": 2
+          },
+          "packets": {
+            "both": 13824,
+            "stepBudget": 138432,
+            "regionLimit": 109888
+          },
+          "unknownPackets": 248320,
+          "totalPackets": 262144,
+          "outputBytes": 160633,
+          "outputSHA256": "814d8e8b7a39551e0ec5cfb2a98aa4650ed3a938dfc6a78f358ecb84e1da78c9",
+          "exit": 3,
+          "complete": 27,
+          "decided": 13824,
+          "samples": [
+            [
+              27506900,
+              9535488
+            ],
+            [
+              24967000,
+              9285632
+            ],
+            [
+              28967600,
+              9498624
+            ],
+            [
+              24258100,
+              9302016
+            ],
+            [
+              26260200,
+              9285632
+            ],
+            [
+              26214400,
+              9482240
+            ],
+            [
+              26015800,
+              9265152
+            ]
+          ],
+          "medianNs": 26214400,
+          "medianPeakBytes": 9302016
+        },
+        "global": {
+          "verdict": "UNKNOWN",
+          "firstDifference": null,
+          "steps": 768,
+          "assigned": 256,
+          "blocks": {
+            "both": 256,
+            "regionLimit": 3
+          },
+          "packets": {
+            "both": 1024,
+            "regionLimit": 261120
+          },
+          "unknownPackets": 261120,
+          "totalPackets": 262144,
+          "outputBytes": 302878,
+          "outputSHA256": "b8fb9803dcceac65c7415a0d6314a6c4203ee08129e8330aa8fa61a5ff38705a",
+          "exit": 3,
+          "complete": 256,
+          "decided": 1024,
+          "samples": [
+            [
+              33442400,
+              9981952
+            ],
+            [
+              29856200,
+              9986048
+            ],
+            [
+              32109100,
+              10514432
+            ],
+            [
+              29720500,
+              9875456
+            ],
+            [
+              29136000,
+              10444800
+            ],
+            [
+              30896400,
+              10416128
+            ],
+            [
+              31011200,
+              9949184
+            ]
+          ],
+          "medianNs": 30896400,
+          "medianPeakBytes": 9986048
+        },
+        "old": {
+          "verdict": "UNKNOWN",
+          "firstDifference": null,
+          "steps": 768,
+          "assigned": 256,
+          "blocks": {
+            "both": 27,
+            "stepBudget": 229,
+            "regionLimit": 3
+          },
+          "packets": {
+            "both": 13824,
+            "stepBudget": 51351,
+            "regionLimit": 196969
+          },
+          "unknownPackets": 248320,
+          "totalPackets": 262144,
+          "outputBytes": 161265,
+          "outputSHA256": "84dc9d94bf9709c983ec83faff6ca1fe2f8f5ddf029805dfe94cc0e13274b412",
+          "exit": 3,
+          "complete": 27,
+          "decided": 13824,
+          "samples": [
+            [
+              26256400,
+              9228288
+            ],
+            [
+              24176200,
+              9228288
+            ],
+            [
+              26380000,
+              9256960
+            ],
+            [
+              26733400,
+              9191424
+            ],
+            [
+              27924700,
+              9461760
+            ],
+            [
+              27054000,
+              9420800
+            ],
+            [
+              26769800,
+              9396224
+            ]
+          ],
+          "medianNs": 26733400,
+          "medianPeakBytes": 9256960
+        }
+      },
+      "comparisons": {
+        "global->old": {
+          "common": 1024,
+          "gained": 12800,
+          "lost": 0,
+          "conflicts": 0
+        },
+        "global->local": {
+          "common": 1024,
+          "gained": 12800,
+          "lost": 0,
+          "conflicts": 0
+        },
+        "old->local": {
+          "common": 13824,
+          "gained": 0,
+          "lost": 0,
+          "conflicts": 0
+        }
+      }
+    },
+    "scanf-reversed": {
+      "inputSHA256": "649de0a21ab09e7977be5b96f6588b4dc01f49857e3b51152fae3aa146149bd7",
+      "family": "ipv4",
+      "query": {
+        "src": "192.0.2.1",
+        "dst": "198.51.100.0/23",
+        "proto": "tcp",
+        "sport": [
+          0,
+          511
+        ],
+        "dport": 0,
+        "maxRegions": 256,
+        "maxTotalSteps": 50000,
+        "maxSteps": 10000
+      },
+      "rules": [
+        256,
+        256
+      ],
+      "referenceSegments": [
+        1,
+        258,
+        128,
+        1
+      ],
+      "referenceProduct": 33024,
+      "variants": {
+        "global": {
+          "verdict": "UNKNOWN",
+          "firstDifference": null,
+          "steps": 50000,
+          "assigned": 256,
+          "blocks": {
+            "both": 97,
+            "stepBudget": 159,
+            "regionLimit": 3
+          },
+          "packets": {
+            "both": 246,
+            "stepBudget": 778,
+            "regionLimit": 261120
+          },
+          "unknownPackets": 261898,
+          "totalPackets": 262144,
+          "outputBytes": 5761096,
+          "outputSHA256": "2288a2f975f477da2c28413af4bde39b2a8a3119b7f56fe6d7bd87fd90f764ce",
+          "exit": 3,
+          "complete": 97,
+          "decided": 246,
+          "samples": [
+            [
+              207174800,
+              37244928
+            ],
+            [
+              203989200,
+              37048320
+            ],
+            [
+              220615500,
+              36937728
+            ],
+            [
+              213389800,
+              36990976
+            ],
+            [
+              206153600,
+              36995072
+            ],
+            [
+              207125800,
+              36958208
+            ],
+            [
+              207578500,
+              37044224
+            ]
+          ],
+          "medianNs": 207174800,
+          "medianPeakBytes": 36995072
+        },
+        "old": {
+          "verdict": "UNKNOWN",
+          "firstDifference": null,
+          "steps": 50000,
+          "assigned": 256,
+          "blocks": {
+            "both": 130,
+            "stepBudget": 126,
+            "regionLimit": 3
+          },
+          "packets": {
+            "both": 64665,
+            "stepBudget": 510,
+            "regionLimit": 196969
+          },
+          "unknownPackets": 197479,
+          "totalPackets": 262144,
+          "outputBytes": 5790949,
+          "outputSHA256": "ab1707efad3a270e0062f516d7c72c0ead8d10609fdefa3ffb41c2e8b299a7db",
+          "exit": 3,
+          "complete": 130,
+          "decided": 64665,
+          "samples": [
+            [
+              201787300,
+              37380096
+            ],
+            [
+              203159100,
+              37330944
+            ],
+            [
+              224708800,
+              37224448
+            ],
+            [
+              201412200,
+              37384192
+            ],
+            [
+              212581500,
+              37339136
+            ],
+            [
+              210773400,
+              37294080
+            ],
+            [
+              213533500,
+              37195776
+            ]
+          ],
+          "medianNs": 210773400,
+          "medianPeakBytes": 37330944
+        },
+        "local": {
+          "verdict": "UNKNOWN",
+          "firstDifference": null,
+          "steps": 50000,
+          "assigned": 256,
+          "blocks": {
+            "both": 130,
+            "stepBudget": 126,
+            "regionLimit": 2
+          },
+          "packets": {
+            "both": 66560,
+            "stepBudget": 85696,
+            "regionLimit": 109888
+          },
+          "unknownPackets": 195584,
+          "totalPackets": 262144,
+          "outputBytes": 5788936,
+          "outputSHA256": "cd93d14ac891968efe15f05038d9e92b88cf790eaab96d9040195a0d9f4e2fec",
+          "exit": 3,
+          "complete": 130,
+          "decided": 66560,
+          "samples": [
+            [
+              207060800,
+              37244928
+            ],
+            [
+              205113700,
+              37289984
+            ],
+            [
+              245832600,
+              37224448
+            ],
+            [
+              207052700,
+              37261312
+            ],
+            [
+              219644800,
+              37158912
+            ],
+            [
+              208840400,
+              37289984
+            ],
+            [
+              206242700,
+              37191680
+            ]
+          ],
+          "medianNs": 207060800,
+          "medianPeakBytes": 37244928
+        }
+      },
+      "comparisons": {
+        "global->old": {
+          "common": 246,
+          "gained": 64419,
+          "lost": 0,
+          "conflicts": 0
+        },
+        "global->local": {
+          "common": 246,
+          "gained": 66314,
+          "lost": 0,
+          "conflicts": 0
+        },
+        "old->local": {
+          "common": 64665,
+          "gained": 1895,
+          "lost": 0,
+          "conflicts": 0
+        }
+      }
+    },
+    "skew-source": {
+      "inputSHA256": "7537b69eeaa9f6bd8c18ca360897607643aa605b6e7659fd9556d320bbae37eb",
+      "family": "ipv4",
+      "query": {
+        "src": "198.51.100.0/23",
+        "dst": "192.0.2.1",
+        "proto": "tcp",
+        "sport": [
+          0,
+          511
+        ],
+        "dport": 0,
+        "maxRegions": 256,
+        "maxTotalSteps": 50000,
+        "maxSteps": 10000
+      },
+      "rules": [
+        256,
+        256
+      ],
+      "referenceSegments": [
+        258,
+        1,
+        128,
+        1
+      ],
+      "referenceProduct": 33024,
+      "variants": {
+        "old": {
+          "verdict": "UNKNOWN",
+          "firstDifference": null,
+          "steps": 49282,
+          "assigned": 256,
+          "blocks": {
+            "both": 256,
+            "regionLimit": 3
+          },
+          "packets": {
+            "both": 65686,
+            "regionLimit": 196458
+          },
+          "unknownPackets": 196458,
+          "totalPackets": 262144,
+          "outputBytes": 5793602,
+          "outputSHA256": "6de8afadd4aa978e1734767fb77132c0c0c14f0a4c807accd2e10e09c1801372",
+          "exit": 3,
+          "complete": 256,
+          "decided": 65686,
+          "samples": [
+            [
+              199063300,
+              36945920
+            ],
+            [
+              229743100,
+              36933632
+            ],
+            [
+              209583100,
+              36945920
+            ],
+            [
+              202938300,
+              36954112
+            ],
+            [
+              206251400,
+              36917248
+            ],
+            [
+              205849400,
+              37064704
+            ],
+            [
+              208848200,
+              36950016
+            ]
+          ],
+          "medianNs": 206251400,
+          "medianPeakBytes": 36945920
+        },
+        "local": {
+          "verdict": "UNKNOWN",
+          "firstDifference": null,
+          "steps": 50000,
+          "assigned": 256,
+          "blocks": {
+            "both": 205,
+            "stepBudget": 51,
+            "regionLimit": 2
+          },
+          "packets": {
+            "both": 143535,
+            "stepBudget": 8721,
+            "regionLimit": 109888
+          },
+          "unknownPackets": 118609,
+          "totalPackets": 262144,
+          "outputBytes": 5837889,
+          "outputSHA256": "454c5e215f2f0a1e467425074f995c1f78e681fef45752b1e6ead91b563d8af3",
+          "exit": 3,
+          "complete": 205,
+          "decided": 143535,
+          "samples": [
+            [
+              205116600,
+              37875712
+            ],
+            [
+              218014300,
+              37793792
+            ],
+            [
+              208197900,
+              37793792
+            ],
+            [
+              216686800,
+              37818368
+            ],
+            [
+              205013600,
+              37842944
+            ],
+            [
+              211019100,
+              37953536
+            ],
+            [
+              207168400,
+              37859328
+            ]
+          ],
+          "medianNs": 208197900,
+          "medianPeakBytes": 37842944
+        },
+        "global": {
+          "verdict": "UNKNOWN",
+          "firstDifference": null,
+          "steps": 768,
+          "assigned": 256,
+          "blocks": {
+            "both": 256,
+            "regionLimit": 3
+          },
+          "packets": {
+            "both": 1024,
+            "regionLimit": 261120
+          },
+          "unknownPackets": 261120,
+          "totalPackets": 262144,
+          "outputBytes": 302880,
+          "outputSHA256": "765044d4c7250b54d542e01afea185fcae103b8f12f5be3ca209c7282105f6b6",
+          "exit": 3,
+          "complete": 256,
+          "decided": 1024,
+          "samples": [
+            [
+              31648500,
+              9986048
+            ],
+            [
+              31401000,
+              9891840
+            ],
+            [
+              32431100,
+              10256384
+            ],
+            [
+              31161600,
+              10498048
+            ],
+            [
+              32237400,
+              10510336
+            ],
+            [
+              32486500,
+              10264576
+            ],
+            [
+              28685400,
+              10194944
+            ]
+          ],
+          "medianNs": 31648500,
+          "medianPeakBytes": 10256384
+        }
+      },
+      "comparisons": {
+        "global->old": {
+          "common": 1024,
+          "gained": 64662,
+          "lost": 0,
+          "conflicts": 0
+        },
+        "global->local": {
+          "common": 1024,
+          "gained": 142511,
+          "lost": 0,
+          "conflicts": 0
+        },
+        "old->local": {
+          "common": 65686,
+          "gained": 77849,
+          "lost": 0,
+          "conflicts": 0
+        }
+      }
+    },
+    "skew-port": {
+      "inputSHA256": "6b8f29a267f3efb002de6cf5f60cbb75fc00360268027efb8ae296fca72baa80",
+      "family": "ipv4",
+      "query": {
+        "src": "192.0.2.1",
+        "dst": "198.51.100.1",
+        "proto": "tcp",
+        "sport": [
+          0,
+          511
+        ],
+        "dport": [
+          0,
+          511
+        ]
+      },
+      "rules": [
+        256,
+        256
+      ],
+      "referenceSegments": [
+        1,
+        1,
+        258,
+        128
+      ],
+      "referenceProduct": 33024,
+      "variants": {
+        "local": {
+          "verdict": "UNKNOWN",
+          "firstDifference": null,
+          "steps": 50000,
+          "assigned": 256,
+          "blocks": {
+            "both": 205,
+            "stepBudget": 51,
+            "regionLimit": 2
+          },
+          "packets": {
+            "both": 143535,
+            "stepBudget": 8721,
+            "regionLimit": 109888
+          },
+          "unknownPackets": 118609,
+          "totalPackets": 262144,
+          "outputBytes": 5838410,
+          "outputSHA256": "f6a914cd82f333b19cd7cc8972e72809a8f1b619e2069f434f2af0ab6fa66d11",
+          "exit": 3,
+          "complete": 205,
+          "decided": 143535,
+          "samples": [
+            [
+              207362700,
+              37863424
+            ],
+            [
+              213215400,
+              37670912
+            ],
+            [
+              218062600,
+              37724160
+            ],
+            [
+              213931600,
+              37748736
+            ],
+            [
+              206639300,
+              37703680
+            ],
+            [
+              212723200,
+              37695488
+            ],
+            [
+              207838700,
+              37699584
+            ]
+          ],
+          "medianNs": 212723200,
+          "medianPeakBytes": 37703680
+        },
+        "global": {
+          "verdict": "UNKNOWN",
+          "firstDifference": null,
+          "steps": 768,
+          "assigned": 256,
+          "blocks": {
+            "both": 256,
+            "regionLimit": 2
+          },
+          "packets": {
+            "both": 1024,
+            "regionLimit": 261120
+          },
+          "unknownPackets": 261120,
+          "totalPackets": 262144,
+          "outputBytes": 302655,
+          "outputSHA256": "56eb7d44870cb60b570ef6fb4fec507387185c90238ccb469d707dbe2f8a4826",
+          "exit": 3,
+          "complete": 256,
+          "decided": 1024,
+          "samples": [
+            [
+              29584700,
+              10903552
+            ],
+            [
+              30756600,
+              10399744
+            ],
+            [
+              30690400,
+              10268672
+            ],
+            [
+              30475900,
+              10309632
+            ],
+            [
+              29598100,
+              9953280
+            ],
+            [
+              28783000,
+              10448896
+            ],
+            [
+              29818200,
+              10444800
+            ]
+          ],
+          "medianNs": 29818200,
+          "medianPeakBytes": 10399744
+        },
+        "old": {
+          "verdict": "UNKNOWN",
+          "firstDifference": null,
+          "steps": 49026,
+          "assigned": 256,
+          "blocks": {
+            "both": 256,
+            "regionLimit": 2
+          },
+          "packets": {
+            "both": 65175,
+            "regionLimit": 196969
+          },
+          "unknownPackets": 196969,
+          "totalPackets": 262144,
+          "outputBytes": 5764195,
+          "outputSHA256": "87f866758bdcdb52cc2b80374f6be2a0964b118e835ac537f174d229ea72d1ec",
+          "exit": 3,
+          "complete": 256,
+          "decided": 65175,
+          "samples": [
+            [
+              207602100,
+              36700160
+            ],
+            [
+              208939200,
+              36679680
+            ],
+            [
+              209267700,
+              36716544
+            ],
+            [
+              206173500,
+              36683776
+            ],
+            [
+              214546600,
+              36761600
+            ],
+            [
+              206383400,
+              36704256
+            ],
+            [
+              213581500,
+              36773888
+            ]
+          ],
+          "medianNs": 208939200,
+          "medianPeakBytes": 36704256
+        }
+      },
+      "comparisons": {
+        "global->old": {
+          "common": 1024,
+          "gained": 64151,
+          "lost": 0,
+          "conflicts": 0
+        },
+        "global->local": {
+          "common": 1024,
+          "gained": 142511,
+          "lost": 0,
+          "conflicts": 0
+        },
+        "old->local": {
+          "common": 65175,
+          "gained": 78360,
+          "lost": 0,
+          "conflicts": 0
+        }
+      }
+    },
+    "port-holes": {
+      "inputSHA256": "3560f5b71c20d47b3fa82501008f37e09117266ec9a200a31619d4a8ca9bee01",
+      "family": "ipv4",
+      "query": {
+        "src": "192.0.2.1",
+        "dst": "198.51.100.1",
+        "proto": "tcp",
+        "sport": [
+          0,
+          3
+        ],
+        "dport": [
+          0,
+          65535
+        ]
+      },
+      "rules": [
+        2185,
+        2185
+      ],
+      "referenceSegments": [
+        1,
+        1,
+        3,
+        2186
+      ],
+      "referenceProduct": 6558,
+      "variants": {
+        "global": {
+          "verdict": "UNKNOWN",
+          "firstDifference": null,
+          "steps": 50000,
+          "assigned": 256,
+          "blocks": {
+            "both": 11,
+            "stepBudget": 245,
+            "regionLimit": 2
+          },
+          "packets": {
+            "both": 11,
+            "stepBudget": 245,
+            "regionLimit": 261888
+          },
+          "unknownPackets": 262133,
+          "totalPackets": 262144,
+          "outputBytes": 5571380,
+          "outputSHA256": "6b520785cda9cba55a1505cb9971e1042ae30714981d0697ce0092d18c0828a7",
+          "exit": 3,
+          "complete": 11,
+          "decided": 11,
+          "samples": [
+            [
+              326272100,
+              39137280
+            ],
+            [
+              330358300,
+              39899136
+            ],
+            [
+              342962800,
+              39145472
+            ],
+            [
+              338585300,
+              39780352
+            ],
+            [
+              327897800,
+              39284736
+            ],
+            [
+              320664800,
+              39469056
+            ],
+            [
+              312829500,
+              39387136
+            ]
+          ],
+          "medianNs": 327897800,
+          "medianPeakBytes": 39387136
+        },
+        "old": {
+          "verdict": "UNKNOWN",
+          "firstDifference": null,
+          "steps": 50000,
+          "assigned": 256,
+          "blocks": {
+            "both": 214,
+            "stepBudget": 42,
+            "regionLimit": 2
+          },
+          "packets": {
+            "both": 65749,
+            "stepBudget": 42,
+            "regionLimit": 196353
+          },
+          "unknownPackets": 196395,
+          "totalPackets": 262144,
+          "outputBytes": 5853563,
+          "outputSHA256": "5379a214f8246f9d1f183584ab2572274b5500610fb7fe30b95f668b2504e278",
+          "exit": 3,
+          "complete": 214,
+          "decided": 65749,
+          "samples": [
+            [
+              311759600,
+              40775680
+            ],
+            [
+              313620600,
+              40742912
+            ],
+            [
+              314803600,
+              41193472
+            ],
+            [
+              313326500,
+              41209856
+            ],
+            [
+              309958800,
+              41095168
+            ],
+            [
+              311232400,
+              40775680
+            ],
+            [
+              301193500,
+              40812544
+            ]
+          ],
+          "medianNs": 311759600,
+          "medianPeakBytes": 40812544
+        },
+        "local": {
+          "verdict": "UNKNOWN",
+          "firstDifference": null,
+          "steps": 50000,
+          "assigned": 256,
+          "blocks": {
+            "both": 214,
+            "stepBudget": 42,
+            "regionLimit": 2
+          },
+          "packets": {
+            "both": 65749,
+            "stepBudget": 42,
+            "regionLimit": 196353
+          },
+          "unknownPackets": 196395,
+          "totalPackets": 262144,
+          "outputBytes": 5853563,
+          "outputSHA256": "5379a214f8246f9d1f183584ab2572274b5500610fb7fe30b95f668b2504e278",
+          "exit": 3,
+          "complete": 214,
+          "decided": 65749,
+          "samples": [
+            [
+              299098700,
+              41263104
+            ],
+            [
+              305846000,
+              41115648
+            ],
+            [
+              308432600,
+              41291776
+            ],
+            [
+              314055900,
+              40759296
+            ],
+            [
+              304008900,
+              41222144
+            ],
+            [
+              306676700,
+              41005056
+            ],
+            [
+              301453600,
+              40976384
+            ]
+          ],
+          "medianNs": 305846000,
+          "medianPeakBytes": 41115648
+        }
+      },
+      "comparisons": {
+        "global->old": {
+          "common": 11,
+          "gained": 65738,
+          "lost": 0,
+          "conflicts": 0
+        },
+        "global->local": {
+          "common": 11,
+          "gained": 65738,
+          "lost": 0,
+          "conflicts": 0
+        },
+        "old->local": {
+          "common": 65749,
+          "gained": 0,
+          "lost": 0,
+          "conflicts": 0
+        }
+      }
+    },
+    "overlap": {
+      "inputSHA256": "371553bf9c614acfb1454ac763baecad84d3fc32d8a08abdaa5dc243002d149b",
+      "family": "ipv4",
+      "query": {
+        "src": "192.0.2.1",
+        "dst": "198.51.100.1",
+        "proto": "tcp",
+        "sport": [
+          0,
+          255
+        ],
+        "dport": [
+          0,
+          255
+        ]
+      },
+      "rules": [
+        128,
+        128
+      ],
+      "referenceSegments": [
+        1,
+        1,
+        128,
+        256
+      ],
+      "referenceProduct": 32768,
+      "variants": {
+        "old": {
+          "verdict": "UNKNOWN",
+          "firstDifference": null,
+          "steps": 17024,
+          "assigned": 256,
+          "blocks": {
+            "both": 256,
+            "regionLimit": 2
+          },
+          "packets": {
+            "both": 33024,
+            "regionLimit": 32512
+          },
+          "unknownPackets": 32512,
+          "totalPackets": 65536,
+          "outputBytes": 2140059,
+          "outputSHA256": "cc3cb7d121a1ae29b53a86fd23e63b1b20a3d4d621d3a70f3b0a9031e190bbce",
+          "exit": 3,
+          "complete": 256,
+          "decided": 33024,
+          "samples": [
+            [
+              87917800,
+              19193856
+            ],
+            [
+              91027200,
+              19038208
+            ],
+            [
+              94057500,
+              19038208
+            ],
+            [
+              88350200,
+              19070976
+            ],
+            [
+              87057200,
+              19148800
+            ],
+            [
+              90537300,
+              19075072
+            ],
+            [
+              93649500,
+              19066880
+            ]
+          ],
+          "medianNs": 90537300,
+          "medianPeakBytes": 19070976
+        },
+        "local": {
+          "verdict": "UNKNOWN",
+          "firstDifference": null,
+          "steps": 17024,
+          "assigned": 256,
+          "blocks": {
+            "both": 256,
+            "regionLimit": 2
+          },
+          "packets": {
+            "both": 33024,
+            "regionLimit": 32512
+          },
+          "unknownPackets": 32512,
+          "totalPackets": 65536,
+          "outputBytes": 2140059,
+          "outputSHA256": "cc3cb7d121a1ae29b53a86fd23e63b1b20a3d4d621d3a70f3b0a9031e190bbce",
+          "exit": 3,
+          "complete": 256,
+          "decided": 33024,
+          "samples": [
+            [
+              88463300,
+              19107840
+            ],
+            [
+              90076200,
+              18993152
+            ],
+            [
+              89361700,
+              19197952
+            ],
+            [
+              87307500,
+              19132416
+            ],
+            [
+              89395700,
+              19128320
+            ],
+            [
+              91203100,
+              19017728
+            ],
+            [
+              90221900,
+              19091456
+            ]
+          ],
+          "medianNs": 89395700,
+          "medianPeakBytes": 19107840
+        },
+        "global": {
+          "verdict": "UNKNOWN",
+          "firstDifference": null,
+          "steps": 17024,
+          "assigned": 256,
+          "blocks": {
+            "both": 256,
+            "regionLimit": 2
+          },
+          "packets": {
+            "both": 33024,
+            "regionLimit": 32512
+          },
+          "unknownPackets": 32512,
+          "totalPackets": 65536,
+          "outputBytes": 2140059,
+          "outputSHA256": "cc3cb7d121a1ae29b53a86fd23e63b1b20a3d4d621d3a70f3b0a9031e190bbce",
+          "exit": 3,
+          "complete": 256,
+          "decided": 33024,
+          "samples": [
+            [
+              89959000,
+              19136512
+            ],
+            [
+              89501800,
+              19197952
+            ],
+            [
+              91841800,
+              19087360
+            ],
+            [
+              87064700,
+              19132416
+            ],
+            [
+              91096000,
+              19091456
+            ],
+            [
+              89739000,
+              19095552
+            ],
+            [
+              91676100,
+              19132416
+            ]
+          ],
+          "medianNs": 89959000,
+          "medianPeakBytes": 19132416
+        }
+      },
+      "comparisons": {
+        "global->old": {
+          "common": 33024,
+          "gained": 0,
+          "lost": 0,
+          "conflicts": 0
+        },
+        "global->local": {
+          "common": 33024,
+          "gained": 0,
+          "lost": 0,
+          "conflicts": 0
+        },
+        "old->local": {
+          "common": 33024,
+          "gained": 0,
+          "lost": 0,
+          "conflicts": 0
+        }
+      }
+    },
+    "single-axis": {
+      "inputSHA256": "1ac8781ace4f34d395f14902c30b2ba44801b42776f2f0cc59c8cf5e00bfeecd",
+      "family": "ipv4",
+      "query": {
+        "src": "192.0.2.1",
+        "dst": "198.51.100.1",
+        "proto": "tcp",
+        "sport": 0,
+        "dport": [
+          0,
+          191
+        ]
+      },
+      "rules": [
+        192,
+        192
+      ],
+      "referenceSegments": [
+        1,
+        1,
+        1,
+        192
+      ],
+      "referenceProduct": 192,
+      "variants": {
+        "local": {
+          "verdict": "EQUIVALENT",
+          "firstDifference": null,
+          "steps": 37056,
+          "assigned": 192,
+          "blocks": {
+            "both": 192
+          },
+          "packets": {
+            "both": 192
+          },
+          "unknownPackets": 0,
+          "totalPackets": 192,
+          "outputBytes": 4318712,
+          "outputSHA256": "08d55725aa5824cc0eca27866b57ca4bb994d03e74b8769066be2da0d07ebe2e",
+          "exit": 0,
+          "complete": 192,
+          "decided": 192,
+          "samples": [
+            [
+              161118000,
+              30056448
+            ],
+            [
+              165624500,
+              30044160
+            ],
+            [
+              171542600,
+              30007296
+            ],
+            [
+              168780600,
+              30056448
+            ],
+            [
+              164692700,
+              30056448
+            ],
+            [
+              164413900,
+              30027776
+            ],
+            [
+              159144400,
+              30040064
+            ]
+          ],
+          "medianNs": 164692700,
+          "medianPeakBytes": 30044160
+        },
+        "global": {
+          "verdict": "EQUIVALENT",
+          "firstDifference": null,
+          "steps": 37056,
+          "assigned": 192,
+          "blocks": {
+            "both": 192
+          },
+          "packets": {
+            "both": 192
+          },
+          "unknownPackets": 0,
+          "totalPackets": 192,
+          "outputBytes": 4318712,
+          "outputSHA256": "08d55725aa5824cc0eca27866b57ca4bb994d03e74b8769066be2da0d07ebe2e",
+          "exit": 0,
+          "complete": 192,
+          "decided": 192,
+          "samples": [
+            [
+              160861600,
+              30097408
+            ],
+            [
+              159018300,
+              30072832
+            ],
+            [
+              162201700,
+              30052352
+            ],
+            [
+              158720800,
+              30023680
+            ],
+            [
+              179810000,
+              30138368
+            ],
+            [
+              161235700,
+              30027776
+            ],
+            [
+              159907100,
+              30154752
+            ]
+          ],
+          "medianNs": 160861600,
+          "medianPeakBytes": 30072832
+        },
+        "old": {
+          "verdict": "EQUIVALENT",
+          "firstDifference": null,
+          "steps": 37056,
+          "assigned": 192,
+          "blocks": {
+            "both": 192
+          },
+          "packets": {
+            "both": 192
+          },
+          "unknownPackets": 0,
+          "totalPackets": 192,
+          "outputBytes": 4318712,
+          "outputSHA256": "08d55725aa5824cc0eca27866b57ca4bb994d03e74b8769066be2da0d07ebe2e",
+          "exit": 0,
+          "complete": 192,
+          "decided": 192,
+          "samples": [
+            [
+              161190900,
+              29970432
+            ],
+            [
+              163926500,
+              29847552
+            ],
+            [
+              170807100,
+              29995008
+            ],
+            [
+              160006100,
+              29855744
+            ],
+            [
+              158846600,
+              29978624
+            ],
+            [
+              157185000,
+              30031872
+            ],
+            [
+              158843100,
+              29880320
+            ]
+          ],
+          "medianNs": 160006100,
+          "medianPeakBytes": 29970432
+        }
+      },
+      "comparisons": {
+        "global->old": {
+          "common": 192,
+          "gained": 0,
+          "lost": 0,
+          "conflicts": 0
+        },
+        "global->local": {
+          "common": 192,
+          "gained": 0,
+          "lost": 0,
+          "conflicts": 0
+        },
+        "old->local": {
+          "common": 192,
+          "gained": 0,
+          "lost": 0,
+          "conflicts": 0
+        }
+      }
+    }
+  }
+}

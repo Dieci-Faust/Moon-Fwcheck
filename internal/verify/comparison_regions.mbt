@@ -27,6 +27,7 @@ fn comparison_cuts(
   domain : @lib.MatchSpace,
   in_iface : String?,
   cuts : Array[@lib.MatchSpace],
+  on_cut? : (@lib.Rule) -> Unit,
 ) -> Unit {
   if input.multi is Some(index) {
     let root : CutDomain = {
@@ -43,6 +44,7 @@ fn comparison_cuts(
       in_iface,
       None,
       cuts,
+      on_cut?,
     )
     return
   }
@@ -157,6 +159,19 @@ fn PreparedComparison::trace_cell(
 pub fn PreparedComparison::trace_regions(
   self : PreparedComparison,
 ) -> Array[ComparisonCell] raise VerifyError {
+  self.trace_partition(partition)
+}
+
+///|
+// Keep admission, trace order and charges identical for both partitioners.
+fn PreparedComparison::trace_partition(
+  self : PreparedComparison,
+  partition : (Region, Array[@lib.MatchSpace], Int32) -> (
+    Array[Region],
+    Array[Region],
+  ),
+  on_cut? : (@lib.Rule) -> Unit,
+) -> Array[ComparisonCell] raise VerifyError {
   self.validate()
   let r = self.region
   guard @lib.MatchSpace::new(r.src, r.dst, self.proto, r.sport, r.dport)
@@ -165,8 +180,8 @@ pub fn PreparedComparison::trace_regions(
   }
   let cuts = []
   if self.max_regions > 0 {
-    comparison_cuts(self.left, domain, self.in_iface, cuts)
-    comparison_cuts(self.right, domain, self.in_iface, cuts)
+    comparison_cuts(self.left, domain, self.in_iface, cuts, on_cut?)
+    comparison_cuts(self.right, domain, self.in_iface, cuts, on_cut?)
   }
   // Allocation precedes fuel accounting, including when total fuel is zero.
   let (cells, rest) = partition(r, cuts, self.max_regions)

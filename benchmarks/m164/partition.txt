@@ -1,0 +1,154 @@
+M16.4.1 partition microbenchmarks
+2026-12-29T04:38:57.957923+00:00
+Windows-11-10.0.22631-SP0
+moon 0.1.20261218 (6ec65ea 2026-12-18)
+SHA-256 of internal/verify/m164_partition_wbtest.mbt: 6977d15e44eb753e95fcaa1c610975c061409d1668b40d1c5d8d6cb06ac96dff
+The benchmark starts with an admitted IPv4 pair. It constructs the match space, collects cut candidates on both sides and materializes the assigned cells and optional suffix rectangles.
+One command at a time, alternating backend order. Seven rounds per target. Output contains the per-round mean, standard deviation and range printed by moon bench.
+Overall quartiles use the displayed per-round means converted to microseconds. Quartiles use inclusive linear interpolation between neighboring order statistics.
+
+Round 1
+moon bench internal/verify/m164_partition_wbtest.mbt --release --target wasm
+[Dieci-Faust/moon_fwcheck] bench internal/verify/m164_partition_wbtest.mbt:121 ("M16.4.1 partition 1 axis") ok
+name               time (mean ± σ)         range (min … max)
+1 axis, 5 assigned    2.18 µs ±  57.29 ns     2.12 µs …   2.26 µs  in 10 ×  43959 runs
+[Dieci-Faust/moon_fwcheck] bench internal/verify/m164_partition_wbtest.mbt:129 ("M16.4.1 partition 4 axes") ok
+name                           time (mean ± σ)         range (min … max)
+4 axes, 256 assigned + 4 tails   18.67 µs ± 690.36 ns    17.85 µs …  19.35 µs  in 10 ×   4908 runs
+Total tests: 2, passed: 2, failed: 0.
+
+Round 1
+moon bench internal/verify/m164_partition_wbtest.mbt --release --target native
+[Dieci-Faust/moon_fwcheck] bench internal/verify/m164_partition_wbtest.mbt:121 ("M16.4.1 partition 1 axis") ok
+name               time (mean ± σ)         range (min … max)
+1 axis, 5 assigned    2.38 µs ±  53.82 ns     2.34 µs …   2.49 µs  in 10 ×  42706 runs
+[Dieci-Faust/moon_fwcheck] bench internal/verify/m164_partition_wbtest.mbt:129 ("M16.4.1 partition 4 axes") ok
+name                           time (mean ± σ)         range (min … max)
+4 axes, 256 assigned + 4 tails   22.84 µs ± 506.84 ns    22.33 µs …  23.68 µs  in 10 ×   4427 runs
+Total tests: 2, passed: 2, failed: 0.
+
+Round 2
+moon bench internal/verify/m164_partition_wbtest.mbt --release --target native
+[Dieci-Faust/moon_fwcheck] bench internal/verify/m164_partition_wbtest.mbt:121 ("M16.4.1 partition 1 axis") ok
+name               time (mean ± σ)         range (min … max)
+1 axis, 5 assigned    2.40 µs ±  41.02 ns     2.36 µs …   2.45 µs  in 10 ×  42430 runs
+[Dieci-Faust/moon_fwcheck] bench internal/verify/m164_partition_wbtest.mbt:129 ("M16.4.1 partition 4 axes") ok
+name                           time (mean ± σ)         range (min … max)
+4 axes, 256 assigned + 4 tails   22.52 µs ± 149.43 ns    22.32 µs …  22.73 µs  in 10 ×   4463 runs
+Total tests: 2, passed: 2, failed: 0.
+
+Round 2
+moon bench internal/verify/m164_partition_wbtest.mbt --release --target wasm
+[Dieci-Faust/moon_fwcheck] bench internal/verify/m164_partition_wbtest.mbt:121 ("M16.4.1 partition 1 axis") ok
+name               time (mean ± σ)         range (min … max)
+1 axis, 5 assigned    2.17 µs ±  21.62 ns     2.13 µs …   2.19 µs  in 10 ×  45620 runs
+[Dieci-Faust/moon_fwcheck] bench internal/verify/m164_partition_wbtest.mbt:129 ("M16.4.1 partition 4 axes") ok
+name                           time (mean ± σ)         range (min … max)
+4 axes, 256 assigned + 4 tails   17.87 µs ± 654.77 ns    17.04 µs …  18.63 µs  in 10 ×   5339 runs
+Total tests: 2, passed: 2, failed: 0.
+
+Round 3
+moon bench internal/verify/m164_partition_wbtest.mbt --release --target wasm
+[Dieci-Faust/moon_fwcheck] bench internal/verify/m164_partition_wbtest.mbt:121 ("M16.4.1 partition 1 axis") ok
+name               time (mean ± σ)         range (min … max)
+1 axis, 5 assigned    2.17 µs ±  18.95 ns     2.16 µs …   2.20 µs  in 10 ×  44705 runs
+[Dieci-Faust/moon_fwcheck] bench internal/verify/m164_partition_wbtest.mbt:129 ("M16.4.1 partition 4 axes") ok
+name                           time (mean ± σ)         range (min … max)
+4 axes, 256 assigned + 4 tails   17.78 µs ± 600.38 ns    17.17 µs …  18.43 µs  in 10 ×   5268 runs
+Total tests: 2, passed: 2, failed: 0.
+
+Round 3
+moon bench internal/verify/m164_partition_wbtest.mbt --release --target native
+[Dieci-Faust/moon_fwcheck] bench internal/verify/m164_partition_wbtest.mbt:121 ("M16.4.1 partition 1 axis") ok
+name               time (mean ± σ)         range (min … max)
+1 axis, 5 assigned    2.40 µs ±  17.32 ns     2.37 µs …   2.43 µs  in 10 ×  40715 runs
+[Dieci-Faust/moon_fwcheck] bench internal/verify/m164_partition_wbtest.mbt:129 ("M16.4.1 partition 4 axes") ok
+name                           time (mean ± σ)         range (min … max)
+4 axes, 256 assigned + 4 tails   22.55 µs ± 136.32 ns    22.39 µs …  22.76 µs  in 10 ×   4446 runs
+Total tests: 2, passed: 2, failed: 0.
+
+Round 4
+moon bench internal/verify/m164_partition_wbtest.mbt --release --target native
+[Dieci-Faust/moon_fwcheck] bench internal/verify/m164_partition_wbtest.mbt:121 ("M16.4.1 partition 1 axis") ok
+name               time (mean ± σ)         range (min … max)
+1 axis, 5 assigned    2.37 µs ±  11.19 ns     2.36 µs …   2.39 µs  in 10 ×  41816 runs
+[Dieci-Faust/moon_fwcheck] bench internal/verify/m164_partition_wbtest.mbt:129 ("M16.4.1 partition 4 axes") ok
+name                           time (mean ± σ)         range (min … max)
+4 axes, 256 assigned + 4 tails   22.83 µs ± 380.70 ns    22.50 µs …  23.67 µs  in 10 ×   4418 runs
+Total tests: 2, passed: 2, failed: 0.
+
+Round 4
+moon bench internal/verify/m164_partition_wbtest.mbt --release --target wasm
+[Dieci-Faust/moon_fwcheck] bench internal/verify/m164_partition_wbtest.mbt:121 ("M16.4.1 partition 1 axis") ok
+name               time (mean ± σ)         range (min … max)
+1 axis, 5 assigned    2.28 µs ±  33.94 ns     2.24 µs …   2.34 µs  in 10 ×  43854 runs
+[Dieci-Faust/moon_fwcheck] bench internal/verify/m164_partition_wbtest.mbt:129 ("M16.4.1 partition 4 axes") ok
+name                           time (mean ± σ)         range (min … max)
+4 axes, 256 assigned + 4 tails   17.24 µs ± 677.63 ns    16.69 µs …  18.33 µs  in 10 ×   5425 runs
+Total tests: 2, passed: 2, failed: 0.
+
+Round 5
+moon bench internal/verify/m164_partition_wbtest.mbt --release --target wasm
+[Dieci-Faust/moon_fwcheck] bench internal/verify/m164_partition_wbtest.mbt:121 ("M16.4.1 partition 1 axis") ok
+name               time (mean ± σ)         range (min … max)
+1 axis, 5 assigned    2.19 µs ±  32.38 ns     2.15 µs …   2.26 µs  in 10 ×  45148 runs
+[Dieci-Faust/moon_fwcheck] bench internal/verify/m164_partition_wbtest.mbt:129 ("M16.4.1 partition 4 axes") ok
+name                           time (mean ± σ)         range (min … max)
+4 axes, 256 assigned + 4 tails   17.88 µs ± 490.54 ns    17.18 µs …  18.66 µs  in 10 ×   5377 runs
+Total tests: 2, passed: 2, failed: 0.
+
+Round 5
+moon bench internal/verify/m164_partition_wbtest.mbt --release --target native
+[Dieci-Faust/moon_fwcheck] bench internal/verify/m164_partition_wbtest.mbt:121 ("M16.4.1 partition 1 axis") ok
+name               time (mean ± σ)         range (min … max)
+1 axis, 5 assigned    2.43 µs ± 110.45 ns     2.36 µs …   2.65 µs  in 10 ×  41286 runs
+[Dieci-Faust/moon_fwcheck] bench internal/verify/m164_partition_wbtest.mbt:129 ("M16.4.1 partition 4 axes") ok
+name                           time (mean ± σ)         range (min … max)
+4 axes, 256 assigned + 4 tails   22.47 µs ±  42.51 ns    22.43 µs …  22.54 µs  in 10 ×   4463 runs
+Total tests: 2, passed: 2, failed: 0.
+
+Round 6
+moon bench internal/verify/m164_partition_wbtest.mbt --release --target native
+[Dieci-Faust/moon_fwcheck] bench internal/verify/m164_partition_wbtest.mbt:121 ("M16.4.1 partition 1 axis") ok
+name               time (mean ± σ)         range (min … max)
+1 axis, 5 assigned    2.37 µs ±  15.37 ns     2.36 µs …   2.40 µs  in 10 ×  41739 runs
+[Dieci-Faust/moon_fwcheck] bench internal/verify/m164_partition_wbtest.mbt:129 ("M16.4.1 partition 4 axes") ok
+name                           time (mean ± σ)         range (min … max)
+4 axes, 256 assigned + 4 tails   22.65 µs ±  80.55 ns    22.52 µs …  22.78 µs  in 10 ×   4403 runs
+Total tests: 2, passed: 2, failed: 0.
+
+Round 6
+moon bench internal/verify/m164_partition_wbtest.mbt --release --target wasm
+[Dieci-Faust/moon_fwcheck] bench internal/verify/m164_partition_wbtest.mbt:121 ("M16.4.1 partition 1 axis") ok
+name               time (mean ± σ)         range (min … max)
+1 axis, 5 assigned    2.29 µs ± 211.59 ns     2.15 µs …   2.63 µs  in 10 ×  46150 runs
+[Dieci-Faust/moon_fwcheck] bench internal/verify/m164_partition_wbtest.mbt:129 ("M16.4.1 partition 4 axes") ok
+name                           time (mean ± σ)         range (min … max)
+4 axes, 256 assigned + 4 tails   17.46 µs ± 256.89 ns    17.15 µs …  18.05 µs  in 10 ×   5468 runs
+Total tests: 2, passed: 2, failed: 0.
+
+Round 7
+moon bench internal/verify/m164_partition_wbtest.mbt --release --target wasm
+[Dieci-Faust/moon_fwcheck] bench internal/verify/m164_partition_wbtest.mbt:121 ("M16.4.1 partition 1 axis") ok
+name               time (mean ± σ)         range (min … max)
+1 axis, 5 assigned    2.19 µs ±  24.29 ns     2.16 µs …   2.23 µs  in 10 ×  40841 runs
+[Dieci-Faust/moon_fwcheck] bench internal/verify/m164_partition_wbtest.mbt:129 ("M16.4.1 partition 4 axes") ok
+name                           time (mean ± σ)         range (min … max)
+4 axes, 256 assigned + 4 tails   17.15 µs ± 644.31 ns    16.76 µs …  18.44 µs  in 10 ×   5447 runs
+Total tests: 2, passed: 2, failed: 0.
+
+Round 7
+moon bench internal/verify/m164_partition_wbtest.mbt --release --target native
+[Dieci-Faust/moon_fwcheck] bench internal/verify/m164_partition_wbtest.mbt:121 ("M16.4.1 partition 1 axis") ok
+name               time (mean ± σ)         range (min … max)
+1 axis, 5 assigned    2.38 µs ±  22.47 ns     2.35 µs …   2.42 µs  in 10 ×  41803 runs
+[Dieci-Faust/moon_fwcheck] bench internal/verify/m164_partition_wbtest.mbt:129 ("M16.4.1 partition 4 axes") ok
+name                           time (mean ± σ)         range (min … max)
+4 axes, 256 assigned + 4 tails   23.68 µs ± 804.43 ns    22.70 µs …  24.92 µs  in 10 ×   4167 runs
+Total tests: 2, passed: 2, failed: 0.
+
+Summary (microseconds, across seven displayed means)
+wasm 1 axis: median 2.1900, Q1 2.1750, Q3 2.2350, raw [2.18, 2.17, 2.17, 2.28, 2.19, 2.29, 2.19]
+wasm 4 axes: median 17.7800, Q1 17.3500, Q3 17.8750, raw [18.67, 17.87, 17.78, 17.24, 17.88, 17.46, 17.15]
+native 1 axis: median 2.3800, Q1 2.3750, Q3 2.4000, raw [2.38, 2.4, 2.4, 2.37, 2.43, 2.37, 2.38]
+native 4 axes: median 22.6500, Q1 22.5350, Q3 22.8350, raw [22.84, 22.52, 22.55, 22.83, 22.47, 22.65, 23.68]

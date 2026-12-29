@@ -7,6 +7,7 @@ fn PreparedInput::walk_chains(
   packet : @lib.Packet,
   limit : Int32,
   trace? : @lib.TraceResult,
+  region? : Region,
 ) -> InputDecision raise VerifyError {
   guard self.multi is Some(index) &&
     index.get(self.origin.chain) is Some([entry]) else {
@@ -50,14 +51,27 @@ fn PreparedInput::walk_chains(
     }
     let event : @lib.TraceEvent = match rule {
       None => EndOfChain
-      Some(r) =>
-        if interface_matches(r.in_iface, r.negate_in_iface, packet.in_iface) ==
-          Some(true) &&
-          matches(r) {
+      Some(r) => {
+        let active = comparison_interface(r, packet.in_iface)
+        let hit = active && matches(r)
+        if active && region is Some(domain) {
+          check_uniform_match(
+            domain,
+            packet.proto,
+            r.match_space,
+            hit,
+            negate_src=r.negate_src_ip,
+            negate_dst=r.negate_dst_ip,
+            negate_sport=r.negate_src_port,
+            negate_dport=r.negate_dst_port,
+          )
+        }
+        if hit {
           Matched(r.action)
         } else {
           Skipped(r.action)
         }
+      }
     }
     if trace is Some(t) {
       check_comparison_step(t, spent, chain.name, span, event)

@@ -131,16 +131,8 @@ fn ComparisonWriter::report(
   self : ComparisonWriter,
   report : ComparisonReport,
 ) -> Unit raise VerifyError {
-  guard report.original_traces.length() == report.cells.length() else {
-    raise Invalid("inconsistent comparison snapshot count")
-  }
-  guard report.proto is (Tcp | Udp) else {
-    raise Invalid("invalid comparison protocol")
-  }
+  report.check_snapshot()
   let ipv6 = report.region.src.is_v6()
-  guard report.region.dst.is_v6() == ipv6 else {
-    raise Invalid("mixed address families in comparison report")
-  }
   let (verdict, index) = match report.verdict {
     Different(i) => ("DIFFERENT", @json.to_json(i))
     Equivalent => ("EQUIVALENT", Json::null())
@@ -148,31 +140,11 @@ fn ComparisonWriter::report(
   }
   let mut used = 0
   let mut diagnostics = ReadOnlyArray::from_array([])
-  for i, cell in report.cells {
-    guard cell.region.matches_family(ipv6) else {
-      raise Invalid("inconsistent comparison cell family")
-    }
+  for cell in report.cells {
     match cell.evidence {
       Unsupported(items) => diagnostics = items
       RegionLimit => ()
-      Both(left, right) => {
-        guard left.packet == right.packet &&
-          left.packet ==
-          cell.region.comparison_packet(report.proto, report.in_iface) else {
-          raise Invalid("inconsistent comparison representative packet")
-        }
-        guard left.steps.length() == cell.left_steps &&
-          right.steps.length() == cell.right_steps else {
-          raise Invalid("inconsistent comparison trace length")
-        }
-        guard report.original_traces[i] is Some((l, r)) &&
-          l.matches(left) &&
-          r.matches(right) else {
-          raise Invalid("comparison trace changed after evaluation")
-        }
-        used += 1
-      }
-      StepBudget(_, _) | StepLimit(_, _) => used += 1
+      Both(_, _) | StepBudget(_, _) | StepLimit(_, _) => used += 1
     }
   }
   let model : Map[String, Json] = {
@@ -182,8 +154,8 @@ fn ComparisonWriter::report(
       "ipv4"
     },
     "proto": Json::string(report.proto.to_string()),
-    "table": "filter",
-    "chain": "INPUT",
+    "table": Json::string(ComparisonTable),
+    "chain": Json::string(ComparisonEntry),
   }
   if report.in_iface is Some(name) {
     model["inIface"] = Json::string(name)
@@ -230,7 +202,12 @@ pub fn render_comparison(
   out.append("{")
   match result {
     Ok(report) => out.report(report)
-    Err(errors) => out.diagnostics(errors)
+    Err(errors) => {
+      guard !errors.is_empty() && !errors.any(PolicyDiagnostic::unsupported) else {
+        raise Invalid("expected policy input errors")
+      }
+      out.diagnostics(errors)
+    }
   }
   out.append("}")
   out.builder.to_string()

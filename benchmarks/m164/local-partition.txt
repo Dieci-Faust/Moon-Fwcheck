@@ -1,0 +1,134 @@
+M16.4.2 global and local partition microbenchmarks
+2026-12-29T05:14:48.449118+00:00
+Windows-11-10.0.22631-SP0
+moon 0.1.20261218 (6ec65ea 2026-12-18)
+SHA-256 (LF) internal/verify/m164_local_grid_wbtest.mbt 11e0a8c086c1ec0eb03684ac84454ff52321ca045b7a9ea4655c5ad0749c5a72
+SHA-256 (LF) internal/verify/m164_local_wbtest.mbt 070d553a1cb743050ae320177b8ea8466d629e6724eb3d84acf901a832e43efa
+SHA-256 (LF) internal/verify/partition.mbt 598bef1e07c76f78e89f5d407ee754168c783aaeb5bcbfcf2c1d80b77df42c6c
+Both grids use an admitted IPv4 pair, collect cuts and build the assigned prefix with remaining rectangles. No traces or rendering. Seven rounds, alternate backend order.
+
+Round 1
+moon bench internal/verify/m164_local_grid_wbtest.mbt --release --target wasm
+[Dieci-Faust/moon_fwcheck] bench internal/verify/m164_local_grid_wbtest.mbt:162 ("M16.4.2 partition control and local grid") ok
+name     time (mean ± σ)         range (min … max)
+global 1    2.34 µs ±  51.90 ns     2.29 µs …   2.43 µs  in 10 ×  42780 runs
+local 1     3.19 µs ±  87.12 ns     3.10 µs …   3.37 µs  in 10 ×  32032 runs
+global 4   21.28 µs ± 299.52 ns    20.92 µs …  21.75 µs  in 10 ×   4702 runs
+local 4    13.30 µs ±  80.34 ns    13.20 µs …  13.45 µs  in 10 ×   7510 runs
+Total tests: 1, passed: 1, failed: 0.
+moon bench internal/verify/m164_local_grid_wbtest.mbt --release --target native
+[Dieci-Faust/moon_fwcheck] bench internal/verify/m164_local_grid_wbtest.mbt:162 ("M16.4.2 partition control and local grid") ok
+name     time (mean ± σ)         range (min … max)
+global 1    2.64 µs ±  13.46 ns     2.61 µs …   2.66 µs  in 10 ×  37879 runs
+local 1     3.04 µs ±  44.12 ns     2.98 µs …   3.09 µs  in 10 ×  32934 runs
+global 4   22.72 µs ± 115.54 ns    22.60 µs …  22.90 µs  in 10 ×   4346 runs
+local 4    13.68 µs ± 123.06 ns    13.51 µs …  13.81 µs  in 10 ×   7226 runs
+Total tests: 1, passed: 1, failed: 0.
+
+Round 2
+moon bench internal/verify/m164_local_grid_wbtest.mbt --release --target native
+[Dieci-Faust/moon_fwcheck] bench internal/verify/m164_local_grid_wbtest.mbt:162 ("M16.4.2 partition control and local grid") ok
+name     time (mean ± σ)         range (min … max)
+global 1    2.69 µs ±  24.87 ns     2.65 µs …   2.72 µs  in 10 ×  37272 runs
+local 1     3.12 µs ±  59.97 ns     3.07 µs …   3.26 µs  in 10 ×  32274 runs
+global 4   24.94 µs ±   1.37 µs    24.03 µs …  27.68 µs  in 10 ×   4044 runs
+local 4    14.65 µs ± 379.90 ns    14.33 µs …  15.49 µs  in 10 ×   6270 runs
+Total tests: 1, passed: 1, failed: 0.
+moon bench internal/verify/m164_local_grid_wbtest.mbt --release --target wasm
+[Dieci-Faust/moon_fwcheck] bench internal/verify/m164_local_grid_wbtest.mbt:162 ("M16.4.2 partition control and local grid") ok
+name     time (mean ± σ)         range (min … max)
+global 1    2.30 µs ±  24.12 ns     2.27 µs …   2.34 µs  in 10 ×  42680 runs
+local 1     3.20 µs ±  33.87 ns     3.15 µs …   3.26 µs  in 10 ×  31729 runs
+global 4   26.22 µs ±   5.05 µs    21.20 µs …  36.88 µs  in 10 ×   3547 runs
+local 4    13.23 µs ±  99.46 ns    13.14 µs …  13.42 µs  in 10 ×   7400 runs
+Total tests: 1, passed: 1, failed: 0.
+
+Round 3
+moon bench internal/verify/m164_local_grid_wbtest.mbt --release --target wasm
+[Dieci-Faust/moon_fwcheck] bench internal/verify/m164_local_grid_wbtest.mbt:162 ("M16.4.2 partition control and local grid") ok
+name     time (mean ± σ)         range (min … max)
+global 1    2.38 µs ±  42.79 ns     2.33 µs …   2.44 µs  in 10 ×  42571 runs
+local 1     3.20 µs ±  28.43 ns     3.17 µs …   3.25 µs  in 10 ×  30604 runs
+global 4   21.85 µs ±  72.85 ns    21.70 µs …  21.98 µs  in 10 ×   4601 runs
+local 4    13.59 µs ± 206.30 ns    13.31 µs …  13.90 µs  in 10 ×   7113 runs
+Total tests: 1, passed: 1, failed: 0.
+moon bench internal/verify/m164_local_grid_wbtest.mbt --release --target native
+[Dieci-Faust/moon_fwcheck] bench internal/verify/m164_local_grid_wbtest.mbt:162 ("M16.4.2 partition control and local grid") ok
+name     time (mean ± σ)         range (min … max)
+global 1    2.54 µs ±  47.90 ns     2.50 µs …   2.62 µs  in 10 ×  37780 runs
+local 1     2.99 µs ±  16.89 ns     2.98 µs …   3.03 µs  in 10 ×  32575 runs
+global 4   23.71 µs ± 135.03 ns    23.50 µs …  23.90 µs  in 10 ×   4150 runs
+local 4    13.49 µs ± 124.05 ns    13.38 µs …  13.78 µs  in 10 ×   7313 runs
+Total tests: 1, passed: 1, failed: 0.
+
+Round 4
+moon bench internal/verify/m164_local_grid_wbtest.mbt --release --target native
+[Dieci-Faust/moon_fwcheck] bench internal/verify/m164_local_grid_wbtest.mbt:162 ("M16.4.2 partition control and local grid") ok
+name     time (mean ± σ)         range (min … max)
+global 1    2.53 µs ±  24.12 ns     2.50 µs …   2.57 µs  in 10 ×  39749 runs
+local 1     2.94 µs ±  35.10 ns     2.91 µs …   2.99 µs  in 10 ×  34356 runs
+global 4   22.85 µs ± 230.07 ns    22.67 µs …  23.40 µs  in 10 ×   4327 runs
+local 4    13.63 µs ± 180.16 ns    13.47 µs …  14.04 µs  in 10 ×   7089 runs
+Total tests: 1, passed: 1, failed: 0.
+moon bench internal/verify/m164_local_grid_wbtest.mbt --release --target wasm
+[Dieci-Faust/moon_fwcheck] bench internal/verify/m164_local_grid_wbtest.mbt:162 ("M16.4.2 partition control and local grid") ok
+name     time (mean ± σ)         range (min … max)
+global 1    2.27 µs ±  15.88 ns     2.25 µs …   2.29 µs  in 10 ×  43360 runs
+local 1     3.11 µs ±  10.73 ns     3.10 µs …   3.14 µs  in 10 ×  32435 runs
+global 4   21.03 µs ± 121.14 ns    20.87 µs …  21.31 µs  in 10 ×   4806 runs
+local 4    13.31 µs ±  97.21 ns    13.18 µs …  13.48 µs  in 10 ×   7390 runs
+Total tests: 1, passed: 1, failed: 0.
+
+Round 5
+moon bench internal/verify/m164_local_grid_wbtest.mbt --release --target wasm
+[Dieci-Faust/moon_fwcheck] bench internal/verify/m164_local_grid_wbtest.mbt:162 ("M16.4.2 partition control and local grid") ok
+name     time (mean ± σ)         range (min … max)
+global 1    2.30 µs ±  30.90 ns     2.28 µs …   2.38 µs  in 10 ×  43187 runs
+local 1     3.10 µs ±  19.24 ns     3.07 µs …   3.13 µs  in 10 ×  32108 runs
+global 4   20.88 µs ± 197.09 ns    20.71 µs …  21.31 µs  in 10 ×   4737 runs
+local 4    13.21 µs ±  72.12 ns    13.15 µs …  13.38 µs  in 10 ×   7594 runs
+Total tests: 1, passed: 1, failed: 0.
+moon bench internal/verify/m164_local_grid_wbtest.mbt --release --target native
+[Dieci-Faust/moon_fwcheck] bench internal/verify/m164_local_grid_wbtest.mbt:162 ("M16.4.2 partition control and local grid") ok
+name     time (mean ± σ)         range (min … max)
+global 1    2.64 µs ±  38.29 ns     2.59 µs …   2.71 µs  in 10 ×  37610 runs
+local 1     2.98 µs ±   4.97 ns     2.97 µs …   2.99 µs  in 10 ×  33381 runs
+global 4   22.51 µs ±  96.36 ns    22.42 µs …  22.71 µs  in 10 ×   4410 runs
+local 4    13.32 µs ±  43.72 ns    13.29 µs …  13.44 µs  in 10 ×   7521 runs
+Total tests: 1, passed: 1, failed: 0.
+
+Round 6
+moon bench internal/verify/m164_local_grid_wbtest.mbt --release --target native
+[Dieci-Faust/moon_fwcheck] bench internal/verify/m164_local_grid_wbtest.mbt:162 ("M16.4.2 partition control and local grid") ok
+name     time (mean ± σ)         range (min … max)
+global 1    2.52 µs ±   6.93 ns     2.51 µs …   2.53 µs  in 10 ×  39760 runs
+local 1     2.93 µs ±   4.68 ns     2.93 µs …   2.94 µs  in 10 ×  33747 runs
+global 4   23.56 µs ±  83.62 ns    23.43 µs …  23.69 µs  in 10 ×   4227 runs
+local 4    13.85 µs ± 115.69 ns    13.71 µs …  14.05 µs  in 10 ×   7258 runs
+Total tests: 1, passed: 1, failed: 0.
+moon bench internal/verify/m164_local_grid_wbtest.mbt --release --target wasm
+[Dieci-Faust/moon_fwcheck] bench internal/verify/m164_local_grid_wbtest.mbt:162 ("M16.4.2 partition control and local grid") ok
+name     time (mean ± σ)         range (min … max)
+global 1    2.27 µs ±  31.10 ns     2.25 µs …   2.36 µs  in 10 ×  44041 runs
+local 1     3.09 µs ±  13.35 ns     3.07 µs …   3.12 µs  in 10 ×  32572 runs
+global 4   20.69 µs ±  14.04 ns    20.68 µs …  20.73 µs  in 10 ×   4742 runs
+local 4    13.34 µs ± 129.38 ns    13.17 µs …  13.50 µs  in 10 ×   7586 runs
+Total tests: 1, passed: 1, failed: 0.
+
+Round 7
+moon bench internal/verify/m164_local_grid_wbtest.mbt --release --target wasm
+[Dieci-Faust/moon_fwcheck] bench internal/verify/m164_local_grid_wbtest.mbt:162 ("M16.4.2 partition control and local grid") ok
+name     time (mean ± σ)         range (min … max)
+global 1    2.31 µs ±  30.59 ns     2.28 µs …   2.39 µs  in 10 ×  43363 runs
+local 1     3.10 µs ±  18.33 ns     3.08 µs …   3.14 µs  in 10 ×  32228 runs
+global 4   20.96 µs ±  79.53 ns    20.85 µs …  21.06 µs  in 10 ×   4756 runs
+local 4    13.29 µs ±  62.17 ns    13.21 µs …  13.37 µs  in 10 ×   7473 runs
+Total tests: 1, passed: 1, failed: 0.
+moon bench internal/verify/m164_local_grid_wbtest.mbt --release --target native
+[Dieci-Faust/moon_fwcheck] bench internal/verify/m164_local_grid_wbtest.mbt:162 ("M16.4.2 partition control and local grid") ok
+name     time (mean ± σ)         range (min … max)
+global 1    2.52 µs ±  17.94 ns     2.51 µs …   2.57 µs  in 10 ×  39738 runs
+local 1     2.95 µs ±  10.74 ns     2.94 µs …   2.98 µs  in 10 ×  33737 runs
+global 4   23.53 µs ± 128.32 ns    23.31 µs …  23.66 µs  in 10 ×   4227 runs
+local 4    14.02 µs ± 153.80 ns    13.83 µs …  14.23 µs  in 10 ×   6718 runs
+Total tests: 1, passed: 1, failed: 0.

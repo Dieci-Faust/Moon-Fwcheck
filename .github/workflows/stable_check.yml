@@ -107,6 +107,21 @@ jobs:
       - name: Compare range verdicts and output failures on Native and Wasm
         run: python scripts/check_m12.py --target native --release
 
+      - name: Cross-check dual-stack range evidence and inject comparison faults
+        if: runner.os == 'Linux'
+        run: |
+          python3 scripts/check_m163.py --release
+          python3 scripts/check_m163_mutations.py
+
+      - name: Verify both range grids, dense cases and report limits
+        if: runner.os == 'Linux'
+        run: |
+          python3 -m unittest discover -s benchmarks/m164
+          python3 benchmarks/m164/run.py --target wasm --warmups 0 --rounds 1 --check
+          python3 benchmarks/m164/stage.py _build/m164-local
+          python3 _build/m164-local/benchmarks/m164/run.py --target wasm --warmups 0 --rounds 1 --check-local
+          python3 benchmarks/m164/selection.py --target wasm --check
+
       - name: Replay the M9 gate in a temporary Git repository
         if: runner.os == 'Linux'
         run: python3 scripts/check_m9.py

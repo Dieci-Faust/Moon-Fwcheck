@@ -11,19 +11,34 @@ test "compare-range uses one range file and at most one stream" {
     help.contains("TCP or UDP") &&
     help.contains("IPv6") &&
     help.contains("--family") &&
+    help.contains("--partition") &&
     help.contains("4 if different"),
   )
   assert_true(
     parse_args(["compare-range", "old", "new", "-", "--format", "json"])
-    is CompareRange("old", "new", "-", false),
+    is CompareRange("old", "new", "-", false, mode) &&
+    (
+      (mode is Global && DefaultRangePartition == "global") ||
+      (mode is Local && DefaultRangePartition == "local")
+    ),
   )
   assert_true(
     parse_args(["compare-range", "old", "new", "q", "--family", "ipv4"])
-    is CompareRange("old", "new", "q", false),
+    is CompareRange("old", "new", "q", false, _),
   )
   assert_true(
     parse_args(["compare-range", "old", "new", "q", "--family", "ipv6"])
-    is CompareRange("old", "new", "q", true),
+    is CompareRange("old", "new", "q", true, _),
+  )
+  assert_true(
+    parse_args([
+      "compare-range", "old", "new", "q", "--family=ipv6", "--partition=local",
+    ])
+    is CompareRange("old", "new", "q", true, Local),
+  )
+  assert_true(
+    parse_args(["compare-range", "old", "new", "q", "--partition", "global"])
+    is CompareRange("old", "new", "q", false, Global),
   )
   for
     args in [
@@ -37,6 +52,12 @@ test "compare-range uses one range file and at most one stream" {
       ["compare-range", "a", "b", "q", "--family", "both"],
       ["compare-range", "a", "b", "q", "--family"],
       ["compare-range", "a", "b", "q", "--family=ipv4", "--family=ipv6"],
+      ["compare-range", "a", "b", "q", "--partition"],
+      ["compare-range", "a", "b", "q", "--partition=auto"],
+      [
+        "compare-range", "a", "b", "q", "--partition=global", "--partition=local",
+      ],
+      ["compare", "a", "b", "q", "--partition=local"],
       ["compare-range", "a", "b", "q", "--family", "ipv6", "--chain", "OUTPUT"],
       ["compare-range", "a", "b", "q", "--fail-on", "error"],
     ] {
@@ -47,7 +68,7 @@ test "compare-range uses one range file and at most one stream" {
 ///|
 test "M16.2.2 compare-range binds both policies to IPv6 even with zero regions" {
   guard parse_args(["compare-range", "old", "new", "-", "--family=ipv6"])
-    is CompareRange(left_path, right_path, "-", ipv6) else {
+    is CompareRange(left_path, right_path, "-", ipv6, _) else {
     fail("expected a range comparison")
   }
   let input =
@@ -89,6 +110,58 @@ test "M16.2.2 compare-range binds both policies to IPv6 even with zero regions" 
       ..
     },
   )
+}
+
+///|
+test "M16.4.4 opt-in local grid reaches a difference outside the global prefix" {
+  let input =
+    #|{"src":"192.0.2.0/29","dst":"198.51.100.0/29","proto":"tcp","sport":[0,7],"dport":[0,7]}
+  let query = @verify.parse_comparison_query(input)
+  let policy =
+    #|*filter
+    #|:INPUT DROP
+    #|-A INPUT -s 192.0.2.1 -d 198.51.100.1 -p tcp --sport 1 --dport 1 -j ACCEPT
+    #|-A INPUT -s 192.0.2.4 -d 198.51.100.4 -p tcp --sport 4 --dport 4 -j ACCEPT
+    #|COMMIT
+  let left = @utf8.encode(policy)
+  let right = @utf8.encode(policy.replace(old="4 -j ACCEPT", new="4 -j DROP"))
+  for (name, expected) in [("global", 3), ("local", 4)] {
+    guard parse_args(["compare-range", "a", "b", "q", "--partition", name])
+      is CompareRange(_, _, _, false, partition) else {
+      fail("expected a partition mode")
+    }
+    let (text, status) = evaluate_range_comparison(
+      query,
+      left,
+      right,
+      left_path="a",
+      right_path="b",
+      partition~,
+    )
+    assert_eq(status, expected)
+    let report = @json.parse(text)
+    if name == "local" {
+      assert_true(
+        report
+        is {
+          "verdict": "DIFFERENT",
+          "firstDifference": 12,
+          "budget": { "regionsUsed": 17, "stepsUsed": 96, .. },
+          ..
+        },
+      )
+    } else {
+      assert_true(
+        report
+        is {
+          "verdict": "UNKNOWN",
+          "firstDifference": Null,
+          "budget": { "regionsUsed": 256, "stepsUsed": 1532, .. },
+          ..
+        },
+      )
+    }
+  }
 }
 
 ///|

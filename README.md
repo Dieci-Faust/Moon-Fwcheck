@@ -132,6 +132,8 @@ moon run cmd/main -- compare-range examples/ai-order.v4 examples/compare/after.v
 moon run cmd/main -- compare-range examples/dual-stack.v6 examples/compare/ssh-limited.v6 examples/compare/ssh-ipv6.json --family ipv6
 ```
 
+**切分方式。** 默认 `--partition global`。当大量地址各自只匹配少数端口、全局切分用完 256 格仍有未知时，源码版可在同一命令后加 `--partition local`。它只在相关地址段切分端口。[同机实测](benchmarks/m164/selection.md)中，两种方法在相同的 768 步内分别判定 1,024 和 13,824 个包。局部模式可能产生更大的报告，超过 16 MiB 时退出 2，可缩小范围或改用全局。两次报告的格号可能不同，回放时请用本次的 `cells[firstDifference]`。
+
 [DNS 示例](docs/m16.md)用同一对规则分别检查 [UDP](examples/compare/dns-udp.json) 和 [TCP](examples/compare/dns-tcp.json)。查询中填 `"proto": "udp"` 时，`192.0.2.2` 和 `192.0.2.3` 的目的端口 53 新增放行。只把协议改为 `"tcp"`，两版在该范围内等价。回放时将 `model.proto` 传给两次 `trace` 的 `--proto`。
 
 [多层规则示例](docs/m14.md)只改了 SSH 分组里第 5 行的源地址。报告显示 `192.0.2.1` 从放行变为丢弃，`192.0.2.2` 从丢弃变为放行。查看各格的 `steps`、`stopChain` 和 `stopSpan` 可以沿路径找到决定结果的规则。循环引用会留下诊断，整段范围标为未知。
@@ -141,6 +143,8 @@ moon run cmd/main -- compare-range examples/dual-stack.v6 examples/compare/ssh-l
 规则还可用 `!` 排除源或目的地址、单个端口、端口范围及离散端口。[排除示例](docs/m15.md#m152-地址与端口排除)显示，改用 `! -s 192.0.2.2/31` 和 `! --dports 21,23` 后，两个来源失去 TCP 22 的放行，另外六个来源新增 TCP 24 的放行。协议或网卡取反仍使整域未知。
 
 只有完整覆盖且每个分区动作一致才判等价。若没有证实差异，仍有未支持条件或预算不足的区域，则退出 **3**。[回放差异包](docs/m12.md#回放报告中的差异包)时，按左右顺序保留原规则，给两次 `trace` 都传入报告中的 `budget.maxSteps`。如退出 **2**，按[错误报告说明](docs/m12.md#读取报告)区分策略诊断和文件或输出错误。见[范围输入](docs/m12.md#提交一个范围)和[语法边界](docs/m11.md#名称与分词)。
+
+**保留差异包和原始预算。** 只提高 `maxSteps` 时，前面的分区可能用掉更多共享步数，后面的差异会变成 `UNKNOWN`。重跑时一并检查 `maxTotalSteps`。见[两端口示例与整格校验](docs/m16-evidence.md)。需要交给其他工具的规则请显式写出 `-m multiport --dports 22,443`，外部工具可能拒绝省略模块的写法。
 
 ### 验证具体包和有限范围
 
@@ -332,7 +336,7 @@ let report = @moon_fwcheck.render_report(
 
 ## 复现测试与交叉验证
 
-在仓库根目录运行。历史对照需要本地已有基线提交，建议完整克隆。覆盖率用 [`python3 scripts/check_coverage.py`](scripts/check_coverage.py) 重测（Linux CI 每次执行；本地请在全新检出或仓库外的干净副本中运行）。[共享词法用例](examples/tokenization-cases.json)覆盖 CLI 和工作台桥的 LF、CRLF 输入。当前脚本在 Native 和 Wasm 间核对 36 份双版回放报告、[89 份范围比较报告](docs/VERIFICATION.md#m1624-交付复验)（IPv4 71 份、IPv6 18 份）及 92 份入站路径报告。
+在仓库根目录运行。历史对照需要本地已有基线提交，建议完整克隆。覆盖率用 [`python3 scripts/check_coverage.py`](scripts/check_coverage.py) 重测（Linux CI 每次执行；本地请在全新检出或仓库外的干净副本中运行）。[共享词法用例](examples/tokenization-cases.json)覆盖 CLI 和工作台桥的 LF、CRLF 输入。当前脚本在 Native 和 Wasm 间核对 36 份双版回放报告、[89 份范围比较报告](docs/VERIFICATION.md#m163-范围证据复验)（IPv4 71 份、IPv6 18 份）及 92 份入站路径报告。
 
 ```sh
 moon check --target all --deny-warn
@@ -351,6 +355,10 @@ python3 scripts/check_m10.py
 python3 scripts/test_m11_mutations.py
 python3 scripts/check_m11_mutations.py
 python3 scripts/check_m12.py --target native --release
+python3 scripts/check_m163.py --release
+python3 scripts/check_m163_mutations.py
+python3 benchmarks/m164/test_baseline.py
+python3 benchmarks/m164/test_local.py
 python3 benchmarks/baseline/check_baseline.py
 python3 benchmarks/m7/check_boundaries.py
 python3 benchmarks/m7/check_measurements.py
@@ -397,6 +405,11 @@ python3 benchmarks/m7/check_web_mutations.py
 | [M10.2 · 双栈回环试评](docs/m10-pilot.md) | 在隔离的 WSL2 环境下，10 个合成家族的 120 个主样本查询和 120 个配对查询均与内核裁决一致。探针与两轮原始记录已入库（`benchmarks/m10/probe/`），[外部基线](docs/baseline.md)用真实内核核对 13 个示例查询（13/13 一致）和 7 份文件的接受性（7/7 一致）。完整克隆中运行 [`python3 scripts/check_m10.py`](scripts/check_m10.py) 与 [`python3 benchmarks/baseline/check_baseline.py`](benchmarks/baseline/check_baseline.py) 离线复跑。外部独立留出集由保管方在仓外管理，以上结果仅涉及已见样例 |
 | [M11 · 双策略比较基础](docs/m11.md) · [#17](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/17) | 在限定的 IPv4 TCP `filter/INPUT` 子集内，内部模块检查两份规则的[名称与分词](docs/m11.md#名称与分词)，共同分区并逐格追踪。[验收](docs/VERIFICATION.md#m116-复验)包含独立逐包对照和 11 项变异回归 |
 | [M12.1–4 · 范围判定与回放](docs/m12.md) | 源码中的 [`compare-range`](#比较指定范围内的最终裁决) 报告首个已证实的动作差异、范围内等价或未知。报告保留未判定区域的原因。[外审整改与复验](docs/VERIFICATION.md#m124-外审整改)覆盖子网内的差异、双侧预算和回放证据 |
+| [M16.3 · 范围证据复核](docs/m16-evidence.md) | 源码对 IPv4、IPv6 上的 TCP 和 UDP 检查每个已判分区的完整路径。用[独立逐包对照和故障注入](docs/VERIFICATION.md#m163-范围证据复验)核对漏切、预算中断和报告写出 |
+| [M16.4.1 · 分区基准](benchmarks/m164/README.md) | 24 组双栈样例分别记录已分配格、未知报文占比、耗时和峰值内存。两条规则的四轴样例中，4 个未分配矩形覆盖 4,096 个包中的 3,054 个 |
+| [M16.4.2 · 局部切分原型](benchmarks/m164/local.md) | 同一四轴样例用 17 格判完 4,096 个包，能找到原来未分配的差异包 |
+| [M16.4.3 · 独立逐包复验](benchmarks/m164/differential.md) | 外审的 172 组小域和仓内的 146 组对照中，两版已判路径与逐包预期一致，未见已判包退回未知。大部分新增覆盖来自同一四轴样例的变体 |
+| [M16.4.4 · 切分选择](benchmarks/m164/selection.md) | 源码版 `compare-range --partition local` 按地址与端口顺序筛选规则。密集样例的已判覆盖从原型的 65,175 包增至 143,535 包，仍有 118,609 包未知。默认保留全局切分 |
 
 **继续阅读**　[学习笔记](docs/security-learning-notes.md)用一个 SSH 反例解释为什么四个包都通过，范围验证仍会失败。主仓进度与配套项目分工见[路线图](ROADMAP.md)和[生态边界](docs/ecosystem.md)。
 

@@ -1,4 +1,11 @@
 ///|
+// Single explicit table and entry supported by compare-range.
+const ComparisonTable : String = "filter"
+
+///|
+const ComparisonEntry : String = "INPUT"
+
+///|
 /// The side is part of the identity even when both sources have the same URI.
 #derive(Eq, Debug)
 pub(all) enum PolicySide {
@@ -41,6 +48,16 @@ priv struct OrderedRule {
 }
 
 ///|
+// Keep only the immutable declaration and query context checked at admission.
+// Never scan the AST again when probing individual packets.
+priv struct InputAdmission {
+  origin : PolicyOrigin
+  default_policy : @lib.ChainPolicy
+  in_iface : String?
+  ipv6 : Bool
+}
+
+///|
 /// Only the adapter constructs this snapshot. Selection hides the mutable AST.
 /// Keep the decoded text for the original coordinates and independent replay.
 pub struct PreparedInput {
@@ -49,8 +66,7 @@ pub struct PreparedInput {
   original : @compare.Selection
   // The selected policy can have no rules from which to infer a family.
   priv ipv6 : Bool
-  // Admission of rules containing -i depends on this name.
-  priv admitted_iface : String?
+  priv admission : InputAdmission
   priv rules : ReadOnlyArray[OrderedRule]
   // Calls, RETURN, interfaces and exclusions need the original rules.
   priv multi : Map[String, Array[@lib.Chain]]?
@@ -103,6 +119,32 @@ fn Region::matches_family(self : Region, ipv6 : Bool) -> Bool {
 }
 
 ///|
+fn PreparedInput::matches_admission(
+  self : PreparedInput,
+  side : PolicySide,
+  in_iface : String?,
+) -> Bool {
+  let origin = self.origin
+  let admitted = self.admission.origin
+  origin.table_index == 0 &&
+  origin.table == ComparisonTable &&
+  origin.chain == ComparisonEntry &&
+  origin.side == side &&
+  origin.side == admitted.side &&
+  origin.source_uri == admitted.source_uri &&
+  origin.table_index == admitted.table_index &&
+  self.original.index == Some(origin.table_index) &&
+  origin.table == admitted.table &&
+  origin.table_span == admitted.table_span &&
+  origin.chain == admitted.chain &&
+  origin.chain_span == admitted.chain_span &&
+  self.ipv6 == self.admission.ipv6 &&
+  in_iface == self.admission.in_iface &&
+  (self.fallback, self.admission.default_policy)
+  is ((Accept, Accept) | (Drop, Drop))
+}
+
+///|
 /// Check both snapshots even when no region or step can be assigned.
 fn PreparedComparison::validate(
   self : PreparedComparison,
@@ -118,13 +160,9 @@ fn PreparedComparison::validate(
     self.region.matches_family(self.left.ipv6) else {
     raise Invalid("comparison domain and policies must use one address family")
   }
-  guard self.left.origin.side == Left &&
-    self.right.origin.side == Right &&
-    self.left.admitted_iface == self.in_iface &&
-    self.right.admitted_iface == self.in_iface else {
-    raise Invalid(
-      "comparison policies do not match the admitted sides or interface",
-    )
+  guard self.left.matches_admission(Left, self.in_iface) &&
+    self.right.matches_admission(Right, self.in_iface) else {
+    raise Invalid("comparison policy does not match the admitted input")
   }
 }
 
@@ -181,11 +219,12 @@ fn PreparedInput::walk_packet(
   packet : @lib.Packet,
   limit : Int32,
   trace? : @lib.TraceResult,
+  region? : Region,
 ) -> InputDecision raise VerifyError {
   let result = if self.multi is Some(_) {
-    self.walk_chains(packet, limit, trace?)
+    self.walk_chains(packet, limit, trace?, region?)
   } else {
-    self.walk_flat(packet, limit, trace?)
+    self.walk_flat(packet, limit, trace?, region?)
   }
   if trace is Some(t) {
     guard t.packet == packet &&
@@ -223,6 +262,7 @@ fn PreparedInput::walk_flat(
   packet : @lib.Packet,
   limit : Int32,
   trace? : @lib.TraceResult,
+  region? : Region,
 ) -> InputDecision raise VerifyError {
   let matches : (@lib.MatchSpace) -> Bool = match
     (packet.src_ip, packet.dst_ip) {
@@ -261,6 +301,9 @@ fn PreparedInput::walk_flat(
       return finish(i, StepLimit, rule.span, None)
     }
     let hit = matches(rule.space)
+    if region is Some(domain) {
+      check_uniform_match(domain, packet.proto, rule.space, hit)
+    }
     if trace is Some(t) {
       let action : @lib.PolicyAction = match rule.action {
         Accept => Accept
