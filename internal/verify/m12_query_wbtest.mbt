@@ -55,7 +55,7 @@ test "M12.3 range fields are mandatory and no implicit query changes are allowed
   ]
   for
     field in [
-      "\"src\":\"192.0.2.1\"", "\"chain\":\"INPUT\"", "\"expect\":\"ACCEPT\"", "\"outIface\":\"eth0\"",
+      "\"src\":\"192.0.2.1\"", "\"chain\":\"input\"", "\"expect\":\"ACCEPT\"", "\"outIface\":\"eth0\"",
       "\"family\":\"ipv4\"", "\"maxSteps\":null", "\"maxSteps\":0", "\"maxSteps\":100001",
       "\"maxTotalSteps\":50001", "\"maxTotalSteps\":1e1", "\"maxRegions\":257", "\"maxRegions\":-1",
       "\"maxRegions\":-0", "\"maxRegions\":1.0000000000000001", "\"maxRegions\":4294967296",

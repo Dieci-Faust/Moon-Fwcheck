@@ -40,8 +40,8 @@ fn m164_split(
   let r = pair.region
   let domain = @lib.MatchSpace::new(r.src, r.dst, pair.proto, r.sport, r.dport).unwrap()
   let cuts = []
-  comparison_cuts(pair.left, domain, pair.in_iface, cuts)
-  comparison_cuts(pair.right, domain, pair.in_iface, cuts)
+  comparison_cuts(pair.left, domain, cuts)
+  comparison_cuts(pair.right, domain, cuts)
   partition(r, cuts, slots)
 }
 

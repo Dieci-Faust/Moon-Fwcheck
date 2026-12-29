@@ -116,7 +116,7 @@ moon run cmd/main -- compare examples/ai-order.v4 examples/compare/after.v4 exam
 
 ### 比较指定范围内的最终裁决
 
-用 `compare-range` 检查两版规则在[指定范围](examples/compare/range.json)内是否有任何包的最终动作不同。每次从单张 `filter` 表的 `INPUT` 进入，比较一个 TCP 或 UDP 范围，支持无环用户链。源码默认 IPv4，加 [`--family ipv6`](docs/m16-ipv6.md) 可让查询与两份规则都使用 IPv6。回放差异包时给两次 `trace` 传入相同的 `--family`。
+用 `compare-range` 检查两版规则在[指定范围](examples/compare/range.json)内是否有任何包的最终动作不同。两版从单张 `filter` 表的同一条内置链进入，比较一个 TCP 或 UDP 范围，支持无环用户链。源码版在查询 JSON 中用 [`chain`](docs/m18.md) 选择 `INPUT`（默认）、`OUTPUT` 或 `FORWARD`。源码默认 IPv4，加 [`--family ipv6`](docs/m16-ipv6.md) 可让查询与两份规则都使用 IPv6。回放差异包时给两次 `trace` 传入相同的 `--family`。
 
 以下 IPv4 命令从源码运行。预发布版 `v0.3.5` 的范围比较仅支持 IPv4。使用该版本时，将校验过的 `main.wasm` 放在同版本源码根目录，把 `moon run cmd/main --` 换成 `moonrun main.wasm --`。正式版 `v0.3.0` 未包含此命令。
 
@@ -138,7 +138,13 @@ moon run cmd/main -- compare-range examples/dual-stack.v6 examples/compare/ssh-l
 
 [多层规则示例](docs/m14.md)只改了 SSH 分组里第 5 行的源地址。报告显示 `192.0.2.1` 从放行变为丢弃，`192.0.2.2` 从丢弃变为放行。查看各格的 `steps`、`stopChain` 和 `stopSpan` 可以沿路径找到决定结果的规则。循环引用会留下诊断，整段范围标为未知。
 
-规则有 `-i` 时，在查询中用 `"inIface": "eth1"` 为两版指定同一张入站网卡。省略时整域未知。[网卡示例](docs/m15.md)把 `-i eth0` 改成 `-i eth+`，从 `eth1` 进入的 TCP 22 新增放行，从 `eth0` 进入的裁决不变。回放时给两次 `trace` 都加上 `--in-iface=eth1`。
+在[转发示例](examples/compare/forward.json)中，`"chain": "FORWARD"`、`"inIface": "lan0"` 和 `"outIface": "wan0"` 固定两侧入口和网卡。新版把 UDP 53 的出接口条件改成 `wan1`。以下命令退出 **4**，`cells[1]` 显示旧版第 7 行放行，新版按第 4 行默认丢弃。用 `model.chain` 和两张网卡[回放首个差异](docs/m18.md#回放转发差异)。
+
+```sh
+moon run cmd/main -- compare-range examples/compare/forward-before.v6 examples/compare/forward-after.v6 examples/compare/forward.json --family ipv6
+```
+
+所选入口及其静态调用的链中有 `-i` 时，在查询中用 `"inIface": "eth1"` 为两版指定同一张入站网卡。省略时整域未知。[网卡示例](docs/m15.md)把 `-i eth0` 改成 `-i eth+`，从 `eth1` 进入的 TCP 22 新增放行，从 `eth0` 进入的裁决不变。回放时给两次 `trace` 都加上 `--in-iface=eth1`。
 
 规则还可用 `!` 排除源或目的地址、单个端口、端口范围及离散端口。[排除示例](docs/m15.md#m152-地址与端口排除)显示，改用 `! -s 192.0.2.2/31` 和 `! --dports 21,23` 后，两个来源失去 TCP 22 的放行，另外六个来源新增 TCP 24 的放行。协议或网卡取反仍使整域未知。
 
@@ -336,7 +342,7 @@ let report = @moon_fwcheck.render_report(
 
 ## 复现测试与交叉验证
 
-在仓库根目录运行。历史对照需要本地已有基线提交，建议完整克隆。覆盖率用 [`python3 scripts/check_coverage.py`](scripts/check_coverage.py) 重测（Linux CI 每次执行；本地请在全新检出或仓库外的干净副本中运行）。[共享词法用例](examples/tokenization-cases.json)覆盖 CLI 和工作台桥的 LF、CRLF 输入。当前脚本在 Native 和 Wasm 间核对 36 份双版回放报告、[89 份范围比较报告](docs/VERIFICATION.md#m163-范围证据复验)（IPv4 71 份、IPv6 18 份）及 92 份入站路径报告。
+在仓库根目录运行。历史对照需要本地已有基线提交，建议完整克隆。覆盖率用 [`python3 scripts/check_coverage.py`](scripts/check_coverage.py) 重测（Linux CI 每次执行；本地请在全新检出或仓库外的干净副本中运行）。[共享词法用例](examples/tokenization-cases.json)覆盖 CLI 和工作台桥的 LF、CRLF 输入。当前脚本在 Native 和 Wasm 间核对 36 份双版回放报告、[102 份范围比较报告](docs/VERIFICATION.md#m18-入口选择复验)（IPv4 74 份、IPv6 28 份）及 92 份入站路径报告。
 
 ```sh
 moon check --target all --deny-warn
@@ -410,6 +416,7 @@ python3 benchmarks/m7/check_web_mutations.py
 | [M16.4.2 · 局部切分原型](benchmarks/m164/local.md) | 同一四轴样例用 17 格判完 4,096 个包，能找到原来未分配的差异包 |
 | [M16.4.3 · 独立逐包复验](benchmarks/m164/differential.md) | 外审的 172 组小域和仓内的 146 组对照中，两版已判路径与逐包预期一致，未见已判包退回未知。大部分新增覆盖来自同一四轴样例的变体 |
 | [M16.4.4 · 切分选择](benchmarks/m164/selection.md) | 源码版 `compare-range --partition local` 按地址与端口顺序筛选规则。密集样例的已判覆盖从原型的 65,175 包增至 143,535 包，仍有 118,609 包未知。默认保留全局切分 |
+| [M18 · 内置链入口](docs/m18.md) | `compare-range` 在 `INPUT`、`OUTPUT`、`FORWARD` 中选一个入口，按给定的入接口和出接口复核最终动作。调用方提供到达 `filter` 时的包，工具不推导路由 |
 
 **继续阅读**　[学习笔记](docs/security-learning-notes.md)用一个 SSH 反例解释为什么四个包都通过，范围验证仍会失败。主仓进度与配套项目分工见[路线图](ROADMAP.md)和[生态边界](docs/ecosystem.md)。
 

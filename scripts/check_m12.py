@@ -28,7 +28,7 @@ PROTOCOLS = {"tcp": "tcp", "6": "tcp", "udp": "udp", "17": "udp"}
 UNSUPPORTED = {"table", "chain", "interface", "state", "unmodeled", "negation", "protocol", "action"}
 NO_TABLE = {"size", "encoding", "input", "missingFilter"}
 INVALID = NO_TABLE | {"incomplete", "nameTooLong", "invalidName", "missingSeparator", "implicitFilter",
-                      "missingInput", "missingDefault", "selection"} | {f"PARSE00{i}" for i in range(1, 7)}
+                      "missingInput", "missingChain", "missingDefault", "selection"} | {f"PARSE00{i}" for i in range(1, 7)}
 CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f\u061c\u200e\u200f\u2028-\u202e\u2066-\u2069]")
 SKIPPED = ({"kind": "skipped", "action": {"kind": "accept"}}, {"kind": "skipped", "action": {"kind": "drop"}})
 
@@ -68,7 +68,7 @@ def check_diagnostics(items, uris, *, invalid):
             expect(index, None, path)
         elif type(index) is not int or index < 0:
             raise ValueError(f"{path}: invalid table index")
-        if code in NO_TABLE or code == "missingInput":
+        if code in NO_TABLE or code in ("missingInput", "missingChain"):
             expect(d["span"], None, path)
         else:
             check_span(d["span"], path)
@@ -133,12 +133,12 @@ def check_trace(cell, index, side, packet):
     for j, step in enumerate(trace["steps"]):
         at = f"{path}.steps[{j}]"
         fields(step, {"chain", "span", "event"}, at)
-        expect(step["chain"], "INPUT", at)
+        expect(step["chain"], trace["entryChain"], at)
         check_span(step["span"], at)
         if j + 1 < len(trace["steps"]) and step["event"] not in SKIPPED:
             raise ValueError(f"{at}: expected a skipped rule")
     last = trace["steps"][-1]
-    expect((trace["table"], trace["entryChain"], trace["stopChain"]), ("filter", "INPUT", "INPUT"))
+    expect((trace["table"], trace["stopChain"]), ("filter", trace["entryChain"]))
     expect(trace["stopSpan"], last["span"])
     fields(trace["outcome"], {"kind", "message", "verdict"}, path + ".outcome")
     action = trace["outcome"]["verdict"]
@@ -190,9 +190,10 @@ def check_evidence(report, query, code, *, family="ipv4", uris=None, trace_check
     if not isinstance(query["proto"], str) or query["proto"].lower() not in PROTOCOLS:
         raise ValueError("expected a TCP or UDP query string")
     proto = PROTOCOLS[query["proto"].lower()]
-    model = dict(family=family, proto=proto, table="filter", chain="INPUT")
-    if "inIface" in query:
-        model["inIface"] = query["inIface"]
+    model = dict(family=family, proto=proto, table="filter", chain=query.get("chain", "INPUT"))
+    for key in ("inIface", "outIface"):
+        if key in query:
+            model[key] = query[key]
     expect(report["model"], model)
     domain = {}
     network_type = IPv6Network if family == "ipv6" else IPv4Network
@@ -249,9 +250,11 @@ def check_evidence(report, query, code, *, family="ipv4", uris=None, trace_check
         assigned += 1
         src, dst, sport, dport = (cell["region"][k][0] for k in ("src", "dst", "sport", "dport"))
         packet = dict(sourceIp=src, destinationIp=dst, sourcePort=sport, destinationPort=dport,
-                      protocol=proto, inIface=query.get("inIface"), outIface=None)
+                      protocol=proto, inIface=query.get("inIface"), outIface=query.get("outIface"))
         left = trace_check(cell, i, "left", packet)
         right = trace_check(cell, i, "right", packet)
+        for side in ("left", "right"):
+            expect(cell[side]["entryChain"], model["chain"], f"{path}.{side}.entryChain")
         if first is None and left != right:
             first = i
 
@@ -324,9 +327,8 @@ def invoke(commands, args, code, data=b"", *, cwd=ROOT, error=False, size=None, 
         samples = complete if len(complete) <= 2 else [complete[0], complete[-1]]
     for cell in samples:
         request = {key: cell["region"][key][0] for key in ("src", "dst", "sport", "dport")}
-        request.update(proto=report["model"]["proto"], maxSteps=report["budget"]["maxSteps"])
-        if "inIface" in query:
-            request["inIface"] = query["inIface"]
+        request.update({k: v for k, v in report["model"].items() if k != "family"})
+        request["maxSteps"] = report["budget"]["maxSteps"]
         # Equal source URIs need not mean equal bytes (stdin and a file named stdin.iptables).
         for side, name in zip(("left", "right"), names[:2], strict=True):
             rules = original(name)
@@ -479,7 +481,7 @@ def check_reports(commands):
 
 
 def span(line):
-    # Both chain fixtures put the INPUT declaration on line 2 and start rules in column 1.
+    # Fixtures using a default span here stop at :INPUT on line 2. Rule directives start in column 1.
     return dict(line=line, column=1, length=6 if line == 2 else 2)
 
 
@@ -493,7 +495,7 @@ def step(chain, line, action=None, *, hit=True, target=None):
 
 
 def expect_path(cell, index, side, packet, steps, stop, line, outcome):
-    expected = dict(table="filter", entryChain="INPUT", packet=packet, steps=steps,
+    expected = dict(table="filter", entryChain=steps[0]["chain"], packet=packet, steps=steps,
                     stopChain=stop, stopSpan=span(line), outcome=outcome)
     expect(cell[side], expected, f"cells[{index}].{side}")
     expect(cell[side + "Steps"], len(steps))
@@ -603,6 +605,79 @@ def check_interfaces(commands):
             error = invoke([cmd], ["absent", "absent", "-"], 2, data, error=True)
             expect(b"inIface" in error, True)
     print("PASS fixed inbound interface, exact and prefix matches, evidence, replay and missing names")
+
+
+def check_entries(commands, folder):
+    left, right, path = ("examples/compare/" + p for p in ("forward-before.v6", "forward-after.v6", "forward.json"))
+    query = dict(chain="FORWARD", src="2001:db8:1::10", dst="2001:db8:2::53", proto="udp", sport=42000,
+                 dport=[52, 54], inIface="lan0", outIface="wan0", maxSteps=2)
+    expect(json.loads((ROOT / path).read_bytes()), query)
+    report = invoke(commands, [left, right, path], 4, family="ipv6")
+    expect(invoke(commands, [left, right, path, "--partition", "local"], 4, family="ipv6"), report)
+    expect((report["firstDifference"], report["budget"]["stepsUsed"]), (1, 11))
+    expect([c["region"]["dport"] for c in report["cells"]], [[52, 52], [53, 53], [54, 54]])
+    for side, verdict, line, count in [("left", "ACCEPT", 7, 1), ("right", "DROP", 4, 2)]:
+        trace = report["cells"][1][side]
+        expect((trace["outcome"]["verdict"], trace["stopSpan"]["line"], len(trace["steps"])), (verdict, line, count))
+    reject_changes(report, query, 4, [
+        ("model", "chain", "INPUT"),
+        ("model", "outIface", "wan1"),
+        ("cells", 1, "right", "entryChain", "OUTPUT"),
+        ("cells", 1, "left", "packet", "outIface", None),
+    ], family="ipv6")
+
+    def compare(request, code):
+        return invoke(commands, [left, right, "-"], code, json.dumps(request).encode(), family="ipv6")
+
+    for change, kind, side, used in [(dict(maxRegions=1), "regionLimit", None, 4),
+                                     (dict(maxSteps=1), "stepLimit", "right", 4),
+                                     (dict(maxTotalSteps=6), "stepBudget", "right", 6)]:
+        short = compare(query | change, 3)
+        reason = short["cells"][1]["reason"]
+        expect((reason["kind"], reason["side"], short["budget"]["stepsUsed"]), (kind, side, used))
+    first = compare(query | dict(maxTotalSteps=7), 4)
+    expect(first["cells"][:2], report["cells"][:2])
+    missing = dict(query)
+    del missing["outIface"]
+    unknown = compare(missing, 3)
+    expect([(d["side"], d["code"], d["span"]["line"]) for d in unknown["diagnostics"]],
+           [("left", "interface", 7), ("right", "interface", 7)])
+    # The changed FORWARD rule must not require lan0 in either of the other entry chains.
+    default = {k: v for k, v in query.items() if k not in ("chain", "inIface", "outIface")}
+    expect(compare(default, 0), compare(default | dict(chain="INPUT"), 0))
+    output = compare(default | dict(chain="OUTPUT", outIface="wan0"), 0)
+    expect(output["cells"][1]["left"]["outcome"]["verdict"], "ACCEPT")
+
+    # OUTPUT can be the only built-in chain. The left side returns to OUTPUT, the right stops inside X.
+    rules = (b"*filter\n:OUTPUT DROP\n:X -\n-A OUTPUT -o wan+ -j X\n-A OUTPUT -j DROP\n"
+             b"-A X -o wan0 -p tcp --dport 80 -j ACCEPT\n-A X -j RETURN\nCOMMIT\n")
+    (folder / "old-out").write_bytes(rules)
+    (folder / "new-out").write_bytes(rules.replace(b"wan0", b"wan1"))
+    data = json.dumps(QUERY | dict(chain="OUTPUT", outIface="wan1", dport=80, maxSteps=4)).encode()
+
+    def output_path(cell, index, side, packet):
+        steps = [step("OUTPUT", 4, "jump", target="X"), step("X", 6, "accept", hit=side == "right")]
+        stop, line, verdict = "X", 6, "ACCEPT"
+        if side == "left":
+            steps.extend([step("X", 7, "return"), step("OUTPUT", 5, "drop")])
+            stop, line, verdict = "OUTPUT", 5, "DROP"
+        outcome = dict(kind="ruleVerdict", verdict=verdict, message=verdict)
+        return expect_path(cell, index, side, packet, steps, stop, line, outcome)
+
+    out = invoke(commands, ["old-out", "new-out", "-"], 4, data, cwd=folder, trace_check=output_path)
+    expect((out["firstDifference"], out["budget"]["stepsUsed"]), (0, 6))
+    for rule, code, position in [(b"", "missingChain", None), (b"-A OUTPUT -j DROP\n", "PARSE003", span(3))]:
+        (folder / "no-out").write_bytes(b"*filter\n:INPUT DROP\n" + rule + b"COMMIT\n")
+        diag, = invoke(commands, ["old-out", "no-out", "-"], 2, data, cwd=folder)["diagnostics"]
+        expect((diag["side"], diag["code"], diag["span"]), ("right", code, position))
+    invoke(commands, [LEFT, RIGHT, RANGE, "--chain", "INPUT"], 2, error=True)
+    for edit, field in [(dict(chain="OTHER"), b"chain"), (dict(outIface="wan0"), b"outIface"),
+                        (dict(chain="OUTPUT", inIface="lan0"), b"inIface"),
+                        (dict(chain="FORWARD", outIface="bad name"), b"outIface")]:
+        for cmd in commands:
+            error = invoke([cmd], ["absent", "absent", "-"], 2, json.dumps(QUERY | edit).encode(), error=True)
+            expect(field in error, True)
+    print("PASS built-in entries, IPv6 forwarding, two interfaces, budgets and selected-chain replays")
 
 
 def check_subnets(commands, folder):
@@ -1130,6 +1205,7 @@ def main():
     check_reports(commands)
     check_interfaces(commands)
     with tempfile.TemporaryDirectory() as folder:
+        check_entries(commands, Path(folder))
         check_user_chains(commands, Path(folder))
         check_subnets(commands, Path(folder))
         check_exclusions(commands, Path(folder))

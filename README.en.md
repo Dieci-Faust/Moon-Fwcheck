@@ -116,7 +116,7 @@ The query array accepts one leading UTF-8 BOM. The CLI reads at most one of the 
 
 ### Compare final verdicts over a range
 
-Use `compare-range` to check whether the two policies give different final verdicts for any packet in [one range](examples/compare/range.json). Each query checks TCP or UDP traffic starting at `INPUT` in a single `filter` table, including calls to user-defined chains without cycles. The source build defaults to IPv4. Use [`--family ipv6`](docs/m16-ipv6.md) for an IPv6 range and two IPv6 policies. Pass the same `--family` to both `trace` calls when replaying a difference.
+Use `compare-range` to check whether the two policies give different final verdicts for any packet in [one range](examples/compare/range.json). Both policies use the same entry in a single `filter` table for TCP or UDP, including calls to user-defined chains without cycles. In the source build, set [`chain`](docs/m18.md) in the query JSON to `INPUT` (default), `OUTPUT` or `FORWARD`. The source build defaults to IPv4. Use [`--family ipv6`](docs/m16-ipv6.md) for an IPv6 range and two IPv6 policies. Pass the same `--family` to both `trace` calls when replaying a difference.
 
 The IPv4 example below runs from source. Prerelease `v0.3.5` only supports IPv4 for `compare-range`. To use that version, put the verified `main.wasm` in the matching source root and replace `moon run cmd/main --` with `moonrun main.wasm --`. The `v0.3.0` release predates this command.
 
@@ -138,7 +138,13 @@ The [DNS example](docs/m16.md) checks the same policies for [UDP](examples/compa
 
 In the [user-defined chain example](docs/m14.md), changing the SSH source address on line 5 blocks `192.0.2.1` and admits `192.0.2.2`. Each completed cell shows both paths in `steps` and the deciding chain and location in `stopChain` and `stopSpan`. A cycle anywhere in either policy leaves the entire range unknown with a diagnostic.
 
-If either policy uses `-i`, set `"inIface": "eth1"` in the query to use the same inbound interface on both sides. Omitting it leaves the range unknown. In the [interface example](docs/m15.md), changing `-i eth0` to `-i eth+` newly permits TCP port 22 on `eth1`. The verdict on `eth0` stays the same. Pass `--in-iface=eth1` to both `trace` runs to replay the difference.
+The [forwarding example](examples/compare/forward.json) sets `"chain": "FORWARD"`, `"inIface": "lan0"` and `"outIface": "wan0"`. The new policy changes the UDP 53 output interface condition to `wan1`. The command exits **4**. In `cells[1]`, the old policy accepts on line 7 and the new policy drops by default on line 4. [Replay both traces](docs/m18.md#回放转发差异) with `model.chain` and both interface names.
+
+```sh
+moon run cmd/main -- compare-range examples/compare/forward-before.v6 examples/compare/forward-after.v6 examples/compare/forward.json --family ipv6
+```
+
+If the selected entry or a chain it calls uses `-i`, set `"inIface": "eth1"` in the query to use the same inbound interface on both sides. Omitting it leaves the range unknown. In the [interface example](docs/m15.md), changing `-i eth0` to `-i eth+` newly permits TCP port 22 on `eth1`. The verdict on `eth0` stays the same. Pass `--in-iface=eth1` to both `trace` runs to replay the difference.
 
 Rules can use `!` to exclude a source or destination subnet, a single port, a range or a list of ports. In the [exclusion example](docs/m15.md#m152-地址与端口排除), combining `! -s 192.0.2.2/31` with `! --dports 21,23` blocks TCP port 22 for two sources and newly permits port 24 for six others. Negated protocols or interfaces still leave the whole range unknown.
 
@@ -336,7 +342,7 @@ In packet tracing, `-i +` and `-o +` do not restrict the interface. [Range compa
 
 ## Reproducing tests and cross-validation
 
-Run from the repository root. Historical comparisons need the baseline commits locally, so a full clone is recommended. Measure coverage with [`python3 scripts/check_coverage.py`](scripts/check_coverage.py) (run by Linux CI on every CI run; locally use a fresh checkout or a clean copy outside other build directories). The [shared lexer cases](examples/tokenization-cases.json) cover LF and CRLF in the CLI and browser bridge. The current checks compare 36 packet comparison reports, [89 range comparison reports](docs/VERIFICATION.md#m163-范围证据复验) (71 IPv4 and 18 IPv6) and 92 inbound-path reports across Native and Wasm.
+Run from the repository root. Historical comparisons need the baseline commits locally, so a full clone is recommended. Measure coverage with [`python3 scripts/check_coverage.py`](scripts/check_coverage.py) (run by Linux CI on every CI run; locally use a fresh checkout or a clean copy outside other build directories). The [shared lexer cases](examples/tokenization-cases.json) cover LF and CRLF in the CLI and browser bridge. The current checks compare 36 packet comparison reports, [102 range comparison reports](docs/VERIFICATION.md#m18-入口选择复验) (74 IPv4 and 28 IPv6) and 92 inbound-path reports across Native and Wasm.
 
 ```sh
 moon check --target all --deny-warn
@@ -410,6 +416,7 @@ python3 benchmarks/m7/check_web_mutations.py
 | [M16.4.2 · Local partition prototype](benchmarks/m164/local.md) | A separate experimental build covers all 4,096 packets in 17 cells and finds the previously unallocated witness in the same example. The default CLI keeps the global grid |
 | [M16.4.3 · Independent packet checks](benchmarks/m164/differential.md) | Decided paths matched packet-level expectations in 172 small external cases and 146 in-repository comparisons. No decided packet became unknown. Most coverage gains came from variants of one four-axis example |
 | [M16.4.4 · Partition selection](benchmarks/m164/selection.md) | The source CLI supports `compare-range --partition local`. Sweeping addresses and ports raised coverage from 65,175 packets in the prototype to 143,535 in a dense example, leaving 118,609 unresolved. The global grid remains the default |
+| [M18 · Built-in entry selection](docs/m18.md) | `compare-range` checks one of `INPUT`, `OUTPUT` or `FORWARD` with the supplied interface names. Supply the packet as it reaches `filter`. The tool does not infer routing. |
 
 **Further reading**　The [learning notes (Chinese)](docs/security-learning-notes.md) show why four passing packet checks can still miss an SSH regression. See the [roadmap](ROADMAP.md) and [ecosystem notes](docs/ecosystem.md) for project scope and dependencies.
 

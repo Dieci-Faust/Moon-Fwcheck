@@ -1,9 +1,9 @@
 ///|
-// Single explicit table and entry supported by compare-range.
+// One explicit filter table per side, with a shared built-in entry.
 const ComparisonTable : String = "filter"
 
 ///|
-const ComparisonEntry : String = "INPUT"
+const DefaultComparisonEntry : String = "INPUT"
 
 ///|
 /// The side is part of the identity even when both sources have the same URI.
@@ -54,6 +54,7 @@ priv struct InputAdmission {
   origin : PolicyOrigin
   default_policy : @lib.ChainPolicy
   in_iface : String?
+  out_iface : String?
   ipv6 : Bool
 }
 
@@ -80,7 +81,9 @@ pub struct PreparedComparison {
   right : PreparedInput
   region : Region
   proto : @lib.Protocol
+  chain : String
   in_iface : String?
+  out_iface : String?
   max_regions : Int32
   max_total_steps : Int32
   max_steps : Int32
@@ -93,7 +96,9 @@ fn validate_comparison_options(
   total : Int32,
   steps : Int32,
   proto : @lib.Protocol,
+  chain : String,
   in_iface : String?,
+  out_iface : String?,
 ) -> Unit raise VerifyError {
   guard proto is (Tcp | Udp) else {
     raise Invalid("compare-range requires proto tcp or udp")
@@ -107,9 +112,22 @@ fn validate_comparison_options(
   guard 1 <= steps && steps <= 100000 else {
     raise Invalid("maxSteps must be in 1..100000")
   }
+  guard @lib.is_builtin_chain_in_table(ComparisonTable, chain) else {
+    raise Invalid("chain must be INPUT, OUTPUT or FORWARD")
+  }
+  if chain == "INPUT" && out_iface is Some(_) {
+    raise Invalid("outIface does not apply to INPUT")
+  }
+  if chain == "OUTPUT" && in_iface is Some(_) {
+    raise Invalid("inIface does not apply to OUTPUT")
+  }
   if in_iface is Some(name) &&
     (name.is_empty() || @terminal.check_name(name) is Some(_)) {
     raise Invalid("invalid inIface name")
+  }
+  if out_iface is Some(name) &&
+    (name.is_empty() || @terminal.check_name(name) is Some(_)) {
+    raise Invalid("invalid outIface name")
   }
 }
 
@@ -122,13 +140,13 @@ fn Region::matches_family(self : Region, ipv6 : Bool) -> Bool {
 fn PreparedInput::matches_admission(
   self : PreparedInput,
   side : PolicySide,
-  in_iface : String?,
+  pair : PreparedComparison,
 ) -> Bool {
   let origin = self.origin
   let admitted = self.admission.origin
   origin.table_index == 0 &&
   origin.table == ComparisonTable &&
-  origin.chain == ComparisonEntry &&
+  origin.chain == pair.chain &&
   origin.side == side &&
   origin.side == admitted.side &&
   origin.source_uri == admitted.source_uri &&
@@ -139,7 +157,8 @@ fn PreparedInput::matches_admission(
   origin.chain == admitted.chain &&
   origin.chain_span == admitted.chain_span &&
   self.ipv6 == self.admission.ipv6 &&
-  in_iface == self.admission.in_iface &&
+  pair.in_iface == self.admission.in_iface &&
+  pair.out_iface == self.admission.out_iface &&
   (self.fallback, self.admission.default_policy)
   is ((Accept, Accept) | (Drop, Drop))
 }
@@ -154,14 +173,16 @@ fn PreparedComparison::validate(
     self.max_total_steps,
     self.max_steps,
     self.proto,
+    self.chain,
     self.in_iface,
+    self.out_iface,
   )
   guard self.left.ipv6 == self.right.ipv6 &&
     self.region.matches_family(self.left.ipv6) else {
     raise Invalid("comparison domain and policies must use one address family")
   }
-  guard self.left.matches_admission(Left, self.in_iface) &&
-    self.right.matches_admission(Right, self.in_iface) else {
+  guard self.left.matches_admission(Left, self) &&
+    self.right.matches_admission(Right, self) else {
     raise Invalid("comparison policy does not match the admitted input")
   }
 }
@@ -197,7 +218,7 @@ pub fn PreparedComparison::evaluate_packet(
   self.validate()
   guard packet.proto == self.proto &&
     packet.in_iface == self.in_iface &&
-    packet.out_iface is None &&
+    packet.out_iface == self.out_iface &&
     comparison_contains_ip(self.region.src, packet.src_ip) &&
     comparison_contains_ip(self.region.dst, packet.dst_ip) &&
     self.region.sport.contains_port(packet.src_port) &&

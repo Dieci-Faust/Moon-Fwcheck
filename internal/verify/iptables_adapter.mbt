@@ -19,7 +19,7 @@ pub enum ComparisonPreparation {
 }
 
 ///|
-/// Validate the filter/INPUT domain before consulting either policy.
+/// Validate the filter domain before consulting either policy.
 /// Existing callers default to IPv4 TCP. A port singleton is (p, p).
 pub fn prepare_comparison(
   left : Bytes,
@@ -35,7 +35,9 @@ pub fn prepare_comparison(
   max_steps~ : Int32 = 10000,
   ipv6~ : Bool = false,
   proto~ : @lib.Protocol = Tcp,
+  chain~ : String = DefaultComparisonEntry,
   in_iface? : String,
+  out_iface? : String,
 ) -> ComparisonPreparation raise VerifyError {
   let query = comparison_query(
     src,
@@ -47,7 +49,9 @@ pub fn prepare_comparison(
     max_steps,
     ipv6~,
     proto~,
+    chain~,
     in_iface?,
+    out_iface?,
   )
   query.preflight(left, right, left_uri~, right_uri~)
 }
@@ -66,7 +70,9 @@ fn ComparisonQuery::preflight(
     self.max_total_steps,
     self.max_steps,
     self.proto,
+    self.chain,
     self.in_iface,
+    self.out_iface,
   )
   guard self.region.matches_family(self.ipv6) else {
     raise Invalid("comparison bounds do not match the selected address family")
@@ -89,7 +95,9 @@ fn ComparisonQuery::preflight(
       right: r,
       region: self.region,
       proto: self.proto,
+      chain: self.chain,
       in_iface: self.in_iface,
+      out_iface: self.out_iface,
       max_regions: self.max_regions,
       max_total_steps: self.max_total_steps,
       max_steps: self.max_steps,
@@ -144,21 +152,69 @@ fn diagnostic_tables(
 }
 
 ///|
-/// A fixed inbound name is checked separately from the tuple selectors.
-/// Keep the existing conservative admission for requests without a name.
-fn unsupported_input_rule(
-  rule : @lib.Rule,
-  in_iface : String?,
-) -> (String, String)? {
-  if rule.out_iface is Some(_) || rule.negate_in_iface || rule.negate_out_iface {
-    return Some(
-      ("interface", "outbound or negated interface conditions are unsupported"),
-    )
+// Static callers only. Do not prune by protocol, previous actions or budgets
+// here. A helper can be shared by multiple entries, including through Goto.
+fn comparison_callers(
+  index : Map[String, Array[@lib.Chain]],
+) -> Map[String, Array[String]] {
+  let callers : Map[String, Array[String]] = Map([])
+  for entry in ["INPUT", "OUTPUT", "FORWARD"] {
+    let pending = [entry]
+    while pending.pop() is Some(name) {
+      guard index.get(name) is Some([chain]) else { continue }
+      match callers.get(name) {
+        Some(entries) if entries.contains(entry) => continue
+        Some(entries) => entries.push(entry)
+        None => callers[name] = [entry]
+      }
+      for rule in chain.rules {
+        if rule.action.target_chain() is Some(target) &&
+          !@lib.is_builtin_chain_in_table(ComparisonTable, target) {
+          pending.push(target)
+        }
+      }
+    }
   }
-  if rule.in_iface is Some(_) && in_iface is None {
-    return Some(
-      ("interface", "supply inIface for inbound interface conditions"),
-    )
+  callers
+}
+
+///|
+fn ComparisonQuery::unsupported_rule(
+  self : ComparisonQuery,
+  rule : @lib.Rule,
+  entries : Array[String],
+) -> (String, String)? {
+  if rule.negate_in_iface || rule.negate_out_iface {
+    return Some(("interface", "negated interface conditions are unsupported"))
+  }
+  if rule.in_iface is Some(_) || rule.out_iface is Some(_) {
+    // Only a static path from this entry can require its packet names.
+    // Removing the last edge from another hook must not add a requirement.
+    fn applicable(entry : String) -> Bool {
+      (entry != "OUTPUT" || rule.in_iface is None) &&
+      (entry != "INPUT" || rule.out_iface is None)
+    }
+    if entries.contains(self.chain) {
+      if !applicable(self.chain) {
+        return Some(
+          ("interface", "interface direction does not apply to \{self.chain}"),
+        )
+      }
+      if rule.in_iface is Some(_) && self.in_iface is None {
+        return Some(
+          ("interface", "supply inIface for inbound interface conditions"),
+        )
+      }
+      if rule.out_iface is Some(_) && self.out_iface is None {
+        return Some(
+          ("interface", "supply outIface for outbound interface conditions"),
+        )
+      }
+    } else if !entries.is_empty() && !entries.any(applicable) {
+      return Some(
+        ("interface", "interface direction does not apply to any calling entry"),
+      )
+    }
   }
   if !rule.state_clauses.is_empty() {
     return Some(("state", "state conditions are unsupported"))
@@ -241,7 +297,7 @@ fn ComparisonQuery::adapt_input(
     return None
   }
   // Match the CLI's validate_symbols on the whole file, including chains
-  // outside INPUT. The AST retains a rule's directive span, not the argument
+  // outside the selected entry. The AST retains a rule's directive span, not the argument
   // span. Never interpolate the rejected name into a new diagnostic.
   let prior_errors = invalid.length()
   for i, table in tables {
@@ -321,18 +377,25 @@ fn ComparisonQuery::adapt_input(
     )
     return None
   }
-  guard table.find_chain(ComparisonEntry) is Some(chain) else {
+  guard table.find_chain(self.chain) is Some(chain) else {
+    let code = if self.chain == "INPUT" {
+      "missingInput"
+    } else {
+      "missingChain"
+    }
     invalid.push(
-      issue("missingInput", "missing INPUT declaration", Some(index), None),
+      issue(code, "missing \{self.chain} declaration", Some(index), None),
     )
     return None
   }
-  guard tokens.any(t => t.span == chain.span && t.kind is ChainDecl("INPUT")) &&
+  guard tokens.any(t => {
+      t.span == chain.span && t.kind is ChainDecl(name) && name == self.chain
+    }) &&
     chain.default_policy is (Accept | Drop) else {
     invalid.push(
       issue(
         "missingDefault",
-        "expected an explicit INPUT default",
+        "expected an explicit \{self.chain} default",
         Some(index),
         Some(chain.span),
       ),
@@ -354,42 +417,23 @@ fn ComparisonQuery::adapt_input(
   }
   let rules = []
   let before = unsupported.length()
-  // An explicit filter table cannot contain implicit user chains. The
-  // parser also rejects duplicate declarations and reserved action names.
-  // Keep diagnostics for extra built-in hooks ahead of rule issues.
-  let mut has_users = false
+  let has_users = table.chains.any(c => c.default_policy is None)
+  let chains = partition_index(Some(table))
+  let callers = comparison_callers(chains)
+  // Only selected rules choose the partitioner. A helper used by another
+  // entry must not change shadow pruning or the budget for a flat entry.
+  let flat = chain.rules.all(r => {
+    r.action is (Accept | Drop) &&
+    r.in_iface is None &&
+    r.out_iface is None &&
+    r.is_exact_match_space()
+  })
   for other in table.chains {
-    if other.default_policy is None {
-      has_users = true
-    } else if other.name != ComparisonEntry && !other.rules.is_empty() {
-      unsupported.push(
-        issue(
-          "chain",
-          "unsupported chain '\{other.name}'",
-          Some(index),
-          Some(other.span),
-        ),
-      )
-    }
-  }
-  // OrderedRule stores only the positive tuple. Flattening an exclusion
-  // could treat the excluded set as terminal and hide later cuts.
-  let multi = if has_users ||
-    chain.rules.any(r => {
-      r.action is Return || r.in_iface is Some(_) || !r.is_exact_match_space()
-    }) {
-    Some(partition_index(Some(table)))
-  } else {
-    None
-  }
-  for other in table.chains {
-    if other.name != ComparisonEntry && !(other.default_policy is None) {
-      continue
-    }
+    let entries = callers.get(other.name).unwrap_or([])
     // Inspect even unreachable rules. Like trace_packet, resolve a declared
     // user chain before considering target extensions such as MARK.
     for rule in other.rules {
-      if unsupported_input_rule(rule, self.in_iface) is Some((code, message)) {
+      if self.unsupported_rule(rule, entries) is Some((code, message)) {
         unsupported.push(issue(code, message, Some(index), Some(rule.span)))
         continue
       }
@@ -397,8 +441,7 @@ fn ComparisonQuery::adapt_input(
         Accept => Accept
         Drop => Drop
         Return => continue
-        Jump(target) | Goto(target) if multi is Some(chains) &&
-          chains.contains(target) &&
+        Jump(target) | Goto(target) if chains.contains(target) &&
           !@lib.is_builtin_chain_in_table(table.name, target) => continue
         _ => {
           unsupported.push(
@@ -412,7 +455,7 @@ fn ComparisonQuery::adapt_input(
           continue
         }
       }
-      if multi is None {
+      if flat && other.name == self.chain {
         rules.push({ space: rule.match_space, action, span: rule.span, })
       }
     }
@@ -456,11 +499,16 @@ fn ComparisonQuery::adapt_input(
       origin,
       default_policy: chain.default_policy,
       in_iface: self.in_iface,
+      out_iface: self.out_iface,
       ipv6: self.ipv6,
     },
     text,
     original,
-    multi,
+    multi: if flat {
+      None
+    } else {
+      Some(chains)
+    },
     rules: ReadOnlyArray::from_array(rules),
     fallback: if chain.default_policy is Accept {
       Accept

@@ -30,12 +30,14 @@
     },
     {
       "family": "dns-transports",
-      "source": "examples/README.md, docs/m16.md",
+      "source": "examples/README.md, docs/m16.md, docs/m18.md",
       "license": "Apache-2.0 (repository files)",
-      "handling": "Handwritten DNS pair. Both policies keep the TCP rule and vary the UDP source subnet.",
+      "handling": "Handwritten DNS pairs. IPv4 varies the UDP source subnet. IPv6 varies the FORWARD output interface for UDP port 53.",
       "sha256LF": {
         "examples/compare/dns-before.v4": "b85f8958595e0e48f8f126153545a5e8e69cbbb57a74ac01546174f2df52c0de",
-        "examples/compare/dns-after.v4": "4e5d84dbfca8ec22f862233571c3ee85d0887804ab9641bfdde8d5c3bd0dabc8"
+        "examples/compare/dns-after.v4": "4e5d84dbfca8ec22f862233571c3ee85d0887804ab9641bfdde8d5c3bd0dabc8",
+        "examples/compare/forward-before.v6": "a10d9ad6a84c7ea7b58b8f50d67f700372b95252ba0533b7258c111ec028c14b",
+        "examples/compare/forward-after.v6": "e7937ad99fdadecaedfc1dfbe21b59b9605e34b8f26b87327e933c81c875c618"
       }
     },
     {

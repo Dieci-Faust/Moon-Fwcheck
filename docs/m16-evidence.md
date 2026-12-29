@@ -23,7 +23,7 @@
 
 ## 从准入到写出
 
-1. [适配器](../internal/verify/iptables_adapter.mbt)保留两侧声明信息。[有序求值器](../internal/verify/ordered_input.mbt)在追踪前核对侧别、来源、单表序号、显式 `filter/INPUT` 的声明位置、默认动作、地址族和固定网卡。分区数或共享步数为零也执行这一步。
+1. [适配器](../internal/verify/iptables_adapter.mbt)保留两侧声明信息。[有序求值器](../internal/verify/ordered_input.mbt)在追踪前核对侧别、来源、单表序号、显式 `filter` 表与[所选入口](m18.md)的声明位置、默认动作、地址族和固定网卡。分区数或共享步数为零也执行这一步。
 2. [逐格追踪](../internal/verify/comparison_regions.mbt)在丢弃中断路径前核对原始步骤。[归纳](../internal/verify/comparison.mbt)再按实际扣费检查已执行前缀、停止侧及下一条指令。右侧中断要求左侧已按所报步数完成。尚未启动的一侧没有待执行位置。单包与共享上限恰好相等时，待执行的指令归入 `stepLimit`。
 3. 已准入范围内的合法子范围可以单独复核。没有分配名额的后缀允许合并成至多四个矩形，只核对覆盖、名额和零费用。这些矩形始终未知，不能提供等价证据。
 4. [只读快照](../internal/verify/comparison_snapshot.mbt)保留原查询、来源与格子边界。完整格另存复制的步骤、动作与停止位置，未知格保留原因、位置和费用。写出前复用同一归纳逻辑核对覆盖、预算、代表包及快照，复算总步数和首个动作差异。即使已有差异，也必须检查其余格子。策略错误和未支持条件分别要求相应的非空诊断。

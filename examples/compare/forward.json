@@ -1,0 +1,11 @@
+{
+  "chain": "FORWARD",
+  "src": "2001:db8:1::10",
+  "dst": "2001:db8:2::53",
+  "proto": "udp",
+  "sport": 42000,
+  "dport": [52, 54],
+  "inIface": "lan0",
+  "outIface": "wan0",
+  "maxSteps": 2
+}

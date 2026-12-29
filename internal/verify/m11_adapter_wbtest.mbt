@@ -277,10 +277,15 @@ test "M11 adapter checks unsupported predicates and actions even after ACCEPT" {
       ":FORWARD DROP\n-A FORWARD -j ACCEPT", ":OUTPUT ACCEPT\n-A OUTPUT -j DROP",
     ] {
     let input = "*filter\n:INPUT ACCEPT\n" + extra + "\nCOMMIT"
-    guard prepare_sample(input, empty_input) is UnsupportedPolicies(problems) else {
-      fail("unsupported extra chain")
+    guard prepare_sample(input, empty_input) is Ready(pair) else {
+      fail("independent built-in chain")
     }
-    assert_eq(problems[0].code, "chain")
+    assert_eq(pair.left.rules.length(), 0)
+    let cells = pair.trace_regions()
+    assert_eq(
+      summarize_comparison(pair.region, cells, prepared=pair),
+      (Different(0), 2),
+    )
   }
 }
 

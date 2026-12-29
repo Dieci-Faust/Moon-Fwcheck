@@ -175,8 +175,8 @@ test "M16.4.2 partition control and local grid" (it : @bench.T) {
         r.dport,
       ).unwrap()
       let cuts = []
-      comparison_cuts(pair.left, domain, pair.in_iface, cuts)
-      comparison_cuts(pair.right, domain, pair.in_iface, cuts)
+      comparison_cuts(pair.left, domain, cuts)
+      comparison_cuts(pair.right, domain, cuts)
       it.keep(local_partition(r, cuts, pair.max_regions, LocalScanLimit))
     })
   }

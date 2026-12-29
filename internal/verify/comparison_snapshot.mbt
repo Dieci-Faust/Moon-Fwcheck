@@ -19,13 +19,14 @@ fn ComparisonCell::snapshot(self : ComparisonCell) -> ComparisonCellSnapshot {
 fn ComparisonCellSnapshot::actions(
   self : ComparisonCellSnapshot,
   region : Region,
+  chain : String,
   left : @lib.TraceResult,
   right : @lib.TraceResult,
 ) -> (@lib.TraceVerdict, @lib.TraceVerdict) raise VerifyError {
   guard self is Paired(bounds, l, r) &&
     bounds == region &&
-    l.matches(left) &&
-    r.matches(right) &&
+    l.matches(left, chain) &&
+    r.matches(right, chain) &&
     l.outcome is (RuleVerdict(a) | DefaultPolicy(a)) &&
     r.outcome is (RuleVerdict(b) | DefaultPolicy(b)) else {
     raise Invalid("comparison trace changed after evaluation")
@@ -100,7 +101,9 @@ fn ComparisonReport::check_snapshot(
   guard q.region == self.region &&
     self.region.matches_family(q.ipv6) &&
     q.proto == self.proto &&
+    q.chain == self.chain &&
     q.in_iface == self.in_iface &&
+    q.out_iface == self.out_iface &&
     q.max_steps == self.max_steps &&
     q.max_regions == self.max_regions &&
     q.max_total_steps == self.max_total_steps &&

@@ -8,14 +8,16 @@ pub enum ComparisonVerdict {
 }
 
 ///|
-/// TCP or UDP in one filter/INPUT family. Cells retain the original complete
+/// TCP or UDP at one filter entry. Cells retain the original complete
 /// traces and every unclassified rectangle, in partition traversal order.
 pub struct ComparisonReport {
   left_uri : String
   right_uri : String
   region : Region
   proto : @lib.Protocol
+  chain : String
   in_iface : String?
+  out_iface : String?
   max_regions : Int32
   max_total_steps : Int32
   max_steps : Int32
@@ -51,9 +53,10 @@ fn comparison_snapshot(t : @lib.TraceResult) -> ComparisonTraceSnapshot {
 fn ComparisonTraceSnapshot::matches(
   self : ComparisonTraceSnapshot,
   t : @lib.TraceResult,
+  chain : String,
 ) -> Bool {
   t.table == ComparisonTable &&
-  t.entry_chain == ComparisonEntry &&
+  t.entry_chain == chain &&
   self.outcome == t.outcome &&
   self.stop_chain == t.stop_chain &&
   self.stop_span == t.stop_span &&
@@ -78,7 +81,9 @@ pub fn compare_policies(
   max_steps~ : Int32 = 10000,
   ipv6~ : Bool = false,
   proto~ : @lib.Protocol = Tcp,
+  chain~ : String = DefaultComparisonEntry,
   in_iface? : String,
+  out_iface? : String,
 ) -> Result[ComparisonReport, ReadOnlyArray[PolicyDiagnostic]] raise VerifyError {
   let query = comparison_query(
     src,
@@ -90,7 +95,9 @@ pub fn compare_policies(
     max_steps,
     ipv6~,
     proto~,
+    chain~,
     in_iface?,
+    out_iface?,
   )
   query.compare_bytes(left, right, left_uri~, right_uri~)
 }
@@ -146,7 +153,9 @@ fn ComparisonQuery::compare_with(
     right_uri,
     region,
     proto: self.proto,
+    chain: self.chain,
     in_iface: self.in_iface,
+    out_iface: self.out_iface,
     max_regions: self.max_regions,
     max_total_steps: self.max_total_steps,
     max_steps: self.max_steps,
@@ -180,16 +189,17 @@ fn comparison_action(
   }
   // Standalone coverage checks without an admitted policy can only verify shape.
   guard trace.table == ComparisonTable &&
-    trace.entry_chain == ComparisonEntry &&
-    trace.stop_chain == ComparisonEntry &&
+    trace.entry_chain == DefaultComparisonEntry &&
+    trace.stop_chain == trace.entry_chain &&
     trace.steps.last() is Some(last) &&
-    last.chain == ComparisonEntry &&
+    last.chain == trace.entry_chain &&
     trace.stop_span == Some(last.span) else {
     raise Invalid("expected a stop in filter/INPUT")
   }
   for i in 0..<(trace.steps.length() - 1) {
     let step = trace.steps[i]
-    guard step.chain == ComparisonEntry && step.event is Skipped(Accept | Drop) else {
+    guard step.chain == trace.entry_chain &&
+      step.event is Skipped(Accept | Drop) else {
       raise Invalid("expected a skipped INPUT rule before the verdict")
     }
   }
@@ -293,10 +303,12 @@ fn fold_comparison(
   total : Int32,
 ) -> (ComparisonVerdict, Int32) raise VerifyError {
   check_comparison_coverage(domain, cells)
-  let (proto, in_iface, limits) = match check {
-    Admitted(p) => (p.proto, p.in_iface, Some((p.max_regions, p.max_steps)))
-    Recorded(r) => (r.proto, r.in_iface, Some((r.max_regions, r.max_steps)))
-    Standalone => (Tcp, None, None)
+  let (proto, in_iface, out_iface, limits) = match check {
+    Admitted(p) =>
+      (p.proto, p.in_iface, p.out_iface, Some((p.max_regions, p.max_steps)))
+    Recorded(r) =>
+      (r.proto, r.in_iface, r.out_iface, Some((r.max_regions, r.max_steps)))
+    Standalone => (Tcp, None, None, None)
   }
   let mut first = None
   let mut complete = true
@@ -323,7 +335,8 @@ fn fold_comparison(
     match cell.evidence {
       Both(left, right) => {
         guard left.packet == right.packet &&
-          left.packet == cell.region.comparison_packet(proto, in_iface) else {
+          left.packet ==
+          cell.region.comparison_packet(proto, in_iface, out_iface?) else {
           raise Invalid("inconsistent comparison representative packet")
         }
         guard left.steps.length() == cell.left_steps &&
@@ -337,7 +350,12 @@ fn fold_comparison(
               comparison_action(right, cell.region, input=pair.right),
             )
           Recorded(report) =>
-            report.original_traces[i].actions(cell.region, left, right)
+            report.original_traces[i].actions(
+              cell.region,
+              report.chain,
+              left,
+              right,
+            )
           Standalone =>
             (
               comparison_action(left, cell.region),
@@ -385,7 +403,11 @@ fn PreparedComparison::check_interruption(
     return
   }
   let region = cell.region
-  let packet = region.comparison_packet(self.proto, self.in_iface)
+  let packet = region.comparison_packet(
+    self.proto,
+    self.in_iface,
+    out_iface?=self.out_iface,
+  )
   if side == Right {
     let left = self.left.walk_packet(packet, cell.left_steps, region~)
     guard left.steps == cell.left_steps &&

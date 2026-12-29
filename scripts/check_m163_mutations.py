@@ -38,7 +38,7 @@ CASES = [
     ("address", "ipv4", "self.start <= other.end && other.start <= self.end",
      "self.start < other.end && other.start <= self.end", MIXED),
     ("iface", "partition", "name.has_prefix(prefix)", "name == p && name.has_prefix(prefix)", MIXED),
-    ("right", "comparison_regions", "comparison_cuts(self.right, domain, self.in_iface, cuts, on_cut?)", "", MIXED),
+    ("right", "comparison_regions", "comparison_cuts(self.right, domain, cuts, on_cut?)", "", MIXED),
     ("successor", "partition", "if lo <= end && end < hi {",
      "if lo <= end && end < hi && !(start < lo && end == lo) {", MIXED),
     ("child", "partition", "if scope is Partial {", "if scope is Partial && name == entry {", MIXED),

@@ -24,7 +24,13 @@ test "M14 declared extension names resolve as chains without flattening INPUT" {
   let trace = pair.left.original.trace(m11_query(10, 22))
   assert_eq(trace.steps.map(s => s.span.line), [7, 10, 11, 5, 8, 11])
   assert_eq(trace.outcome, DefaultPolicy(Drop))
-  for body in [":UNUSED -", "-A INPUT -j ACCEPT\n-A INPUT -j RETURN"] {
+  // A disconnected declaration is still inspected, but it no longer
+  // changes how a flat entry is partitioned.
+  guard prepare_sample(flat, m11_text(":UNUSED -")) is Ready(unused) else {
+    fail("expected an admissible disconnected chain")
+  }
+  assert_true(unused.right.multi is None)
+  for body in [":X -\n-A INPUT -j X", "-A INPUT -j ACCEPT\n-A INPUT -j RETURN"] {
     guard prepare_sample(flat, m11_text(body)) is Ready(other) else {
       fail("expected support for \{body}")
     }
@@ -116,8 +122,9 @@ test "M14 cycle diagnostics disclose truncation" {
 
 ///|
 test "M14 preflight inspects both complete policies even with no fuel" {
+  // The call is statically present even though ACCEPT always stops first.
   let left = @utf8.encode(
-    m11_text(":X -\n-A INPUT -j ACCEPT\n-A X -i + -j DROP"),
+    m11_text(":X -\n-A INPUT -j ACCEPT\n-A X -i + -j DROP\n-A INPUT -j X"),
   )
   let right = @utf8.encode(
     m11_text(":Y -\n-A INPUT -j Y\n-A Y -j RETURN\n-A Y -j LOG\n-A Y -g Y"),

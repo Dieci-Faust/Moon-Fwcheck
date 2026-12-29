@@ -25,7 +25,6 @@ pub struct ComparisonCell {
 fn comparison_cuts(
   input : PreparedInput,
   domain : @lib.MatchSpace,
-  in_iface : String?,
   cuts : Array[@lib.MatchSpace],
   on_cut? : (@lib.Rule) -> Unit,
 ) -> Unit {
@@ -41,13 +40,17 @@ fn comparison_cuts(
       root,
       input.origin.chain,
       domain.proto,
-      in_iface,
-      None,
+      input.admission.in_iface,
+      input.admission.out_iface,
       cuts,
       on_cut?,
     )
     return
   }
+  // All flat rules are exact and terminal. As in collect_chain_cuts, a
+  // subset of the last retained rule cannot be hit. Omit only its cuts,
+  // never the instruction. Traces still charge every executed skip.
+  let mut shadow : @lib.MatchSpace? = None
   for rule in input.rules {
     if !rule.space.overlaps(domain) {
       continue
@@ -55,6 +58,10 @@ fn comparison_cuts(
     if rule.space.contains(domain) {
       break
     }
+    if shadow is Some(prior) && prior.contains(rule.space) {
+      continue
+    }
+    shadow = Some(rule.space)
     cuts.push(rule.space)
   }
 }
@@ -96,7 +103,7 @@ fn trace_comparison_side(
       }
       Err((reason, trace.steps.length()))
     }
-    _ => raise Invalid("unexpected trace outcome for admitted INPUT")
+    _ => raise Invalid("unexpected trace outcome for admitted entry")
   }
 }
 
@@ -105,6 +112,7 @@ fn Region::comparison_packet(
   self : Region,
   proto : @lib.Protocol,
   in_iface : String?,
+  out_iface? : String,
 ) -> @lib.Packet raise VerifyError {
   guard @lib.Packet::new(
       first_ip(self.src),
@@ -113,6 +121,7 @@ fn Region::comparison_packet(
       self.sport.start,
       self.dport.start,
       in_iface?,
+      out_iface?,
     )
     is Some(packet) else {
     raise Invalid("invalid comparison region")
@@ -126,7 +135,11 @@ fn PreparedComparison::trace_cell(
   region : Region,
   remaining : Int32,
 ) -> ComparisonCell raise VerifyError {
-  let packet = region.comparison_packet(self.proto, self.in_iface)
+  let packet = region.comparison_packet(
+    self.proto,
+    self.in_iface,
+    out_iface?=self.out_iface,
+  )
   let l = match
     trace_comparison_side(self.left, packet, self.max_steps, remaining) {
     Ok(trace) => trace
@@ -180,8 +193,8 @@ fn PreparedComparison::trace_partition(
   }
   let cuts = []
   if self.max_regions > 0 {
-    comparison_cuts(self.left, domain, self.in_iface, cuts, on_cut?)
-    comparison_cuts(self.right, domain, self.in_iface, cuts, on_cut?)
+    comparison_cuts(self.left, domain, cuts, on_cut?)
+    comparison_cuts(self.right, domain, cuts, on_cut?)
   }
   // Allocation precedes fuel accounting, including when total fuel is zero.
   let (cells, rest) = partition(r, cuts, self.max_regions)

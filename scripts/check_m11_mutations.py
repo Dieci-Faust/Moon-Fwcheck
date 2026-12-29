@@ -41,11 +41,14 @@ CASES = [
              "M11 irrelevant boundaries do not spend the last region or erase trace steps",
              'assert_eq(cells.map(c => c.region.dport.to_string()), ["0:255", "256"])',
              difference('["0", "1", "2:256"]', '["0:255", "256"]')),
-    Mutation("terminal", REGIONS, "if rule.space.contains(domain) {\n      break\n    }", "", CELLS,
+    # Skip the terminal instead of stopping. Retaining it as a shadow would
+    # mask this fault by pruning the very cuts the mutation must expose.
+    Mutation("terminal", REGIONS, "if rule.space.contains(domain) {\n      break\n    }",
+             "if rule.space.contains(domain) {\n      continue\n    }", CELLS,
              "M11 prunes only outside the full tuple and stops each side independently",
              'assert_eq(cells.map(c => c.region.dport.to_string()), [\n    "0:4", "5", "6", "7", "8:9",\n  ])',
              difference('["0:3", "4", "5", "6", "7", "8:9"]', '["0:4", "5", "6", "7", "8:9"]')),
-    Mutation("right-cuts", REGIONS, "comparison_cuts(self.right, domain, self.in_iface, cuts, on_cut?)", "", CELLS,
+    Mutation("right-cuts", REGIONS, "comparison_cuts(self.right, domain, cuts, on_cut?)", "", CELLS,
              "M11 genuinely relevant odd ports keep the final unallocated cell",
              "assert_eq(cells.length(), 257)", difference(1, 257)),
     Mutation("tie", REGIONS, "remaining < max_steps", "remaining <= max_steps", CELLS, LIMITS,

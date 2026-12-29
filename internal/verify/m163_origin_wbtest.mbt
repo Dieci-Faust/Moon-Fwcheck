@@ -1,7 +1,11 @@
 ///|
 // Neither a missing slot nor zero shared fuel should hide a bad selection.
 fn m163_reject_origin(pair : PreparedComparison) -> Unit raise {
-  let packet = pair.region.comparison_packet(pair.proto, pair.in_iface)
+  let packet = pair.region.comparison_packet(
+    pair.proto,
+    pair.in_iface,
+    out_iface?=pair.out_iface,
+  )
   for bad in [pair, { ..pair, max_regions: 0, max_total_steps: 0, }] {
     assert_true(
       (Some(bad.trace_regions()) catch { Invalid(_) => None }) is None,

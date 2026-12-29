@@ -1,10 +1,12 @@
 ///|
-/// Fix one address family and transport before opening either policy.
+/// Fix one entry, address family, transport and interface context for both sides.
 pub struct ComparisonQuery {
   region : Region
   ipv6 : Bool
   proto : @lib.Protocol
+  chain : String
   in_iface : String?
+  out_iface : String?
   max_regions : Int32
   max_total_steps : Int32
   max_steps : Int32
@@ -21,10 +23,12 @@ fn comparison_query(
   max_steps : Int32,
   ipv6~ : Bool = false,
   proto~ : @lib.Protocol = Tcp,
+  chain~ : String = DefaultComparisonEntry,
   in_iface? : String,
+  out_iface? : String,
 ) -> ComparisonQuery raise VerifyError {
   validate_comparison_options(
-    max_regions, max_total_steps, max_steps, proto, in_iface,
+    max_regions, max_total_steps, max_steps, proto, chain, in_iface, out_iface,
   )
   guard @lib.IpRange::parse_cidr(src) is Some(s) &&
     s.is_v6() == ipv6 &&
@@ -41,7 +45,9 @@ fn comparison_query(
     region: { src: s, dst: d, sport: sp, dport: dp, },
     ipv6,
     proto,
+    chain,
     in_iface,
+    out_iface,
     max_regions,
     max_total_steps,
     max_steps,
@@ -70,13 +76,15 @@ pub fn parse_comparison_query(
       | "proto"
       | "sport"
       | "dport"
+      | "chain"
       | "inIface"
+      | "outIface"
       | "maxRegions"
       | "maxTotalSteps"
       | "maxSteps" => ()
       _ =>
         raise Invalid(
-          "unexpected range field (expected src, dst, proto, sport, dport, inIface, maxRegions, maxTotalSteps or maxSteps)",
+          "unexpected range field (expected src, dst, proto, sport, dport, chain, inIface, outIface, maxRegions, maxTotalSteps or maxSteps)",
         )
     }
   }
@@ -89,10 +97,12 @@ pub fn parse_comparison_query(
     @lib.Protocol::parse(raw) is Some(proto) else {
     raise Invalid("compare-range requires proto tcp or udp")
   }
-  let in_iface = match fields.get("inIface") {
-    None => None
-    Some(String(name)) => Some(name)
-    _ => raise Invalid("inIface must be a string")
+  fn name(key : String) -> String? raise VerifyError {
+    match fields.get(key) {
+      None => None
+      Some(String(value)) => Some(value)
+      _ => raise Invalid("\{key} must be a string")
+    }
   }
   fn ports(key : String) -> (Int32, Int32) raise VerifyError {
     guard fields.contains(key) else { raise Invalid("missing \{key} in range") }
@@ -118,6 +128,8 @@ pub fn parse_comparison_query(
     budget("maxSteps", 10000),
     ipv6~,
     proto~,
-    in_iface?,
+    chain=name("chain").unwrap_or(DefaultComparisonEntry),
+    in_iface?=name("inIface"),
+    out_iface?=name("outIface"),
   )
 }

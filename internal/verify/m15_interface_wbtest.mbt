@@ -62,7 +62,9 @@ test "M15.1 admission checks unsupported selectors even on other interfaces" {
       ("-i eth1 -p icmp", "protocol"),
     ] {
     errdefer println(condition)
-    let text = m11_text(":X -\n-A INPUT -j ACCEPT\n-A X \{condition} -j DROP")
+    let text = m11_text(
+      ":X -\n-A INPUT -j ACCEPT\n-A X \{condition} -j DROP\n-A INPUT -j X",
+    )
     let other = @utf8.encode(text)
     guard q.compare_bytes(plain, other, left_uri="a", right_uri="b")
       is Ok(report) else {

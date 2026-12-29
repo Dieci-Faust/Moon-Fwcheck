@@ -1,6 +1,6 @@
 # M16.2 · IPv6 范围比较
 
-**从源码运行 `compare-range LEFT RIGHT RANGE --family ipv6` 可比较两版 IPv6 规则。** 省略 `--family` 时采用 IPv4。每次选择一个地址族和一个 TCP 或 UDP 范围，两侧均从 `filter/INPUT` 进入。预发布版 `v0.3.5` 的 `compare-range` 仅接受 IPv4。
+**从源码运行 `compare-range LEFT RIGHT RANGE --family ipv6` 可比较两版 IPv6 规则。** 省略 `--family` 时采用 IPv4。每次选择一个地址族和一个 TCP 或 UDP 范围，两侧默认从 `filter/INPUT` 进入，也可[指定另一个内置入口](m18.md)。预发布版 `v0.3.5` 的 `compare-range` 仅接受 IPv4。
 
 ## 回放 IPv6 SSH 变化
 
@@ -59,7 +59,7 @@ moon test internal/verify --filter 'IPv6*' --target wasm
 
 1. **固定地址族。** 沿用 `compare` 的 `--family ipv6`，默认 IPv4，JSON 仍不接受 `family`。[命令行](../cmd/main/args.mbt)将选择传给[范围解析](../internal/verify/comparison_query.mbt)，用 `IpRange::parse_cidr` 核对两轴。混用、与所选族不符或前缀越界均在读取两份规则前退出 2。`::ffff:192.0.2.1` 属 IPv6。两侧[预检](../internal/verify/iptables_adapter.mbt)统一调用所选族的[解析器](../parser.mbt)，遇异族地址保留原始 `PARSE005`、侧别和位置。无地址条件的规则也按所选族解释。
 2. **核对代表包和回放证据。** [平面规则](../internal/verify/ordered_input.mbt)用 `MatchSpace::matches_v6`，[用户链及排除条件](../internal/verify/comparison_chains.mbt)用 `Rule::matches_v6` 并单独核对网卡。即使预算为零，[逐格追踪](../internal/verify/comparison_regions.mbt)也会拒绝与已解析策略地址族不符的内部范围。复用 [`first_ip`](../internal/verify/range.mbt) 和 [`ip_bounds`](../internal/verify/range_report.mbt)。[报告](../internal/verify/comparison_report.mbt)按查询填写 `model.family`，两侧代表包必须取同一格的四轴下界，协议与网卡相同。
-3. **回放。** 将 `model.family`、`model.proto` 和 `budget.maxSteps` 传给两次 `trace` 的 `--family`、`--proto` 和 `--max-steps`。有 `model.inIface` 时也要传 `--in-iface`。从 `cells[firstDifference]` 取四个下界，分别对照原始追踪的步骤和停止行。见[本地复验](VERIFICATION.md#m1622-ipv6-双版接入复验)。
+3. **回放。** 将 `model.family`、`model.proto` 和 `budget.maxSteps` 传给两次 `trace` 的 `--family`、`--proto` 和 `--max-steps`。用 `model.chain` 设置 `--chain`，按需传入 `model.inIface` 和 `model.outIface` 对应的 `--in-iface` 和 `--out-iface`。从 `cells[firstDifference]` 取四个下界，分别对照原始追踪的步骤和停止行。见[本地复验](VERIFICATION.md#m1622-ipv6-双版接入复验)。
 
 ## M16.2.3 独立复核
 

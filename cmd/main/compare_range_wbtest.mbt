@@ -8,6 +8,10 @@ test "compare-range uses one range file and at most one stream" {
     parse_args(["compare-range", "--help"]) is Display(help) &&
     help.contains("maxTotalSteps") &&
     help.contains("inIface") &&
+    help.contains("outIface") &&
+    help.contains("INPUT") &&
+    help.contains("OUTPUT") &&
+    help.contains("FORWARD") &&
     help.contains("TCP or UDP") &&
     help.contains("IPv6") &&
     help.contains("--family") &&

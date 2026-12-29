@@ -3,21 +3,25 @@
 // Admission requires a concrete name even for the empty prefix "+".
 fn comparison_interface(
   rule : @lib.Rule,
-  actual : String?,
+  in_iface : String?,
+  out_iface? : String,
 ) -> Bool raise VerifyError {
-  guard !rule.negate_in_iface &&
-    !rule.negate_out_iface &&
-    rule.out_iface is None else {
+  guard !rule.negate_in_iface && !rule.negate_out_iface else {
     raise Invalid("unsupported comparison interface after preflight")
   }
-  guard rule.in_iface is Some(pattern) else { return true }
-  guard actual is Some(name) else {
-    raise Invalid("missing admitted comparison interface")
+  fn matches(selector : String?, actual : String?) -> Bool raise VerifyError {
+    guard selector is Some(pattern) else { return true }
+    guard actual is Some(name) else {
+      raise Invalid("missing admitted comparison interface")
+    }
+    match pattern.strip_suffix("+") {
+      Some(prefix) => name.has_prefix(prefix)
+      None => name == pattern
+    }
   }
-  match pattern.strip_suffix("+") {
-    Some(prefix) => name.has_prefix(prefix)
-    None => name == pattern
-  }
+  let inbound = matches(rule.in_iface, in_iface)
+  let outbound = matches(rule.out_iface, out_iface)
+  inbound && outbound
 }
 
 ///|

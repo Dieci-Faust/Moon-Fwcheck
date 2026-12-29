@@ -52,7 +52,11 @@ fn PreparedInput::walk_chains(
     let event : @lib.TraceEvent = match rule {
       None => EndOfChain
       Some(r) => {
-        let active = comparison_interface(r, packet.in_iface)
+        let active = comparison_interface(
+          r,
+          packet.in_iface,
+          out_iface?=packet.out_iface,
+        )
         let hit = active && matches(r)
         if active && region is Some(domain) {
           check_uniform_match(
@@ -94,7 +98,7 @@ fn PreparedInput::walk_chains(
       }
       EndOfChain | Matched(Return) => {
         // A goto can exhaust the last frame in a user chain. The policy
-        // belongs to INPUT and consumes no further step in this case.
+        // belongs to the selected entry and consumes no further step here.
         guard callers.pop() is Some((parent, next)) else {
           return finish(
             entry,

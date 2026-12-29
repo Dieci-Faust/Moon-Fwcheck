@@ -155,10 +155,13 @@ fn ComparisonWriter::report(
     },
     "proto": Json::string(report.proto.to_string()),
     "table": Json::string(ComparisonTable),
-    "chain": Json::string(ComparisonEntry),
+    "chain": Json::string(report.chain),
   }
   if report.in_iface is Some(name) {
     model["inIface"] = Json::string(name)
+  }
+  if report.out_iface is Some(name) {
+    model["outIface"] = Json::string(name)
   }
   let budget : Json = {
     "maxSteps": @json.to_json(report.max_steps),
