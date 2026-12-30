@@ -52,7 +52,7 @@ priv enum Request {
   Run(Options)
   TracePath(String, String)
   Compare(CompareOptions)
-  CompareRange(String, String, String, Bool, RangePartition)
+  CompareRange(String, String, String, Bool, RangePartition, Bool)
   Verify(VerifyOptions)
 }
 
@@ -187,7 +187,11 @@ fn command() -> @argparse.Command {
         ],
         options=[
           family,
-          OptionArg("format", about="json", default_values=["json"]),
+          OptionArg(
+            "format",
+            about="json (default) or compact-json (versioned, side-specific step references, may increase size).",
+            default_values=["json"],
+          ),
           OptionArg(
             "partition",
             about="global or local. Local cuts can improve coverage on correlated rules. Cell indices, budget usage and report sizes can change.",
@@ -334,15 +338,17 @@ fn parse_args(argv : ArrayView[String]) -> Request raise CliError {
     if [left, right, range].filter(path => path == "-").length() > 1 {
       raise Invalid("only one compare-range input may use stdin")
     }
-    guard m.values["format"][0] == "json" else {
-      raise Invalid("compare-range --format must be json")
+    let compact = match m.values["format"][0] {
+      "json" => false
+      "compact-json" => true
+      _ => raise Invalid("compare-range --format must be json or compact-json")
     }
     let partition : RangePartition = match m.values["partition"][0] {
       "global" => Global
       "local" => Local
       _ => raise Invalid("--partition must be global or local")
     }
-    return CompareRange(left, right, range, ipv6, partition)
+    return CompareRange(left, right, range, ipv6, partition, compact)
   }
   let format : @lib.ReportFormat = match m.values["format"][0] {
     "json" => Json

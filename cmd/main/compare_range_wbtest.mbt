@@ -16,11 +16,12 @@ test "compare-range uses one range file and at most one stream" {
     help.contains("IPv6") &&
     help.contains("--family") &&
     help.contains("--partition") &&
+    help.contains("compact-json") &&
     help.contains("4 if different"),
   )
   assert_true(
     parse_args(["compare-range", "old", "new", "-", "--format", "json"])
-    is CompareRange("old", "new", "-", false, mode) &&
+    is CompareRange("old", "new", "-", false, mode, false) &&
     (
       (mode is Global && DefaultRangePartition == "global") ||
       (mode is Local && DefaultRangePartition == "local")
@@ -28,21 +29,21 @@ test "compare-range uses one range file and at most one stream" {
   )
   assert_true(
     parse_args(["compare-range", "old", "new", "q", "--family", "ipv4"])
-    is CompareRange("old", "new", "q", false, _),
+    is CompareRange("old", "new", "q", false, _, false),
   )
   assert_true(
     parse_args(["compare-range", "old", "new", "q", "--family", "ipv6"])
-    is CompareRange("old", "new", "q", true, _),
+    is CompareRange("old", "new", "q", true, _, false),
   )
   assert_true(
     parse_args([
       "compare-range", "old", "new", "q", "--family=ipv6", "--partition=local",
     ])
-    is CompareRange("old", "new", "q", true, Local),
+    is CompareRange("old", "new", "q", true, Local, false),
   )
   assert_true(
     parse_args(["compare-range", "old", "new", "q", "--partition", "global"])
-    is CompareRange("old", "new", "q", false, Global),
+    is CompareRange("old", "new", "q", false, Global, false),
   )
   for
     args in [
@@ -52,6 +53,9 @@ test "compare-range uses one range file and at most one stream" {
       ["compare-range", "a", "-", "-"],
       ["compare-range", "-", "b", "-"],
       ["compare-range", "a", "b", "q", "--format", "sarif"],
+      ["compare-range", "a", "b", "q", "--format=json", "--format=compact-json"],
+      ["compare", "a", "b", "q", "--format=compact-json"],
+      ["verify", "a", "q", "--format=compact-json"],
       ["compare-range", "a", "b", "q", "--left-table-index", "0"],
       ["compare-range", "a", "b", "q", "--family", "both"],
       ["compare-range", "a", "b", "q", "--family"],
@@ -72,7 +76,7 @@ test "compare-range uses one range file and at most one stream" {
 ///|
 test "M16.2.2 compare-range binds both policies to IPv6 even with zero regions" {
   guard parse_args(["compare-range", "old", "new", "-", "--family=ipv6"])
-    is CompareRange(left_path, right_path, "-", ipv6, _) else {
+    is CompareRange(left_path, right_path, "-", ipv6, _, false) else {
     fail("expected a range comparison")
   }
   let input =
@@ -131,7 +135,7 @@ test "M16.4.4 opt-in local grid reaches a difference outside the global prefix" 
   let right = @utf8.encode(policy.replace(old="4 -j ACCEPT", new="4 -j DROP"))
   for (name, expected) in [("global", 3), ("local", 4)] {
     guard parse_args(["compare-range", "a", "b", "q", "--partition", name])
-      is CompareRange(_, _, _, false, partition) else {
+      is CompareRange(_, _, _, false, partition, false) else {
       fail("expected a partition mode")
     }
     let (text, status) = evaluate_range_comparison(
@@ -169,54 +173,79 @@ test "M16.4.4 opt-in local grid reaches a difference outside the global prefix" 
 }
 
 ///|
+test "Compact #25 only uses indexed traces by explicit request" {
+  assert_true(
+    parse_args([
+      "compare-range", "a", "b", "q", "--partition=global", "--format=compact-json",
+    ])
+    is CompareRange("a", "b", "q", false, Global, true),
+  )
+  assert_true(
+    parse_args([
+      "compare-range", "a", "b", "q", "--partition=local", "--family=ipv6", "--format",
+      "compact-json",
+    ])
+    is CompareRange("a", "b", "q", true, Local, true),
+  )
+}
+
+///|
 test "compare-range reserves the final LF for each exit including policy errors" {
   let allow = b"*filter\n:INPUT ACCEPT\nCOMMIT\n"
   let deny = b"*filter\n:INPUT DROP\nCOMMIT\n"
   let unknown = b"*filter\n:INPUT DROP\n-A INPUT -j REJECT\nCOMMIT\n"
   let query = @verify.parse_comparison_query(range_request)
   for (right, status) in [(allow, 0), (deny, 4), (unknown, 3), (b"\xff", 2)] {
-    fn render(limit : Int32) -> (String, Int32) raise CliError {
-      evaluate_range_comparison(
-        query,
-        allow,
-        right,
-        left_path="old #",
-        right_path="-",
-        max_output_bytes=limit,
-      )
-    }
-    let (text, actual) = render(100000)
-    assert_eq(actual, status)
-    let n = @utf8.encode(text).length()
-    assert_eq(render(n + 1), (text, status))
-    let rejected = try {
-      ignore(render(n))
-      false
-    } catch {
-      Invalid(msg) => msg.contains("report too large")
-      Usage(_) => false
-    }
-    assert_true(rejected)
-    let json = @json.parse(text, reject_duplicate_keys=true)
-    if status == 2 {
-      assert_true(
+    for compact in [false, true] {
+      fn render(limit : Int32) -> (String, Int32) raise CliError {
+        evaluate_range_comparison(
+          query,
+          allow,
+          right,
+          left_path="old #",
+          right_path="-",
+          compact~,
+          max_output_bytes=limit,
+        )
+      }
+      let (text, actual) = render(100000)
+      assert_eq(actual, status)
+      let n = @utf8.encode(text).length()
+      assert_eq(render(n + 1), (text, status))
+      let rejected = try {
+        ignore(render(n))
+        false
+      } catch {
+        Invalid(msg) => msg.contains("report too large")
+        Usage(_) => false
+      }
+      assert_true(rejected)
+      let json = @json.parse(text, reject_duplicate_keys=true)
+      assert_eq(
         json
-        is {
-          "diagnostics": [
-            {
-              "side": "right",
-              "code": "encoding",
-              "sourceUri": "stdin.iptables",
-              ..
-            },
-          ],
-          ..
-        },
+        is { "format": "fwcheck-range-steps-v1", "stepTables": Object(_), .. },
+        compact && status != 2,
       )
-    } else {
-      assert_true(
-        json is { "leftUri": "old%20%23", "rightUri": "stdin.iptables", .. },
-      )
+      if status == 2 {
+        assert_true(
+          json
+          is {
+            "diagnostics": [
+              {
+                "side": "right",
+                "code": "encoding",
+                "sourceUri": "stdin.iptables",
+                ..
+              },
+            ],
+            ..
+          },
+        )
+      } else {
+        assert_true(
+          json is { "leftUri": "old%20%23", "rightUri": "stdin.iptables", .. },
+        )
+      }
     }
   }
 }

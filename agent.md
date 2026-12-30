@@ -2,17 +2,21 @@
 
 ## 接手状态
 
-**2026-12-29 · [范围变化演示 #26](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/26)已完成本地验收和回归审查。** 对照旧版未发现 CLI、公开接口或 Playgrounds P15 读取回归。已修复演示脚本的导出时序、M9 证据核对及归档标识检查。见[样例](examples/range-demo/README.md)和[回归记录](docs/VERIFICATION.md#演示对既有功能的影响)。保留默认报告作为 #25 的对照。CLI 基线为 [M16.5 `b52bb1b`](https://github.com/Dieci-Faust/Moon-Fwcheck/commit/b52bb1b7144af975547a2060c005b03c9b79d917)，[Actions #97](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/52548705396) 三平台与 Pages 的成功只对应该基线，#24 已关闭。本次按授权提交并推送 #26，三平台与 Pages 结果以本次 SHA 的实际运行为准。
+**2026-12-30 · [v0.3.7 GitHub 预发布](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/tag/v0.3.7)。** 本次发布范围从 `v0.3.5` 扩展到双栈与三链比较、局部切分、[演示](examples/range-demo/README.md)及[可选紧凑报告](benchmarks/compact/README.md)。保留 Latest 和 Mooncakes `v0.3.0`。按[月赛提交验收](#月赛提交验收)核对标签指向的 `main` 提交。构建 SHA、三平台和 Pages 运行链接及四个附件以预发布记录为准。见[复现方法](#历史版本与恢复点)。
+
+**2026-12-30 · [#25 可选步骤去重](benchmarks/compact/README.md)完成本地原型、独立复审及外审修正。** `compare-range --format compact-json` 以 `fwcheck-range-steps-v1` 表示，默认仍为内联步骤。七组基准中四组缩小、三组变大。两种格式各自限制为 16 MiB，均保留完整证据。见[复验与审查](docs/VERIFICATION.md#可选步骤去重复验)。2026-12-30（UTC）已按 [DeepSeek 外审复核](docs/VERIFICATION.md#步骤去重外审复核)收紧独立展开并补齐回归。在本机 Git 有基线时，可用 `python benchmarks/compact/run.py --check-baseline` 从 `28f81c4` 独立重建七组对照。
+
+**2026-12-29 · [范围变化演示 #26](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/26)已推送。** [`28f81c4`](https://github.com/Dieci-Faust/Moon-Fwcheck/commit/28f81c4b883130370c299ee9fdaa522ceb105361) 的 [Actions #98](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/52556945695) 已通过 Windows、macOS、Linux 和 Pages，仅覆盖 #26 及此前改动。对照旧版未发现 CLI、公开接口或 Playgrounds P15 读取回归。已修复演示脚本的导出时序、M9 证据核对及归档标识检查。见[样例](examples/range-demo/README.md)和[回归记录](docs/VERIFICATION.md#演示对既有功能的影响)。保留默认报告作为 #25 的对照。CLI 基线为 [M16.5 `b52bb1b`](https://github.com/Dieci-Faust/Moon-Fwcheck/commit/b52bb1b7144af975547a2060c005b03c9b79d917)，[Actions #97](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/52548705396) 三平台与 Pages 的成功只对应该基线，#24 已关闭。已于 2026-12-29（UTC）勾选全部四项验收并按完成关闭 #26。
 
 **2026-12-29 · [M16.5 源地址取反](benchmarks/m165/README.md)已实现。** [四项本地验收](ROADMAP.md#m165-源地址取反)、[独立复审](docs/VERIFICATION.md#m165-独立复审)和[提交前复核](docs/development-log.md#2026-12-29utc--codex--m165-提交前复核与交付)均通过。相对 M18 基线 `386e411`，取反样例在 `--partition local` 下用 16 格、90 步判完 4,096 包，首差索引 11。默认全局保留原结果。交付 SHA 与三平台、Pages 验收见 [#24](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/24)。本轮不发版。
 
 **2026-12-29 · [M18 内置链入口选择](docs/m18.md)已实现，四项本地验收与[定向复审](docs/development-log.md#2026-12-29utc--codex--m18-定向复审)通过。** `compare-range` 的 JSON 查询可设 `chain` 为 `INPUT`（默认）、`OUTPUT`、`FORWARD`，按方向提供 `inIface` 和 `outIface`。见[四后端与进程对照](docs/VERIFICATION.md#m18-入口选择复验)和[自审发现和修复](docs/VERIFICATION.md#自审中的两个反例)。保留 `Standalone` 对独立测试轨迹的 `INPUT` 约束，正常比较和写出均按查询入口复核。交付提交及三平台、Pages 的运行链接见 [#18](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/18)。本轮不发版。
 
-**2026-12-29 · `main` 已交付 M16.3 至 M16.4.4。** 本地与远端核对到同一提交 [`126fcbdc0c501ceeee273eef8a10acb490670681`](https://github.com/Dieci-Faust/Moon-Fwcheck/commit/126fcbdc0c501ceeee273eef8a10acb490670681)。[Actions #95](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/52483036090) 的 Windows、macOS、Linux 和 Pages 部署均通过。见[提交前复验](docs/development-log.md#2026-12-29utc--codex--m163-至-m1644-推送验收)与[交接实测](docs/development-log.md#2026-12-29utc--codex--m18-入口选择交接)。暂不发新版，预发布版仍为 `v0.3.5`，正式版仍为 `v0.3.0`。
+**2026-12-29 · `main` 已交付 M16.3 至 M16.4.4。** 本地与远端核对到同一提交 [`126fcbdc0c501ceeee273eef8a10acb490670681`](https://github.com/Dieci-Faust/Moon-Fwcheck/commit/126fcbdc0c501ceeee273eef8a10acb490670681)。[Actions #95](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/52483036090) 的 Windows、macOS、Linux 和 Pages 部署均通过。见[提交前复验](docs/development-log.md#2026-12-29utc--codex--m163-至-m1644-推送验收)与[交接实测](docs/development-log.md#2026-12-29utc--codex--m18-入口选择交接)。当时的预发布版为 `v0.3.5`，正式版为 `v0.3.0`。
 
 **分区选择已完成。** `compare-range` 默认 `global`，可显式选 `--partition local`。在 [15 组同机对照](benchmarks/m164/selection.md)中，局部切分有 12 组增加已判覆盖、3 组持平。密集样例同为 768 步时，局部已判 13,824 包，全局已判 1,024 包。长路径的局部报告可能先超过 16 MiB。根包、旧库调用、单表 `verify` 和报告格式不变。复现时参照[范围证据复核](docs/m16-evidence.md)、[独立差分](benchmarks/m164/differential.md)及[四后端复验](docs/VERIFICATION.md#m1644-分区选择复验)。
 
-**2026-12-29 · [议题顺序](ROADMAP.md#赛前与赛后安排)**　[#25 追踪步骤去重](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/25)仍为候选。M19 轻量可选，M17、M20、M21 留到赛后。接手时核对[开放议题](https://github.com/Dieci-Faust/Moon-Fwcheck/issues?q=is%3Aissue%20is%3Aopen)和当前源码。
+**2026-12-30 · [议题顺序](ROADMAP.md#赛前与赛后安排)**　[#25 追踪步骤去重](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/25)已实现。M19 轻量可选，M17、M20、M21 留到赛后。接手时核对[开放议题](https://github.com/Dieci-Faust/Moon-Fwcheck/issues?q=is%3Aissue%20is%3Aopen)和当前源码。
 
 ### 历史基线
 
@@ -46,6 +50,8 @@ git ls-remote origin refs/heads/main
 ```
 
 ### 下一步建议
+
+**接手 #25。** [写出器](internal/verify/comparison_compact.mbt)仅处理快照复核后的完整步骤。改根包的轨迹字段或顺序时，复测默认与紧凑两种写法，切勿只刷新基准摘要。对照 [#26 固定报告](examples/range-demo/README.md)、[两端边界与耗时](benchmarks/compact/README.md)和旧版 CLI。展开工具复用 `scripts/check_m12.py`，运行时保留仓内脚本。`--expect` 要求可信原文，单独展开无法核实规则语义。
 
 **接手 #26。** [原始报告](examples/range-demo/reports/ssh.json)的规则名固定为 `before.v4` 和 `after.v4`，直接用仓库路径运行时 URI 不同。保留 [M18 原件摘要](examples/range-demo/expected.json)、导出文件名、两种分区和按变化方向回放的检查。四包的首差表示步骤，范围的首差是从零开始的格索引。不要把格 3 已证实的变化当作完整覆盖。复测时使用全新导出目录。
 
@@ -247,6 +253,7 @@ moon test
 
 | 范围 | 从仓库根目录执行 |
 |---|---|
+| 可选步骤去重 #25 | `moon test --target all --filter 'Compact #25*'`，`python -m unittest discover -s benchmarks/compact`、`python benchmarks/compact/run.py --check`、`python benchmarks/compact/boundary.py`。性能复测单独保存新文件。根包接口沿用 `a91052c`，仅内部 `render_comparison` 增加可选参数 |
 | 范围变化演示 #26 | `moon test internal/verify --filter 'Range demo #26*'` 共 2 项。`python scripts/check_range_demo.py` 重放两种分区、Native 和 Wasm 的原始报告，另测 M9 要求与 IPv6 大数。按[导出说明](examples/range-demo/README.md#复验与导出)核对示例包。运行 `python scripts/check_m10.py` 前确认 Git 已登记候选规则路径 |
 | M16.5 来源取反 | `moon test internal/verify --filter 'M16.5*'` 共 7 项。用 `python benchmarks/m165/run.py --warmups 0 --rounds 1` 核对 Native、Wasm 及双侧回放。[同机测量](benchmarks/m165/README.md#同机结果)保留默认 2 次预热、7 轮采样。另按下方 M16.4.4 复测历史网格与输出上限 |
 | M18 内置链 | `moon test internal/verify --filter 'M18*'` 共 12 项。按[入口选择复验](docs/VERIFICATION.md#m18-入口选择复验)检查 102 份进程报告、188 次单侧回放及两组定向变异。新示例需要和 `benchmarks/m10/seen.json` 一同复测 `python scripts/check_m10.py`，脚本使用 Git 跟踪清单 |
@@ -316,7 +323,7 @@ git diff --check
 git status --short
 ```
 
-[主仓 CI](.github/workflows/stable_check.yml) 在 PR、推送到 `main` 或手动触发时运行。三平台均执行四后端调试与发布测试、M8b 和 M11 变异判定单测、Native 与 Wasm 的 M8b、M8c、M12 进程对照、M16.5 取反样例回放及 #26 范围报告复验与导出。Linux 还执行 `scripts/check_coverage.py`（每次清理并重测覆盖率，要求 ≥95.0%）、`benchmarks/baseline/check_baseline.py`（核对 `kernel.json` 并对照 CLI）、M16.4 双网格归档、15 组显式分区及 16 MiB 上限的 Wasm 重放（无耗时门槛）、M16.3 逐包差分、M8c 的 18 项、M11 和 M16.3 各 11 项定向变异、历史版本对照、发布重建、JS 与浏览器验收等。M7、M8b 及工作台的实际变异注入、扩展报告对照和完整基准计时仍需另跑。只有 `main` 的非 PR 检查全部通过后才会[部署工作台](.github/workflows/pages.yml)。
+[主仓 CI](.github/workflows/stable_check.yml) 在 PR、推送到 `main` 或手动触发时运行。三平台均执行四后端调试与发布测试、M8b 和 M11 变异判定单测、Native 与 Wasm 的 M8b、M8c、M12 进程对照、M16.5 取反样例回放及 #26 范围报告复验与导出。Linux 还执行 `scripts/check_coverage.py`（每次清理并重测覆盖率，要求 ≥95.0%）、`benchmarks/baseline/check_baseline.py`（核对 `kernel.json` 并对照 CLI）、M16.4 双网格归档、15 组显式分区及 16 MiB 上限的 Wasm 重放（无耗时门槛）、#25 展开与双端边界复验、M16.3 逐包差分、M8c 的 18 项、M11 和 M16.3 各 11 项定向变异、历史版本对照、发布重建、JS 与浏览器验收等。M7、M8b 及工作台的实际变异注入、扩展报告对照和完整基准计时仍需另跑。只有 `main` 的非 PR 检查全部通过后才会[部署工作台](.github/workflows/pages.yml)。
 
 ## 提交与复测注意事项
 
@@ -398,9 +405,11 @@ git status --short
 
 - **M8b F4 追踪性能**　[追踪器](trace.mbt)在一次追踪内复用已找到的目标链。前 32 个不同目标按名称逆序查找，再遇到新目标才建整表索引。入口仍取首个同名项，跳转仍取最后一项。[回归](trace_entry_test.mbt)覆盖调用间修改链数组、深层跳转与停止位置。Windows 上 19,000 条未引用链、4,096 个双跳分区已复测。超过 32 个不同目标的路径仍可能逐包建索引，后续评估时保留阈值两侧样本。
 
-- **v0.3.0 版本核对**　[模块清单](moon.mod)、[库与命令行版本](moon_fwcheck.mbt)和[版本测试](moon_fwcheck_test.mbt)已同步。后续升版同时更新三处和 README 安装命令。[本地发布构建](scripts/build_release.py)检查附件 `main.wasm --version`，[独立调用方](scripts/check_package.py)对照实际导入包的 `version()` 与该包清单。历史对照保留 `v0.1.0`。
+- **v0.3.0 版本核对**　[模块清单](moon.mod)、[库与命令行版本](moon_fwcheck.mbt)和[版本测试](moon_fwcheck_test.mbt)已同步。后续升版同时更新三处和 README 版本指引。仅在 Mooncakes 发布后才更新库安装命令。[本地发布构建](scripts/build_release.py)检查附件 `main.wasm --version`，[独立调用方](scripts/check_package.py)对照实际导入包的 `version()` 与该包清单。历史对照保留 `v0.1.0`。
 
 ## 历史版本与恢复点
+
+**v0.3.7 预发布版**　获取带注释标签 `git fetch origin tag v0.3.7`，核对 `git rev-parse 'v0.3.7^{commit}'` 与[发布记录](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/tag/v0.3.7)。在完整仓库中用 `python scripts/build_release.py v0.3.7` 重建。下载的四个附件另存至独立目录，用 `python scripts/check_release_provenance.py DIR --commit SHA --version 0.3.7` 校验。用附件 `moonrun main.wasm --` 替换源码命令前缀 `moon run cmd/main --`，复验 [IPv6 SSH](docs/m16-ipv6.md#回放-ipv6-ssh-变化) 和[双向变化的两种报告](benchmarks/compact/README.md#生成与展开)。
 
 **M16.1 回滚点**　用 `git fetch origin tag v0.3.5` 获取带注释标签。核对 `git rev-parse 'v0.3.5^{commit}'` 与[预发布页](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/tag/v0.3.5)和 `build.json` 的提交号。用 `git worktree add --detach ../Moon-Fwcheck-v035 v0.3.5` 在新目录中检出，保留当前分支。按[DNS 示例](docs/m16.md)验证 UDP 不同、TCP 等价。只在 GitHub 预发布，库安装仍用 Mooncakes 0.3.0。
 

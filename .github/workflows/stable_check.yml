@@ -113,6 +113,13 @@ jobs:
       - name: Check range examples, both change directions and M18 report compatibility
         run: python scripts/check_range_demo.py --export _build/range-demo-ci
 
+      - name: Expand compact reports and check both 16 MiB boundaries
+        if: runner.os == 'Linux'
+        run: |
+          python3 -m unittest discover -s benchmarks/compact
+          python3 benchmarks/compact/run.py --check
+          python3 benchmarks/compact/boundary.py
+
       - name: Cross-check dual-stack range evidence and inject comparison faults
         if: runner.os == 'Linux'
         run: |

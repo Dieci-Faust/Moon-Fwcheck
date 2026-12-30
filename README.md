@@ -23,7 +23,7 @@ Moon-Fwcheck 用 **MoonBit** 离线检查 `iptables-save` 和 `ip6tables-save` �
 | 在浏览器里检查规则 | [在线工作台](https://dieci-faust.github.io/Moon-Fwcheck/)跟随通过检查的 `main` 更新。点「保存离线版」下载当前单文件 HTML |
 | 在 VS Code 里检查规则 | [Moon-Fwcheck-Playgrounds](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds) 提供 [VSIX 安装指南和示例](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds#第一次用先装-vs-code-扩展)。可按 IP 和端口搜索规则、对照关联行、批量追踪 JSON 查询 |
 | 运行当前命令行 | 从[源码](#用命令行分析规则)运行 `analyze`、`trace`、`compare`、[`compare-range`](#比较指定范围内的最终裁决)、`verify` 和 `trace-path`。自动化可参考[固定工具提交的工作流](examples/github-actions/firewall-check.yml) |
-| 试用预发布版 `v0.3.5` | 从 [GitHub 预发布页](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/tag/v0.3.5)下载 `main.wasm` 和同标签源码，用 [DNS 示例](docs/m16.md)比较 IPv4 TCP 与 UDP 范围 |
+| 试用预发布版 `v0.3.7` | 从 [GitHub 预发布页](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/tag/v0.3.7)下载 `main.wasm` 和同标签源码，试用 [IPv6 SSH 对比](docs/m16-ipv6.md)、[三条内置链](docs/m18.md)和[紧凑报告](benchmarks/compact/README.md) |
 | 复现正式版 `v0.3.0` | 下载 [index.html](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/download/v0.3.0/index.html) 或 [main.wasm](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/download/v0.3.0/main.wasm)，按[发布说明](docs/release.md)校验附件 |
 | 在 MoonBit 中调用 | `moon add Dieci-Faust/moon_fwcheck@0.3.0` · [Mooncakes 文档](https://mooncakes.io/docs/Dieci-Faust/moon_fwcheck) · [库调用示例](#库调用示例) |
 
@@ -116,9 +116,9 @@ moon run cmd/main -- compare examples/ai-order.v4 examples/compare/after.v4 exam
 
 ### 比较指定范围内的最终裁决
 
-用 `compare-range` 检查两版规则在[指定范围](examples/compare/range.json)内是否有任何包的最终动作不同。两版从单张 `filter` 表的同一条内置链进入，比较一个 TCP 或 UDP 范围，支持无环用户链。源码版在查询 JSON 中用 [`chain`](docs/m18.md) 选择 `INPUT`（默认）、`OUTPUT` 或 `FORWARD`。源码默认 IPv4，加 [`--family ipv6`](docs/m16-ipv6.md) 可让查询与两份规则都使用 IPv6。回放差异包时给两次 `trace` 传入相同的 `--family`。
+用 `compare-range` 检查两版规则在[指定范围](examples/compare/range.json)内是否有任何包的最终动作不同。两版从单张 `filter` 表的同一条内置链进入，比较一个 TCP 或 UDP 范围，支持无环用户链。在查询 JSON 中用 [`chain`](docs/m18.md) 选择 `INPUT`（默认）、`OUTPUT` 或 `FORWARD`。默认 IPv4，加 [`--family ipv6`](docs/m16-ipv6.md) 可让查询与两份规则都使用 IPv6。回放差异包时给两次 `trace` 传入相同的 `--family`。
 
-以下 IPv4 命令从源码运行。预发布版 `v0.3.5` 的范围比较仅支持 IPv4。使用该版本时，将校验过的 `main.wasm` 放在同版本源码根目录，把 `moon run cmd/main --` 换成 `moonrun main.wasm --`。正式版 `v0.3.0` 未包含此命令。
+以下命令从源码运行。使用预发布版 `v0.3.7` 时，将校验过的 `main.wasm` 放在同标签源码根目录，把 `moon run cmd/main --` 换成 `moonrun main.wasm --`。正式版 `v0.3.0` 未包含此命令。
 
 ```sh
 moon run cmd/main -- compare-range examples/ai-order.v4 examples/compare/after.v4 examples/compare/range.json
@@ -128,13 +128,15 @@ moon run cmd/main -- compare-range examples/ai-order.v4 examples/compare/after.v
 
 **四包都相同，为什么仍有 255 个来源失去放行？** [SSH 收窄示例](examples/range-demo/README.md)改查 `192.0.2.0/24`，其中唯一被抽到的地址 `.10` 恰好保留放行。对照[四包结果](examples/range-demo/reports/sampled.json)与[全段结果](examples/range-demo/reports/ssh.json)，再看[相同首差下的双向变化](examples/range-demo/README.md#同一个首差两个变化方向)，了解剩余未知区域如何影响统计。
 
-[IPv6 SSH 示例](docs/m16-ipv6.md#回放-ipv6-ssh-变化)将放行来源收窄到 `2001:db8::/64`。从源码检查相邻两个 `/64`，预期退出 **4**。`cells[3]` 显示 `2001:db8:0:1::` 的 TCP 22 从旧版第 6 行放行改为新版第 3 行默认丢弃。两个网段的 HTTPS 均保持放行。
+[IPv6 SSH 示例](docs/m16-ipv6.md#回放-ipv6-ssh-变化)将放行来源收窄到 `2001:db8::/64`。检查相邻两个 `/64`，预期退出 **4**。`cells[3]` 显示 `2001:db8:0:1::` 的 TCP 22 从旧版第 6 行放行改为新版第 3 行默认丢弃。两个网段的 HTTPS 均保持放行。
 
 ```sh
 moon run cmd/main -- compare-range examples/dual-stack.v6 examples/compare/ssh-limited.v6 examples/compare/ssh-ipv6.json --family ipv6
 ```
 
-**切分方式。** 默认 `--partition global`。当大量地址各自只匹配少数端口、全局切分用完 256 格仍有未知时，源码版可在同一命令后加 `--partition local`。它只在相关地址段切分端口。[同机实测](benchmarks/m164/selection.md)中，两种方法在相同的 768 步内分别判定 1,024 和 13,824 个包。局部模式可能产生更大的报告，超过 16 MiB 时退出 2，可缩小范围或改用全局。两次报告的格号可能不同，回放时请用本次的 `cells[firstDifference]`。
+**切分方式。** 默认 `--partition global`。当大量地址各自只匹配少数端口、全局切分用完 256 格仍有未知时，可在同一命令后加 `--partition local`。它只在相关地址段切分端口。[同机实测](benchmarks/m164/selection.md)中，两种方法在相同的 768 步内分别判定 1,024 和 13,824 个包。局部模式可能产生更大的报告，超过 16 MiB 时退出 2，可缩小范围或改用全局。两次报告的格号可能不同，回放时请用本次的 `cells[firstDifference]`。
+
+**长路径报告。** 当许多格反复经过相同规则时，可加 [`--format compact-json`](benchmarks/compact/README.md)。它保留当前分区、全部步骤和未判定区域。四轴长路径例从 16 MiB 降到约 2.90 MiB，短路径也可能变大。两种格式各自按含末尾换行的 16 MiB 限制写出。旧版读取工具请用默认 JSON 或先展开。
 
 [DNS 示例](docs/m16.md)用同一对规则分别检查 [UDP](examples/compare/dns-udp.json) 和 [TCP](examples/compare/dns-tcp.json)。查询中填 `"proto": "udp"` 时，`192.0.2.2` 和 `192.0.2.3` 的目的端口 53 新增放行。只把协议改为 `"tcp"`，两版在该范围内等价。回放时将 `model.proto` 传给两次 `trace` 的 `--proto`。
 
@@ -201,7 +203,7 @@ moon run cmd/main --target native -- analyze examples/dual-stack.v4
 | `trace FILE` | 同时输出静态诊断和一条追踪。必须提供 `--src IP --dst IP --proto PROTO`。 |
 | `trace-path FILE QUERY` | 自 `v0.3.0` 提供。读取一个[路径查询](examples/path/forward.json)，仅输出 JSON。两份输入至多一个用 `-`。两张表共享查询里的 `maxSteps`，不接受 `--family`、`--fail-on` 等单表参数。 |
 | `compare LEFT RIGHT PACKETS` | 对两份规则使用同一份[有序查询](examples/compare/packets.json)。输出两侧诊断、追踪、变化分类和首次不同位置。 |
-| `compare-range LEFT RIGHT RANGE` | 源码及预发布版 `v0.3.5` 提供。读取[一个范围对象](examples/compare/range.json)，只输出 JSON。逐区列出双侧追踪或未判定原因。 |
+| `compare-range LEFT RIGHT RANGE` | 源码及预发布版 `v0.3.7` 提供。读取[一个范围对象](examples/compare/range.json)，只输出 JSON。逐区列出双侧追踪或未判定原因。 |
 | `verify FILE REQUIREMENTS` | 核对一份规则与一组[预期](examples/verify/requirements.json)，只输出 JSON。默认 `--mode packets`，可改为 `--mode ranges`。用 `--table-index` 指定原文件内从 0 开始的表序号。 |
 | `--family` | 默认 `ipv4`。IPv6 规则需显式选择 `ipv6`，不会根据扩展名推断。 |
 | `--format` | `analyze`、`trace` 默认 `text`，也可选 `json` 或 `sarif`。`compare` 默认 `json`，也可选 `sarif`。报告写入 stdout，参数和读写错误写入 stderr。 |

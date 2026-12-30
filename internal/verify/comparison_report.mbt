@@ -103,23 +103,17 @@ fn ComparisonEvidence::reason_json(self : ComparisonEvidence) -> Json {
 fn ComparisonWriter::cell(
   self : ComparisonWriter,
   cell : ComparisonCell,
-  traces : @compare.TraceEnvelope,
+  traces : ComparisonTraces,
 ) -> Unit raise VerifyError {
   self.append("{\"region\":\{cell.region.comparison_json().stringify()},")
   self.append(
     "\"leftSteps\":\{cell.left_steps},\"rightSteps\":\{cell.right_steps},",
   )
   if cell.evidence is Both(left, right) {
-    fn write_trace(trace : @lib.TraceResult) -> Unit raise VerifyError {
-      let fragment = traces.json_trace(trace) catch {
-        @compare.Invalid(message) => raise Invalid(message)
-      }
-      self.append(fragment)
-    }
     self.append("\"left\":")
-    write_trace(left)
+    self.trace(traces, Left, left)
     self.append(",\"right\":")
-    write_trace(right)
+    self.trace(traces, Right, right)
   } else {
     self.append("\"left\":null,\"right\":null")
   }
@@ -130,8 +124,12 @@ fn ComparisonWriter::cell(
 fn ComparisonWriter::report(
   self : ComparisonWriter,
   report : ComparisonReport,
+  compact : Bool,
 ) -> Unit raise VerifyError {
   report.check_snapshot()
+  if compact {
+    self.append("\"format\":\"fwcheck-range-steps-v1\",")
+  }
   let ipv6 = report.region.src.is_v6()
   let (verdict, index) = match report.verdict {
     Different(i) => ("DIFFERENT", @json.to_json(i))
@@ -178,8 +176,13 @@ fn ComparisonWriter::report(
   self.append("\"rightUri\":\{Json::string(report.right_uri).stringify()},")
   self.append("\"region\":\{report.region.comparison_json().stringify()},")
   self.append("\"budget\":\{budget.stringify()},\"cells\":[")
-  let traces = @compare.TraceEnvelope::json() catch {
-    @compare.Invalid(message) => raise Invalid(message)
+  let traces : ComparisonTraces = if compact {
+    Indexed(Map([]), Map([]))
+  } else {
+    let envelope = @compare.TraceEnvelope::json() catch {
+      @compare.Invalid(message) => raise Invalid(message)
+    }
+    Inline(envelope)
   }
   for i, cell in report.cells {
     if i > 0 {
@@ -189,6 +192,13 @@ fn ComparisonWriter::report(
   }
   self.append("],")
   self.diagnostics(diagnostics)
+  if traces is Indexed(left, right) {
+    self.append(",\"stepTables\":{\"left\":")
+    self.step_table(left)
+    self.append(",\"right\":")
+    self.step_table(right)
+    self.append("}")
+  }
 }
 
 ///|
@@ -197,6 +207,7 @@ fn ComparisonWriter::report(
 pub fn render_comparison(
   result : Result[ComparisonReport, ReadOnlyArray[PolicyDiagnostic]],
   max_bytes~ : Int32,
+  compact~ : Bool = false,
 ) -> String raise VerifyError {
   let out : ComparisonWriter = {
     builder: StringBuilder::StringBuilder(),
@@ -204,7 +215,7 @@ pub fn render_comparison(
   }
   out.append("{")
   match result {
-    Ok(report) => out.report(report)
+    Ok(report) => out.report(report, compact)
     Err(errors) => {
       guard !errors.is_empty() && !errors.any(PolicyDiagnostic::unsupported) else {
         raise Invalid("expected policy input errors")

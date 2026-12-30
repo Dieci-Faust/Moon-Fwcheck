@@ -23,7 +23,7 @@ Moon-Fwcheck uses **MoonBit** to check `iptables-save` and `ip6tables-save` rule
 | Check rules in your browser | The [online workbench](https://dieci-faust.github.io/Moon-Fwcheck/) follows tested builds of `main`. Click 「保存离线版」 to save a single HTML file |
 | Check rules in VS Code | [Moon-Fwcheck-Playgrounds](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds) has a [VSIX installation guide and examples](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds#第一次用先装-vs-code-扩展) in Chinese. Search rules by IP and port, compare related lines, and trace packets from a JSON file in batches |
 | Run the current CLI | [Run from source](#analyze-rules-from-the-command-line) for `analyze`, `trace`, `compare`, [`compare-range`](#compare-final-verdicts-over-a-range), `verify`, and `trace-path`. See the [workflow with a pinned CLI revision](examples/github-actions/firewall-check.yml) |
-| Try prerelease `v0.3.5` | Download `main.wasm` and the matching source archive from the [GitHub prerelease](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/tag/v0.3.5). Compare IPv4 TCP and UDP ranges with the [DNS example](docs/m16.md) |
+| Try prerelease `v0.3.7` | Download `main.wasm` and the matching source archive from the [GitHub prerelease](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/tag/v0.3.7). Try the [IPv6 SSH example](docs/m16-ipv6.md), [three built-in chains](docs/m18.md) and [compact reports](benchmarks/compact/README.md) |
 | Reproduce release `v0.3.0` | Download [index.html](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/download/v0.3.0/index.html) or [main.wasm](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/download/v0.3.0/main.wasm) and follow the [artifact verification instructions](docs/release.md) |
 | Call from MoonBit | `moon add Dieci-Faust/moon_fwcheck@0.3.0` · [Mooncakes docs](https://mooncakes.io/docs/Dieci-Faust/moon_fwcheck) · [Library example](#library-usage-example) |
 
@@ -116,9 +116,9 @@ The query array accepts one leading UTF-8 BOM. The CLI reads at most one of the 
 
 ### Compare final verdicts over a range
 
-Use `compare-range` to check whether the two policies give different final verdicts for any packet in [one range](examples/compare/range.json). Both policies use the same entry in a single `filter` table for TCP or UDP, including calls to user-defined chains without cycles. In the source build, set [`chain`](docs/m18.md) in the query JSON to `INPUT` (default), `OUTPUT` or `FORWARD`. The source build defaults to IPv4. Use [`--family ipv6`](docs/m16-ipv6.md) for an IPv6 range and two IPv6 policies. Pass the same `--family` to both `trace` calls when replaying a difference.
+Use `compare-range` to check whether the two policies give different final verdicts for any packet in [one range](examples/compare/range.json). Both policies use the same entry in a single `filter` table for TCP or UDP, including calls to user-defined chains without cycles. Set [`chain`](docs/m18.md) in the query JSON to `INPUT` (default), `OUTPUT` or `FORWARD`. IPv4 is the default. Use [`--family ipv6`](docs/m16-ipv6.md) for an IPv6 range and two IPv6 policies. Pass the same `--family` to both `trace` calls when replaying a difference.
 
-The IPv4 example below runs from source. Prerelease `v0.3.5` only supports IPv4 for `compare-range`. To use that version, put the verified `main.wasm` in the matching source root and replace `moon run cmd/main --` with `moonrun main.wasm --`. The `v0.3.0` release predates this command.
+The examples below run from source. For prerelease `v0.3.7`, put the verified `main.wasm` in the matching source root and replace `moon run cmd/main --` with `moonrun main.wasm --`. The `v0.3.0` release predates this command.
 
 ```sh
 moon run cmd/main -- compare-range examples/ai-order.v4 examples/compare/after.v4 examples/compare/range.json
@@ -128,13 +128,15 @@ This example covers `203.0.113.0/24` on source port 42000 to `198.51.100.20` on 
 
 **How can four unchanged samples miss an SSH rule change?** In a separate example, the only [sampled address](examples/range-demo/reports/sampled.json) in `192.0.2.0/24` keeps access. The [full range report](examples/range-demo/reports/ssh.json) shows that the other 255 sources lose it. The [walkthrough](examples/range-demo/README.md) also shows how two budgets can reveal the same first difference while only one uncovers changes in both directions.
 
-The [IPv6 SSH example](docs/m16-ipv6.md#回放-ipv6-ssh-变化) restricts SSH to `2001:db8::/64`. Run this from source to check two adjacent `/64` networks. Expect exit **4**. In `cells[3]`, the TCP packet from `2001:db8:0:1::` to port 22 changes from ACCEPT at line 6 to the default DROP at line 3. HTTPS stays allowed on both networks.
+The [IPv6 SSH example](docs/m16-ipv6.md#回放-ipv6-ssh-变化) restricts SSH to `2001:db8::/64`. Run this to check two adjacent `/64` networks. Expect exit **4**. In `cells[3]`, the TCP packet from `2001:db8:0:1::` to port 22 changes from ACCEPT at line 6 to the default DROP at line 3. HTTPS stays allowed on both networks.
 
 ```sh
 moon run cmd/main -- compare-range examples/dual-stack.v6 examples/compare/ssh-limited.v6 examples/compare/ssh-ipv6.json --family ipv6
 ```
 
-**Choosing a partition.** The default is `--partition global`. If many addresses each match a few ports and 256 cells leave part of the range unresolved, try adding `--partition local` when running from source. It restricts port boundaries to relevant address bands. In [one benchmark](benchmarks/m164/selection.md), the two modes decided 1,024 and 13,824 packets respectively in 768 steps. Local reports can grow larger. If the report exceeds 16 MiB, the command exits with code 2. Narrow the range or retry with the global grid. Cell indices can change, so replay the witness from `cells[firstDifference]` in the same report.
+**Choosing a partition.** The default is `--partition global`. If many addresses each match a few ports and 256 cells leave part of the range unresolved, try adding `--partition local`. It restricts port boundaries to relevant address bands. In [one benchmark](benchmarks/m164/selection.md), the two modes decided 1,024 and 13,824 packets respectively in 768 steps. Local reports can grow larger. If the report exceeds 16 MiB, the command exits with code 2. Narrow the range or retry with the global grid. Cell indices can change, so replay the witness from `cells[firstDifference]` in the same report.
+
+**Long traces.** When many cells visit the same rules, try [`--format compact-json`](benchmarks/compact/README.md). It preserves the selected partition, every step and all unresolved regions. One four-axis example shrank from 16 MiB to about 2.90 MiB. Short traces can grow. Each format has its own 16 MiB check including the final newline. Use the default JSON for existing readers or expand the compact report first.
 
 The [DNS example](docs/m16.md) checks the same policies for [UDP](examples/compare/dns-udp.json) and [TCP](examples/compare/dns-tcp.json). With `"proto": "udp"`, two sources, `192.0.2.2` and `192.0.2.3`, gain access to destination port 53 in the model. Changing only the protocol to `"tcp"` gives equivalent results over this range. Pass `model.proto` as `--proto` to both `trace` runs when replaying a difference.
 
@@ -201,7 +203,7 @@ The first `--` after `moonrun` passes the remaining arguments to the program. Wa
 | `trace FILE` | Emit static diagnostics plus one trace. Requires `--src IP --dst IP --proto PROTO`. |
 | `trace-path FILE QUERY` | Available since `v0.3.0`. Reads a [path query](examples/path/forward.json) and outputs JSON only. At most one of the two inputs may be `-`. Both tables share the query's `maxSteps`; single-table options such as `--family` and `--fail-on` are not accepted. |
 | `compare LEFT RIGHT PACKETS` | Use the same [ordered queries](examples/compare/packets.json) against both policies. Outputs diagnostics, traces, change classification, and the first difference position for both sides. |
-| `compare-range LEFT RIGHT RANGE` | Run from source or prerelease `v0.3.5` with [one range object](examples/compare/range.json). JSON only. Each region includes both traces or a reason for the unknown result. |
+| `compare-range LEFT RIGHT RANGE` | Run from source or prerelease `v0.3.7` with [one range object](examples/compare/range.json). JSON only. Each region includes both traces or a reason for the unknown result. |
 | `verify FILE REQUIREMENTS` | Check one policy against a set of [expectations](examples/verify/requirements.json); outputs JSON only. Defaults to `--mode packets`; use `--mode ranges` for ranges. Use `--table-index` for the zero-based table index in the source file. |
 | `--family` | Defaults to `ipv4`. IPv6 rules require an explicit `ipv6`; the extension is never inferred. |
 | `--format` | `analyze` and `trace` default to `text` and also accept `json` or `sarif`. `compare` defaults to `json` and also accepts `sarif`. Reports go to stdout; argument and I/O errors go to stderr. |
