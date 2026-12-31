@@ -2,6 +2,8 @@
 
 ## 接手状态
 
+**2026-12-31（UTC） · 评审动图已更新。** [中英文首页共用的 GIF](docs/images/ssh-replay.gif) 保留网页段，VS Code 段已用 Playgrounds `v0.12.0` 正式扩展和同版试用包[重新录制](docs/development-log.md#2026-12-31utc--codex--重录-vs-code-回放)。点「打开回放报告」加载 `moon-fwcheck-replay/replay.json`，展开第 4 条。两栏首次分歧均为第 6 行，停止位置为第 6、8 行。后续更新演示时同步检查画面、扩展、下载和安装入口。最终提交按[月赛提交验收](#月赛提交验收)核对三平台和 Pages。
+
 **2026-12-31（UTC） · Playgrounds 扩展兼容性。** [中文](README.md#评委-3-分钟验收捷径)和[英文](README.en.md#three-minute-review)的可选复核均使用 `v0.12.0`，已将安装入口固定到[下载链接已同步的指南](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/blob/0d9341fd2029d4b822ca149dc87d8d41e8e94869/docs/replay.md#在-vs-code-中复核)。与 `v0.8.0` 的三套示例[交叉复验通过](docs/development-log.md#2026-12-31utc--codex--playgrounds-新旧试用包交叉复验)。两版扩展都内置 `moon_fwcheck@0.3.0`。后续更新试用包时核对安装指南中的 ZIP 链接和实际演示。按[月赛提交验收](#月赛提交验收)核对最终提交。
 
 **2026-12-31（UTC） · 双语 README 评审入口与配套生态。** [中文](README.md#评委-3-分钟验收捷径)和[英文](README.en.md#three-minute-review)均在表格前提供跳转，验收从主仓的浏览器演示开始。只有 Moon-Fwcheck 参赛，四仓六包表格仅作生态展示。[生态边界](docs/ecosystem.md)列明下游职责。Playgrounds `v0.12.0` 可查看和筛选 M19 报告，复算仍需同版 CLI。下方 `0.11.1` 的限制仅适用于旧版。见[版本核对](docs/development-log.md#2026-12-31utc--codex--双语-readme-配套生态)与[评审入口复验](docs/development-log.md#2026-12-31utc--codex--评审入口与推送验收)。推送后按[月赛提交验收](#月赛提交验收)核对同一提交的三平台及 Pages，结果随交付回复提供。
@@ -41,7 +43,7 @@ M11.6 的 `6be47c2fe4200f7732b5aff27cf4f9a529868a26`，[Actions #84](https://git
 | 接手时先确认 | 当前结论 |
 |---|---|
 | 评委验收 | 中英文首页共用[一张演示 GIF](docs/images/ssh-replay.gif)。Actions #92 部署后已从线上 README 打开[工作台演示](https://dieci-faust.github.io/Moon-Fwcheck/#demo)，默认选中管理网 SSH 第 4 包。第 6 行首次分歧，旧版第 6 行、新版第 8 行均放行。此前已通过离线与静态子路径测试、快速切换、草稿保护、320 像素布局和 10 项网页变异检查。后续推送按[验收捷径](web/README.md#评委-3-分钟验收捷径)复核 |
-| VS Code 扩展 | 已在 Windows 隔离安装 [Playgrounds v0.8.0](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/tag/v0.8.0) 试用包的 VSIX。盾牌打开 `moon-fwcheck-replay/replay.json`，第 4 条首次分歧为两侧第 6 行，停止位置为旧版第 6 行、新版第 8 行。更换试用包或规则示例时同步核对两份 README、链接和录屏 |
+| VS Code 扩展 | 已在 Windows 隔离安装 [Playgrounds v0.12.0](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/tag/v0.12.0) 试用包的 VSIX。盾牌打开 `moon-fwcheck-replay/replay.json`，第 4 条首次分歧为两侧第 6 行，停止位置为旧版第 6 行、新版第 8 行。更换试用包或规则示例时同步核对两份 README、链接和录屏 |
 | 停止点 | 阶段一止于 M10.1。已补充 [M10.2 双栈回环试评](docs/m10-pilot.md)、CI 实时覆盖率及[真实内核示例外部基线](docs/baseline.md)。已收紧读表与计数校验，保留原始记录。外部留出集由独立保管方在仓外管理，封存与评测状态以保管方记录为准。M9 三例内核试验尚未执行 |
 | 当前主线 | [M12](docs/m12.md) 的 `compare-range` 比较指定 IPv4 或 [IPv6](docs/m16-ipv6.md) 范围内两版规则的最终动作，每次选择 TCP 或 [UDP](docs/m16.md)。[外审整改](docs/VERIFICATION.md#m124-外审整改)已补齐子网切分、诊断转义、证据与预算校验。`v0.3.0` 不含新命令。[M14](docs/m14.md) 复用了单表 `verify` 的用户链切分。[M15.1](docs/m15.md) 让两侧共用给定的 `inIface`。[M15.2](docs/m15.md#m152-地址与端口排除)支持源和目的地址、端口各自取反。[M19](docs/m19.md) 在当前源码增加固定状态和单包回放参数，网页查询保持原样。[M13.3](docs/m13.md#整份报告) 复算 637 次调用，54,626 个已判包次符合独立预期。含预算变化和重复输入，另有 81,213 个未知包次 |
 | 已完成 | [M8b 策略验证 #15](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/15) 与 [M8c 入站追踪 #16](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/16) 各 4/4，均已按完成关闭。复审修正、中英文 README 和工作台双版诊断均已上线 |
@@ -147,7 +149,7 @@ git ls-remote origin refs/heads/main
 
 ### 季度赛与配套项目
 
-**2026-12-28 · 四仓现状。** [生态方案](docs/ecosystem.md)里的建仓计划是早期设想。主仓首页的 v0.8.0 仍用于复现原录屏。区分以下已发布功能与源码示例。
+**2026-12-28 · 四仓现状。** [生态方案](docs/ecosystem.md)里的建仓计划是早期设想。当时的录屏使用 v0.8.0，当前版本见[接手状态](#接手状态)。区分以下已发布功能与源码示例。
 
 - [Playgrounds v0.9.0](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/tag/v0.9.0) 已能按给定要求展示源网段放行变化。后续的 [nft 联合回放](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/tree/ca9caaf5afef7ec256546105ffaa258821a9c38a/bridges/nftcheck)仅在源码中，未随该版 VSIX 分发。
 - [Moon-Nftcheck 0.1.0](https://github.com/Dieci-Faust/Moon-Nftcheck/tree/93f2d96a88e1390951c3a6df82bae71cd0a964b3) 已支持 IPv4 TCP 多基础链追踪。按维护者安排，2027 年 1 月再推进，保留现有发布作为基线，按届时[赛事章程](https://bxup9uklfcb.feishu.cn/wiki/Dx4Bwd6D1i3GfHkajQCcF7SznEd)区分新增贡献和历史成果。

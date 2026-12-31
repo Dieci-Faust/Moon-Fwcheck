@@ -27,7 +27,7 @@ The first row links to the **stable release `v0.3.0` and prerelease `v0.3.7`**. 
 
 [Open packet 4](https://dieci-faust.github.io/Moon-Fwcheck/#demo). On the right, click 「首次不同」 (first difference), then 「最终裁决」 (verdict). **Both versions accept the same SSH packet. It matches line 6 in the old policy and line 8 in the new one.**
 
-[![The web workbench and VS Code replay packet 4. The paths split at line 6. The old rules accept it there and the new rules accept it on line 8.](docs/images/ssh-replay.gif)](https://dieci-faust.github.io/Moon-Fwcheck/#demo)
+[![The web workbench replays packet 4, followed by an optional check in VS Code with Playgrounds v0.12.0. The paths split at line 6. The old rules accept it there and the new rules accept it on line 8.](docs/images/ssh-replay.gif)](https://dieci-faust.github.io/Moon-Fwcheck/#demo)
 
 **Optional VS Code check**　The extension bundles `moon_fwcheck@0.3.0`. You can run this demo without installing MoonBit or downloading packages from Mooncakes. Extract the [Playgrounds v0.12.0 ZIP](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/download/v0.12.0/Moon-Fwcheck-Playgrounds-0.12.0.zip) and [install the VSIX](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/blob/0d9341fd2029d4b822ca149dc87d8d41e8e94869/docs/replay.md#在-vs-code-中复核). Click the shield → 「打开回放报告」 → `moon-fwcheck-replay/replay.json`. Expand packet 4 and click 「停止位置」 to see line 6 on the left and line 8 on the right.
 

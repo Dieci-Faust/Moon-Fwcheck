@@ -4,6 +4,14 @@
 
 记录日期、接手者、任务、改动理由、实际检查及结果、未验证项与下一步。提交和 Actions 只引用已核实的版本。最终提交自己的 SHA 和运行链接随交付回复提供，避免为回填自身 SHA 反复产生新提交。
 
+## 2026-12-31（UTC） · Codex · 重录 VS Code 回放
+
+按维护者选择，用 [Playgrounds v0.12.0](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/tag/v0.12.0) 重录[评审动图](images/ssh-replay.gif)后半段，同步[中文](../README.md#评委-3-分钟验收捷径)和[英文](../README.en.md#three-minute-review)的替代文本。Windows 上用 VS Code 1.151.1 和隔离配置安装已核对的正式 VSIX，安装目录中清单列出的 18 份文件均与附件一致。实际操作盾牌、打开回放报告、选择 `moon-fwcheck-replay/replay.json`、展开第 4 条并点击「首次分歧」和「停止位置」。两栏选中行先为 6/6，后为 6/8。新版侧栏另有「打开范围比较报告」，动图框选本例使用的「打开回放报告」。
+
+原网页段 29 帧逐像素不变，VS Code 段 27 帧全部更新。逐帧解码核对尺寸 1152 × 536、56 帧、24.23 秒循环，成片 781,975 字节。离线 Chromium 在 320、390、910、1152 像素宽度检查两份 README 的动图、链接及页面宽度。安装指南、ZIP 和扩展版本均为 `v0.12.0`。未修改配套仓源码。
+
+[`88e9672`](https://github.com/Dieci-Faust/Moon-Fwcheck/commit/88e9672b6ef40f666a2dad4873fc4e0bb475195e) 的 [Actions #101](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/52938369511) 已通过三平台及 Pages。本次连同安装指南修正推送，按最终 SHA 重新验收并在交付时附运行链接。
+
 ## 2026-12-31（UTC） · Codex · Playgrounds 新旧试用包交叉复验
 
 维护者询问 `v0.12.0` 是否能复验 `v0.8.0` 的演示。核对[旧版](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/blob/v0.8.0/bridges/vscode/moon.mod)与[新版](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/blob/v0.12.0/bridges/vscode/moon.mod)的编辑器引擎，均依赖 `Dieci-Faust/moon_fwcheck@0.3.0`。两份 VSIX 均内置编译后的引擎，要求 VS Code `^1.96.0`。`v0.12.0` 标签内的安装指南仍链接旧版 `v0.11.1`。两份 README 已指向[发布后校正的安装指南](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/blob/0d9341fd2029d4b822ca149dc87d8d41e8e94869/docs/replay.md#在-vs-code-中复核)，并注明演示无需从 Mooncakes 下载依赖。
