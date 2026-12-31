@@ -825,6 +825,7 @@ async function checkDemo(page) {
     assert.equal(await page.textContent("#leftRules + .gutter .current"), "6");
   }
   await checkSSH();
+  assert.equal((await page.innerText("#tryDemo")).replace(/\s+/g, " ").trim(), "3 分钟演示");
   await click(".compare-packets button:first-child");
   assert(await page.isHidden(".demo-hint"));
   page.once("dialog", dialog => dialog.accept());
@@ -856,8 +857,31 @@ async function checkDemo(page) {
   assert.equal(await page.inputValue("#rightRules"), "# keep this");
   await click("#mode");
   assert.equal(await page.inputValue("#rules"), "# private draft");
-  await page.setViewportSize({width:320,height:568});
+  const demo = page.locator(".mast").getByRole("button", {name:"3 分钟演示", exact:true});
+  for (const width of [980, 681, 390, 320]) {
+    await page.setViewportSize({width,height:568});
+    assert(await demo.isVisible(), `missing demo at ${width}px`);
+    assert(await page.evaluate(() => document.body.scrollWidth <= innerWidth &&
+      [...document.querySelectorAll(".mast button")].every(button => {
+        const r = button.getBoundingClientRect();
+        return r.width > 0 && r.left >= 0 && r.right <= innerWidth;
+      })), `toolbar overflow or hidden control at ${width}px`);
+  }
+  page.once("dialog", dialog => dialog.accept());
+  await demo.click();
+  await checkSSH();
+  await page.fill("#rightRules", "# edited again");
+  await click("#mode");
+  assert.equal(await page.inputValue("#rules"), "# private draft");
   await click("#help");
+  const links = page.locator("#guide nav a:visible");
+  assert.deepEqual(await links.evaluateAll(items => items.map(link => link.href)), [
+    "https://github.com/Dieci-Faust/Moon-Fwcheck",
+    "https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/tag/v0.12.0",
+    "https://github.com/Dieci-Faust/Moon-Fwcheck/blob/main/docs/ecosystem.md",
+  ]);
+  assert(await links.evaluateAll(items => items.every(link =>
+    link.target === "_blank" && link.relList.contains("noopener") && link.relList.contains("noreferrer"))));
   page.once("dialog", dialog => dialog.accept());
   await click("#guideDemo");
   await checkSSH();
@@ -865,7 +889,7 @@ async function checkDemo(page) {
   await page.waitForSelector("#compareState.ready");
   assert.equal(await page.textContent(selected + " b"), "1 · TCP/6379");
   assert(await page.isHidden(".demo-hint"));
-  console.log("PASS guided SSH demo: direct entry, source lines, drafts, mobile help and normal reset");
+  console.log("PASS guided SSH demo: direct entry, source lines, drafts, narrow toolbar, help links and normal reset");
 }
 
 async function checkComparison(page, download) {

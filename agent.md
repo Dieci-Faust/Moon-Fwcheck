@@ -2,6 +2,8 @@
 
 ## 接手状态
 
+**2026-12-31（UTC） · [工作台演示入口](web/README.md#评委-3-分钟验收捷径)已更新。** 顶栏「3 分钟演示」在 460 像素及以下显示为「演示」，窄屏可直接进入第 4 包。普通双版对比首次打开和重置仍从第 1 包开始。「使用说明」提供可选的主仓、扩展与生态链接。见[按钮评估](docs/development-log.md#2026-12-31utc--codex--在线工作台按钮评估)及[实现与复验](docs/development-log.md#2026-12-31utc--codex--工作台演示入口与在线资料)。[`4ccaab4`](https://github.com/Dieci-Faust/Moon-Fwcheck/commit/4ccaab49d4545a8c6ee843d503893f1feb95a98d) 的 [Actions #102](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/52940834342) 仅对应上一基线。推送后按[月赛提交验收](#月赛提交验收)核对新提交和线上按钮，结果随交付回复提供。
+
 **2026-12-31（UTC） · 评审动图已更新。** [中英文首页共用的 GIF](docs/images/ssh-replay.gif) 保留网页段，VS Code 段已用 Playgrounds `v0.12.0` 正式扩展和同版试用包[重新录制](docs/development-log.md#2026-12-31utc--codex--重录-vs-code-回放)。点「打开回放报告」加载 `moon-fwcheck-replay/replay.json`，展开第 4 条。两栏首次分歧均为第 6 行，停止位置为第 6、8 行。后续更新演示时同步检查画面、扩展、下载和安装入口。最终提交按[月赛提交验收](#月赛提交验收)核对三平台和 Pages。
 
 **2026-12-31（UTC） · Playgrounds 扩展兼容性。** [中文](README.md#评委-3-分钟验收捷径)和[英文](README.en.md#three-minute-review)的可选复核均使用 `v0.12.0`，已将安装入口固定到[下载链接已同步的指南](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/blob/0d9341fd2029d4b822ca149dc87d8d41e8e94869/docs/replay.md#在-vs-code-中复核)。与 `v0.8.0` 的三套示例[交叉复验通过](docs/development-log.md#2026-12-31utc--codex--playgrounds-新旧试用包交叉复验)。两版扩展都内置 `moon_fwcheck@0.3.0`。后续更新试用包时核对安装指南中的 ZIP 链接和实际演示。按[月赛提交验收](#月赛提交验收)核对最终提交。

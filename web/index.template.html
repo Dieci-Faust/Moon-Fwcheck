@@ -21,8 +21,8 @@
       <h1>Moon-Fwcheck</h1>
       <span class="subbrand">防火墙分析工作台</span>
       <button id="mode" aria-controls="single comparison"><i data-icon="layers"></i><span>双版对比</span></button>
+      <button id="tryDemo" class="primary" aria-label="3 分钟演示" aria-controls="comparison" title="对照第 4 包的 SSH 放行路径"><i data-icon="run"></i><span><span class="duration">3 分钟</span>演示</span></button>
       <div class="spacer"></div>
-      <button id="tryDemo" class="quiet" aria-controls="comparison"><i data-icon="run"></i>3 分钟验收</button>
       <span class="offline"><i data-icon="shield"></i>仅在本地运行</span>
       <button id="saveApp" class="quiet" aria-label="保存离线版" title="保存不含当前规则的离线工作台"><i data-icon="download"></i><span>保存离线版</span></button>
       <button id="help" class="quiet" aria-label="使用说明" title="使用说明"><i data-icon="help"></i><span>使用说明</span></button>
@@ -132,7 +132,7 @@
         <option value="ipv4">IPv4</option><option value="ipv6">IPv6</option>
       </select>
       <span class="spacer"></span>
-      <button id="compareDemo" class="quiet">重置示例</button>
+      <button id="compareDemo" class="quiet" title="恢复内置规则和测试包，从第 1 包开始">重置示例</button>
       <button id="compareRun" class="primary" title="Ctrl / ⌘ + Enter"><i data-icon="run"></i>对比规则</button>
     </div>
     <template id="compareSource">
@@ -178,8 +178,14 @@
   <dialog id="guide" aria-labelledby="guideTitle">
     <header><h2 id="guideTitle"><i data-icon="help"></i>使用说明</h2><button class="icon" aria-label="关闭" data-close><i data-icon="close"></i></button></header>
     <article>
-      <button id="guideDemo" class="primary"><i data-icon="run"></i>评委 3 分钟验收捷径</button>
-      <p>用内置第 4 包对照管理网 SSH。两版都放行，命中的规则也一样吗？</p>
+      <button id="guideDemo" class="primary"><i data-icon="run"></i>3 分钟演示</button>
+      <p>用第 4 包对照管理网 SSH。两版都放行，命中的规则也一样吗？</p>
+      <nav aria-label="在线资料">
+        <p>在线资料 · 需联网，在新标签页打开</p>
+        <a href="https://github.com/Dieci-Faust/Moon-Fwcheck" target="_blank" rel="noopener noreferrer">GitHub 主仓<i data-icon="link"></i></a>
+        <a href="https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/tag/v0.12.0" target="_blank" rel="noopener noreferrer">VS Code 扩展<i data-icon="link"></i></a>
+        <a href="https://github.com/Dieci-Faust/Moon-Fwcheck/blob/main/docs/ecosystem.md" target="_blank" rel="noopener noreferrer">配套生态<i data-icon="link"></i></a>
+      </nav>
       <h3>01　打开规则</h3>
       <p>拖入 UTF-8 文件，或在编辑器粘贴规则。正式表请保留链声明与 COMMIT。裸片段自动创建的内置链默认 ACCEPT。IPv6 规则请选择 IPv6。</p>
       <h3>02　定位问题</h3>

@@ -17,9 +17,9 @@ body { min-width:320px }
 .mast { background:#101721; border-bottom:1px solid var(--line) }
 .mast .wrap,section header,dialog header,.filebar,footer,
 #totals,.legend,.toggle,.split,#controls,#playback,.offline { display:flex; align-items:center }
-.mast .wrap { height:66px; gap:12px }
+.mast .wrap { min-height:66px; gap:12px; flex-wrap:wrap; padding-block:8px }
 .brandmark { width:32px; flex:none }
-h1 { font:650 21px/1.1 "Segoe UI",sans-serif; letter-spacing:-.55px }
+h1 { font:650 21px/1.1 "Segoe UI",sans-serif; letter-spacing:-.55px; white-space:nowrap }
 .subbrand { color:var(--sub); border-left:1px solid #334051; padding-left:18px; margin-left:6px }
 .spacer { flex:1 }
 .offline { gap:6px; font-size:13px; color:var(--accent); margin-right:8px }
@@ -31,6 +31,7 @@ button:disabled { opacity:.44; cursor:default }
 button:focus-visible, [tabindex]:focus-visible { outline:2px solid var(--accent); outline-offset:-2px }
 .primary { background:var(--accent); border-color:transparent; font-weight:650; color:#092720; padding:0 15px }
 .primary:hover:not(:disabled) { color:#081d1b; background:#83f2d9 }
+.primary:focus-visible { outline-offset:3px }
 .quiet,.icon { color:#bcc8d8; background:transparent; border-color:transparent; padding:0 7px }
 .icon { width:30px; height:30px; padding:0; flex:none }
 .ico { display:inline-block; width:16px; height:16px; flex:none; vertical-align:middle; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; fill:none; stroke:currentColor }
@@ -194,13 +195,20 @@ dialog header { justify-content:space-between }
 dialog article { padding:20px 24px; line-height:1.75; color:#b8c7db; overflow-wrap:anywhere }
 dialog h3 { font-size:14px; color:var(--accent) }
 dialog p+p,dialog p+h3 { margin-top:12px }
+#guide { scroll-padding-top:60px }
+#guide header { position:sticky; top:0; background:var(--panel) }
+#guideDemo { margin-bottom:8px }
+#guide nav { display:flex; flex-wrap:wrap; column-gap:18px; margin-block:14px; padding-block:10px 6px; border-block:1px solid var(--line) }
+#guide nav p { width:100%; font-size:12px; color:var(--sub) }
+#guide nav a { display:inline-flex; align-items:center; gap:3px; min-height:34px; color:var(--blue); text-decoration:none }
+#guide nav a:is(:hover,:focus-visible) { color:var(--text); text-decoration:underline; text-underline-offset:3px }
+#guide nav .ico { width:14px }
 #detailBody { white-space:pre-line }
 #manual { width:100%; height:200px; margin-top:12px; font:12px var(--mono); background:var(--deep) }
 #zoom { width:92vw }
 #zoomBody { height:78vh; position:relative; display:flex }
 #toast { position:fixed; bottom:26px; left:50%; transform:translateX(-50%); padding:10px 16px; background:#213445; border:1px solid #426076; border-radius:7px; box-shadow:0 5px 16px #0004; z-index:11; width:max-content; max-width:92vw; overflow-wrap:anywhere }
 /* Two policies, one ordered batch */
-#tryDemo { color:var(--accent) }
 .demo-hint { margin-top:12px; padding:8px 12px; border-left:3px solid var(--accent); background:#152e31; color:#c3fff2; font-size:13px }
 #mode { color:var(--accent); border-color:#30554f; background:#152e31 }
 #comparison { grid-template-columns:repeat(2,minmax(0,1fr)); grid-template-rows:auto clamp(255px,33vh,372px); gap:12px }
@@ -280,7 +288,7 @@ dialog p+p,dialog p+h3 { margin-top:12px }
   #findings { padding-inline:12px }
 }
 @media(max-width:980px) {
-  #tryDemo { display:none }
+  .mast .wrap { gap:8px }
   .compare-packets { grid-template-columns:repeat(2,minmax(0,1fr)) }
   main.wrap { grid-template-columns:1fr; grid-template-rows:520px 258px 288px auto }
   #editor {grid-row:auto}
@@ -289,6 +297,10 @@ dialog p+p,dialog p+h3 { margin-top:12px }
   #packet label:nth-child(6) { grid-column:3 }
   #playback { flex-wrap:wrap; gap:4px }
   #steps { width:100% }
+}
+@media(max-width:840px) {
+  #help span,#saveApp span { display:none }
+  #help,#saveApp { width:34px; padding:0 }
 }
 @media(max-width:680px) {
   .offline,#mode .ico { display:none }
@@ -304,12 +316,9 @@ dialog p+p,dialog p+h3 { margin-top:12px }
   .replay { grid-template-columns:minmax(0,1fr) }
   .compare-controls { font-size:11px }
   .compared-path { padding:8px }
-  .mast .wrap { gap:7px; height:56px }
+  .mast .wrap { gap:7px; min-height:56px }
   .brandmark { width:26px }
   h1 { font-size:18px }
-  .offline { font-size:11px; margin:0; gap:4px }
-  #help span,#saveApp span { display:none }
-  #saveApp,#help { padding-inline:4px }
   main.wrap { margin-block:12px; grid-template-rows:494px 278px 220px auto }
   /* Size tall previews from their actual width so the first row stays visible. */
   #topology #graph svg.compact { min-width:100%; height:auto; min-height:100% }
@@ -340,16 +349,30 @@ dialog p+p,dialog p+h3 { margin-top:12px }
   .finding h3,.finding-summary h3 {font-size:13px}
   #verdict { padding:3px; font-size:10px }
 }
+@media(max-width:460px) {
+  #tryDemo .duration { display:none }
+  .mast .wrap { gap:4px }
+  .mast h1 { font-size:16px }
+}
 @media(max-width:400px) {
   .compare-bar .ico { display:none }
   #compareDemo,#compareRun { padding-inline:4px }
-  .mast .wrap { gap:4px }
-  section header h2 .ico,#tracer header button .ico,.offline .ico { display:none }
+  section header h2 .ico,#tracer header button .ico { display:none }
   #totals span { font-size:0 }
   #totals span .ico {display:inline}
   #totals b { font-size:11px }
   #analyze,#examples,#import,#trace,#advanced { padding-inline:5px }
   .wrap { width:calc(100% - 14px) }
+}
+@media(max-width:380px) {
+  .mast .spacer { display:none }
+  .mast h1 { font-size:15px }
+  #mode,#tryDemo { padding-inline:5px }
+  #help,#saveApp { width:31px }
+  #saveApp { margin-left:auto }
+}
+@media(max-width:354px) {
+  .brandmark { display:none }
 }
 @media(forced-colors:active) {
   .paint { visibility:hidden }
