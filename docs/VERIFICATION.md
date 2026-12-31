@@ -1,6 +1,6 @@
 # 验证与审计总览
 
-> 一页速览。统计口径和适用边界见下表。当前正式版为 [`v0.3.0`](release.md)，最新 `main` 状态见 [Actions](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/workflows/stable_check.yml?query=branch%3Amain)。自动测试和覆盖率对应[可选步骤去重复验](#可选步骤去重复验)，外部基线对应 2026-12-26 的 `c33e4ce`。其余行除特别注明外对应 `518ee12` 及其后的文档提交。再次修改代码后需重新测量。
+> 一页速览。统计口径和适用边界见下表。当前正式版为 [`v0.3.0`](release.md)，最新 `main` 状态见 [Actions](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/workflows/stable_check.yml?query=branch%3Amain)。自动测试和覆盖率对应[M19 本地复验](#m19-固定连接状态复验)，外部基线对应 2026-12-26 的 `c33e4ce`。其余行除特别注明外对应 `518ee12` 及其后的文档提交。再次修改代码后需重新测量。
 >
 > 相关材料：[架构与关键不变式](ARCHITECTURE.md) · [技术贡献与攻关](CONTRIBUTIONS.md) · [README](../README.md) · [English README](../README.en.md)
 
@@ -10,7 +10,8 @@
 |---|---|---|---|
 | [M10.2 回环试评](m10-pilot.md) | 在 `21974c6` 上，120 个主样本和 120 个配对查询均与两轮内核裁决及终止行一致；仓库内重跑的两轮原始记录逐项复现 240 个终止行 | 合成双栈 INPUT，限本次 WSL2 环境。探针、两轮原始计数表与环境摘要已入库，可离线从计数表重算 | [配置与查询](../benchmarks/m10/pilot.json)、[观测摘要](../benchmarks/m10/observations.json)、[探针](../benchmarks/m10/probe/probe.py)、[复核](../benchmarks/m10/probe/verify_probe.py) |
 | [外部基线](baseline.md) | 4 份示例、13 个查询的裁决、outcome kind 与终止行与真实内核 13/13 一致（10 ACCEPT / 3 DROP）；7/7 示例文件被 `iptables-restore --test`（v6 用 `ip6tables-restore --test`）与 `analyze` 同时接受；外部基线 §4 另记录 Batfish 0.36.0 抽测（11 个 IPv4 查询按动作 8 一致、按裁决+停止行 7/11；ai-order 第 6 行 multiport 未建模，dual-stack.v6 不可比）与 iptables-translate/nft 定位实测 | 无特权 WSL2 用户和网络命名空间；仅覆盖回环可达的 `filter/INPUT` 示例，`ufw.v4`、双网桥与入站路径只查接受性；§4 不是功能或性能基准 | [清单](../benchmarks/baseline/manifest.json)、[内核记录](../benchmarks/baseline/kernel.json)、[检查脚本](../benchmarks/baseline/check_baseline.py)、[工具对照](baseline.md) |
-| [M10.1 离线演练](m10.md) | 首批排除 9 个已见家族的 12 份文件，加入 M15、M16、M18 与 [SSH 收窄样例](../examples/range-demo/candidate.v4)后共 10 个家族、21 份文件。三次 CLI 调用逐项核对 9 个结果，可比实测为 0，正确率未计算 | `v0.3.0` 有 9 项独立脚本测试，加入历史摘要及 M10.2 后共 15 项。另查结果错位与索引顺序。留出集的封存状态须由保管方确认 | [已见清单](../benchmarks/m10/seen.json)、[复现](../scripts/check_m10.py) |
+| [M10.1 离线演练](m10.md) | 首批排除 9 个已见家族的 12 份文件，加入 M15、M16、M18、[SSH 收窄样例](../examples/range-demo/candidate.v4)和 [M19 UFW 样例](m19.md)后共 10 个家族、23 份文件。三次 CLI 调用逐项核对 9 个结果，可比实测为 0，正确率未计算 | `v0.3.0` 有 9 项独立脚本测试，加入历史摘要及 M10.2 后共 15 项。另查结果错位与索引顺序。留出集的封存状态须由保管方确认 | [已见清单](../benchmarks/m10/seen.json)、[复现](../scripts/check_m10.py) |
+| [固定连接状态 #19](#m19-固定连接状态复验) | Windows 调试与发布各通过 Wasm 634、Wasm GC 578、JS 589、Native 623 项 | 手算 36 次完整比较、120 条单侧轨迹回放，另查选择器副本、跨链分区、网卡失配与预算边界 | [UFW 示例](m19.md)、[逐包测试](../internal/verify/m19_oracle_wbtest.mbt) |
 | [可选步骤去重 #25](#可选步骤去重复验) | Windows 调试与发布各通过 Wasm 624、Wasm GC 569、JS 580、Native 613 项 | 默认输出与基线逐字节对照。两种编码分别测试 16 MiB 及多一字节，另测受损证据、峰值工作集和还原成本 | [用法和原始测量](../benchmarks/compact/README.md)、[独立展开](../benchmarks/compact/expand.py) |
 | [范围变化演示 #26](#范围变化演示复验) | Windows 调试与发布各通过 Wasm 620、Wasm GC 566、JS 577、Native 609 项 | 每后端按两种分区核对 704 包次，含重复。Native 与 Wasm 验证四包抽样、独立要求、双向变化与 IPv6 大数计数 | [演示](../examples/range-demo/README.md)、[预期与摘要](../examples/range-demo/expected.json)、[进程复验](../scripts/check_range_demo.py) |
 | [自动测试 · M16.5](#m165-取反来源复验) | Windows 调试与发布各通过 Wasm 618、Wasm GC 564、JS 575、Native 607 项 | 两种来源写法共核对 65,536 包次，另查 3,888 对区间、共享链、预算回退及损坏证据 | [复现与计时](../benchmarks/m165/README.md)、[逐包核对](../internal/verify/m165_oracle_wbtest.mbt) |
@@ -30,7 +31,7 @@
 | [M12.3 双侧范围比较](m12.md#m123-命令行与-json) | `compare-range` 在 256 格恰好用完 50,000 步时判等价，少一步或一格均保留未知 | 源码命令。三态判定、错误退出与报告写出分别检查 | [进程对照](../scripts/check_m12.py)、[复验记录](#m123-本地复验) |
 | [M12.4 交叉复审](m12.md#m124-交叉复审) | 25 包内及源、目的子网内部的差异可定位，双方未支持时整域未知，10,001 步反例按原上限回放成功 | 仅合成输入与仓内示例。独立逐包预期见 M13.1 | [九项回归](../internal/verify/m12_review_wbtest.mbt)、[整改与复验](#m124-外审整改) |
 | M9 接入验收 | Windows 调试与发布各通过 Wasm 405、Wasm GC 357、JS 368、Native 394 项。私有接入仓库用固定 RC3 构建，手动阻断合成回归，重放反例并复验修复 | 2026-12-24 共新增 7 项命令行测试。Windows RC1 与 WSL RC2、RC3 通过 10 组接入回归、27 项报告及退出码负例、2 项构建负例 | [验收记录](m9.md#托管验收记录)、[外审处置](m9-review.md)、[回放](../cmd/main/m9_wbtest.mbt)、[边界](../cmd/main/m9_bounds_wbtest.mbt)、[进程对照](../scripts/check_m9.py) |
-| 代码覆盖率 | **6,840 / 7,148 = 95.69%** | Wasm 默认测试，2026-12-29 在 #25 工作区的仓外副本复测。计入可选步骤去重实现。Linux CI 每次由 [`scripts/check_coverage.py`](../scripts/check_coverage.py) 重测并要求不低于 95.0%。不含 Python、Node 或浏览器检查 | [覆盖率脚本](../scripts/check_coverage.py)、[开发日志](development-log.md) |
+| 代码覆盖率 | **6,897 / 7,202 = 95.77%** | Wasm 默认测试，2026-12-31 在 M19 修正后的仓外副本复测。Linux CI 每次由 [`scripts/check_coverage.py`](../scripts/check_coverage.py) 重测并要求不低于 95.0%。不含 Python、Node 或浏览器检查 | [覆盖率脚本](../scripts/check_coverage.py)、[开发日志](development-log.md) |
 | 变异锁定 | M7 **136/136**（MoonBit 126 + Web 10）、M8b 14 项定向 + 44 项额外、M8c **18/18**、[M11 **11/11**](#m116-复验)、[M16.3 **11/11**](#m163-范围证据复验) | 每项只改一处，必须由指定断言检出。编译失败、超时或其他失败不算检出，变异前后各跑正常对照 | [ADR 001](adr-001-architecture-split.md#变异测试)、[M8b 复测](m8b-retest.md)、[M8c 验收](m8c.md#m8c4-独立验收) |
 | 性能 | Native 库内 `sport-mix` 5,000 条：815.125 → 20.604 ms（**约 40×**）；`fixed-src` 约 19× | M6 → `399d389` 同机三版本；预热 3 轮、计时 9 轮，报告逐字节一致。**只代表该受测分布**，部分分布会退化 | [M7 审查](../benchmarks/m7/review.md#三版本复测)、[原始数据](../benchmarks/m7/measurements/review/native.json) |
 | 内核源码核对 | 对照 **Linux 6.8** `ip_tables.c`/`x_tables.h`、iptables 1.8.7 源码与 1.8.10 离线翻译 | M7 校正 `-i +`/`-o +` 空前缀和取反语义，当时只核对源码与离线翻译。M10.2 回环试评未覆盖空前缀 | [M7 跨厂商复核](../benchmarks/m7/review.md#跨厂商复核与修复)、[M9 计划](m9.md) |
@@ -46,6 +47,34 @@
 - **性能优化有证据也有边界**：双轴候选索引在源端口互斥等长链上把候选访问降为 0，带来约 40× Native 提速；同时如实记录双轴唯一目的地址在 1,000 条时的退化，以及混合预算回退的额外成本。
 - **外部内核基线**：用无特权 WSL2 命名空间对 4 份示例、13 个查询做真实内核对照，裁决、outcome kind、终止行与 `trace` 输出 13/13 一致；7 份示例文件的 `iptables-restore --test`（v6 用 `ip6tables-restore --test`）接受性与 `analyze` 的解析诊断 7/7 一致。[外部基线](baseline.md) §4 另记录 Batfish 0.36.0 抽测（11 个 IPv4 查询按动作 8 一致、按裁决+停止行 7/11；ai-order 的 multiport 行未建模；dual-stack.v6 不可比）与 iptables-translate/nft 的定位实测，非功能/性能基准。
 - **明确未验证范围**：三例真实内核试验（M9）尚未执行；真实路由、连接跟踪、服务监听和外部报告的大样本原始批次不在已复现结论内。见 [M9](m9.md) 与 [M10 评测](../ROADMAP.md#集成与独立验证)。
+
+## M19 固定连接状态复验
+
+2026-12-30（UTC），Windows x64、MoonBit RC3，在 `9a8fff8` 基础上的本地工作区复验 [#19](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/19)。以下结果仅覆盖离线模型。
+
+| 验收项 | 检查与结果 |
+|---|---|
+| 一个显式状态 | [准入测试](../internal/verify/m19_admission_wbtest.mbt)核对 JSON、直接构造、`Packet::new` 和 [`trace` 参数](../cmd/main/main_wbtest.mbt)。查询仅允许 `NEW`、`ESTABLISHED`、`RELATED` 三个大写值之一。规则可用正向列表 |
+| UFW 变更 | [两份规则与复现命令](m19.md)。两种分区各用一格。三种状态分别耗 8、4、6 步，仅 `RELATED` 从第 5 行放行改为第 2 行默认丢弃。两端各做 12 次单侧进程回放，核对完整轨迹 |
+| 未知与错误 | 缺少所需状态、模块错配、取反、重复模块或条件、混合未支持状态及额外扩展均保留未知。非法查询在打开策略前被拒绝。用相同步骤替换状态，准入复核和两种报告写出均拒绝 |
+| 执行与回放 | [手算路径](../internal/verify/m19_oracle_wbtest.mbt)覆盖 IPv4 TCP、IPv6 UDP，三入口、三状态及两种分区。36 次完整比较核对 288 个逐端口单侧预期，另从原文回放 120 条代表包轨迹。10 次附加比较覆盖网卡失配和三种预算。`FORWARD` 共享 23 步时未知，第 24 步证实端口 81 改变，82 仍未知 |
+
+严格检查、调试和发布测试通过。默认 Wasm 在仓外副本测得 6,893 / 7,198 行。Native 与 Wasm 的 [`compare-range` 进程对照](../scripts/check_m12.py)逐字节一致，新增 7 份紧凑报告均还原为默认原文。旧 `compare` 36 份、`verify` 28 份、M18 的 5 份归档在两种分区下均通过对应检查。另通过 13 项展开测试、[7 组大小对照](../benchmarks/compact/README.md)、两种格式的 16 MiB 边界、[M16.3 的 192 份差分报告](../scripts/check_m163.py)及 16 项追踪、11 项 M11、11 项 M16.3 定向变异。
+
+**2026-12-31（UTC）外审修正后复验。** [包外回归](../report_test.mbt#L98-L125)向选择器返回的状态列表追加 `RELATED`，原策略仍按默认动作丢弃，完整追踪不变。另测[状态控制的跳转及共享子链](../internal/verify/m19_oracle_wbtest.mbt#L263-L341)。在四格预算下，全局分区保留未知，局部分区可证实第二个 `/31` 的 TCP 81 存在差异。四后端调试和发布结果见[总览表](#总览表)。Wasm 行覆盖率为 95.77%。
+
+[UFW 进程对照](../scripts/check_m12.py#L703-L781)增加两种分区各三组边界。共享 5 步时右侧停在入口第 2 行，共享 6 步时首差为格 0，零格时两侧均不计步。合计核对 13 份紧凑报告，每端回放 16 条单侧轨迹。[紧凑展开](../benchmarks/compact/README.md#生成与展开)的 15 项单测通过。用真实报告同时替换模型和两侧包的状态，单独展开仍自洽，提供可信原文的 `--expect` 退出 2 且未创建输出文件。
+
+根包 [`Packet`](../trace.mbt) 增加可空字段 `ctstate : String?`，`Packet::new` 增加可选参数 `ctstate`。另新增 `is_ctstate`、`Rule::ctstate_selector`，并为 `StateMatchClause` 增加记录模块绑定的私有字段。[独立调用方检查](../scripts/check_source.py)验证了 README 中省略状态的构造调用，未覆盖[旧代码完整解构 `Packet` 的警告](m19.md#兼容性)。
+
+下方 `--root-baseline` 命令只检查根包相对 `a91052c` 的上述五处变化。[CI](../.github/workflows/stable_check.yml#L44-L54) 还会在 `moon info` 和 `moon fmt` 后单独运行 `python scripts/check_interfaces.py`，核对所有包的接口正文与 `HEAD` 一致。
+
+```sh
+moon test --target all --filter 'M19*'
+python scripts/check_m12.py --target native --release
+python -m unittest discover -s benchmarks/compact
+python scripts/check_interfaces.py --root-baseline a91052c93dd3eb0881a28e608c5b683d1f0d1899
+```
 
 ## 可选步骤去重复验
 

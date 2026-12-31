@@ -43,6 +43,7 @@ fn comparison_cuts(
       input.admission.in_iface,
       input.admission.out_iface,
       cuts,
+      ctstate?=input.admission.ctstate,
       on_cut?,
     )
     return
@@ -113,6 +114,7 @@ fn Region::comparison_packet(
   proto : @lib.Protocol,
   in_iface : String?,
   out_iface? : String,
+  ctstate? : String,
 ) -> @lib.Packet raise VerifyError {
   guard @lib.Packet::new(
       first_ip(self.src),
@@ -122,6 +124,7 @@ fn Region::comparison_packet(
       self.dport.start,
       in_iface?,
       out_iface?,
+      ctstate?,
     )
     is Some(packet) else {
     raise Invalid("invalid comparison region")
@@ -139,6 +142,7 @@ fn PreparedComparison::trace_cell(
     self.proto,
     self.in_iface,
     out_iface?=self.out_iface,
+    ctstate?=self.ctstate,
   )
   let l = match
     trace_comparison_side(self.left, packet, self.max_steps, remaining) {

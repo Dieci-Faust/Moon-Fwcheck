@@ -55,6 +55,7 @@ priv struct InputAdmission {
   default_policy : @lib.ChainPolicy
   in_iface : String?
   out_iface : String?
+  ctstate : String?
   ipv6 : Bool
 }
 
@@ -84,6 +85,7 @@ pub struct PreparedComparison {
   chain : String
   in_iface : String?
   out_iface : String?
+  ctstate : String?
   max_regions : Int32
   max_total_steps : Int32
   max_steps : Int32
@@ -99,6 +101,7 @@ fn validate_comparison_options(
   chain : String,
   in_iface : String?,
   out_iface : String?,
+  ctstate : String?,
 ) -> Unit raise VerifyError {
   guard proto is (Tcp | Udp) else {
     raise Invalid("compare-range requires proto tcp or udp")
@@ -114,6 +117,9 @@ fn validate_comparison_options(
   }
   guard @lib.is_builtin_chain_in_table(ComparisonTable, chain) else {
     raise Invalid("chain must be INPUT, OUTPUT or FORWARD")
+  }
+  if ctstate is Some(state) && !@lib.is_ctstate(state) {
+    raise Invalid("ctstate must be NEW, ESTABLISHED or RELATED")
   }
   if chain == "INPUT" && out_iface is Some(_) {
     raise Invalid("outIface does not apply to INPUT")
@@ -159,6 +165,7 @@ fn PreparedInput::matches_admission(
   self.ipv6 == self.admission.ipv6 &&
   pair.in_iface == self.admission.in_iface &&
   pair.out_iface == self.admission.out_iface &&
+  pair.ctstate == self.admission.ctstate &&
   (self.fallback, self.admission.default_policy)
   is ((Accept, Accept) | (Drop, Drop))
 }
@@ -176,6 +183,7 @@ fn PreparedComparison::validate(
     self.chain,
     self.in_iface,
     self.out_iface,
+    self.ctstate,
   )
   guard self.left.ipv6 == self.right.ipv6 &&
     self.region.matches_family(self.left.ipv6) else {
@@ -219,6 +227,7 @@ pub fn PreparedComparison::evaluate_packet(
   guard packet.proto == self.proto &&
     packet.in_iface == self.in_iface &&
     packet.out_iface == self.out_iface &&
+    packet.ctstate == self.ctstate &&
     comparison_contains_ip(self.region.src, packet.src_ip) &&
     comparison_contains_ip(self.region.dst, packet.dst_ip) &&
     self.region.sport.contains_port(packet.src_port) &&

@@ -1,5 +1,6 @@
 """Check moon info output against Git, accounting for the RC3 banner change."""
 
+import argparse
 import subprocess
 from pathlib import Path
 
@@ -22,9 +23,35 @@ def git(*args):
     return subprocess.check_output(["git", *args], cwd=ROOT)
 
 
+def check_root(baseline):
+    """Pin every declaration to v0.1.0 plus the reviewed M19 delta."""
+    original = interface_body(git("show", f"{baseline}:pkg.generated.mbti"))
+    expected = original
+    for anchor, replacement in [
+        (b"pub fn lex_iptables(", b"pub fn is_ctstate(String) -> Bool\n\npub fn lex_iptables("),
+        (b"}\npub fn Packet::new(", b"  ctstate : String?\n}\npub fn Packet::new("),
+        (b"out_iface? : String) -> Self?", b"out_iface? : String, ctstate? : String) -> Self?"),
+        (b"pub fn Rule::is_exact_match_space(",
+         b"pub fn Rule::ctstate_selector(Self) -> StateMatchClause?\npub fn Rule::is_exact_match_space("),
+        (b"  states : Array[String]\n  negated : Bool\n}",
+         b"  states : Array[String]\n  negated : Bool\n  // private fields\n}"),
+    ]:
+        if expected.count(anchor) != 1:
+            raise SystemExit(f"Expected one root interface declaration containing {anchor!r}")
+        expected = expected.replace(anchor, replacement)
+    if interface_body((ROOT / "pkg.generated.mbti").read_bytes()) != expected:
+        raise SystemExit("Unexpected root API change beyond the recorded M19 declarations")
+    print(f"PASS root interface matches {baseline} plus M19")
+
+
 def main():
-    # Keep the release interface comparison byte-for-byte in CI, before
-    # generation. Here only the two known SDK banners are interchangeable.
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--root-baseline", help="compare the root API with this release plus M19")
+    args = parser.parse_args()
+    if args.root_baseline:
+        check_root(args.root_baseline)
+        return
+    # Compare all regenerated packages with the committed interfaces.
     files = git("ls-files", "-co", "--exclude-standard", "-z", "--", "*.mbti")
     paths = [p.decode() for p in files.split(b"\0") if p]
     if "pkg.generated.mbti" not in paths:

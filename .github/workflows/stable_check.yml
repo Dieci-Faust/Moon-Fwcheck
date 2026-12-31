@@ -41,9 +41,9 @@ jobs:
       - name: moon check
         run: moon check --target all --deny-warn
 
-      - name: Check the committed v0.1.0 root interface before regeneration
+      - name: Check the v0.1.0 root interface plus the explicit M19 additions
         if: runner.os == 'Linux'
-        run: git diff --exit-code a91052c93dd3eb0881a28e608c5b683d1f0d1899 HEAD -- pkg.generated.mbti
+        run: python3 scripts/check_interfaces.py --root-baseline a91052c93dd3eb0881a28e608c5b683d1f0d1899
 
       - name: Check generated interfaces and formatting
         shell: bash

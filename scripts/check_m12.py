@@ -6,6 +6,7 @@ import os
 import re
 import signal
 import subprocess
+import sys
 import tempfile
 from copy import deepcopy
 from ipaddress import IPv4Address, IPv4Network, IPv6Address, IPv6Network
@@ -191,7 +192,9 @@ def check_evidence(report, query, code, *, family="ipv4", uris=None, trace_check
         raise ValueError("expected a TCP or UDP query string")
     proto = PROTOCOLS[query["proto"].lower()]
     model = dict(family=family, proto=proto, table="filter", chain=query.get("chain", "INPUT"))
-    for key in ("inIface", "outIface"):
+    if "ctstate" in query and query["ctstate"] not in ("NEW", "ESTABLISHED", "RELATED"):
+        raise ValueError("invalid ctstate")
+    for key in ("inIface", "outIface", "ctstate"):
         if key in query:
             model[key] = query[key]
     expect(report["model"], model)
@@ -251,6 +254,8 @@ def check_evidence(report, query, code, *, family="ipv4", uris=None, trace_check
         src, dst, sport, dport = (cell["region"][k][0] for k in ("src", "dst", "sport", "dport"))
         packet = dict(sourceIp=src, destinationIp=dst, sourcePort=sport, destinationPort=dport,
                       protocol=proto, inIface=query.get("inIface"), outIface=query.get("outIface"))
+        if "ctstate" in query:
+            packet["ctstate"] = query["ctstate"]
         left = trace_check(cell, i, "left", packet)
         right = trace_check(cell, i, "right", packet)
         for side in ("left", "right"):
@@ -289,12 +294,10 @@ def source_uri(name):
     return ("file://" if path.startswith("//") else "") + quote(path)
 
 
-def invoke(commands, args, code, data=b"", *, cwd=ROOT, error=False, size=None, trace_check=check_trace,
-           family="ipv4"):
-    flags = [] if family == "ipv4" else ["--family", family]
+def compare_output(commands, args, code, data, cwd, *, error=False):
     first = None
     for command in commands:
-        proc = subprocess.run([*command, "compare-range", *flags, *args], cwd=cwd, input=data,
+        proc = subprocess.run([*command, "compare-range", *args], cwd=cwd, input=data,
                               capture_output=True, timeout=60)
         if proc.returncode != code or bool(proc.stderr) != error or (error and proc.stdout):
             raise ValueError(f"{args}: expected {code}, got {proc.returncode}, "
@@ -302,8 +305,15 @@ def invoke(commands, args, code, data=b"", *, cwd=ROOT, error=False, size=None, 
         if first is not None and proc.stdout != first:
             raise ValueError(f"{args}: Native and Wasm stdout differ")
         first = proc.stdout
+    return proc.stderr if error else first
+
+
+def invoke(commands, args, code, data=b"", *, cwd=ROOT, error=False, size=None, trace_check=check_trace,
+           family="ipv4", compact=False):
+    flags = [] if family == "ipv4" else ["--family", family]
+    first = compare_output(commands, [*flags, *args], code, data, cwd, error=error)
     if error:
-        return proc.stderr
+        return first
     if size is not None:
         expect(len(first), size, "stdout bytes including LF")
     if (len(first) > REPORT_LIMIT or not first.startswith(b"{") or not first.endswith(b"}\n")
@@ -318,6 +328,16 @@ def invoke(commands, args, code, data=b"", *, cwd=ROOT, error=False, size=None, 
     query = None if code == 2 else json.loads(original(names[2]))
     index = check_evidence(report, query, code, family=family, uris=tuple(map(source_uri, names[:2])),
                            trace_check=trace_check)
+    if compact:
+        encoded = compare_output(commands, [*flags, *args, "--format", "compact-json"], code, data, cwd)
+        # The independent expander imports check_evidence. Run its real CLI out of process.
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            (folder / "compact").write_bytes(encoded)
+            (folder / "full").write_bytes(first)
+            subprocess.run([sys.executable, ROOT / "benchmarks/compact/expand.py", "compact", "expanded",
+                            "--expect", "full"], cwd=folder, check=True, timeout=60)
+            expect((folder / "expanded").read_bytes(), first, "expanded stdout")
     samples = []
     if index is not None:
         samples = [report["cells"][index]]
@@ -678,6 +698,87 @@ def check_entries(commands, folder):
             error = invoke([cmd], ["absent", "absent", "-"], 2, json.dumps(QUERY | edit).encode(), error=True)
             expect(field in error, True)
     print("PASS built-in entries, IPv6 forwarding, two interfaces, budgets and selected-chain replays")
+
+
+def check_ufw_substitution(commands, args):
+    """A consistent state replacement needs an independent original to detect it."""
+    full = compare_output(commands, args, 4, b"", ROOT)
+    compact = compare_output(commands, [*args, "--format", "compact-json"], 4, b"", ROOT)
+    old, new = b'"ctstate":"RELATED"', b'"ctstate":"NEW"'
+    # One model and two representative packets. Keep all original steps.
+    expect((compact.count(old), full.count(old)), (3, 3))
+    with tempfile.TemporaryDirectory() as tmp:
+        folder = Path(tmp)
+        (folder / "compact").write_bytes(compact.replace(old, new))
+        (folder / "full").write_bytes(full)
+        decoder = [sys.executable, ROOT / "benchmarks/compact/expand.py", "compact"]
+        subprocess.run([*decoder, "unchecked"], cwd=folder, check=True, timeout=60)
+        expect((folder / "unchecked").read_bytes(), full.replace(old, new))
+        proc = subprocess.run([*decoder, "checked", "--expect", "full"], cwd=folder,
+                              capture_output=True, timeout=60)
+        expect((proc.returncode, proc.stdout, b"trusted full report" in proc.stderr), (2, b"", True))
+        expect((folder / "checked").exists(), False)
+
+
+def check_ctstate(commands):
+    left, right, path = ("examples/compare/" + p for p in ("ufw-before.v4", "ufw-after.v4", "ufw-related.json"))
+    query = QUERY | dict(src="192.0.2.10", dport=[80, 81])
+    related = json.loads((ROOT / path).read_bytes())
+    expect(related, query | dict(ctstate="RELATED"))
+    child = "ufw-before-input"
+
+    def check_path(cell, index, side, packet):
+        state = packet["ctstate"]
+        hit = state == "ESTABLISHED" or (state == "RELATED" and side == "left")
+        steps = [step("INPUT", 4, "jump", target=child), step(child, 5, "accept", hit=hit)]
+        if hit:
+            outcome = dict(kind="ruleVerdict", verdict="ACCEPT", message="ACCEPT")
+            return expect_path(cell, index, side, packet, steps, child, 5, outcome)
+        tail = step(child, 3)
+        tail["span"]["length"] = len(":" + child)
+        steps.extend([tail, step("INPUT", 2)])
+        outcome = dict(kind="defaultPolicy", verdict="DROP", message="default policy DROP")
+        return expect_path(cell, index, side, packet, steps, "INPUT", 2, outcome)
+
+    for state, code, spent in [("NEW", 0, 8), ("ESTABLISHED", 0, 4), ("RELATED", 4, 6)]:
+        data = json.dumps(query | dict(ctstate=state)).encode()
+        for partition in ("global", "local"):
+            args = [left, right, path if state == "RELATED" else "-", "--partition", partition]
+            report = invoke(commands, args, code, data, trace_check=check_path, compact=True)
+            expect((len(report["cells"]), report["budget"]["stepsUsed"]), (1, spent))
+
+    # After five steps the right side has returned from the child but still owes the INPUT default.
+    pending = dict(kind="stepBudget", side="right", span=span(2))
+    unassigned = dict(kind="regionLimit", side=None, span=None)
+    for change, code, costs, reason in [
+        (dict(maxTotalSteps=5), 3, (2, 3), pending),
+        (dict(maxTotalSteps=6), 4, (2, 4), None),
+        (dict(maxRegions=0), 3, (0, 0), unassigned),
+    ]:
+        data = json.dumps(related | change).encode()
+        for partition in ("global", "local"):
+            args = [left, right, "-", "--partition", partition]
+            report = invoke(commands, args, code, data, trace_check=check_path, compact=True)
+            cell, = report["cells"]
+            expect((cell["leftSteps"], cell["rightSteps"]), costs)
+            expect(cell["reason"], reason)
+            expect(report["firstDifference"], 0 if code == 4 else None)
+
+    check_ufw_substitution(commands, [left, right, path])
+    missing = invoke(commands, [left, right, "-"], 3, json.dumps(query).encode(), compact=True)
+    expect([(d["side"], d["code"], d["span"]["line"]) for d in missing["diagnostics"]],
+           [("left", "state", 5), ("right", "state", 5)])
+    for state in (None, "INVALID", "new", ["NEW"], "NEW,RELATED"):
+        data = json.dumps(query | dict(ctstate=state)).encode()
+        for cmd in commands:
+            error = invoke([cmd], ["absent", "absent", "-"], 2, data, error=True)
+            expect(b"ctstate" in error, True)
+    rules = (ROOT / left).read_bytes()
+    for extra in (b",INVALID", b" -m time --weekdays Mon"):
+        unknown = invoke(commands, ["-", right, path], 3, rules.replace(b",RELATED", b",RELATED" + extra))
+        diag, = unknown["diagnostics"]
+        expect((diag["side"], diag["span"]["line"], unknown["budget"]["stepsUsed"]), ("left", 5, 0))
+    print("PASS fixed ctstate, both partitions, compact expansion, UFW budgets and replays, unsupported conditions")
 
 
 def check_subnets(commands, folder):
@@ -1204,6 +1305,10 @@ def main():
         commands.append(build(SimpleNamespace(target="wasm", release=args.release)))
     check_reports(commands)
     check_interfaces(commands)
+    # The isolated M16.4 CLI copy omits the compact decoder. The main
+    # checkout exercises both partition modes explicitly for M19.
+    if not args.local_grid:
+        check_ctstate(commands)
     with tempfile.TemporaryDirectory() as folder:
         check_entries(commands, Path(folder))
         check_user_chains(commands, Path(folder))

@@ -2,6 +2,14 @@
 
 ## 接手状态
 
+**2026-12-31（UTC） · [M19 固定连接状态 #19](docs/m19.md)交付。** 已完成[外审修正](docs/development-log.md#2026-12-31utc--codex--m19-选择器修复与回归)和[四项本地验收](docs/VERIFICATION.md#m19-固定连接状态复验)。四后端调试与发布通过，Wasm 行覆盖率 95.77%。按[月赛提交验收](#月赛提交验收)核对同一提交的三平台和 Pages，结果随交付回复提供。本次不关单、不发版。
+
+**审查版本。** 维护者转交的 Gemini 与 DeepSeek 报告针对修正前的 43 个文件。见[独立复审](docs/development-log.md#2026-12-31utc--codex--m19-独立复审与外审复现)和[修正后验证](docs/VERIFICATION.md#m19-固定连接状态复验)。本机 `_build/audit19/` 保留原材料，后续以当前工作区为准。
+
+**2026-12-31（UTC） · M19 配套兼容性。** [UFW 样例](docs/m19.md)的默认报告带 `ctstate` 时，本地 Playgrounds 0.11.1 的 VS Code 报告读取器拒绝打开。省略状态的对照可打开，但结论变为未知。建议在配套仓分别处理校验、显示和复算，不能删掉状态来兼容旧版。见[复现记录](docs/development-log.md#2026-12-31utc--codex--m19-报告兼容性与下一步建议)。配套仓适配另行处理。
+
+**2026-12-30 · [M19 固定连接状态 #19](docs/m19.md)完成本地实现和[四项验收](docs/VERIFICATION.md#m19-固定连接状态复验)。** `compare-range` 可给出一个 `ctstate`，用相同的 `--ctstate` 在两侧 `trace` 回放。UFW 样例仅 `RELATED` 从放行改为丢弃。四后端调试及发布通过，仓外 Wasm 行覆盖率 95.76%。当时仅完成本地验证。`v0.3.7` 不含此改动。
+
 **2026-12-30 · [v0.3.7 GitHub 预发布](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/tag/v0.3.7)。** 本次发布范围从 `v0.3.5` 扩展到双栈与三链比较、局部切分、[演示](examples/range-demo/README.md)及[可选紧凑报告](benchmarks/compact/README.md)。保留 Latest 和 Mooncakes `v0.3.0`。按[月赛提交验收](#月赛提交验收)核对标签指向的 `main` 提交。构建 SHA、三平台和 Pages 运行链接及四个附件以预发布记录为准。见[复现方法](#历史版本与恢复点)。
 
 **2026-12-30 · [#25 可选步骤去重](benchmarks/compact/README.md)完成本地原型、独立复审及外审修正。** `compare-range --format compact-json` 以 `fwcheck-range-steps-v1` 表示，默认仍为内联步骤。七组基准中四组缩小、三组变大。两种格式各自限制为 16 MiB，均保留完整证据。见[复验与审查](docs/VERIFICATION.md#可选步骤去重复验)。2026-12-30（UTC）已按 [DeepSeek 外审复核](docs/VERIFICATION.md#步骤去重外审复核)收紧独立展开并补齐回归。在本机 Git 有基线时，可用 `python benchmarks/compact/run.py --check-baseline` 从 `28f81c4` 独立重建七组对照。
@@ -16,7 +24,7 @@
 
 **分区选择已完成。** `compare-range` 默认 `global`，可显式选 `--partition local`。在 [15 组同机对照](benchmarks/m164/selection.md)中，局部切分有 12 组增加已判覆盖、3 组持平。密集样例同为 768 步时，局部已判 13,824 包，全局已判 1,024 包。长路径的局部报告可能先超过 16 MiB。根包、旧库调用、单表 `verify` 和报告格式不变。复现时参照[范围证据复核](docs/m16-evidence.md)、[独立差分](benchmarks/m164/differential.md)及[四后端复验](docs/VERIFICATION.md#m1644-分区选择复验)。
 
-**2026-12-30 · [议题顺序](ROADMAP.md#赛前与赛后安排)**　[#25 追踪步骤去重](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/25)已实现。M19 轻量可选，M17、M20、M21 留到赛后。接手时核对[开放议题](https://github.com/Dieci-Faust/Moon-Fwcheck/issues?q=is%3Aissue%20is%3Aopen)和当前源码。
+**2026-12-30 · [议题顺序](ROADMAP.md#赛前与赛后安排)**　[#25 追踪步骤去重](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/25)已实现。[M19](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/19) 已通过本地验收，M17、M20、M21 留到赛后。接手时核对[开放议题](https://github.com/Dieci-Faust/Moon-Fwcheck/issues?q=is%3Aissue%20is%3Aopen)和当前源码。
 
 ### 历史基线
 
@@ -31,12 +39,35 @@ M11.6 的 `6be47c2fe4200f7732b5aff27cf4f9a529868a26`，[Actions #84](https://git
 | 评委验收 | 中英文首页共用[一张演示 GIF](docs/images/ssh-replay.gif)。Actions #92 部署后已从线上 README 打开[工作台演示](https://dieci-faust.github.io/Moon-Fwcheck/#demo)，默认选中管理网 SSH 第 4 包。第 6 行首次分歧，旧版第 6 行、新版第 8 行均放行。此前已通过离线与静态子路径测试、快速切换、草稿保护、320 像素布局和 10 项网页变异检查。后续推送按[验收捷径](web/README.md#评委-3-分钟验收捷径)复核 |
 | VS Code 扩展 | 已在 Windows 隔离安装 [Playgrounds v0.8.0](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/tag/v0.8.0) 试用包的 VSIX。盾牌打开 `moon-fwcheck-replay/replay.json`，第 4 条首次分歧为两侧第 6 行，停止位置为旧版第 6 行、新版第 8 行。更换试用包或规则示例时同步核对两份 README、链接和录屏 |
 | 停止点 | 阶段一止于 M10.1。已补充 [M10.2 双栈回环试评](docs/m10-pilot.md)、CI 实时覆盖率及[真实内核示例外部基线](docs/baseline.md)。已收紧读表与计数校验，保留原始记录。外部留出集由独立保管方在仓外管理，封存与评测状态以保管方记录为准。M9 三例内核试验尚未执行 |
-| 当前主线 | [M12](docs/m12.md) 的 `compare-range` 比较指定 IPv4 或 [IPv6](docs/m16-ipv6.md) 范围内两版规则的最终动作，每次选择 TCP 或 [UDP](docs/m16.md)。[外审整改](docs/VERIFICATION.md#m124-外审整改)已补齐子网切分、诊断转义、证据与预算校验。`v0.3.0` 不含新命令。[M14](docs/m14.md) 复用了单表 `verify` 的用户链切分。[M15.1](docs/m15.md) 让两侧共用给定的 `inIface`。[M15.2](docs/m15.md#m152-地址与端口排除)支持源和目的地址、端口各自取反。网页和根包接口不变。[M13.3](docs/m13.md#整份报告) 复算 637 次调用，54,626 个已判包次符合独立预期。含预算变化和重复输入，另有 81,213 个未知包次 |
+| 当前主线 | [M12](docs/m12.md) 的 `compare-range` 比较指定 IPv4 或 [IPv6](docs/m16-ipv6.md) 范围内两版规则的最终动作，每次选择 TCP 或 [UDP](docs/m16.md)。[外审整改](docs/VERIFICATION.md#m124-外审整改)已补齐子网切分、诊断转义、证据与预算校验。`v0.3.0` 不含新命令。[M14](docs/m14.md) 复用了单表 `verify` 的用户链切分。[M15.1](docs/m15.md) 让两侧共用给定的 `inIface`。[M15.2](docs/m15.md#m152-地址与端口排除)支持源和目的地址、端口各自取反。[M19](docs/m19.md) 在当前源码增加固定状态和单包回放参数，网页查询保持原样。[M13.3](docs/m13.md#整份报告) 复算 637 次调用，54,626 个已判包次符合独立预期。含预算变化和重复输入，另有 81,213 个未知包次 |
 | 已完成 | [M8b 策略验证 #15](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/15) 与 [M8c 入站追踪 #16](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/16) 各 4/4，均已按完成关闭。复审修正、中英文 README 和工作台双版诊断均已上线 |
 | 版本选择 | [v0.3.0](docs/release.md) 包含[分词修复](docs/m8c-review.md#分词对照)、`trace-path` 和工作台双版诊断。旧版 `v0.2.0` 对应 `876c25f772bc0362fc7ca1a6282ee8e65fef3080`。历史开发构建与旧正式版可能显示同一版本号，复现请固定完整 SHA |
 | 验收入口 | [中文 README](README.md) · [English](README.en.md) · [验证与审计总览](docs/VERIFICATION.md) · [外部基线](docs/baseline.md) · [学习笔记](docs/security-learning-notes.md) · [架构](docs/ARCHITECTURE.md) · [技术贡献](docs/CONTRIBUTIONS.md) · [最新开发日志](docs/development-log.md) |
 
 ## 下一位 AI 从这里开始
+
+### M19 提交前审查
+
+1. **确认版本。** 先读 [AGENTS.md](AGENTS.md) 和[最新日志](docs/development-log.md)。基线为 `9a8fff8329e2f4e156ed7740cd0e89a836b35e8b`（`v0.3.7`）。复验本次提交时应包含 [M19 说明](docs/m19.md)、两份 UFW 规则、[查询](examples/compare/ufw-related.json)和下表两份测试。
+2. **复核修正。** [包外测试](report_test.mbt#L98-L125)验证修改选择器结果不会改变原追踪。[兼容说明](docs/m19.md#兼容性)列出直接写入旧 AST 数组的风险、完整解构旧 `Packet` 的警告和 Playgrounds 读取限制。核对[根包接口增量](scripts/check_interfaces.py#L26-L44)，确保未额外改变公开签名。
+3. **提交范围。** 两份新 UFW 规则需要和 `benchmarks/m10/seen.json` 一起交付。[紧凑报告说明](benchmarks/compact/README.md)与展开器和测试一并更新。推送后按[月赛提交验收](#月赛提交验收)核对新提交的三平台及 Pages。配套仓适配另行处理。
+
+| 审查重点 | 回归检查 |
+|---|---|
+| [状态准入与证据替换](internal/verify/m19_admission_wbtest.mbt) | 检查重复或倒序模块、取反、混入其他扩展。让两个状态产生相同路径，再替换单侧或双侧代表包，检查默认及紧凑报告能否拒绝错配 |
+| [分区与回放](internal/verify/m19_oracle_wbtest.mbt) | 在仅匹配 `NEW` 的 `goto` 后放一条只影响 TCP 81 的规则。查 `RELATED` 的 80–81，比较两种分区和一格、两格预算，再把 `goto` 换为 `jump`，核对返回路径与跳过步数 |
+| [接口与旧报告](scripts/check_interfaces.py) | 对照 `a91052c` 检查公开接口增量，再以 `v0.3.7` 对照省略状态的旧查询。单列上文 Playgrounds 读取限制，避免删除状态后复算出不同结论 |
+
+**快速复验。** 在隔离副本运行以下命令，避免工具链改写原工作区生成文件。[UFW 样例](docs/m19.md#复现-ufw-样例)指定 `RELATED` 时预期退出 4，共 6 步，旧版放行、新版丢弃。共享预算减到 5 步应退出 3。两条单包命令见[回放差异](docs/m19.md#回放差异)。
+
+```sh
+moon test --filter 'M19*' --deny-warn
+moon run cmd/main -- compare-range examples/compare/ufw-before.v4 examples/compare/ufw-after.v4 examples/compare/ufw-related.json
+```
+
+**本机材料。** `_build/audit19/` 未纳入 Git，清理构建目录前请保留。`SHA256SUMS.txt` 列出五份文件。`issue19.patch` 只适合在干净的基线副本重建修正前版本，不包含本轮修复。
+
+### 常规接手步骤
 
 1. 读 [AGENTS.md](AGENTS.md)、[本页开发原则](#开发原则--以-moonbit-为核心)与[最新一条开发日志](docs/development-log.md)。在仓库根目录执行下方命令，区分本地改动、当前提交与远端分支。需要回到旧版本时再看[历史版本与恢复点](#历史版本与恢复点)。
 2. 按[第一次运行](#第一次运行)做严格检查和默认测试。接手 M16.5 先读[取反样例](benchmarks/m165/README.md)与[四项验收](ROADMAP.md#m165-源地址取反)，再按[下一步建议](#下一步建议)定位代码。逐包复核见 [M13.3 接手清单](#m133-接手清单)和[用户链接手建议](#用户链接手建议)。其他任务按需查[专项检查](#按改动选检查)和[代码入口](#从哪里继续查代码)。
@@ -50,6 +81,8 @@ git ls-remote origin refs/heads/main
 ```
 
 ### 下一步建议
+
+**接手 M19。** 保留[查询和预算测试](internal/verify/m19_oracle_wbtest.mbt)与[负例和替换证据](internal/verify/m19_admission_wbtest.mbt)。`has_unmodeled_match` 仍用于无状态调用和静态分析。只有 `Rule::ctstate_selector` 确认整个扩展条件受支持时，才可用显式状态解出匹配。先在分区时排除状态不匹配的切点，追踪仍逐条计步。检查 `model.ctstate` 与两侧 `packet.ctstate`，省略时均不写。根包相对 `a91052c` 的接口增量由 [check_interfaces.py](scripts/check_interfaces.py) 逐项核对。复验应同时核对两份 UFW 规则、查询和 [M10 清单](benchmarks/m10/seen.json)。
 
 **接手 #25。** [写出器](internal/verify/comparison_compact.mbt)仅处理快照复核后的完整步骤。改根包的轨迹字段或顺序时，复测默认与紧凑两种写法，切勿只刷新基准摘要。对照 [#26 固定报告](examples/range-demo/README.md)、[两端边界与耗时](benchmarks/compact/README.md)和旧版 CLI。展开工具复用 `scripts/check_m12.py`，运行时保留仓内脚本。`--expect` 要求可信原文，单独展开无法核实规则语义。
 
@@ -253,7 +286,8 @@ moon test
 
 | 范围 | 从仓库根目录执行 |
 |---|---|
-| 可选步骤去重 #25 | `moon test --target all --filter 'Compact #25*'`，`python -m unittest discover -s benchmarks/compact`、`python benchmarks/compact/run.py --check`、`python benchmarks/compact/boundary.py`。性能复测单独保存新文件。根包接口沿用 `a91052c`，仅内部 `render_comparison` 增加可选参数 |
+| M19 固定连接状态 | `moon test --target all --filter 'M19*'`、`python scripts/check_m12.py --target native --release` 和[接口、回放与旧输出复验](docs/VERIFICATION.md#m19-固定连接状态复验)。`scripts/check_m10.py` 依赖 Git 已跟踪全部规则样例 |
+| 可选步骤去重 #25 | `moon test --target all --filter 'Compact #25*'`，`python -m unittest discover -s benchmarks/compact`、`python benchmarks/compact/run.py --check`、`python benchmarks/compact/boundary.py`。性能复测单独保存新文件。该阶段仅内部 `render_comparison` 增加可选参数，后续 M19 的根包增量见上行 |
 | 范围变化演示 #26 | `moon test internal/verify --filter 'Range demo #26*'` 共 2 项。`python scripts/check_range_demo.py` 重放两种分区、Native 和 Wasm 的原始报告，另测 M9 要求与 IPv6 大数。按[导出说明](examples/range-demo/README.md#复验与导出)核对示例包。运行 `python scripts/check_m10.py` 前确认 Git 已登记候选规则路径 |
 | M16.5 来源取反 | `moon test internal/verify --filter 'M16.5*'` 共 7 项。用 `python benchmarks/m165/run.py --warmups 0 --rounds 1` 核对 Native、Wasm 及双侧回放。[同机测量](benchmarks/m165/README.md#同机结果)保留默认 2 次预热、7 轮采样。另按下方 M16.4.4 复测历史网格与输出上限 |
 | M18 内置链 | `moon test internal/verify --filter 'M18*'` 共 12 项。按[入口选择复验](docs/VERIFICATION.md#m18-入口选择复验)检查 102 份进程报告、188 次单侧回放及两组定向变异。新示例需要和 `benchmarks/m10/seen.json` 一同复测 `python scripts/check_m10.py`，脚本使用 Git 跟踪清单 |

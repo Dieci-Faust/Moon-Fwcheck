@@ -74,7 +74,7 @@
   {
     "id": "trace-unmodeled-match-guard",
     "file": "trace.mbt",
-    "before": "!rule.has_unmodeled_match &&\n    tuple_status is TupleMatch",
+    "before": "!unresolved &&\n    tuple_status is TupleMatch",
     "after": "tuple_status is TupleMatch"
   },
   {

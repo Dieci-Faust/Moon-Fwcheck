@@ -161,6 +161,9 @@ fn ComparisonWriter::report(
   if report.out_iface is Some(name) {
     model["outIface"] = Json::string(name)
   }
+  if report.ctstate is Some(state) {
+    model["ctstate"] = Json::string(state)
+  }
   let budget : Json = {
     "maxSteps": @json.to_json(report.max_steps),
     "maxRegions": @json.to_json(report.max_regions),

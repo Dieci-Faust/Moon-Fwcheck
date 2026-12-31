@@ -49,7 +49,7 @@ flowchart TD
 | 共享输入安全 | `internal/terminal` | 行数/行宽/孤立 CR/NUL/控制字符与符号名校验 |
 | 双版对比 | [`internal/compare`](../internal/compare/compare.mbt) | 选表保留原序号，追踪不重排来源列表。比较同一包的裁决、路径与 `firstDifference` |
 | 策略验证 | [单表分区](../internal/verify/partition.mbt)与[范围验证](../internal/verify/range.mbt) | 按各链可能到达的范围选取切点，保留未查区域。追踪仍使用完整原表 |
-| 双策略范围比较 | [准入](../internal/verify/iptables_adapter.mbt)、[逐格追踪](../internal/verify/comparison_regions.mbt)、[判定](../internal/verify/comparison.mbt) | [`compare-range`](m12.md) 为两版规则固定[同一条内置链](m18.md)、[IPv4 或 IPv6](m16-ipv6.md) 和 [TCP 或 UDP](m16.md)，合并两侧切点，按最终动作判定。含[无环用户链或返回](m14.md)、[网卡条件](m15.md)或[地址与端口排除](m15.md#m152-地址与端口排除)的一侧保留原始规则，按可达范围切分，使用[独立的执行栈](../internal/verify/comparison_chains.mbt)逐步复核。平面规则的[有序求值器](../internal/verify/ordered_input.mbt)同时用于单包检查与逐步复核。两条路径共用侧别、入口、步骤与停止位置校验。两侧代表包、路径复核和报告共用查询的地址族、协议和适用于所选入口的入、出接口名。不同协议的规则仍计检查步数 |
+| 双策略范围比较 | [准入](../internal/verify/iptables_adapter.mbt)、[逐格追踪](../internal/verify/comparison_regions.mbt)、[判定](../internal/verify/comparison.mbt) | [`compare-range`](m12.md) 为两版规则固定[同一条内置链](m18.md)、[IPv4 或 IPv6](m16-ipv6.md) 和 [TCP 或 UDP](m16.md)，合并两侧切点，按最终动作判定。含[无环用户链或返回](m14.md)、[网卡条件](m15.md)或[地址与端口排除](m15.md#m152-地址与端口排除)的一侧保留原始规则，按可达范围切分，使用[独立的执行栈](../internal/verify/comparison_chains.mbt)逐步复核。平面规则的[有序求值器](../internal/verify/ordered_input.mbt)同时用于单包检查与逐步复核。两条路径共用侧别、入口、步骤与停止位置校验。两侧代表包、路径复核和报告共用查询的地址族、协议、适用网卡和[显式连接状态](m19.md)。状态不匹配的规则跳过并计步，不参与切分。未建模的状态条件使整域未知 |
 | 入站路径 | `internal/path` | 目标证据、两表执行、路由核对与路径 JSON |
 
 ## 关键不变式
@@ -61,7 +61,7 @@ flowchart TD
 5. **比较与验证复用同一追踪语义**：`compare` 用同一查询分别追踪左右两侧，给出 `verdictChanged` / `pathChanged` / `same` / `undecided` 和 `firstDifference`；任一侧未裁决时保留双方原因。`verify` 的范围模式按规则边界分区后只追踪代表包，确定反例优先于未知区域，只有整个范围都确定满足才返回 `PROVEN`。
 6. **入站路径证据充分才改写**：`trace-path` 只在单目标 DNAT 证据充分时改写，并把路由绑定到改写后的目的地址；NAT 与 filter 两阶段共享 `maxSteps`；模型外的表通过 `ignoredTables` 暴露，遇到缺分隔等不确定输入会在对应行前停止。
 7. **输入与报告有硬边界**：CLI 规则 4 MiB / 20,000 行 / 单行正文 10,238 UTF-8 字节（首行计入可选 BOM，行尾 LF/CRLF 不计；源位置 `column`/`length` 按 Unicode 码点计）；工作台 256 KiB / 2,000 行；拒绝 NUL、孤立 CR、无效 UTF-8；报告 16 MiB、步数 50,000 等由入口和查询约束。退出码优先级为 `2`（输入/解析）→ `4`（`verify` 确定违反）→ `3`（未裁决/未知）→ `1`（`--fail-on`）→ `0`。
-8. **根包接口稳定**：`v0.1.0` 的公开导入路径和接口保持兼容，CI 对 `pkg.generated.mbti` 做逐字节基线比较；新功能优先放在 `internal/` 或 CLI，同包内按文件拆分共享私有实现。
+8. **根包接口变更须显式登记**　保留 `v0.1.0` 的导入路径。Linux CI 按 `a91052c` 的接口正文加上[已登记的 M19 变更](../scripts/check_interfaces.py#L26-L44)核对根包。三平台再用 `moon info` 重新生成所有包的接口，逐一与当前提交核对。新功能优先放在 `internal/` 或 CLI，同包内按文件拆分共享私有实现。
 9. **筛选切点保留原始执行顺序**　[M11](m11.md#双侧判定与预算) 的每侧规则都必须通过预检。域外规则不产生切点，平面策略中覆盖全域的终结规则只截断本侧后续切点。多链策略要保留跳转后仍可继续执行的规则。执行仍使用完整原表，跳过的规则照常计步。只有两侧都获得确定动作时才返回成对追踪。
 10. **用整格证据归纳范围结论**　`compare-range` 按执行顺序[检查选择条件](../internal/verify/comparison_uniform.mbt)。每侧完整路径上，命中须对四轴全成立，跳过须有条件排除整格。中断只复核已执行前缀和待执行位置。未分配的后缀只检查覆盖和预算。写出前对照[只读快照](../internal/verify/comparison_snapshot.mbt)，复算首个动作差异和总步数。见[成立条件与限制](m16-evidence.md)。
 11. **按需缩小内轴切点集合**　[局部切分](../internal/verify/comparison_local.mbt)按源地址、目的地址和源端口递增扫描，只为切点来源排序，原始规则顺序不变。多端口先查外包区间，再核对离散集合。[源地址取反](../benchmarks/m165/README.md)按每次调用的来源范围减去原规则的排除段，仅把连续的剩余部分用于筛选。来源分裂、目的地址或源端口取反的切点使整对输入回退全局。筛选额度中途不足时保留已生成的前缀，后续内轴使用全局切点。[两种模式](../benchmarks/m164/selection.md)共用前缀遍历、尾块生成和整格证据检查。

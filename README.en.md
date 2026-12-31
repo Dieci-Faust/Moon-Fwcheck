@@ -134,9 +134,15 @@ The [IPv6 SSH example](docs/m16-ipv6.md#回放-ipv6-ssh-变化) restricts SSH to
 moon run cmd/main -- compare-range examples/dual-stack.v6 examples/compare/ssh-limited.v6 examples/compare/ssh-ipv6.json --family ipv6
 ```
 
+**Fixed connection state (source build only).** Set `"ctstate": "RELATED"` in the query to use the same state for both policies. In the [UFW example](docs/m19.md), both policies drop `NEW` and accept `ESTABLISHED`. Only `RELATED` changes from accept to drop. Omitting a required state gives `UNKNOWN`. Pass `--ctstate RELATED` to both `trace` commands when replaying the difference.
+
+```sh
+moon run cmd/main -- compare-range examples/compare/ufw-before.v4 examples/compare/ufw-after.v4 examples/compare/ufw-related.json
+```
+
 **Choosing a partition.** The default is `--partition global`. If many addresses each match a few ports and 256 cells leave part of the range unresolved, try adding `--partition local`. It restricts port boundaries to relevant address bands. In [one benchmark](benchmarks/m164/selection.md), the two modes decided 1,024 and 13,824 packets respectively in 768 steps. Local reports can grow larger. If the report exceeds 16 MiB, the command exits with code 2. Narrow the range or retry with the global grid. Cell indices can change, so replay the witness from `cells[firstDifference]` in the same report.
 
-**Long traces.** When many cells visit the same rules, try [`--format compact-json`](benchmarks/compact/README.md). It preserves the selected partition, every step and all unresolved regions. One four-axis example shrank from 16 MiB to about 2.90 MiB. Short traces can grow. Each format has its own 16 MiB check including the final newline. Use the default JSON for existing readers or expand the compact report first.
+**Long traces.** When many cells visit the same rules, try [`--format compact-json`](benchmarks/compact/README.md). It preserves the selected partition, every step and all unresolved regions. One four-axis example shrank from 16 MiB to about 2.90 MiB. Short traces can grow. Each format has its own 16 MiB check including the final newline. For readers that require inline steps, use the default JSON or expand the compact report first. Playgrounds 0.11.1 rejects even the default JSON when it contains `ctstate`. Keep the state and [replay both traces from the CLI](docs/m19.md#回放差异).
 
 The [DNS example](docs/m16.md) checks the same policies for [UDP](examples/compare/dns-udp.json) and [TCP](examples/compare/dns-tcp.json). With `"proto": "udp"`, two sources, `192.0.2.2` and `192.0.2.3`, gain access to destination port 53 in the model. Changing only the protocol to `"tcp"` gives equivalent results over this range. Pass `model.proto` as `--proto` to both `trace` runs when replaying a difference.
 
@@ -206,10 +212,11 @@ The first `--` after `moonrun` passes the remaining arguments to the program. Wa
 | `compare-range LEFT RIGHT RANGE` | Run from source or prerelease `v0.3.7` with [one range object](examples/compare/range.json). JSON only. Each region includes both traces or a reason for the unknown result. |
 | `verify FILE REQUIREMENTS` | Check one policy against a set of [expectations](examples/verify/requirements.json); outputs JSON only. Defaults to `--mode packets`; use `--mode ranges` for ranges. Use `--table-index` for the zero-based table index in the source file. |
 | `--family` | Defaults to `ipv4`. IPv6 rules require an explicit `ipv6`; the extension is never inferred. |
-| `--format` | `analyze` and `trace` default to `text` and also accept `json` or `sarif`. `compare` defaults to `json` and also accepts `sarif`. Reports go to stdout; argument and I/O errors go to stderr. |
+| `--format` | `analyze` and `trace` default to `text` and also accept `json` or `sarif`. `compare` and `compare-range` default to `json`. `compare` also accepts `sarif` and `compare-range` accepts `compact-json`. Reports go to stdout. Argument and I/O errors go to stderr. |
 | `--sport`, `--dport` | TCP and UDP require both decimal ports, 0–65535. Other protocols omit ports. Protocols accept names or numbers, never wildcards. |
 | `--table`, `--chain` | Tracing defaults to the `INPUT` chain of the `filter` table. |
 | `--in-iface`, `--out-iface` | Optional concrete interface names. A matching rule that depends on an unknown interface may prevent a final decision. |
+| `--ctstate` | Source build only. Pass one of `NEW`, `ESTABLISHED` or `RELATED` to `trace`. For `compare-range`, set `ctstate` in the [JSON query](docs/m19.md). |
 | `--max-steps` | Default 10000; the CLI accepts 1–100000. Every rule check or chain-end arrival counts as one step. |
 | `--fail-on` | Default `none`; can be `error`, `warning`, or `info`. Returns 1 at or above the selected severity. |
 
@@ -217,7 +224,7 @@ The first `--` after `moonrun` passes the remaining arguments to the program. Wa
 
 With `--format json`, inspect `traces[0].outcome` first. `kind` distinguishes rule verdicts, default policies, and undecided reasons, while `verdict` gives a definite verdict. To see where the packet stopped, read `stopChain` and `stopSpan` under `traces[0]`, then replay the visited rules along `steps`.
 
-For example, line 12 of the [Docker dual-bridge sample](examples/docker-bridges.v4#L12) needs connection state. Even with both interfaces specified, the following query returns `uncertainMatch` with no `verdict`.
+Line 12 of the [Docker dual-bridge sample](examples/docker-bridges.v4#L12) needs connection state. The following query specifies both interfaces and leaves the state unknown, so it returns `uncertainMatch` with no `verdict`. With the source build, append [`--ctstate ESTABLISHED`](docs/m19.md) to see the packet accepted on line 12.
 
 ```sh
 moon run cmd/main -- trace examples/docker-bridges.v4 --chain FORWARD --in-iface eth0 --out-iface br-app --src 203.0.113.9 --dst 198.51.100.20 --proto tcp --sport 42000 --dport 8080 --format json
@@ -276,7 +283,7 @@ The CLI limits each text, JSON, or SARIF report to 16 MiB of UTF-8. If it exceed
 | Trace and export | `Packet::new`, `trace_packet`, `render_report` | Step-by-step paths, verdicts or stop reasons, and Text, JSON, and SARIF reports |
 | Browser integration | `run(String) -> String` in the [bridge package](cmd/web/bridge.mbt) | JSON requests and responses; see the [bridge protocol](web/README.md#桥接协议) |
 
-`v0.3.0` preserves the `v0.1.0` root import path and public interface. The CLI provides `compare`, `verify`, and `trace-path`. Library callers can keep using `trace_packet` for single-packet tracing.
+`v0.3.0` preserves the `v0.1.0` root import path and public interface. The CLI provides `compare`, `verify`, and `trace-path`. Library callers can keep using `trace_packet` for single-packet tracing. If you destructure every field of `Packet`, see the [compatibility notes](docs/m19.md#兼容性) before upgrading to the source build.
 
 The [public interface list](pkg.generated.mbti) also includes IPv4/IPv6 addresses, CIDRs, ranges, port sets, protocols, match spaces, and prefix tries. The parser accepts complete policy tables, exports with leading counters, and bare `-A` / `-I` fragments; it supports `-g`, counter-only rules, and `multiport`.
 
@@ -422,6 +429,7 @@ python3 benchmarks/m7/check_web_mutations.py
 | [M16.4.4 · Partition selection](benchmarks/m164/selection.md) | The source CLI supports `compare-range --partition local`. Sweeping addresses and ports raised coverage from 65,175 packets in the prototype to 143,535 in a dense example, leaving 118,609 unresolved. The global grid remains the default |
 | [M16.5 · Negated source addresses](benchmarks/m165/README.md) | When `! -s` leaves one contiguous source range, `--partition local` can use it to filter cuts. In the example, it resolves all 1,015 previously unknown packets and finds the one that changed from ACCEPT to DROP. |
 | [M18 · Built-in entry selection](docs/m18.md) | `compare-range` checks one of `INPUT`, `OUTPUT` or `FORWARD` with the supplied interface names. Supply the packet as it reaches `filter`. The tool does not infer routing. |
+| [M19 · Fixed connection state](docs/m19.md) | `compare-range` and `trace` match a caller-supplied state against a positive `-m conntrack --ctstate` list. A missing required state leaves the result unknown. |
 
 **Further reading**　The [learning notes (Chinese)](docs/security-learning-notes.md) show why four passing packet checks can still miss an SSH regression. See the [roadmap](ROADMAP.md) and [ecosystem notes](docs/ecosystem.md) for project scope and dependencies.
 

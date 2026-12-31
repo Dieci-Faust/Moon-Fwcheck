@@ -104,6 +104,7 @@ fn ComparisonReport::check_snapshot(
     q.chain == self.chain &&
     q.in_iface == self.in_iface &&
     q.out_iface == self.out_iface &&
+    q.ctstate == self.ctstate &&
     q.max_steps == self.max_steps &&
     q.max_regions == self.max_regions &&
     q.max_total_steps == self.max_total_steps &&

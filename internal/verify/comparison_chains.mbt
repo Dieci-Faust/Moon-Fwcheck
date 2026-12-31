@@ -52,11 +52,23 @@ fn PreparedInput::walk_chains(
     let event : @lib.TraceEvent = match rule {
       None => EndOfChain
       Some(r) => {
+        // Admission validated the sole selector and owns this private AST.
+        // Recheck membership directly, without taking a public snapshot
+        // for every instruction in every cell. Skips still cost one step.
+        let state_matches = if r.has_unmodeled_match {
+          guard packet.ctstate is Some(state) && r.state_clauses is [clause] else {
+            raise Invalid("unresolved comparison condition after preflight")
+          }
+          clause.states.any(item => item == state)
+        } else {
+          true
+        }
         let active = comparison_interface(
-          r,
-          packet.in_iface,
-          out_iface?=packet.out_iface,
-        )
+            r,
+            packet.in_iface,
+            out_iface?=packet.out_iface,
+          ) &&
+          state_matches
         let hit = active && matches(r)
         if active && region is Some(domain) {
           check_uniform_match(

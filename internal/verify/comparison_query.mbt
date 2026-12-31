@@ -1,5 +1,5 @@
 ///|
-/// Fix one entry, address family, transport and interface context for both sides.
+/// Fix one entry, family, transport, interface context and optional state for both sides.
 pub struct ComparisonQuery {
   region : Region
   ipv6 : Bool
@@ -7,6 +7,7 @@ pub struct ComparisonQuery {
   chain : String
   in_iface : String?
   out_iface : String?
+  ctstate : String?
   max_regions : Int32
   max_total_steps : Int32
   max_steps : Int32
@@ -26,9 +27,10 @@ fn comparison_query(
   chain~ : String = DefaultComparisonEntry,
   in_iface? : String,
   out_iface? : String,
+  ctstate? : String,
 ) -> ComparisonQuery raise VerifyError {
   validate_comparison_options(
-    max_regions, max_total_steps, max_steps, proto, chain, in_iface, out_iface,
+    max_regions, max_total_steps, max_steps, proto, chain, in_iface, out_iface, ctstate,
   )
   guard @lib.IpRange::parse_cidr(src) is Some(s) &&
     s.is_v6() == ipv6 &&
@@ -48,6 +50,7 @@ fn comparison_query(
     chain,
     in_iface,
     out_iface,
+    ctstate,
     max_regions,
     max_total_steps,
     max_steps,
@@ -79,12 +82,13 @@ pub fn parse_comparison_query(
       | "chain"
       | "inIface"
       | "outIface"
+      | "ctstate"
       | "maxRegions"
       | "maxTotalSteps"
       | "maxSteps" => ()
       _ =>
         raise Invalid(
-          "unexpected range field (expected src, dst, proto, sport, dport, chain, inIface, outIface, maxRegions, maxTotalSteps or maxSteps)",
+          "unexpected range field (expected src, dst, proto, sport, dport, chain, inIface, outIface, ctstate, maxRegions, maxTotalSteps or maxSteps)",
         )
     }
   }
@@ -131,5 +135,6 @@ pub fn parse_comparison_query(
     chain=name("chain").unwrap_or(DefaultComparisonEntry),
     in_iface?=name("inIface"),
     out_iface?=name("outIface"),
+    ctstate?=name("ctstate"),
   )
 }

@@ -5,6 +5,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from itertools import combinations
 from pathlib import Path
 from unittest.mock import patch
 
@@ -46,6 +47,68 @@ class StepTables(unittest.TestCase):
             with self.subTest(name=name):
                 original = (REPORTS / (name + ".json")).read_bytes()
                 self.assertEqual(expand.verify(wire(fixture(original)), original), original)
+
+    def with_ctstate(self, state):
+        report = json.loads(self.original)
+        report["model"]["ctstate"] = state
+        for cell in report["cells"]:
+            for side in ("left", "right"):
+                cell[side]["packet"]["ctstate"] = state
+        return wire(report)
+
+    def test_fixed_ctstate_is_optional_and_bound_to_both_packets(self):
+        for state in ("NEW", "ESTABLISHED", "RELATED", "INVALID", None, ["NEW"], "NEW,RELATED"):
+            original = self.with_ctstate(state)
+            doc = fixture(original)
+            with self.subTest(state=state):
+                if state not in ("NEW", "ESTABLISHED", "RELATED"):
+                    self.assert_rejected(doc, original)
+                    continue
+                self.assertEqual(expand.verify(wire(doc), original), original)
+                # A consistent substitution still needs a trusted original to detect it.
+                with self.assertRaisesRegex(ValueError, "trusted full report"):
+                    expand.verify(wire(doc), self.original)
+                del doc["model"]["ctstate"]
+                self.assert_rejected(doc, original)
+                doc = fixture(original)
+                del doc["cells"][0]["left"]["packet"]["ctstate"]
+                self.assert_rejected(doc, original)
+                doc = fixture(original)
+                doc["cells"][-1]["right"]["packet"]["ctstate"] = "NEW" if state != "NEW" else "RELATED"
+                self.assert_rejected(doc, original)
+
+    def test_ctstate_substitution_requires_all_packets_and_a_trusted_original(self):
+        original = self.with_ctstate("RELATED")
+        groups = ("model", "left", "right")
+        for count in (1, 2, 3):
+            for changed in combinations(groups, count):
+                with self.subTest(changed=changed):
+                    doc = fixture(original)
+                    for key in changed:
+                        if key == "model":
+                            doc[key]["ctstate"] = "NEW"
+                        else:
+                            for cell in doc["cells"]:
+                                cell[key]["packet"]["ctstate"] = "NEW"
+                    if changed != groups:
+                        self.assert_rejected(doc, original)
+                    else:
+                        raw = wire(doc)
+                        self.assertEqual(expand.expand(raw), self.with_ctstate("NEW"))
+                        with self.assertRaisesRegex(ValueError, "trusted full report"):
+                            expand.verify(raw, original)
+
+    def test_model_and_packet_require_cli_field_order(self):
+        for original in (self.original, self.with_ctstate("RELATED")):
+            for key in ("model", "left", "right"):
+                doc = fixture(original)
+                parent, field = (doc, key) if key == "model" else (doc["cells"][0][key], "packet")
+                with self.subTest(key=key, state=doc["model"].get("ctstate")):
+                    # Move the last field (ctstate when present) to the front, preserving values.
+                    obj = parent[field]
+                    last = next(reversed(obj))
+                    parent[field] = {last: obj[last], **obj}
+                    self.assert_rejected(doc, original)
 
     def test_exact_utf8_limits(self):
         doc = json.loads(self.original)

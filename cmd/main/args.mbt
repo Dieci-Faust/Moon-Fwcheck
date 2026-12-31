@@ -127,6 +127,10 @@ fn command() -> @argparse.Command {
             "out-iface",
             about="Literal output interface. Use --out-iface=-eth0 for a leading dash.",
           ),
+          OptionArg(
+            "ctstate",
+            about="One fixed connection state (NEW, ESTABLISHED or RELATED). Omit if unknown.",
+          ),
           OptionArg("table", default_values=["filter"]),
           OptionArg("chain", default_values=["INPUT"]),
           OptionArg("max-steps", about="Trace budget (1-100000)", default_values=[
@@ -182,7 +186,7 @@ fn command() -> @argparse.Command {
           PositionArg(
             "RANGE",
             num_args=@argparse.ValueRange::single(),
-            about="One UTF-8 JSON object (1 MiB). Supply src and dst (addresses or CIDRs matching --family), proto (tcp or udp), sport and dport (port or inclusive [lo,hi]). Optional chain is INPUT (default), OUTPUT or FORWARD. Supply inIface for -i (INPUT or FORWARD) and outIface for -o (OUTPUT or FORWARD). Optional maxRegions (0-256, default 256), maxTotalSteps (0-50000, default 50000) and maxSteps per side per packet (1-100000, default 10000).",
+            about="One UTF-8 JSON object (1 MiB). Supply src and dst (addresses or CIDRs matching --family), proto (tcp or udp), sport and dport (port or inclusive [lo,hi]). Optional chain is INPUT (default), OUTPUT or FORWARD. Supply inIface for -i (INPUT or FORWARD) and outIface for -o (OUTPUT or FORWARD). Optional ctstate fixes one state for both policies (NEW, ESTABLISHED or RELATED). Optional maxRegions (0-256, default 256), maxTotalSteps (0-50000, default 50000) and maxSteps per side per packet (1-100000, default 10000).",
           ),
         ],
         options=[
@@ -266,6 +270,10 @@ fn parse_query(m : @argparse.Matches, ipv6 : Bool) -> Query raise CliError {
       (false, None) => 0
     }
   }
+  let ctstate = m.values.get("ctstate").map(values => values[0])
+  if ctstate is Some(state) && !@lib.is_ctstate(state) {
+    raise Invalid("--ctstate must be NEW, ESTABLISHED or RELATED")
+  }
   let packet = @lib.Packet::new(
     src,
     dst,
@@ -274,6 +282,7 @@ fn parse_query(m : @argparse.Matches, ipv6 : Bool) -> Query raise CliError {
     port("dport"),
     in_iface?=m.values.get("in-iface").map(values => values[0]),
     out_iface?=m.values.get("out-iface").map(values => values[0]),
+    ctstate?,
   )
   guard packet is Some(packet) else {
     raise Invalid(

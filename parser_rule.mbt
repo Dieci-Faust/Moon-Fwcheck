@@ -196,6 +196,7 @@ priv struct RuleDraft {
   mut negate_out_iface : Bool
   mut tcp_module : Bool
   mut udp_module : Bool
+  mut conntrack_modules : Int32
   mut multiport_module : Bool
   mut modeled_multiport : Bool
   mut opaque_multiport : Bool
@@ -225,6 +226,7 @@ fn RuleDraft::new() -> RuleDraft {
     negate_out_iface: false,
     tcp_module: false,
     udp_module: false,
+    conntrack_modules: 0,
     multiport_module: false,
     modeled_multiport: false,
     opaque_multiport: false,
@@ -294,6 +296,10 @@ fn RuleDraft::finish(
   }
   self.unmodeled_modules.sort()
   self.unmodeled_flags.sort()
+  // A second module after the clause is just as ambiguous as one before it.
+  if self.conntrack_modules > 1 && self.state_clauses is [clause] {
+    self.state_clauses[0] = { ..clause, bound_to_conntrack: false, }
+  }
   {
     line: span.line,
     span,

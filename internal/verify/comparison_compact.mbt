@@ -46,18 +46,22 @@ fn indexed_trace(
     }
     @json.to_json(id)
   })
+  let packet : Map[String, Json] = {
+    "sourceIp": Json::string(p.src_ip.to_string()),
+    "destinationIp": Json::string(p.dst_ip.to_string()),
+    "protocol": Json::string(p.proto.to_string()),
+    "sourcePort": @json.to_json(p.src_port),
+    "destinationPort": @json.to_json(p.dst_port),
+    "inIface": p.in_iface.map(Json::string).unwrap_or(Json::null()),
+    "outIface": p.out_iface.map(Json::string).unwrap_or(Json::null()),
+  }
+  if p.ctstate is Some(state) {
+    packet["ctstate"] = Json::string(state)
+  }
   {
     "table": Json::string(trace.table),
     "entryChain": Json::string(trace.entry_chain),
-    "packet": {
-      "sourceIp": Json::string(p.src_ip.to_string()),
-      "destinationIp": Json::string(p.dst_ip.to_string()),
-      "protocol": Json::string(p.proto.to_string()),
-      "sourcePort": @json.to_json(p.src_port),
-      "destinationPort": @json.to_json(p.dst_port),
-      "inIface": p.in_iface.map(Json::string).unwrap_or(Json::null()),
-      "outIface": p.out_iface.map(Json::string).unwrap_or(Json::null()),
-    },
+    "packet": Json::object(packet),
     "outcome": {
       "kind": Json::string(kind),
       "message": Json::string(message),

@@ -52,10 +52,12 @@
     },
     {
       "family": "ufw-framework",
-      "source": "https://man.archlinux.org/man/ufw-framework.8.en",
+      "source": "https://man.archlinux.org/man/ufw-framework.8.en, docs/m19.md",
       "license": "Repository example only. No redistribution rights inferred for the manual.",
-      "handling": "Synthetic policy and counters based on documented chain order.",
+      "handling": "Synthetic policy and counters based on documented chain order. Includes the M19 pair with a reduced before-input chain.",
       "sha256LF": {
+        "examples/compare/ufw-before.v4": "1bd28d7253c6e27a7b13af355f15c882fc8090c08f5a09966a603fb00effbb2d",
+        "examples/compare/ufw-after.v4": "30e63ae07992b0f53efca684b807c66b219403b467613503120843af08a93509",
         "examples/ufw.v4": "f19fc3c33b0570a05700e7216bd80751cea341de8cc051b55d23fd1534044af6"
       }
     },

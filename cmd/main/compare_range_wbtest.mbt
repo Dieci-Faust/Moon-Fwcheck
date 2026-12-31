@@ -9,6 +9,8 @@ test "compare-range uses one range file and at most one stream" {
     help.contains("maxTotalSteps") &&
     help.contains("inIface") &&
     help.contains("outIface") &&
+    help.contains("ctstate") &&
+    help.contains("RELATED") &&
     help.contains("INPUT") &&
     help.contains("OUTPUT") &&
     help.contains("FORWARD") &&
@@ -67,6 +69,7 @@ test "compare-range uses one range file and at most one stream" {
       ],
       ["compare", "a", "b", "q", "--partition=local"],
       ["compare-range", "a", "b", "q", "--family", "ipv6", "--chain", "OUTPUT"],
+      ["compare-range", "a", "b", "q", "--ctstate", "NEW"],
       ["compare-range", "a", "b", "q", "--fail-on", "error"],
     ] {
     assert_true((Some(parse_args(args)) catch { _ => None }) is None)

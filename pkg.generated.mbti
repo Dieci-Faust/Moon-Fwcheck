@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "Dieci-Faust/moon_fwcheck"
 
 import {
@@ -23,6 +23,8 @@ pub fn inbound_reachable_chains(Table) -> Map[String, Bool]
 pub fn is_builtin_chain_in_table(String, String) -> Bool
 
 pub fn is_builtin_target_extension(String) -> Bool
+
+pub fn is_ctstate(String) -> Bool
 
 pub fn lex_iptables(String) -> LexResult
 
@@ -207,8 +209,9 @@ pub struct Packet {
   dst_port : Int32
   in_iface : String?
   out_iface : String?
+  ctstate : String?
 }
-pub fn Packet::new(IpAddr, IpAddr, Protocol, Int32, Int32, in_iface? : String, out_iface? : String) -> Self?
+pub fn Packet::new(IpAddr, IpAddr, Protocol, Int32, Int32, in_iface? : String, out_iface? : String, ctstate? : String) -> Self?
 
 #derive(Eq, @debug.Debug)
 pub struct ParseDiagnostic {
@@ -324,6 +327,7 @@ pub struct Rule {
   unmodeled_flags : Array[String]
 }
 pub fn Rule::covers_match(Self, Self) -> Bool
+pub fn Rule::ctstate_selector(Self) -> StateMatchClause?
 pub fn Rule::is_exact_match_space(Self) -> Bool
 pub fn Rule::matches_v4(Self, Ipv4Addr, Ipv4Addr, Protocol, Int32, Int32) -> Bool
 pub fn Rule::matches_v6(Self, Ipv6Addr, Ipv6Addr, Protocol, Int32, Int32) -> Bool
@@ -351,6 +355,7 @@ pub struct StateMatchClause {
   flag : String
   states : Array[String]
   negated : Bool
+  // private fields
 }
 
 #derive(Eq, @debug.Debug)

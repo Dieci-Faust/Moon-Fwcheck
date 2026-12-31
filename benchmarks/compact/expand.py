@@ -59,6 +59,11 @@ def check_path(cell, index, side, packet):
     trace = cell[side]
     path = f"cells[{index}].{side}"
     expect(trace["table"], "filter", path)
+    # The evidence checker compares values independently of CLI key order.
+    keys = ("sourceIp", "destinationIp", "protocol", "sourcePort", "destinationPort", "inIface", "outIface")
+    if "ctstate" in packet:
+        keys += ("ctstate",)
+    fields(trace["packet"], keys)
     expect(trace["packet"], packet, path)
     check_span(trace["stopSpan"], path)
     steps = trace["steps"]
@@ -96,8 +101,12 @@ def check_report(report):
     if not isinstance(model, dict) or model.get("family") not in ("ipv4", "ipv6") or \
             model.get("proto") not in ("tcp", "udp") or model.get("chain") not in ("INPUT", "OUTPUT", "FORWARD"):
         raise ValueError("invalid comparison model")
+    optional = tuple(key for key in ("inIface", "outIface", "ctstate") if key in model)
+    fields(model, ("family", "proto", "table", "chain") + optional)
     family = model["family"]
     query = dict(proto=model["proto"], chain=model["chain"])
+    if "ctstate" in model:
+        query["ctstate"] = model["ctstate"]
     for key, forbidden in (("inIface", "OUTPUT"), ("outIface", "INPUT")):
         if key in model:
             if model["chain"] == forbidden or not isinstance(model[key], str) or not model[key]:

@@ -73,6 +73,16 @@ moon run cmd/main -- compare-range examples/compare/forward-before.v6 examples/c
 
 预期退出 4。`cells[1]` 中 UDP 53 由放行改为丢弃，52 和 54 仍丢弃。见[双侧回放和预算边界](../docs/m18.md#回放转发差异)。
 
+## UFW 规则移除 RELATED
+
+[旧版](compare/ufw-before.v4)和[新版](compare/ufw-after.v4)在第 5 行的状态列表不同。用当前源码对 [`RELATED` 查询](compare/ufw-related.json)运行下面的命令。
+
+```sh
+moon run cmd/main -- compare-range examples/compare/ufw-before.v4 examples/compare/ufw-after.v4 examples/compare/ufw-related.json
+```
+
+预期退出 4。`cells[0]` 覆盖 TCP 80–81，原来在用户链放行，现在按 `INPUT` 默认策略丢弃。改查 `NEW` 或 `ESTABLISHED` 均退出 0。见[三状态对照与双侧回放](../docs/m19.md)。
+
 ## IPv6 的 SSH 来源限制
 
 对比[原规则](dual-stack.v6)和[限制 SSH 来源后的规则](compare/ssh-limited.v6)，用[一个 `/63`](compare/ssh-ipv6.json)同时检查管理网段和相邻网段。

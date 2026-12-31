@@ -38,6 +38,7 @@ pub fn prepare_comparison(
   chain~ : String = DefaultComparisonEntry,
   in_iface? : String,
   out_iface? : String,
+  ctstate? : String,
 ) -> ComparisonPreparation raise VerifyError {
   let query = comparison_query(
     src,
@@ -52,6 +53,7 @@ pub fn prepare_comparison(
     chain~,
     in_iface?,
     out_iface?,
+    ctstate?,
   )
   query.preflight(left, right, left_uri~, right_uri~)
 }
@@ -73,6 +75,7 @@ fn ComparisonQuery::preflight(
     self.chain,
     self.in_iface,
     self.out_iface,
+    self.ctstate,
   )
   guard self.region.matches_family(self.ipv6) else {
     raise Invalid("comparison bounds do not match the selected address family")
@@ -98,6 +101,7 @@ fn ComparisonQuery::preflight(
       chain: self.chain,
       in_iface: self.in_iface,
       out_iface: self.out_iface,
+      ctstate: self.ctstate,
       max_regions: self.max_regions,
       max_total_steps: self.max_total_steps,
       max_steps: self.max_steps,
@@ -217,9 +221,15 @@ fn ComparisonQuery::unsupported_rule(
     }
   }
   if !rule.state_clauses.is_empty() {
-    return Some(("state", "state conditions are unsupported"))
-  }
-  if rule.has_unmodeled_match ||
+    // A known state cannot discharge another extension or an unknown list
+    // member. Check the entire file, even outside this entry's call graph.
+    if rule.ctstate_selector() is None {
+      return Some(("state", "unsupported state condition or additional match"))
+    }
+    if entries.contains(self.chain) && self.ctstate is None {
+      return Some(("state", "supply ctstate for conntrack state conditions"))
+    }
+  } else if rule.has_unmodeled_match ||
     !rule.unmodeled_modules.is_empty() ||
     !rule.unmodeled_flags.is_empty() {
     return Some(("unmodeled", "rule contains an unmodeled condition"))
@@ -500,6 +510,7 @@ fn ComparisonQuery::adapt_input(
       default_policy: chain.default_policy,
       in_iface: self.in_iface,
       out_iface: self.out_iface,
+      ctstate: self.ctstate,
       ipv6: self.ipv6,
     },
     text,

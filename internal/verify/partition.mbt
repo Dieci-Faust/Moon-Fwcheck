@@ -279,6 +279,7 @@ fn collect_chain_cuts(
   in_iface : String?,
   out_iface : String?,
   spaces : Array[@lib.MatchSpace],
+  ctstate? : String,
   on_cut? : (@lib.Rule, @lib.IpRange, Int32) -> Unit,
 ) -> Unit {
   let pending = [(entry, root)]
@@ -327,6 +328,19 @@ fn collect_chain_cuts(
         if inbound == Some(false) || outbound == Some(false) {
           continue
         }
+        // The supplied state is constant over every rectangle. A mismatch
+        // contributes no cuts and cannot stop the scan. A matching jump
+        // must still expose its child's boundaries. Without a state, keep
+        // single-policy verification's conservative UncertainMatch stop.
+        let mut unresolved = rule.has_unmodeled_match
+        if unresolved &&
+          ctstate is Some(state) &&
+          rule.ctstate_selector() is Some(clause) {
+          if !clause.states.contains(state) {
+            continue
+          }
+          unresolved = false
+        }
         let exact = rule.is_exact_match_space() &&
           rule.unmodeled_flags.is_empty()
         if exact && shadow is Some(prior) && prior.contains(rule.match_space) {
@@ -344,7 +358,7 @@ fn collect_chain_cuts(
         // A possible UncertainMatch needs its own cuts, but never takes
         // the action. Invalid targets likewise stop at the calling rule.
         let mut stops = rule.action.terminates_current_chain()
-        if rule.has_unmodeled_match || inbound is None || outbound is None {
+        if unresolved || inbound is None || outbound is None {
           stops = true
         } else if rule.action.target_chain() is Some(target) {
           if @lib.is_builtin_chain_in_table("filter", target) ||

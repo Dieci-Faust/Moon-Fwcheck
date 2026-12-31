@@ -29,6 +29,8 @@ pub struct StateMatchClause {
   flag : String
   states : Array[String]
   negated : Bool
+  // The normalized module list alone loses ordering and duplicates.
+  priv bound_to_conntrack : Bool
 }
 
 ///|

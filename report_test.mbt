@@ -10,7 +10,7 @@ priv struct ReportFixture {
 }
 
 ///|
-fn report_fixture() -> ReportFixture {
+fn report_fixture(ctstate? : String) -> ReportFixture {
   let source =
     #|*filter
     #|:INPUT DROP [0:0]
@@ -37,6 +37,7 @@ fn report_fixture() -> ReportFixture {
     49152,
     22,
     in_iface="lan0",
+    ctstate?,
   ).unwrap()
   {
     parsed,
@@ -91,6 +92,66 @@ test "Text report includes parser diagnostics, related lines and the traced verd
   assert_true(report.contains("192.0.2.10:49152 -> 198.51.100.20:22 in=lan0"))
   assert_true(report.contains("INPUT 3:1 matched LOG"))
   assert_true(report.contains("Result ACCEPT (INPUT 4:1)"))
+}
+
+///|
+test "M19 editing a returned selector cannot change a later packet trace" {
+  let rules =
+    #|*filter
+    #|:INPUT DROP
+    #|-A INPUT -m conntrack --ctstate NEW -j ACCEPT
+    #|COMMIT
+  let policy = @moon_fwcheck.parse_iptables_v4(rules).policy
+  let rule = policy.tables[0].chains[0].rules[0]
+  let ip = @moon_fwcheck.IpAddr::parse("192.0.2.1").unwrap()
+  let packet = @moon_fwcheck.Packet::new(
+    ip,
+    ip,
+    Tcp,
+    42000,
+    80,
+    ctstate="RELATED",
+  ).unwrap()
+  let before = @moon_fwcheck.trace_packet(policy, packet, "filter", "INPUT")
+  assert_eq(before.outcome, DefaultPolicy(Drop))
+  let selector = rule.ctstate_selector().unwrap()
+  selector.states.push("RELATED")
+  assert_eq(
+    @moon_fwcheck.trace_packet(policy, packet, "filter", "INPUT"),
+    before,
+  )
+  assert_eq(rule.state_clauses[0].states, ["NEW"])
+  assert_eq(rule.ctstate_selector().unwrap().states, ["NEW"])
+}
+
+///|
+test "M19 reports retain explicit ctstate even for a policy without state rules" {
+  let traces = [
+    report_fixture().clean_trace,
+    report_fixture(ctstate="RELATED").clean_trace,
+  ]
+  let text = @moon_fwcheck.render_report(Text, traces~)
+  assert_true(text.contains(" in=lan0\n"))
+  assert_true(text.contains(" in=lan0 ctstate=RELATED\n"))
+  let json = @json.parse(@moon_fwcheck.render_report(Json, traces~))
+  let sarif = @json.parse(@moon_fwcheck.render_report(Sarif, traces~))
+  let paths = report_items(report_member(json, "traces"))
+  let run = report_items(report_member(sarif, "runs"))[0]
+  let results = report_items(report_member(run, "results"))
+  assert_eq(paths.length(), 2)
+  assert_eq(results.length(), 2)
+  for i, path in paths {
+    let pkt = report_member(path, "packet")
+    assert_eq(
+      report_member(report_member(results[i], "properties"), "packet"),
+      pkt,
+    )
+    if i == 0 {
+      assert_true(pkt is { "ctstate"? : None, .. })
+    } else {
+      assert_eq(report_member(pkt, "ctstate"), "RELATED")
+    }
+  }
 }
 
 ///|

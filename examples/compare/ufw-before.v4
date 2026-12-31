@@ -1,0 +1,6 @@
+*filter
+:INPUT DROP [0:0]
+:ufw-before-input - [0:0]
+-A INPUT -j ufw-before-input
+-A ufw-before-input -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
+COMMIT

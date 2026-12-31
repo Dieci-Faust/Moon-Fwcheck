@@ -42,6 +42,7 @@
 | 已复验 | [M16.4.3 新旧算法独立差分](benchmarks/m164/differential.md) | 外审与仓内样本分别核对逐包预期、完整路径、预算中断和首差回放，未见已判包退回未知 |
 | 已验收 | [M16.4.4 分区选择](benchmarks/m164/selection.md) | `compare-range --partition local` 可按递增地址和源端口筛选内轴切点。保留原命令的全局网格与预算规则 |
 | 已实现 | [M16.5 源地址取反](#m165-源地址取反) | 局部模式按调用范围内的单段补集筛选，保留默认全局网格和整格复核 |
+| 已实现 | [M19 固定连接状态](docs/m19.md) | `compare-range` 和 `trace` 共用 `NEW`、`ESTABLISHED` 或 `RELATED`，不推断连接历史 |
 | 已实现 | [M18 内置链入口选择](#m18-内置链入口选择) | JSON 查询可选 `chain` 和 `outIface`。两种分区均通过三链隔离与[逐包复验](docs/VERIFICATION.md#m18-入口选择复验) |
 
 主仓保留唯一的浏览器工作台。配套项目通过已发布的公共接口复用主仓。见[生态边界](docs/ecosystem.md#依赖与职责)和[配套仓进度](agent.md#季度赛与配套项目)。
@@ -181,7 +182,7 @@ COMMIT
 | 已实现 | [M16.5 取反下的局部切分 #24](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/24) | [四项验收](#m165-源地址取反)和[独立复审](docs/VERIFICATION.md#m165-独立复审)均通过 |
 | 已实现 | [追踪步骤无损去重 #25](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/25) | [逐字节还原、损坏检测、16 MiB 边界和双端实测](benchmarks/compact/README.md)。保留默认 JSON |
 | 已实现 | [范围变化演示 #26](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/26) | [输入、原始报告与预期](examples/range-demo/README.md)在 Native、Wasm 和两种分区下通过，含双向回放与 IPv6 大数计数 |
-| 轻量可选 | [M19 显式连接状态 #19](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/19) | M18 完成后视时间安排。每次指定 `NEW`、`ESTABLISHED` 或 `RELATED`，不实现 TCP 状态机 |
+| 已实现 | [M19 显式连接状态 #19](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/19) | [UFW 三状态示例](docs/m19.md)和[四项复验](docs/VERIFICATION.md#m19-固定连接状态复验)已完成。仅接受调用方给定的单个状态 |
 | 赛后维护 | [M17 ICMP 与 ICMPv6 #22](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/22) | 单独定义消息类型和代码的切分与回放 |
 | 赛后维护 | [M20 NAT 范围验证 #20](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/20) | 先验证单目标 DNAT 的原包覆盖与多对一映射，另评估 SNAT |
 | 赛后维护 | [M21 千至万条规则性能 #21](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/21) | 分阶段测量双版比较耗时与内存，用独立逐包结果和预算边界复核优化 |

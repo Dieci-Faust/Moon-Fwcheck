@@ -86,6 +86,9 @@ fn render_text_report(
     if pkt.out_iface is Some(name) {
       out.write_string(" out=\{text_field(name)}")
     }
+    if pkt.ctstate is Some(state) {
+      out.write_string(" ctstate=\{text_field(state)}")
+    }
     out.write_char('\n')
     for step in trace.steps {
       let position = step.span.to_string()
@@ -253,7 +256,7 @@ fn report_span(span : SourceSpan) -> Json {
 
 ///|
 fn report_packet(packet : Packet) -> Json {
-  {
+  let fields : Map[String, Json] = {
     "sourceIp": Json::string(packet.src_ip.to_string()),
     "destinationIp": Json::string(packet.dst_ip.to_string()),
     "protocol": Json::string(packet.proto.to_string()),
@@ -262,6 +265,10 @@ fn report_packet(packet : Packet) -> Json {
     "inIface": packet.in_iface.map(Json::string).unwrap_or(Json::null()),
     "outIface": packet.out_iface.map(Json::string).unwrap_or(Json::null()),
   }
+  if packet.ctstate is Some(state) {
+    fields["ctstate"] = Json::string(state)
+  }
+  Json::object(fields)
 }
 
 ///|

@@ -127,6 +127,77 @@ test "valid packet boundaries and optional interface and chain arguments" {
 }
 
 ///|
+test "M19 trace accepts one explicit ctstate and replays the selected entry" {
+  assert_true(
+    parse_args(["trace", "--help"]) is Display(help) &&
+    help.contains("--ctstate") &&
+    help.contains("ESTABLISHED"),
+  )
+  for
+    args in [
+      ["--ctstate"],
+      ["--ctstate="],
+      ["--ctstate", "new"],
+      ["--ctstate", " RELATED"],
+      ["--ctstate", "INVALID"],
+      ["--ctstate", "ESTABLISHED,RELATED"],
+      ["--ctstate=NEW", "--ctstate", "RELATED"],
+    ] {
+    assert_true(
+      (Some(parse_args([..tcp_args, ..args])) catch { _ => None }) is None,
+    )
+  }
+  let rules =
+    #|*filter
+    #|:INPUT ACCEPT [0:0]
+    #|:FORWARD DROP [0:0]
+    #|-A FORWARD -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
+    #|COMMIT
+  let args = [..tcp_args, "--chain", "FORWARD", "--format", "json"]
+  let (unknown, status) = evaluate(options(args), rules)
+  assert_eq(status, 3)
+  assert_true(
+    @json.parse(unknown)
+    is {
+      "traces": [
+        {
+          "packet": { "ctstate"? : None, .. },
+          "outcome": { "kind": "uncertainMatch", .. },
+          ..
+        },
+      ],
+      ..
+    },
+  )
+  for
+    (state, verdict) in [
+      ("NEW", "DROP"),
+      ("ESTABLISHED", "ACCEPT"),
+      ("RELATED", "ACCEPT"),
+    ] {
+    let opts = options([..args, "--ctstate", state])
+    let (text, status) = evaluate(opts, rules)
+    assert_eq(status, 0)
+    assert_true(
+      @json.parse(text)
+      is {
+        "traces": [
+          {
+            "entryChain": "FORWARD",
+            "packet": { "ctstate": String(actual), .. },
+            "outcome": { "verdict": String(result), .. },
+            ..
+          },
+        ],
+        ..
+      } &&
+      actual == state &&
+      result == verdict,
+    )
+  }
+}
+
+///|
 test "status precedence keeps malformed and uncertain reports available" {
   let opts = options([..tcp_args, "--format", "json", "--fail-on", "info"])
   let rules = "*filter\n:INPUT DROP\n-A INPUT -p tcp --dport 22 -j ACCEPT\n"

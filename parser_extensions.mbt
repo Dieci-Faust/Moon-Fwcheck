@@ -1,6 +1,9 @@
 ///|
 fn RuleDraft::read_module(self : RuleDraft, name : String) -> Unit {
   let lower = name.to_lower()
+  if lower == "conntrack" {
+    self.conntrack_modules += 1
+  }
   match lower {
     "tcp" => self.tcp_module = true
     "udp" => self.udp_module = true
@@ -25,7 +28,12 @@ fn RuleDraft::read_states(
     }
     states.push(part.to_owned().to_upper())
   }
-  self.state_clauses.push({ flag: opt.flag, states, negated: opt.negated, })
+  self.state_clauses.push({
+    flag: opt.flag,
+    states,
+    negated: opt.negated,
+    bound_to_conntrack: self.conntrack_modules == 1,
+  })
 }
 
 ///|

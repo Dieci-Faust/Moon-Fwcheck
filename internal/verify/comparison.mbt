@@ -18,6 +18,7 @@ pub struct ComparisonReport {
   chain : String
   in_iface : String?
   out_iface : String?
+  ctstate : String?
   max_regions : Int32
   max_total_steps : Int32
   max_steps : Int32
@@ -84,6 +85,7 @@ pub fn compare_policies(
   chain~ : String = DefaultComparisonEntry,
   in_iface? : String,
   out_iface? : String,
+  ctstate? : String,
 ) -> Result[ComparisonReport, ReadOnlyArray[PolicyDiagnostic]] raise VerifyError {
   let query = comparison_query(
     src,
@@ -98,6 +100,7 @@ pub fn compare_policies(
     chain~,
     in_iface?,
     out_iface?,
+    ctstate?,
   )
   query.compare_bytes(left, right, left_uri~, right_uri~)
 }
@@ -156,6 +159,7 @@ fn ComparisonQuery::compare_with(
     chain: self.chain,
     in_iface: self.in_iface,
     out_iface: self.out_iface,
+    ctstate: self.ctstate,
     max_regions: self.max_regions,
     max_total_steps: self.max_total_steps,
     max_steps: self.max_steps,
@@ -303,12 +307,24 @@ fn fold_comparison(
   total : Int32,
 ) -> (ComparisonVerdict, Int32) raise VerifyError {
   check_comparison_coverage(domain, cells)
-  let (proto, in_iface, out_iface, limits) = match check {
+  let (proto, in_iface, out_iface, ctstate, limits) = match check {
     Admitted(p) =>
-      (p.proto, p.in_iface, p.out_iface, Some((p.max_regions, p.max_steps)))
+      (
+        p.proto,
+        p.in_iface,
+        p.out_iface,
+        p.ctstate,
+        Some((p.max_regions, p.max_steps)),
+      )
     Recorded(r) =>
-      (r.proto, r.in_iface, r.out_iface, Some((r.max_regions, r.max_steps)))
-    Standalone => (Tcp, None, None, None)
+      (
+        r.proto,
+        r.in_iface,
+        r.out_iface,
+        r.ctstate,
+        Some((r.max_regions, r.max_steps)),
+      )
+    Standalone => (Tcp, None, None, None, None)
   }
   let mut first = None
   let mut complete = true
@@ -336,7 +352,7 @@ fn fold_comparison(
       Both(left, right) => {
         guard left.packet == right.packet &&
           left.packet ==
-          cell.region.comparison_packet(proto, in_iface, out_iface?) else {
+          cell.region.comparison_packet(proto, in_iface, out_iface?, ctstate?) else {
           raise Invalid("inconsistent comparison representative packet")
         }
         guard left.steps.length() == cell.left_steps &&
@@ -407,6 +423,7 @@ fn PreparedComparison::check_interruption(
     self.proto,
     self.in_iface,
     out_iface?=self.out_iface,
+    ctstate?=self.ctstate,
   )
   if side == Right {
     let left = self.left.walk_packet(packet, cell.left_steps, region~)

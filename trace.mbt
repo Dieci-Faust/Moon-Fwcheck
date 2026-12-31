@@ -24,7 +24,7 @@ pub fn IpAddr::to_string(self : IpAddr) -> String {
 }
 
 ///|
-/// A concrete five-tuple with optional names for the input and output interfaces.
+/// A concrete five-tuple with optional interfaces and caller-supplied state.
 #derive(Eq, Debug)
 pub struct Packet {
   src_ip : IpAddr
@@ -34,6 +34,39 @@ pub struct Packet {
   dst_port : Int32
   in_iface : String?
   out_iface : String?
+  ctstate : String?
+}
+
+///|
+/// The three explicit packet states supported by offline tracing.
+pub fn is_ctstate(state : String) -> Bool {
+  state is ("NEW" | "ESTABLISHED" | "RELATED")
+}
+
+///|
+/// Return a snapshot of the sole supported positive conntrack selector.
+/// Editing its states leaves the parsed rule unchanged.
+pub fn Rule::ctstate_selector(self : Rule) -> StateMatchClause? {
+  self
+  .checked_ctstate_clause()
+  .map(clause => { ..clause, states: clause.states.copy(), })
+}
+
+///|
+// Trace directly against the original list without copying it at each step.
+fn Rule::checked_ctstate_clause(self : Rule) -> StateMatchClause? {
+  guard self.has_unmodeled_match &&
+    self.state_clauses is [clause] &&
+    clause.bound_to_conntrack &&
+    clause.flag == "--ctstate" &&
+    !clause.negated &&
+    self.unmodeled_modules is ["conntrack"] &&
+    self.unmodeled_flags.is_empty() &&
+    !clause.states.is_empty() &&
+    clause.states.all(is_ctstate) else {
+    return None
+  }
+  Some(clause)
 }
 
 ///|
@@ -47,7 +80,11 @@ pub fn Packet::new(
   dst_port : Int32,
   in_iface? : String,
   out_iface? : String,
+  ctstate? : String,
 ) -> Packet? {
+  if ctstate is Some(state) && !is_ctstate(state) {
+    return None
+  }
   match (src_ip, dst_ip) {
     (V4(_), V4(_)) | (V6(_), V6(_)) => ()
     _ => return None
@@ -71,7 +108,16 @@ pub fn Packet::new(
   match (src_ip, proto) {
     (V4(_), Icmpv6) | (V6(_), Icmp) => None
     _ =>
-      Some({ src_ip, dst_ip, proto, src_port, dst_port, in_iface, out_iface, })
+      Some({
+        src_ip,
+        dst_ip,
+        proto,
+        src_port,
+        dst_port,
+        in_iface,
+        out_iface,
+        ctstate,
+      })
   }
 }
 
@@ -348,9 +394,19 @@ fn trace_rule_match(rule : Rule, packet : Packet) -> TraceEvent {
   if in_match == Some(false) || out_match == Some(false) {
     return Skipped(rule.action)
   }
+  let unresolved = if rule.has_unmodeled_match &&
+    packet.ctstate is Some(state) &&
+    rule.checked_ctstate_clause() is Some(clause) {
+    if !clause.states.contains(state) {
+      return Skipped(rule.action)
+    }
+    false
+  } else {
+    rule.has_unmodeled_match
+  }
   if in_match is Some(true) &&
     out_match is Some(true) &&
-    !rule.has_unmodeled_match &&
+    !unresolved &&
     tuple_status is TupleMatch {
     return Matched(rule.action)
   }
@@ -361,7 +417,7 @@ fn trace_rule_match(rule : Rule, packet : Packet) -> TraceEvent {
   if out_match is None {
     reasons.push(MissingOutputInterface)
   }
-  if rule.has_unmodeled_match {
+  if unresolved {
     reasons.push(UnmodeledMatch(collect_unmodeled_condition_list(rule)))
   } else if tuple_status is TupleUnknown {
     // Defensive: an ambiguous tuple field must never produce a definite match.

@@ -134,9 +134,15 @@ moon run cmd/main -- compare-range examples/ai-order.v4 examples/compare/after.v
 moon run cmd/main -- compare-range examples/dual-stack.v6 examples/compare/ssh-limited.v6 examples/compare/ssh-ipv6.json --family ipv6
 ```
 
+**固定连接状态（仅源码版）。** 在查询中用 `"ctstate": "RELATED"` 固定两版规则共用的状态。[UFW 样例](docs/m19.md)里，`NEW` 仍丢弃，`ESTABLISHED` 仍放行，只有 `RELATED` 从放行改为丢弃。省略所需状态时返回 `UNKNOWN`。回放时给两次 `trace` 都传 `--ctstate RELATED`。
+
+```sh
+moon run cmd/main -- compare-range examples/compare/ufw-before.v4 examples/compare/ufw-after.v4 examples/compare/ufw-related.json
+```
+
 **切分方式。** 默认 `--partition global`。当大量地址各自只匹配少数端口、全局切分用完 256 格仍有未知时，可在同一命令后加 `--partition local`。它只在相关地址段切分端口。[同机实测](benchmarks/m164/selection.md)中，两种方法在相同的 768 步内分别判定 1,024 和 13,824 个包。局部模式可能产生更大的报告，超过 16 MiB 时退出 2，可缩小范围或改用全局。两次报告的格号可能不同，回放时请用本次的 `cells[firstDifference]`。
 
-**长路径报告。** 当许多格反复经过相同规则时，可加 [`--format compact-json`](benchmarks/compact/README.md)。它保留当前分区、全部步骤和未判定区域。四轴长路径例从 16 MiB 降到约 2.90 MiB，短路径也可能变大。两种格式各自按含末尾换行的 16 MiB 限制写出。旧版读取工具请用默认 JSON 或先展开。
+**长路径报告。** 当许多格反复经过相同规则时，可加 [`--format compact-json`](benchmarks/compact/README.md)。它保留当前分区、全部步骤和未判定区域。四轴长路径例从 16 MiB 降到约 2.90 MiB，短路径也可能变大。两种格式各自按含末尾换行的 16 MiB 限制写出。只支持内联步骤的工具请用默认 JSON 或先展开。Playgrounds 0.11.1 仍无法读取含 `ctstate` 的默认报告，请保留状态并用[命令行回放](docs/m19.md#回放差异)。
 
 [DNS 示例](docs/m16.md)用同一对规则分别检查 [UDP](examples/compare/dns-udp.json) 和 [TCP](examples/compare/dns-tcp.json)。查询中填 `"proto": "udp"` 时，`192.0.2.2` 和 `192.0.2.3` 的目的端口 53 新增放行。只把协议改为 `"tcp"`，两版在该范围内等价。回放时将 `model.proto` 传给两次 `trace` 的 `--proto`。
 
@@ -206,10 +212,11 @@ moon run cmd/main --target native -- analyze examples/dual-stack.v4
 | `compare-range LEFT RIGHT RANGE` | 源码及预发布版 `v0.3.7` 提供。读取[一个范围对象](examples/compare/range.json)，只输出 JSON。逐区列出双侧追踪或未判定原因。 |
 | `verify FILE REQUIREMENTS` | 核对一份规则与一组[预期](examples/verify/requirements.json)，只输出 JSON。默认 `--mode packets`，可改为 `--mode ranges`。用 `--table-index` 指定原文件内从 0 开始的表序号。 |
 | `--family` | 默认 `ipv4`。IPv6 规则需显式选择 `ipv6`，不会根据扩展名推断。 |
-| `--format` | `analyze`、`trace` 默认 `text`，也可选 `json` 或 `sarif`。`compare` 默认 `json`，也可选 `sarif`。报告写入 stdout，参数和读写错误写入 stderr。 |
+| `--format` | `analyze`、`trace` 默认 `text`，也可选 `json` 或 `sarif`。`compare` 默认 `json`，也可选 `sarif`。`compare-range` 默认 `json`，也可选 `compact-json`。报告写入 stdout，参数和读写错误写入 stderr。 |
 | `--sport`、`--dport` | TCP 和 UDP 都必须提供两个十进制端口，范围 0–65535。其他协议省略端口。协议可用名称或数字，不能用通配符。 |
 | `--table`、`--chain` | 追踪默认从 `filter` 表的 `INPUT` 链开始。 |
 | `--in-iface`、`--out-iface` | 可选的实际接口名。命中依赖未知接口的规则时可能无法继续裁决。 |
+| `--ctstate` | 仅源码版 `trace` 使用，给出 `NEW`、`ESTABLISHED` 或 `RELATED` 之一。`compare-range` 在[查询 JSON](docs/m19.md) 中用 `ctstate` 指定。 |
 | `--max-steps` | 默认 10000，CLI 接受 1–100000。每次判断一条规则或到达链尾都算一步。 |
 | `--fail-on` | 默认 `none`，可设 `error`、`warning` 或 `info`，达到该级别或更严重就返回 1。 |
 
@@ -217,7 +224,7 @@ moon run cmd/main --target native -- analyze examples/dual-stack.v4
 
 用 `--format json` 追踪时，先读 `traces[0].outcome`。其中 `kind` 区分规则裁决、默认策略和未裁决原因，`verdict` 给出确定裁决。要找出包停在哪里，查看 `traces[0]` 下的 `stopChain` 和 `stopSpan`，再沿 `steps` 回放经过的规则。
 
-例如 [Docker 双网桥](examples/docker-bridges.v4#L12)的第 12 行需要连接状态。即使已指定两个接口，下面的查询仍返回 `uncertainMatch`，没有 `verdict`。
+例如 [Docker 双网桥](examples/docker-bridges.v4#L12)的第 12 行需要连接状态。下面的查询只指定了两个接口，返回 `uncertainMatch`，没有 `verdict`。源码版可追加 [`--ctstate ESTABLISHED`](docs/m19.md) 验证该状态下第 12 行的放行。
 
 ```sh
 moon run cmd/main -- trace examples/docker-bridges.v4 --chain FORWARD --in-iface eth0 --out-iface br-app --src 203.0.113.9 --dst 198.51.100.20 --proto tcp --sport 42000 --dport 8080 --format json
@@ -276,7 +283,7 @@ CLI 每份规则最多 4 MiB、20,000 行，拒绝空输入。CLI 和工作台�
 | 追踪和导出 | `Packet::new`、`trace_packet`、`render_report` | 逐步路径、裁决或停止原因，以及 Text、JSON、SARIF 报告 |
 | 浏览器集成 | [桥接包](cmd/web/bridge.mbt) 的 `run(String) -> String` | JSON 请求和响应，见[桥接协议](web/README.md#桥接协议) |
 
-`v0.3.0` 保留 `v0.1.0` 的根包导入路径和公开接口。`compare`、`verify` 和 `trace-path` 由命令行提供，库调用方可继续使用 `trace_packet` 追踪单包。
+`v0.3.0` 保留 `v0.1.0` 的根包导入路径和公开接口。`compare`、`verify` 和 `trace-path` 由命令行提供，库调用方可继续使用 `trace_packet` 追踪单包。升级源码版时，完整解构 `Packet` 的调用方请参阅[兼容性说明](docs/m19.md#兼容性)。
 
 [公开接口清单](pkg.generated.mbti)还列出了 IPv4 / IPv6 地址、CIDR、区间、端口集合、协议、匹配空间和前缀树类型。解析器接受完整的规则表、带行首计数器的导出和裸 `-A` / `-I` 片段，支持 `-g`、仅计数规则和 `multiport`。
 
@@ -422,6 +429,7 @@ python3 benchmarks/m7/check_web_mutations.py
 | [M16.4.4 · 切分选择](benchmarks/m164/selection.md) | 源码版 `compare-range --partition local` 按地址与端口顺序筛选规则。密集样例的已判覆盖从原型的 65,175 包增至 143,535 包，仍有 118,609 包未知。默认保留全局切分 |
 | [M16.5 · 源地址取反](benchmarks/m165/README.md) | `--partition local` 可按 `! -s` 排除后剩下的连续地址段筛选切点。示例中，原先未知的 1,015 个包全部判定，找到唯一一处放行改为丢弃的变化 |
 | [M18 · 内置链入口](docs/m18.md) | `compare-range` 在 `INPUT`、`OUTPUT`、`FORWARD` 中选一个入口，按给定的入接口和出接口复核最终动作。调用方提供到达 `filter` 时的包，工具不推导路由 |
+| [M19 · 固定连接状态](docs/m19.md) | `compare-range` 和 `trace` 共用调用方显式提供的单个 `ctstate`。支持正向 `-m conntrack --ctstate` 列表匹配，保留缺失状态时的未知结果 |
 
 **继续阅读**　[学习笔记](docs/security-learning-notes.md)用一个 SSH 反例解释为什么四个包都通过，范围验证仍会失败。主仓进度与配套项目分工见[路线图](ROADMAP.md)和[生态边界](docs/ecosystem.md)。
 
