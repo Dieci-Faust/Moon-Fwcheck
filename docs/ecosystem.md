@@ -1,10 +1,10 @@
 # Moon-Fwcheck 生态边界与外部参考
 
-本页记录架构取舍和验证方法。开发顺序、状态及验收清单见[路线图](../ROADMAP.md#m8b-开发进度)和 [Issue #15](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/15)。以下游调用方为例，使用 `moon add Dieci-Faust/moon_fwcheck@0.3.0` 固定依赖。体积对照保留 M8a.1 基线。以下配套项目和联动示例均为提案。
+只有 [Moon-Fwcheck](../README.md) 参加月赛。三个下游仓库共发布了五个 Mooncakes 包，都直接依赖 `Dieci-Faust/moon_fwcheck@0.3.0`。本页说明它们各自负责的语义、验证方法与复用边界。早期设计见[路线图](../ROADMAP.md#m8b-开发进度)和 [Issue #15](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/15)。体积对照保留 M8a.1 基线。
 
 ## 依赖与职责
 
-**主仓维护 iptables 语义和公共网络类型。** 继续用 MoonBit 实现解析、静态分析、单包追踪、双版对比与单表策略验证。主仓维护一个离线浏览器工作台。配套项目通过 `moon add` 引用已发布的确定版本，各自维护 MoonBit 库、轻量 CLI、测试和外部对照。主仓不反向依赖配套仓，配套仓也不互相导入。
+**主仓维护 iptables 语义和公共网络类型。** 继续用 MoonBit 实现解析、静态分析、单包追踪、双版对比与单表策略验证。主仓维护一个离线浏览器工作台。下游可用 `moon add Dieci-Faust/moon_fwcheck@0.3.0` 安装主仓的公开接口。主仓不反向依赖配套仓。下游的联合示例可以同时调用多个已发布的包。
 
 | 边界 | 复用内容 | 需要各自负责的部分 |
 |---|---|---|
@@ -12,27 +12,27 @@
 | 匹配与索引 | `Protocol`、`PortRange`、`PortSet`、`MatchSpace`、`Ipv4Trie`、`Ipv6Trie` | 规则求值顺序、跳转和默认行为。前缀覆盖不能代替规则裁决 |
 | 迁移对照 | 按需调用已发布的 `parse_iptables_v4/v6` 和 `trace_packet`，或使用固定版本的命令行 | nftables 与 Kubernetes 的语法树、策略语义及诊断归各自项目。不得依赖主仓 `internal/` |
 
-先在现有包内验证复用需求，避免为转发少数函数拆新包。共享网络类型只做向后兼容的扩展。尤其注意，给公开枚举增加变体也可能破坏穷举匹配。[当前 CI](../.github/workflows/stable_check.yml) 对根包接口与 `a91052c` 逐字比对，M8b 的策略验证使用内部包。确有新增公开接口需求时，列明受影响的调用方、迁移方法和旧行为回归，单独评审接口与 CI 变更。
+先在现有包内验证复用需求，避免为转发少数函数拆新包。共享网络类型只做向后兼容的扩展。尤其注意，给公开枚举增加变体也可能破坏穷举匹配。[当前 CI](../.github/workflows/stable_check.yml) 按 `a91052c` 的接口正文和[已登记的 M19 变更](../scripts/check_interfaces.py#L26-L44)核对根包。确有新增公开接口需求时，列明受影响的调用方、迁移方法和旧行为回归，单独评审接口与 CI 变更。
 
-配套仓按月顺序评估。简报给出的单仓 MoonBit 源码约 100–150 KB、语言占比约 85%–90% 只用于初估工作量。立项时先说明独立使用场景，核对现有项目、许可与维护成本。保留必要的独立测试，不按源码字节或语言比例决定是否交付。
+早期简报中的单仓 MoonBit 源码约 100–150 KB、语言占比约 85%–90% 仅用于初估工作量。评估新项目时仍需核对独立使用场景、现有实现、许可、测试和维护成本。
 
-### moon-nftcheck
+### Moon-Fwcheck-Playgrounds
 
-候选首期只处理 `nft list ruleset` 文本中的 `ip`、`ip6`、`inet` 过滤子集。先定义基础链的 hook、优先级和策略，再加入命名集合、L3/L4 条件、终结和链间控制流。仓库自有解析器、执行模型、诊断、追踪与固定样例。无法处理的条件或链顺序须显式标明，避免忽略规则后给出确定结论。
+[Playgrounds](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds) 发布 `fwcheck_policy`、`fwcheck_vscode` 和 `fwcheck_consumer`，分别演示策略回归对照、编辑器定位和 SARIF 输出。离线 VS Code 扩展单独发版。[`v0.12.0`](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/tag/v0.12.0) 可以查看和筛选 M19 报告。带固定连接状态的代表包需用生成报告的同版 CLI [回放](m19.md#回放差异)。
 
-立项前选一组相同意图的 iptables 和 nftables 脱敏样例。分别记录文本是否被目标工具接受、迁移后对相同包的裁决、未建模原因。独立处理 nftables 语义并能定位差异，才有单独维护的价值。只有格式转换需求时先保留为联动示例。
+### Moon-Nftcheck
 
-### moon-netpol
+[Moon-Nftcheck](https://github.com/Dieci-Faust/Moon-Nftcheck) 自行解析 nftables 规则，按优先级追踪 IPv4 TCP 包经过的多条 `input` 基础链。同优先级的链顺序可能影响结果。[联合回放](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/tree/v0.12.0/bridges/nftcheck) 对照同一组查询在 nftables 和 iptables `INPUT` 中的路径和裁决。某条 nftables 基础链放行后，后续链仍可能丢弃该包。
 
-待前一项目完成维护成本复盘后再决定是否立项。首期用固定的 Pod、Namespace 标签和 Kubernetes NetworkPolicy 清单，独立处理 YAML、选择器、`policyTypes`、隔离方向、策略并集和 `ipBlock.except`。对每个源与目的组合同时检查源端出站和目的端入站。区分未选择、已隔离但没有允许规则、显式允许和信息不足。
+### Moon-Netpol
 
-验收先用小型清单逐格核对连通性矩阵，记录 Kubernetes、CNI 版本与假设。静态预期不能代替具体集群实测。不把 Kubernetes 标签和隔离语义转换成按行首匹配的 iptables 规则。
+[Moon-Netpol](https://github.com/Dieci-Faust/Moon-Netpol) 按 Kubernetes `NetworkPolicy` 分别判断源 Pod 出站和目的 Pod 入站是否允许 TCP 连接。`0.2.0` 支持跨命名空间分析。[联合示例](https://github.com/Dieci-Faust/Moon-Netpol/tree/main/examples/playgrounds) 固定使用 `moon_netpol@0.1.0` 和 `fwcheck_vscode@0.1.0`，并列展示策略裁决与主机 `INPUT` 路径。两者的观察点不同，静态对照不能代替集群或 CNI 实测。
 
 ### 离线流量联动
 
-候选示例用 [mooncap](https://github.com/usagi-star/mooncap) 从合成或经授权脱敏的 PCAP / PCAPNG 中提取五元组，在主仓外生成[有序查询](m8a.md#准备自己的输入)。按地址族分组，保留记录序号与重复包，分批满足 [CLI 和工作台上限](m8a.md#退出码与资源限制)。另行给定观察点、入口链和已知接口，记录无法解码或缺少必要字段的包。五元组不能确定路由和连接状态，不推断 `NEW`。
+[Playgrounds 的离线回放示例](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/tree/v0.12.0/bridges/mooncap)用 [mooncap](https://github.com/usagi-star/mooncap) 从合成或经授权脱敏的 PCAP / PCAPNG 中提取五元组，在主仓外生成[有序查询](m8a.md#准备自己的输入)。按地址族分组，保留记录序号与重复包，分批满足 [CLI 和工作台上限](m8a.md#退出码与资源限制)。另行给定观察点、入口链和已知接口，记录无法解码或缺少必要字段的包。五元组不能确定路由和连接状态，不推断 `NEW`。
 
-第一组先用合成记录还原[现有四包样例](../examples/compare/packets.json)，对照分类、顺序和停止位置。仅将脱敏后的查询交给固定版本的 `compare`，避免将原始抓包、载荷、真实地址或凭据纳入仓库和报告。
+四包基线用合成记录还原[现有四包样例](../examples/compare/packets.json)，对照分类、顺序和停止位置。仅将脱敏后的查询交给固定版本的 `compare`，避免将原始抓包、载荷、真实地址或凭据纳入仓库和报告。
 
 ## 什么才算独立验证
 

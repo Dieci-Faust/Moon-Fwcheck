@@ -2,6 +2,8 @@
 
 ## 接手状态
 
+**2026-12-31（UTC） · 双语 README 评审入口与配套生态。** [中文](README.md#评委-3-分钟验收捷径)和[英文](README.en.md#three-minute-review)均在表格前提供跳转，验收从主仓的浏览器演示开始。只有 Moon-Fwcheck 参赛，四仓六包表格仅作生态展示。[生态边界](docs/ecosystem.md)列明下游职责。Playgrounds `v0.12.0` 可查看和筛选 M19 报告，复算仍需同版 CLI。下方 `0.11.1` 的限制仅适用于旧版。见[版本核对](docs/development-log.md#2026-12-31utc--codex--双语-readme-配套生态)与[评审入口复验](docs/development-log.md#2026-12-31utc--codex--评审入口与推送验收)。推送后按[月赛提交验收](#月赛提交验收)核对同一提交的三平台及 Pages，结果随交付回复提供。
+
 **2026-12-31（UTC） · [M19 固定连接状态 #19](docs/m19.md)交付。** 已完成[外审修正](docs/development-log.md#2026-12-31utc--codex--m19-选择器修复与回归)和[四项本地验收](docs/VERIFICATION.md#m19-固定连接状态复验)。四后端调试与发布通过，Wasm 行覆盖率 95.77%。按[月赛提交验收](#月赛提交验收)核对同一提交的三平台和 Pages，结果随交付回复提供。本次不关单、不发版。
 
 **审查版本。** 维护者转交的 Gemini 与 DeepSeek 报告针对修正前的 43 个文件。见[独立复审](docs/development-log.md#2026-12-31utc--codex--m19-独立复审与外审复现)和[修正后验证](docs/VERIFICATION.md#m19-固定连接状态复验)。本机 `_build/audit19/` 保留原材料，后续以当前工作区为准。

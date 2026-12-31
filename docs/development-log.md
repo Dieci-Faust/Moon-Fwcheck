@@ -4,6 +4,24 @@
 
 记录日期、接手者、任务、改动理由、实际检查及结果、未验证项与下一步。提交和 Actions 只引用已核实的版本。最终提交自己的 SHA 和运行链接随交付回复提供，避免为回填自身 SHA 反复产生新提交。
 
+## 2026-12-31（UTC） · Codex · 评审入口与推送验收
+
+按维护者建议，将[中文](../README.md#评委-3-分钟验收捷径)和[英文](../README.en.md#three-minute-review)的评审入口单列在生态表格之前。注明三分钟验收只需浏览器，三个下游项目仅展示复用情况。核对[工作台入口](../web/app.js#L400-L402)和两份 README 的首个演示链接，VS Code 复核仍为可选步骤。
+
+本地按 GFM 渲染，确认评审链接出现在表格之前，解码后的锚点均对应表格下方唯一的验收标题，首步链接指向主仓 `#demo`。两个表格的 12 个链接一致。仓外复跑源码与 `0.3.0` 已发布包的 README 示例和 `moon test`（634/634）通过。`moon info`、`moon fmt` 后接口正文和源码不变。
+
+本轮提交仅纳入两份 README、[生态边界](ecosystem.md)和对应交接记录，保留无关工作区修改。基线为 `22f268a`。推送后按新提交核对 Windows、macOS、Linux 与 Pages，完整 SHA 和运行链接随交付回复提供。
+
+## 2026-12-31（UTC） · Codex · 双语 README 配套生态
+
+在[中文](../README.md)和[英文](../README.en.md)简介后列出四仓六包、正式版与预发布版入口，保留直达三分钟验收的链接。将[生态边界](ecosystem.md)中已经落地的提案改为实际职责和联合示例。[发布脚本](../scripts/build_release.py)生成 Wasm CLI，[网页构建](../scripts/build_web.py)使用 JS。两份 README 均区分了这两项产物。
+
+核对 Mooncakes 本地索引，五个下游包均直接依赖 `Dieci-Faust/moon_fwcheck@0.3.0`。`moon_netpol` 已发布 `0.2.0`，[主机 INPUT 对照](https://github.com/Dieci-Faust/Moon-Netpol/blob/main/examples/playgrounds/moon.mod)仍固定 `0.1.0`。核对主仓 `v0.3.0`、`v0.3.7` 和 Playgrounds `v0.12.0` 的 GitHub 发布记录及配套说明。更新 VS Code 试用包和 M19 报告说明，带状态的复算仍需生成报告的同版 CLI。
+
+本地用 Marked 按 GFM 渲染，两个表格均为四列、四行数据，12 个链接顺序及目标一致。核对验收锚点、仓库与包的对应关系和双语 MoonBit 示例。在仓外副本中，`python scripts/check_source.py`、`python scripts/check_package.py --version 0.3.0 --no-update` 和 `moon test`（634/634）通过。`moon info` 和 `moon fmt` 后仅四份接口文件的生成注释不同，接口正文和源码不变。`git diff --check` 通过。
+
+仅改文档，未重新安装 VSIX 或运行下游测试，未提交或推送。[Actions #100](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/52910769559) 的三平台和 Pages 成功仅覆盖此前的 [M19 提交](https://github.com/Dieci-Faust/Moon-Fwcheck/commit/22f268a1a9c86242fde2bf9df34ba166f8835980)。后续如推送本次文档，按新提交重新核对。
+
 ## 2026-12-31（UTC） · Codex · M19 提交与推送验收
 
 维护者授权优先提交并推送 [M19](m19.md)。提交前核对本地和远端 `main` 均为 `9a8fff8`，候选实现与[修复后复验](#2026-12-31utc--codex--m19-选择器修复与回归)使用的源码一致。纳入两份 UFW 规则、查询、两份 MoonBit 测试和 M19 说明，同步接口、CI、M10 清单与紧凑展开。独立研究提案和无关历史交接保留在本地。

@@ -8,13 +8,28 @@
 
 Moon-Fwcheck 用 **MoonBit** 离线检查 `iptables-save` 和 `ip6tables-save` 规则。它能找出遮蔽、冗余和冲突，追踪单包、对比两版路径，验证策略并回放反例。规则留在本地，不发包，不改防火墙。
 
+> **评委请直接前往表格下方的 [3 分钟验收](#评委-3-分钟验收捷径)。** 只需浏览器，无需安装扩展。
+>
+> **Moon-Fwcheck 是唯一参赛仓库。** 下表仅作生态展示，三个下游项目均不参与评审。
+
+## 配套生态（四仓 · 6 个 Mooncakes 包）
+
+首行提供**稳定版 `v0.3.0` 和预发布版 `v0.3.7`** 的下载入口。三个下游仓库发布的五个包都直接依赖 `Dieci-Faust/moon_fwcheck@0.3.0`。详见[生态边界](docs/ecosystem.md)。
+
+| 角色 | 仓库 | Mooncakes 包 / 发行版 | 说明 |
+|---|---|---|---|
+| **核心主仓** | **Moon-Fwcheck**（本仓） | [`moon_fwcheck@0.3.0`](https://mooncakes.io/docs/Dieci-Faust/moon_fwcheck) · [`v0.3.0` 稳定版](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/tag/v0.3.0) · [`v0.3.7` 预发布版](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/tag/v0.3.7) | 双栈分析内核无第三方运行时依赖。提供 Wasm CLI、离线网页工作台和外部基线对照。`v0.3.7` 的 CLI 支持范围等价验证 |
+| **IDE 与社区包集成** | [Moon-Fwcheck-Playgrounds](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds) | [`fwcheck_policy`](https://mooncakes.io/docs/Dieci-Faust/fwcheck_policy) · [`fwcheck_vscode`](https://mooncakes.io/docs/Dieci-Faust/fwcheck_vscode) · [`fwcheck_consumer`](https://mooncakes.io/docs/Dieci-Faust/fwcheck_consumer) · [`v0.12.0`](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/tag/v0.12.0) | 离线 VS Code 扩展可查看范围反例、筛选 M19 固定连接状态报告。示例集成 `mooncap`、`ipset`、`jsonschema` 和 SARIF |
+| **nftables 分析** | [Moon-Nftcheck](https://github.com/Dieci-Faust/Moon-Nftcheck) | [`moon_nftcheck@0.1.0`](https://mooncakes.io/docs/Dieci-Faust/moon_nftcheck) | 按优先级追踪 IPv4 TCP 包经过的多条 `input` 基础链，标出同优先级下的顺序不确定性，与 iptables `INPUT` 逐包对照 |
+| **Kubernetes 策略分析** | [Moon-Netpol](https://github.com/Dieci-Faust/Moon-Netpol) | [`moon_netpol@0.2.0`](https://mooncakes.io/docs/Dieci-Faust/moon_netpol) | 按 `NetworkPolicy` 检查 TCP 连接的源 Pod 出站和目的 Pod 入站策略，支持跨命名空间。与主机 `INPUT` 对照的示例固定使用 `0.1.0` |
+
 ## 评委 3 分钟验收捷径
 
 [打开双版对比第 4 包](https://dieci-faust.github.io/Moon-Fwcheck/#demo)，点右版「首次不同」→「最终裁决」。**同一个 SSH 包，两次 `ACCEPT`，命中行却从 6 变成了 8。**
 
 [![网页工作台与 VS Code 盾牌回放第 4 包。两版在第 6 行分歧，旧版第 6 行放行，新版第 8 行按管理网段放行。](docs/images/ssh-replay.gif)](https://dieci-faust.github.io/Moon-Fwcheck/#demo)
 
-**VS Code 复核（可选）**　解压 [Playgrounds v0.8.0 试用包](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/download/v0.8.0/Moon-Fwcheck-Playgrounds-0.8.0.zip)，[安装 VSIX](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/blob/v0.8.0/docs/replay.md#在-vs-code-中复核)。点盾牌 →「打开回放报告」→ `moon-fwcheck-replay/replay.json`，展开第 4 条，点「停止位置」对照两版源码。
+**VS Code 复核（可选）**　解压 [Playgrounds v0.12.0 试用包](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/download/v0.12.0/Moon-Fwcheck-Playgrounds-0.12.0.zip)，[安装 VSIX](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/blob/v0.12.0/docs/replay.md#在-vs-code-中复核)。点盾牌 →「打开回放报告」→ `moon-fwcheck-replay/replay.json`，展开第 4 条，点「停止位置」对照两版源码。
 
 **[打开在线工作台](https://dieci-faust.github.io/Moon-Fwcheck/)** · [快速开始](#快速开始) · [双版对比](#批量比较两版-filter-规则) · [验证策略](#验证具体包和有限范围) · [多表追踪](#追踪入站首包的目的改写) · [退出码](#如何读追踪结果) · [CI 示例](#自动化与-ai-代理) · [库调用](#库调用示例) · [复现测试](#复现测试与交叉验证)
 
@@ -142,7 +157,9 @@ moon run cmd/main -- compare-range examples/compare/ufw-before.v4 examples/compa
 
 **切分方式。** 默认 `--partition global`。当大量地址各自只匹配少数端口、全局切分用完 256 格仍有未知时，可在同一命令后加 `--partition local`。它只在相关地址段切分端口。[同机实测](benchmarks/m164/selection.md)中，两种方法在相同的 768 步内分别判定 1,024 和 13,824 个包。局部模式可能产生更大的报告，超过 16 MiB 时退出 2，可缩小范围或改用全局。两次报告的格号可能不同，回放时请用本次的 `cells[firstDifference]`。
 
-**长路径报告。** 当许多格反复经过相同规则时，可加 [`--format compact-json`](benchmarks/compact/README.md)。它保留当前分区、全部步骤和未判定区域。四轴长路径例从 16 MiB 降到约 2.90 MiB，短路径也可能变大。两种格式各自按含末尾换行的 16 MiB 限制写出。只支持内联步骤的工具请用默认 JSON 或先展开。Playgrounds 0.11.1 仍无法读取含 `ctstate` 的默认报告，请保留状态并用[命令行回放](docs/m19.md#回放差异)。
+**长路径报告。** 当许多格反复经过相同规则时，可加 [`--format compact-json`](benchmarks/compact/README.md)。它保留当前分区、全部步骤和未判定区域。四轴长路径例从 16 MiB 降到约 2.90 MiB，短路径也可能变大。两种格式各自按含末尾换行的 16 MiB 限制写出。只支持内联步骤的工具请用默认 JSON 或先展开。
+
+**固定连接状态。** Playgrounds `v0.12.0` 可查看和筛选含 `ctstate` 的普通或紧凑报告。扩展无法复算带状态的代表包。请用生成报告的同版 CLI，将 `model.ctstate` 原值传给 `--ctstate`，[分别回放两侧路径](docs/m19.md#回放差异)。生成此类报告需要当前源码，预发布版 `v0.3.7` 尚不支持。
 
 [DNS 示例](docs/m16.md)用同一对规则分别检查 [UDP](examples/compare/dns-udp.json) 和 [TCP](examples/compare/dns-tcp.json)。查询中填 `"proto": "udp"` 时，`192.0.2.2` 和 `192.0.2.3` 的目的端口 53 新增放行。只把协议改为 `"tcp"`，两版在该范围内等价。回放时将 `model.proto` 传给两次 `trace` 的 `--proto`。
 

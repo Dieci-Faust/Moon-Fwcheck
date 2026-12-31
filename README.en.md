@@ -8,13 +8,28 @@
 
 Moon-Fwcheck uses **MoonBit** to check `iptables-save` and `ip6tables-save` rules offline. Find shadowed, redundant or conflicting rules, trace packets, compare paths and replay counterexamples to policy requirements. Rules stay local. The tool sends no packets and leaves your firewall unchanged.
 
+> **Judges can jump straight to the [three-minute review](#three-minute-review) below the table.** All you need is a browser.
+>
+> **Moon-Fwcheck is the sole competition entry.** The table is an ecosystem overview only. The three downstream projects are outside the scope of the review.
+
+## Ecosystem (4 repositories · 6 Mooncakes packages)
+
+The first row links to the **stable release `v0.3.0` and prerelease `v0.3.7`**. All five packages from the three downstream repositories depend directly on `Dieci-Faust/moon_fwcheck@0.3.0`. See [project boundaries](docs/ecosystem.md) (in Chinese).
+
+| Role | Repository | Mooncakes packages / releases | What it does |
+|---|---|---|---|
+| **Core** | **Moon-Fwcheck** (this repository) | [`moon_fwcheck@0.3.0`](https://mooncakes.io/docs/Dieci-Faust/moon_fwcheck) · [Stable `v0.3.0`](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/tag/v0.3.0) · [Prerelease `v0.3.7`](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/tag/v0.3.7) | Dual-stack analysis with no third-party runtime dependencies, a Wasm CLI, an offline web workbench and comparisons with external tools. The `v0.3.7` CLI checks equivalence over packet ranges. |
+| **IDE and community packages** | [Moon-Fwcheck-Playgrounds](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds) | [`fwcheck_policy`](https://mooncakes.io/docs/Dieci-Faust/fwcheck_policy) · [`fwcheck_vscode`](https://mooncakes.io/docs/Dieci-Faust/fwcheck_vscode) · [`fwcheck_consumer`](https://mooncakes.io/docs/Dieci-Faust/fwcheck_consumer) · [`v0.12.0`](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/tag/v0.12.0) | The offline VS Code extension displays range counterexamples and filters M19 reports with a fixed connection state. Examples integrate `mooncap`, `ipset`, `jsonschema` and SARIF. |
+| **nftables analysis** | [Moon-Nftcheck](https://github.com/Dieci-Faust/Moon-Nftcheck) | [`moon_nftcheck@0.1.0`](https://mooncakes.io/docs/Dieci-Faust/moon_nftcheck) | Traces IPv4 TCP packets through multiple `input` base chains in priority order, flags ambiguous ordering on ties and compares verdicts with iptables `INPUT`. |
+| **Kubernetes policies** | [Moon-Netpol](https://github.com/Dieci-Faust/Moon-Netpol) | [`moon_netpol@0.2.0`](https://mooncakes.io/docs/Dieci-Faust/moon_netpol) | Checks `NetworkPolicy` egress at the source pod and ingress at the destination pod for TCP traffic, including across namespaces. The host `INPUT` comparison example pins `0.1.0`. |
+
 ## Three-minute review
 
 [Open packet 4](https://dieci-faust.github.io/Moon-Fwcheck/#demo). On the right, click 「首次不同」 (first difference), then 「最终裁决」 (verdict). **Both versions accept the same SSH packet. It matches line 6 in the old policy and line 8 in the new one.**
 
 [![The web workbench and VS Code replay packet 4. The paths split at line 6. The old rules accept it there and the new rules accept it on line 8.](docs/images/ssh-replay.gif)](https://dieci-faust.github.io/Moon-Fwcheck/#demo)
 
-**Optional VS Code check**　Extract the [Playgrounds v0.8.0 ZIP](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/download/v0.8.0/Moon-Fwcheck-Playgrounds-0.8.0.zip) and [install the VSIX](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/blob/v0.8.0/docs/replay.md#在-vs-code-中复核). Click the shield → 「打开回放报告」 → `moon-fwcheck-replay/replay.json`. Expand packet 4 and click 「停止位置」 to see line 6 on the left and line 8 on the right.
+**Optional VS Code check**　Extract the [Playgrounds v0.12.0 ZIP](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/download/v0.12.0/Moon-Fwcheck-Playgrounds-0.12.0.zip) and [install the VSIX](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/blob/v0.12.0/docs/replay.md#在-vs-code-中复核). Click the shield → 「打开回放报告」 → `moon-fwcheck-replay/replay.json`. Expand packet 4 and click 「停止位置」 to see line 6 on the left and line 8 on the right.
 
 **[Open the workbench](https://dieci-faust.github.io/Moon-Fwcheck/)** · [Quick start](#quick-start) · [Compare revisions](#compare-two-revisions-of-filter-policies) · [Verify policies](#verify-concrete-packets-and-bounded-ranges) · [Multi-table tracing](#trace-inbound-first-packet-destination-rewrites) · [Exit codes](#how-to-read-trace-results) · [CI example](#automation-and-ai-agents) · [Library usage](#library-usage-example) · [Reproduce tests](#reproducing-tests-and-cross-validation)
 
@@ -142,7 +157,9 @@ moon run cmd/main -- compare-range examples/compare/ufw-before.v4 examples/compa
 
 **Choosing a partition.** The default is `--partition global`. If many addresses each match a few ports and 256 cells leave part of the range unresolved, try adding `--partition local`. It restricts port boundaries to relevant address bands. In [one benchmark](benchmarks/m164/selection.md), the two modes decided 1,024 and 13,824 packets respectively in 768 steps. Local reports can grow larger. If the report exceeds 16 MiB, the command exits with code 2. Narrow the range or retry with the global grid. Cell indices can change, so replay the witness from `cells[firstDifference]` in the same report.
 
-**Long traces.** When many cells visit the same rules, try [`--format compact-json`](benchmarks/compact/README.md). It preserves the selected partition, every step and all unresolved regions. One four-axis example shrank from 16 MiB to about 2.90 MiB. Short traces can grow. Each format has its own 16 MiB check including the final newline. For readers that require inline steps, use the default JSON or expand the compact report first. Playgrounds 0.11.1 rejects even the default JSON when it contains `ctstate`. Keep the state and [replay both traces from the CLI](docs/m19.md#回放差异).
+**Long traces.** When many cells visit the same rules, try [`--format compact-json`](benchmarks/compact/README.md). It preserves the selected partition, every step and all unresolved regions. One four-axis example shrank from 16 MiB to about 2.90 MiB. Short traces can grow. Each format has its own 16 MiB check including the final newline. For readers that require inline steps, use the default JSON or expand the compact report first.
+
+**Fixed connection state.** Playgrounds `v0.12.0` can display and filter both inline and compact reports containing `ctstate`. The extension cannot recompute a trace for a packet with a fixed state. Use the same CLI build that generated the report and pass `model.ctstate` unchanged to `--ctstate` to [replay both traces](docs/m19.md#回放差异). Generating these reports requires the current source. Prerelease `v0.3.7` predates this feature.
 
 The [DNS example](docs/m16.md) checks the same policies for [UDP](examples/compare/dns-udp.json) and [TCP](examples/compare/dns-tcp.json). With `"proto": "udp"`, two sources, `192.0.2.2` and `192.0.2.3`, gain access to destination port 53 in the model. Changing only the protocol to `"tcp"` gives equivalent results over this range. Pass `model.proto` as `--proto` to both `trace` runs when replaying a difference.
 
