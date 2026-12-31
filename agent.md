@@ -2,6 +2,8 @@
 
 ## 接手状态
 
+**2026-12-31（UTC） · Playgrounds 扩展兼容性。** [中文](README.md#评委-3-分钟验收捷径)和[英文](README.en.md#three-minute-review)的可选复核均使用 `v0.12.0`，已将安装入口固定到[下载链接已同步的指南](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/blob/0d9341fd2029d4b822ca149dc87d8d41e8e94869/docs/replay.md#在-vs-code-中复核)。与 `v0.8.0` 的三套示例[交叉复验通过](docs/development-log.md#2026-12-31utc--codex--playgrounds-新旧试用包交叉复验)。两版扩展都内置 `moon_fwcheck@0.3.0`。后续更新试用包时核对安装指南中的 ZIP 链接和实际演示。按[月赛提交验收](#月赛提交验收)核对最终提交。
+
 **2026-12-31（UTC） · 双语 README 评审入口与配套生态。** [中文](README.md#评委-3-分钟验收捷径)和[英文](README.en.md#three-minute-review)均在表格前提供跳转，验收从主仓的浏览器演示开始。只有 Moon-Fwcheck 参赛，四仓六包表格仅作生态展示。[生态边界](docs/ecosystem.md)列明下游职责。Playgrounds `v0.12.0` 可查看和筛选 M19 报告，复算仍需同版 CLI。下方 `0.11.1` 的限制仅适用于旧版。见[版本核对](docs/development-log.md#2026-12-31utc--codex--双语-readme-配套生态)与[评审入口复验](docs/development-log.md#2026-12-31utc--codex--评审入口与推送验收)。推送后按[月赛提交验收](#月赛提交验收)核对同一提交的三平台及 Pages，结果随交付回复提供。
 
 **2026-12-31（UTC） · [M19 固定连接状态 #19](docs/m19.md)交付。** 已完成[外审修正](docs/development-log.md#2026-12-31utc--codex--m19-选择器修复与回归)和[四项本地验收](docs/VERIFICATION.md#m19-固定连接状态复验)。四后端调试与发布通过，Wasm 行覆盖率 95.77%。按[月赛提交验收](#月赛提交验收)核对同一提交的三平台和 Pages，结果随交付回复提供。本次不关单、不发版。

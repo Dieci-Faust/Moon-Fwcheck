@@ -4,6 +4,14 @@
 
 记录日期、接手者、任务、改动理由、实际检查及结果、未验证项与下一步。提交和 Actions 只引用已核实的版本。最终提交自己的 SHA 和运行链接随交付回复提供，避免为回填自身 SHA 反复产生新提交。
 
+## 2026-12-31（UTC） · Codex · Playgrounds 新旧试用包交叉复验
+
+维护者询问 `v0.12.0` 是否能复验 `v0.8.0` 的演示。核对[旧版](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/blob/v0.8.0/bridges/vscode/moon.mod)与[新版](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/blob/v0.12.0/bridges/vscode/moon.mod)的编辑器引擎，均依赖 `Dieci-Faust/moon_fwcheck@0.3.0`。两份 VSIX 均内置编译后的引擎，要求 VS Code `^1.96.0`。`v0.12.0` 标签内的安装指南仍链接旧版 `v0.11.1`。两份 README 已指向[发布后校正的安装指南](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/blob/0d9341fd2029d4b822ca149dc87d8d41e8e94869/docs/replay.md#在-vs-code-中复核)，并注明演示无需从 Mooncakes 下载依赖。
+
+按 GitHub [`v0.8.0`](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/tag/v0.8.0) 与 [`v0.12.0`](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/tag/v0.12.0) 发布记录核对本地两份 ZIP 和其中 VSIX 的 SHA-256。回放、策略与抓包三套演示的 45 份文件逐字节相同。在临时目录用 Node.js 26 的权限模式禁用网络和子进程，清空 `PATH`，分别运行两份 VSIX 的 `worker.mjs` 读取新旧两套数据。12 组打开和指纹复核通过，四包轨迹一致，第 4 包预览均为 `ACCEPT` 第 6 行到第 8 行。未启动桌面扩展宿主，未推断旧版支持新版新增的范围报告。
+
+核对 GitHub 实际渲染的指南锚点、试用包 URL 和报告路径。双语表格、评审跳转、本地源码与已发布包 README 示例、634 项默认测试及 `git diff --check` 通过。仓外 `moon info`、`moon fmt` 后仅四个生成注释不同。修正基于 [`88e9672`](https://github.com/Dieci-Faust/Moon-Fwcheck/commit/88e9672b6ef40f666a2dad4873fc4e0bb475195e)，推送后重新核对三平台和 Pages，最终 SHA 与运行链接随交付回复提供。
+
 ## 2026-12-31（UTC） · Codex · 评审入口与推送验收
 
 按维护者建议，将[中文](../README.md#评委-3-分钟验收捷径)和[英文](../README.en.md#three-minute-review)的评审入口单列在生态表格之前。注明三分钟验收只需浏览器，三个下游项目仅展示复用情况。核对[工作台入口](../web/app.js#L400-L402)和两份 README 的首个演示链接，VS Code 复核仍为可选步骤。

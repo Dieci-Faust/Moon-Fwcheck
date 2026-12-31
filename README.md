@@ -29,7 +29,7 @@ Moon-Fwcheck 用 **MoonBit** 离线检查 `iptables-save` 和 `ip6tables-save` �
 
 [![网页工作台与 VS Code 盾牌回放第 4 包。两版在第 6 行分歧，旧版第 6 行放行，新版第 8 行按管理网段放行。](docs/images/ssh-replay.gif)](https://dieci-faust.github.io/Moon-Fwcheck/#demo)
 
-**VS Code 复核（可选）**　解压 [Playgrounds v0.12.0 试用包](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/download/v0.12.0/Moon-Fwcheck-Playgrounds-0.12.0.zip)，[安装 VSIX](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/blob/v0.12.0/docs/replay.md#在-vs-code-中复核)。点盾牌 →「打开回放报告」→ `moon-fwcheck-replay/replay.json`，展开第 4 条，点「停止位置」对照两版源码。
+**VS Code 复核（可选）**　扩展内置 `moon_fwcheck@0.3.0`，无需安装 MoonBit 或从 Mooncakes 下载依赖。解压 [Playgrounds v0.12.0 试用包](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/download/v0.12.0/Moon-Fwcheck-Playgrounds-0.12.0.zip)，[安装 VSIX](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/blob/0d9341fd2029d4b822ca149dc87d8d41e8e94869/docs/replay.md#在-vs-code-中复核)。点盾牌 →「打开回放报告」→ `moon-fwcheck-replay/replay.json`，展开第 4 条，点「停止位置」对照两版源码。
 
 **[打开在线工作台](https://dieci-faust.github.io/Moon-Fwcheck/)** · [快速开始](#快速开始) · [双版对比](#批量比较两版-filter-规则) · [验证策略](#验证具体包和有限范围) · [多表追踪](#追踪入站首包的目的改写) · [退出码](#如何读追踪结果) · [CI 示例](#自动化与-ai-代理) · [库调用](#库调用示例) · [复现测试](#复现测试与交叉验证)
 
