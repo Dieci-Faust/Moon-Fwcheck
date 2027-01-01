@@ -70,6 +70,8 @@ python3 scripts/check_release_provenance.py _build/release/v0.3.0 --commit RELEA
 
 [校验脚本](../scripts/check_release_provenance.py)检查附件集合、版本、提交号及三个文件的摘要。仅靠附件之间的一致性无法验证发布者身份，请使用可信下载渠道。[构建脚本](../scripts/build_release.py)在临时副本执行指定 Git 归档中的代码，只应传入可信版本。它核对版本、SARIF 位置、单包追踪、双版比较和策略验证，从 `v0.3.0` 起还复测范围证明及两条入站路径。指定版本标签会写入 `_build/release/<标签>/`，指定提交或 `HEAD` 会按完整 SHA 分目录。已有的不同文件不会被覆盖。跨平台、跨工具链重建的字节可能不同。
 
+**含 M19 的源码。** 构建时还会用暂存的 `main.wasm` 运行同一归档内的 [UFW 三状态检查](m19.md#复现-ufw-样例)，核对两种分区、普通与紧凑报告、预算、缺状态和两侧文件回放。文件回放按字段与类型核对来源、空诊断列表和整条轨迹，拒绝重复 JSON 字段。自 `0.3.8` 起必须具备这些样例和检查。历史标签 `v0.3.7` 不含 M19，随后支持 M19 的开发构建也曾显示 `0.3.7`。复验时先按可信提交核对四件附件，再从对应源码根目录将[示例命令](m19.md#回放差异)中的 `moon run cmd/main --` 换成 `moonrun /path/to/main.wasm --`。规则参数保留 `examples/compare/` 开头的正斜杠相对路径，确保报告中的来源一致。
+
 重建 `v0.1.0` 时，MoonBit RC3 会对三个字段全部私有的公开结构体发出 `pub_struct_all_private` 告警。仅当源码提交为 `a91052c93dd3eb0881a28e608c5b683d1f0d1899` 且编译器支持这条告警时，脚本才在临时根包中关闭该告警，并在 `build.json` 的 `rootPackageWarnings` 字段记录 `-pub_struct_all_private`。JS 和 Wasm 构建仍使用 `--deny-warn`。历史标签、归档中的 `.mbt` 源码和已发布附件保持原样。
 
 在同一根目录继续运行下面的命令，用标签中的测试验收源码和 HTML。第一条命令只需执行一次，目标目录应尚不存在。浏览器测试需要 Node.js、Playwright 和 Chrome，详见[工作台说明](../web/README.md#验证)。

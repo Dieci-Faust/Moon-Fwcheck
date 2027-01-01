@@ -4,6 +4,225 @@
 
 记录日期、接手者、任务、改动理由、实际检查及结果、未验证项与下一步。提交和 Actions 只引用已核实的版本。最终提交自己的 SHA 和运行链接随交付回复提供，避免为回填自身 SHA 反复产生新提交。
 
+## 2027-01-01（UTC） · Codex · 第三轮四仓复审与第四轮目标
+
+我核对四个已结束的会话、实际文件和远端主线，再由十位新审查者独立检查。主仓三位分别复核性能与归档、链隔离、工作流与测试机工具。Playgrounds 三位核对页面、引擎和交付包。Netpol 两位复核全端口语义与 CLI。Nftcheck 两位复核文法和资源限制。先更新[总路线图](../ROADMAP.md#2027-年第四轮目标)，再按各仓完整工作树提交和核对 CI。四仓共用回溯标签 `checkpoint-2027-01-01-r3`。没有升级注册表版本、创建 Release 或更新议题。
+
+**主仓。** 在副本复核三份性能归档和 64 次独立抽跑。M21.3 的 `--finish` 现先核对已有汇总再补缺，缺失 CSV 的恢复结果与原件一致。离线归档检查和手写路径说明已补，三套测试分别为 20、11、15 项。M22 缩减器原来仅按首差保存故障，会把后续中断坐标或轨迹不同的候选误作同因。现在比对完整可见报告，补两项能使旧判据失败的回归和种子 22 的规则原文。四端调试、发布各 10 项通过。生产解析器、公开接口、预算与默认分区不变。加入 8 项 Linux 客户端离线 CI 检查，不调用 SSH。
+
+**配套仓。** P18 三档 96 个点、M19 双侧追踪和离线包通过。补齐打包端 VSIX 身份和清单检查，81 个成员逐字节不变。Netpol 两端各 99 项，独立位集逐端核对 49,151,250 个查询。Nftcheck 修复同行第二条语句超出词数限制时的列号丢失，两端各 120 项，700 个集合查询含费用均符合预期。各仓已补充专项验收与交接。
+
+**边界。** 首次选点前的筛选和焦点、五 Pod 规模和输出边界、M4 Linux 新样例以及测试机取回时的核验脚本版本留给第四轮。没有新测真实网络、集群或独立留出集。最终主线提交、标签指向及 Actions 运行由本轮交付回复记录。
+
+## 2027-01-01（UTC） · Codex · 原生 Linux 测试机部署与复核
+
+**部署。** 我先在[总路线图](../ROADMAP.md#集成与独立验证)记录配置范围，再通过已有 SSH 连接把[运行器和说明](../scripts/linux_lab/README.md)部署到用户私有的 `~/moon-lab`。Ubuntu 24.04.5 LTS、内核 `7.0.0-56-generic`、Python 3.12.3。复用系统 tmux、Docker 29.10.2 和 Compose 5.8.1。采用低优先级、单任务文件锁、独立目录和压缩回传。子智能体分别核对主仓和副仓脚本、编写一次性容器自检并复审归档路径。我负责部署、实测、客户端和任务管理。固定输入分别来自主仓 `edc4929`、Playgrounds `0d9341f`、Nftcheck `93f2d96`，只导出清单内文件。原 WSL2 记录和未提交的四仓候选保留。
+
+**验收。** 我于 UTC 06:25:10 分别提交四项，断开再连接时后台仍在运行。补充一键提交、失败记录保留及取回检查后，连续两次部署都得到同一清单摘要 `a8dc628b9edeaaff3ec9b7bbc56300a9f29154126ffc5a94dca045e9dd0f115f`。06:27:28 通过 `start all` 再提交四项，06:28:48 完成。两批各用 80 秒，运行时间无重叠。8 份压缩包在远端及本地均核对摘要，后一批合计 56,227 字节。结果分别保留在远端 `~/moon-lab/runs/<ID>/` 和本地 `_build/linux-lab/<ID>/`，未上传。
+
+| 第二批任务 ID | 实际检查 |
+|---|---|
+| `20270101T062728Z-fwcheck-b3908d28` | 每批重建两轮。每轮 8 个校准和 240 个合成查询，98 ACCEPT、142 DROP。两批四轮的裁决、终止行和规则命中集合相同。远端和本地核验器均通过 12 项拒绝自检。仍为同一组 240 个查询 |
+| `20270101T062728Z-playgrounds-f287b57a` | 28/36 公开查询可比，另有 5 个对照。原生 Linux 采集与本地 0.3.0 库的 Wasm、JS 回放一致。8 个不可比项目保留排除原因 |
+| `20270101T062728Z-nftcheck-6762b0cd` | 28 项输入中工具接受 20、拒绝 8。逐项重算输入摘要及诊断分类，无逐包裁决 |
+| `20270101T062728Z-docker-d5ebc0a5` | 本机静态 BusyBox 构造的只读非特权容器只看到回环接口。临时镜像及容器均已清除，原有 3 个容器仍运行。未接入集群 |
+
+**复核与限制。** 我验证了重复下载、未知任务拒绝、模拟失败后日志和部分记录保留，8 项客户端离线测试通过。在含未跟踪源码的独立副本运行 `moon info`、`moon fmt` 和 `moon test --target wasm --deny-warn`，646 项通过，生成接口正文无差异。未改宿主防火墙、安全设置或系统服务，未用 sudo。主机重启不会自动恢复中断的任务。没有执行 M9 三例、访问独立留出集、安装 KVM 客户机或 Kubernetes/CNI。未提交、推送或操作 GitHub 议题。
+
+## 2027-01-01（UTC） · Codex · Docker 接入检查
+
+我用普通 SSH 账户核对了测试机的 Docker 权限。账户属于 `docker` 组，可访问本机系统套接字，`docker info` 和 `docker version` 均成功，服务端为 29.10.2，未列出授权插件。常规容器管理预计无需免密 sudo。本次未使用 sudo、拉取镜像或创建容器，未验证容器内部的网络管理权限。
+
+## 2027-01-01（UTC） · Codex · 原生 Linux 权限复测
+
+用户调整后，我重新通过非交互 SSH 检查同一台 Ubuntu 24.04.5 LTS（内核 `7.0.0-56-generic`）。AppArmor 仍启用，`kernel.apparmor_restrict_unprivileged_userns` 当前为 0，影响全机的非特权用户命名空间限制。普通账户执行 `unshare -Urn` 成功，用户和网络命名空间均与父进程不同，只有回环接口。子环境内可打开并关闭 IPv4、IPv6 原始套接字，另通过 nftables 的独立 `inet` 表和匿名端口集合规则校验、加载、读回及删除。未测 nftables 逐包裁决。
+
+我核对基线 `edc4929` 的 [M10.2 探针](../benchmarks/m10/probe/probe.py)与[读表检查](../benchmarks/probe_evidence.py)无本地差异，经 SSH 将两份脚本放在远端私有临时目录。按 `calibrations()` 逐例调用 `run_worker()`，每例新建隔离环境。IPv4、IPv6 各自覆盖 TCP、UDP 和 ACCEPT、DROP，8/8 的读表、出口计数、裁决和终止行均符合预期（ACCEPT 第 5 行，DROP 第 6 行）。确认临时目录已清除。没有修改宿主防火墙或安全配置。未跑 240 个正式样本及双轮复核，未更新 [WSL2 归档](m10-pilot.md)。
+
+忽略缓存的 `sudo -n -k /usr/bin/true` 提示需要密码，不影响上述验证。登录账户当前通过设备 ACL 访问 KVM，API 版本 12，空虚拟机句柄可创建并关闭。未找到 QEMU 和 libvirt 命令行工具，未启动客户机或重启宿主。后续复测先确认隔离条件，无需为回环路径额外授予宿主权限。
+
+## 2027-01-01（UTC） · Codex · 原生 Linux 接入预检
+
+我从 PowerShell 用已有 SSH 配置完成三次非交互连接，含远程命令耗时 512、443、535 毫秒，未测传输带宽。远端为 Ubuntu 24.04.5 LTS，内核 `7.0.0-56-generic`，x86_64。Python 3.12.3、iproute2、iptables 和 ip6tables 1.8.10（nf_tables）、nftables 1.0.9 及 tmux 均可用。
+
+我用普通用户验证 [M10.2](m10-pilot.md) 的隔离前提。`unshare -Urn` 写入 `/proc/self/uid_map` 时返回 `Operation not permitted`，未进入子进程。内核审计记录显示 AppArmor 对 `unshare` 的 `sys_admin` 能力请求返回 `DENIED`。未使用 sudo、改动宿主策略、上传测试包、加载规则或发送测试流量。该账户可读写 `/dev/kvm`，尚未验证虚拟机能否启动。建议后续在独立 Linux 测试虚拟机中先验证普通用户能建立只有回环接口的独立网络命名空间，再安排双栈复测。本次不计入内核裁决样本。
+
+## 2027-01-01（UTC） · Codex · M21.3 词法复用与 M22.2 用户链
+
+**范围。** 本轮我先补[主仓验收细则](../ROADMAP.md#主仓第三轮验收细则)，再实现隔离变换、计量与归档复核，集成并验收用户链性质。三位子智能体分别处理小样例、用户链白盒和独立审阅。主仓基线 `edc4929` 加已有未提交成果。保留上条四仓复审、M19、两轮原始数据、历史校验和同格异因回归。其他三仓各自交付。
+
+**M21.3。** [副本生成](../benchmarks/m213/builds.py)仅在候选根包返回同一输入产生的 ParseResult 和 LexResult。准入层保留原来的显式表头、符号、链、取反分隔、词法错误归属与坐标检查。两端普通版各一对，插桩版另各一对，实际计数从每次共四扫减至两扫。复跑 14 组 M21.2 加 [12 组短输入](../benchmarks/m213/edges.py)，含 IPv4/v6、引号与 BOM、M19 三状态、5/6 步及缺状态、五组双侧错误。
+
+正式目录 `_build/m213-zsz7lb6_/results`，`trial/measurements.json` 的 SHA-256 为 `7566a1648104e387e224ffbe0165ee03a147d291565ff755618d6ed7d232c464`。见[命令及限制](../benchmarks/m213/README.md)、[208 行中位数](../benchmarks/m213/medians.csv)与[构建摘要](../benchmarks/m213/archive.json)。26 组、Native/Wasm、两个分区、两个版本、两种模式均串行，预热 1 次再测 4 次，两版交替先行。独立复核 2,080 个进程、416 份原报、1,040 份探针、1,820 次逐包归属（132 次未知）和 26 条非法诊断。首次汇总误判了固定状态 UFW 的空切点标记。核对原始流和分区源码后，补四组 local 的 80 次空切点分支校验及负例，缺状态在分区前返回。原测量未改动，用 `--finish` 生成汇总。用相同八个二进制的独立副本在 `_build/m213-zsz7lb6_/replay` 完成零预热单轮 416 次功能调用与回放。
+
+万条取反全局普通进程中位数 Native 从 258.64 到 197.60 ms、Wasm 从 293.38 到 257.85 ms。计时副本的原版再次扫描为 58.30 / 49.76 ms，与上轮有波动。48 个短例组合 25 个配对比未降，万条共享链 local 的 Wasm 峰值工作集中位数从 66.68 到 73.34 MiB。阶段时间仅从同一次运行的内部区间取得。轮前系统忙碌率为 0.15% 至 19.03%，不能排除轮内干扰。
+
+**M22.2。** [无环图测试](../internal/verify/m222_graph_wbtest.mbt)固定前三条入口与用户链声明及第 1–23 行，仅在 U/V 追加到 W/S 的边，核对每侧生成数量、固定前缀及剩余链接。种子 22，三入口 × 两分区 × 两基线 × 九档预算 × 16 组，共 1,728 次。手算跳转与 goto 返回位置、默认动作和中断，给足预算分别为全局 10 格 142 步、局部 8 格 110 步。改共享 S 可使两个调用者同时变化。改选入口也能让 U 上的新规则生效。合成替身将格 0 真实右侧第 19 行前的共享预算中断改为右侧第 18 行单包上限，从四条缩至仅第 3 条，拒绝类型、侧别、位置变化。见[原例和重放](../benchmarks/m22/README.md#m222-用户链)。
+
+**复验。** `python -B benchmarks/m213/experiment.py --review _build/m213-zsz7lb6_/results --history` 通过。旧目录 `_build/m21-work-mycg20io/results` 和 `_build/m212-mychy9f3/results` 均通过原脚本的 `--review` 与 `--check`，另按工作流新跑 M21.1 单轮与离线检查。三批 Python 回归各 20、11、12 项通过，本地 Linux 工作流配置只增加 M21.3 离线单测。Windows 隔离副本 `moon check --target all --deny-warn`、`moon test`、`moon test --target all` 和 `moon test --target all --release` 通过。调试和发布各为 Wasm 646、Wasm GC 590、JS 601、Native 635。M22 现有四项及新增四项通过，`moon test internal/verify --filter 'M22.2 synthetic*' --deny-warn` 单独通过。Wasm 覆盖 6,923/7,236（95.67%）。`python -B benchmarks/m213/crosscheck.py _build/m213-zsz7lb6_/results` 用四个普通版 CLI 跑现有范围回归，含错误写出和 16 MiB 边界。另验 M18 范围样例。副本 `moon info`、`moon fmt` 后八个接口正文与生产格式均相同，四份生成注释变化留在副本。根接口与 `a91052c` 加 M19 一致。
+
+**后续。** 建议在另一台机器确认时间波动和工作集，单独评估跨包所有权。固定无环图不能代表任意用户链。未改变生产默认、接口、上限或报告，未启动 M26，未验证其他平台、其他仓库、远端 CI 或 Pages。没有暂存、提交、上传、推送、发布或操作远端议题。
+
+## 2027-01-01（UTC） · Codex · 四仓十人复审与第三轮分工
+
+**复审范围。** 我核对四个已完成的本地会话和未提交成果。十位子智能体分别审查主仓计量、成本与 M22，Playgrounds 引擎、宿主交互与打包，Netpol 语义、CLI 与外部验收，Nftcheck 文法、预算与发布兼容。先写[第三轮总路线图](../ROADMAP.md#2027-年第三轮目标)，再修复本轮发现和分仓指派。基线依次为 `edc4929`、`0d9341f`、`cda1000`、`93f2d96`，均保留既有改动。
+
+**主仓。** 我用 `python -B benchmarks/m212/profile_cli.py --review _build/m212-mychy9f3/results --check` 复核 14 组输入、两端两分区及两种构建，核对归档、汇总和仓内表摘要。新增历史表单测并接入本地 Linux 工作流配置，临时副本接受 CRLF，拒绝将 47,390,000 ns 改为 1 ns。M22 曾把同格的右侧单包超限缩成左侧共享预算中断。复审者补齐两端原因、侧别和坐标，我复核[回归与交接](../benchmarks/m22/README.md#同因缩减和阳性对照)。该问题限于测试替身的故障归类，既有 5→6 步反例有效，未改生产代码。
+
+在含全部未跟踪文件的临时副本，Python 两组 20、11 项通过。`moon check --target all --deny-warn` 与四端调试版通过，Wasm 642、Wasm GC 586、JS 597、Native 631 项。另跑发布版 Wasm 的 M22 四项，复审者另在四端调试及发布模式核对 M22 各四项。`moon info`、`moon fmt` 后八个接口正文和源码格式不变，四份生成注释差异只留在副本。
+
+**Playgrounds。** 从 P17 ZIP `5531328c…` 重新解压，核对 VSIX `3eef91fa…` 和 80 项清单。实际候选的三档 96 项中 46 项可复算、50 项未知被拒。四地址回归和 M19 4/4/3/3、两侧 0/0 通过。独立打包时若同时换掉本地构建和包内同一文件，旧版控制器可能漏检。配套仓已补宿主与后台线程检查，我用更新后的接收脚本复验原包通过。页面重建丢失选点只在模拟中复现，交 P18 核对真实生命周期。
+
+**Netpol。** 独立核对 17 份源码和配置，用隔离构建的 Wasm、JS、Native 各验 148 条正反向查询和 6 组批末失败。上轮我指定的 `cross-local.yaml` 保留 Pod 条件，和 [#3](https://github.com/Dieci-Faust/Moon-Netpol/issues/3) 仅将 east 改成 west 是两个不同变体。加入同属 west 的 green/p 后，三端均只在后者新增该 Pod 到 blue/q 的 443 许可。要求保留两种对照。我另用独立条件枚举 786,420 项，确认 [#4](https://github.com/Dieci-Faust/Moon-Netpol/issues/4) 的 458,746 项允许及一增一撤预期。此为下一轮先验，不计入产品结果。
+
+**Nftcheck。** 核对 11 份源码和配置。隔离构建的 Wasm、JS 各验两份规则共 10 条裁决与坐标，只有 8001 改判。审查者另验同级链恰好 8,388,608 次可完成、再加一包整批停止。下一轮补齐精确上限和发布版拒绝区间的持久回归，再做匿名集合。
+
+**交付边界。** 四个原会话分别负责 M21.3 与 M22.2、P18、M2.6.2、M4.2。各负责人先更新本仓路线图并亲自维护专项交接、`agent.md` 和开发日志。此次未重跑跨平台、真人交互、真实流量或远端 CI。只读核对既有议题，未暂存、提交、推送、上传或更改远端。
+
+## 2027-01-01（UTC） · Codex · Netpol 与 Nftcheck 并行指派
+
+我与两位审查者核对两个配套仓的当前实现和交接。派单前本地 Netpol 为 `cda1000`，Nftcheck 为 `93f2d96`，两仓工作树干净。先更新[总路线图](../ROADMAP.md#netpol-与-nftcheck-并行任务)，再将任务分别交给原项目会话。两边均已确认活动任务，须先写各自的验收预期，交付时由负责人更新本仓路线图、专项交接、README、`agent.md` 和开发日志。
+
+- **Netpol M2.6.1**　沿用跨命名空间夹具，固定对象和有效标签。单独按手写条件枚举 12 个有向对，TCP 443 两版均允许 8 项，`red/p → blue/q` 收回，`blue/p → blue/q` 新增。要求核对单侧放宽、隔离、仅证据变化及批末失败。位集优化与全端口比较后置。
+- **Nftcheck M3.4 与 M4.1**　原发布会话记录了单独安装 0.1.0、注册表传递依赖、双端多链测试及 61 份文件核对。[Playgrounds 独立桥接](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/tree/7aa8bc95173bd6e963d9383a08d5141113ef16f1/bridges/nftcheck)另有联合回放。请本仓复核并区分两类记录。单独按首条命中枚举 7999–8003，先丢弃 8000–8002 再允许 8001，交换顺序后仅 8001 改为允许。
+
+两组枚举只核对验收预期，尚未验收新功能。本次仅更新主仓协调文档和指派任务，未提交、推送、发布或更改 GitHub 议题。
+
+## 2027-01-01（UTC） · Codex · M21.2 阶段成本与 M22 链隔离
+
+**范围。** 按[第二轮目标](../ROADMAP.md#2027-年第二轮目标)在主仓 `edc4929` 加已有改动上实施。我负责插桩、串行实测、集成、验收与交接，四位子智能体分别处理输入和手算、属性测试、计时边界复审、独立复核。保留六人复审、P17 分工、M19 和首轮未跟踪的 13 份文件。M21.1 的 20 项回归、`python -B benchmarks/m21/run.py --review _build/m21-work-mycg20io/results --check` 通过，原始测量与参考 SHA-256 仍为 `c9a6f074…` 与 `986506f1…`。
+
+**M21.2。** [规则与逐包核对](../benchmarks/m212/cases.py)涵盖每侧千、五千、万条密集、通配、取反、共享子链和两个中断。普通与[隔离插桩](../benchmarks/m212/stage.py)的 Native、Wasm 发布版在两分区分别预热 1 次、正式 5 次。672 次进程逐次比对报告字节和退出。按同一进程内区间记录解析、再次词法扫描、准入、分区、追踪、整格复核、冻结及写出。报告生成已含快照复核与 Recorded 再遍历。另测 512 对空探针，不从跨进程差值估算内部成本。[实测表与局限](../benchmarks/m212/README.md) · [确定性结果](../benchmarks/m212/reference.json) · [中位数](../benchmarks/m212/medians.csv)。
+
+万条取反同给 8,020 步，全局判完 36/64，局部 64/64。全局给足预算在格 5 第 12,032 步确认收回，局部在格 3 第 8,020 步。少写 458,677 字节但两端进程中位数未降。密集和通配没有格数收益。万条共享链局部内轴回退，足额同为 40,064 步，全局报告生成 163.45 / 142.63 ms（Native / Wasm）。限 20,026 步时右侧在 X 第 3 行隐式返回前停止，48 包未知。独立复核直接按规则原文模拟 1,792 次归属，重算两方向、预算、轨迹、56 行汇总和 336 份探针记录，未见偏差。
+
+**回放。** 正式目录 `_build/m212-mychy9f3/results`，原始 measurements.json SHA-256 为 `ad13add6b4377365c369b89faa293489301ba99a5512ffdabb843a5666a8d0b5`。第一次导出 CSV 时分区名与耗时列重名，保留原始记录和汇总，从同一汇总重新生成 `grid` 与 `partition` 两列，新增回归。再加逐次时长与不重叠阶段合计的校验。`python -B -m unittest discover -s benchmarks/m212` 通过 10 项，`python -B benchmarks/m212/profile_cli.py --review _build/m212-mychy9f3/results --check` 通过。新目录 `_build/m212-mychy9f3/replay` 以 `--output`、`--warmups 0 --rounds 1 --check` 重建，112 次调用及同目录离线检查通过，只用于功能复验。
+
+**M22。** [白盒属性](../internal/verify/m22_isolation_wbtest.mbt)只在测试依赖中增加标准库 debug 和 quickcheck。种子 22，三个入口 × 两个端口域 × 两分区 × 两种可达基线 × 七档预算 × 16 组合法编辑。2,688 次均与各自基线一致。真实可达变化触发首差与路径差异。故意失真的测试替身模拟总费 5→6，按同因从四条缩至一条，拒绝改成裁决错误。固定重放独立于随机流，命令为 `moon test internal/verify --filter 'M22 synthetic*' --deny-warn`。见[原例与边界](../benchmarks/m22/README.md)。
+
+**验收。** Windows 11 的隔离副本依次通过 `moon check --target all --deny-warn`、M22 三项与单项重放、`moon test`、`moon test --target all` 和 `moon test --target all --release`。调试、发布各为 Wasm 641、Wasm GC 585、JS 596、Native 630。`python -B scripts/check_coverage.py` 得 6,923/7,236（95.67%）。`python -B scripts/check_m12.py --target native --release` 和 `python -B scripts/check_range_demo.py --export _build/range-demo-check` 通过，含双端三裁决、用户链、16 MiB 边界和 M18 报告。最后在副本执行 `moon info`、`moon fmt`。八个接口正文一致，仅四个生成注释不同，格式无差异。根接口仍为 `a91052c` 加 M19。
+
+**边界与后续。** 主仓生产源码、默认分区、上限、格式与接口保持原样。性能限本机，启动、GC 和分配未单独分解。建议先异机复验解析、词法和大报告成本，M22 后续扩充合法用户链图。未启动 M26，未验其他系统、远端 CI、Pages 或配套仓 P17。未暂存、提交、上传、推送、发布或操作远端议题。
+
+## 2027-01-01（UTC） · Codex · 六人交叉复审与第二轮目标
+
+**范围。** 六位子智能体分别检查 M21.1 的原始记录、M23 的逐包预期、阶段测量设计、P16 引擎、编辑器交互和候选打包。我核对两个已完成会话和本机交付，先更新[总路线图](../ROADMAP.md#2027-年第二轮目标)，再处理审查发现。主仓基线 `edc4929`，配套仓 `0d9341f`，均含本地改动。
+
+**主仓。** 实跑 `python -B benchmarks/m21/run.py --review _build/m21-work-mycg20io/results --check`，原 360 次记录的 SHA-256 与下条记录相同，`summary.json` 和 [reference.json](../benchmarks/m21/reference.json) 字节一致。独立手算 4,384 个点和 8,896 次归属未见偏差。原复核允许同轮两个位置互换或缺失构建信息后重写汇总，真值装载也未直接拒绝乱序。现按连续轮号反推位置，要求双端构建与环境记录，按样本及四轴数值严格递增核对真值。Linux 工作流增加同目录离线复验。
+
+**回归。** [20 项 Python 测试](../benchmarks/m21/README.md#复跑)通过。另在临时副本中同步改写汇总和摘要，交换正式轮位置 59 与 2 或逐个删除六项记录均被拒绝。互换真值行和打乱样本边界也被拒绝。包含未跟踪源码的隔离副本重建两个发布版，零预热、单轮共 60 次功能回放与离线复验通过，未更新性能参考。Windows 下 `moon check --target all --deny-warn` 通过，`moon test --target all` 调试与发布各通过 Wasm 638、Wasm GC 582、JS 593、Native 627 项。`moon info` 和 `moon fmt` 后八个接口正文一致，仅四份 RC3 生成注释变化，格式无差异。
+
+**跨仓。** 我核对 P16 ZIP `ce688779…` 和 VSIX `954cdbb6…`，在临时目录解压后运行接收与四地址回归。三档报告与两仓原件逐字节一致，首次新增为格 3 第 13 步，收回为格 5 第 20 步。用上轮模拟构建 `7ed8ae60…` 复算 M19，四份原报退出 4、4、3、3，双侧追踪均为 0。引擎审查另核对 159 份报告的 11,386 个矩阵组合，以及 M21 的 56 份有效输出，拒绝 4 份超限空流。现有候选通过。复审还发现同版本旧扩展可能混入新包、接收端仅抽查矩阵、混用点击与方向键可能留下两个 Tab 入口。配套仓先补打包和接收检查，焦点问题纳入 P17。
+
+**下一步。** 主仓 M21.2 分阶段测量与 M22 首批属性测试，Playgrounds P17 选中包与原格代表包分别复核。交付前各负责人亲自更新路线图、专项交接、`agent.md`、开发日志。未测真人操作、Linux、macOS 或远端 CI。未访问留出集或系统防火墙，未暂存、提交、推送、发版或改动 GitHub 议题。
+
+## 2027-01-01（UTC） · Codex · M21.1 与 M23 首批样本
+
+**范围。** 主仓基线 `edc4929a51e2c5f88b28d604b37c9fb2abff3743`，保留协调会话的路线图、交接、开发日志和已有 M19 发布检查改动。本轮负责主仓，四位子智能体分别协助生成负载、实现独立真值、计量和只读复核。我负责集成、运行双端基准、逐包核对、异常及方向回归和交接。更新[总路线图](../ROADMAP.md#2027-年第一轮目标)、[验收文档](../benchmarks/m21/README.md)与[验证总览](VERIFICATION.md#m211-完整进程与-m23-首批样本)，保留 P16 分工。未改生产语义、默认分区、API、输出格式或上限。
+
+**完整进程。** Windows 11、Ryzen 9 8945HX、MSVC x64、MoonBit RC3。隔离副本中构建两个发布 CLI，按 [M16.4 计量](../benchmarks/m164/process_metrics.py)串行轮换。15 组输入 × 2 个后端 × 2 个分区，预热 1 轮、正式 5 轮。每次保存时长和峰值，核对同一后端每次的原始输出。超限诊断在 Windows Native 和 Wasm 末尾分别为 CRLF 和 LF，两份原文分别保留，只在跨端比较诊断时统一换行。报告严格按字节核对。
+
+**结果。** 每侧 1,000、5,000、10,000 条均覆盖稀疏命中与长路径全失配。万条稀疏组共享 10,014 步，全局已判 6、未知 10，局部判完 16。给足 50,000 步后两者均判完，全局与局部各用 18,030、10,014 步，Native 中位耗时分别为 257.85、214.23 ms，Wasm 为 280.09、255.17 ms。每侧 10,000 条只允许 TCP 81，查 TCP 80，共享 50,000 步。每侧上限 10,000 时左侧停在第 2 行默认策略前，`stepLimit` 退出 3。改为 10,001 时共 20,002 步判等价，退出 0。保留源端口取反回退、无收益及 16 MiB 超限退出 2 且输出 0 字节的反例。
+
+**M23。** [手写真值](../benchmarks/m21/oracle/main.mbt)与[原始报告及归属](../benchmarks/m21/samples.py)分开。32 包排除、SSH 256 个来源、取反 4,096 个组合的非空组数为 4、2、3。12/13/41 步分别未知 26、24、0 个组合。新增首次为格 3 第 13 步，收回首次为格 5 第 20 步。全局分区下取反例的唯一变化留在未知尾块，局部在格 11 第 66 步确认。独立复核未导入被测脚本，重算 4,384 个点的向量与动作、8,896 次归属、60 组统计和 360 次调用顺序，结果一致。
+
+**本机复核。** 完整文件在 `_build/m21-work-mycg20io/results/`，可运行 `python -B benchmarks/m21/run.py --review _build/m21-work-mycg20io/results --check`。原始 `measurements.json` 的 SHA-256 为 `c9a6f0747fcd764f7e7c127418d66d19491415c6b96521dc9acc47acc35482a6`，[摘要](../benchmarks/m21/reference.json)与保存的 `summary.json` 逐字节一致。重建请用[复跑命令](../benchmarks/m21/README.md#复跑)并指定新目录，计时和内存不作回归阈值。
+
+**测试与边界。** 在 Windows 隔离副本跑通新增 Linux 工作流中的 17 项脚本测试和一轮无预热的双端回归。对另一个临时副本分别改动原报告的 `stepLimit`、布尔向量、观测中的未知原因和轮内次序，离线复核均拒绝。`moon check --target all --deny-warn`、默认测试及四后端调试、发布测试均通过，两种构建各为 Wasm 638、Wasm GC 582、JS 593、Native 627 项。含新命令包的 Wasm 行覆盖率为 6,923 / 7,236（95.67%）。`moon info`、`moon fmt` 后对照源码和接口，七个既有包仅四份生成注释变化，新命令包没有公开声明。根包相对 `a91052c` 的增量检查与 `git diff --check` 通过。
+
+本轮未测 Linux、macOS 或远端 CI。短命令计时有波动，结论限于固定样例。M21.2 的分阶段成本、M22 与 M26 尚未开展。未操作其他仓库、留出集或系统防火墙，未上传、暂存、提交、推送、发布或改动远端议题。
+
+## 2027-01-01（UTC） · Codex · 两仓交叉审查与首轮目标
+
+**审查。** 六位子智能体分别核对发布流程、离线脚本、打包与 CI、独立证据、交接和后续设计。我在 Windows 上核实两个已完成会话及未提交文件，先更新[总路线图](../ROADMAP.md#2027-年第一轮目标)，再处理审查发现，按共同验收目标分工。
+
+**实际联验。** 核对[主仓模拟提交](#2027-01-01utc--codex--m19-主仓-wasm-候选预演)的四件附件。用 SHA-256 为 `7ed8ae6031f42b73960568ce818612b3402754a7c5f600c709e8e0d3bc795d0c` 的 Wasm，配合 Playgrounds 本机 `_build/m19-offline-0d9341f/M19-local-candidate.zip`，ZIP 的 SHA-256 为 `70852764d08d18b070e5458956563f5d3a58f94009c6d3fa0410965b87f63338`。在带空格的新目录解压，68 项内部摘要一致。三份输入与主仓 `22f268a`、四份报告与 Playgrounds `v0.12.0` 对应的 Git 原件相同。包内 `verify.py` 从目录外复算，四报告依次退出 4、4、3、3，左右完整轨迹各退出 0。错误 CLI 摘要及旧 `v0.3.7` 附件均被拒绝，验后原件未变。
+
+**修正。** 主仓[发布回放](../scripts/build_release.py)原先将重复键静默覆盖，且普通相等比较会把行号 `5.0` 视为整数 `5`。现在复用严格解析和递归类型核对，比较完整回放对象。加入[七项异常输入](../scripts/test_release_provenance.py)，另在真实文件回放中逐一替换重复来源、浮点行号和空值诊断，均被拒绝。Playgrounds 的两条测试原在同一个 Windows 步骤执行，首组失败可能被第二组成功覆盖。已拆分为两个独立步骤，临时反例能使第一步失败，缺脚本也会失败。该仓补齐候选位置、摘要、恢复步骤及六份未跟踪文件清单。
+
+**复验。** 用修正后的主仓脚本分别核对本机五个历史版本、`edc4929` 和 0.3.8 模拟构建的现有附件及对应归档。七组均通过，候选原件未重打。仓外副本通过 `python -B scripts/test_release_provenance.py`、`moon check --target all --deny-warn` 和默认测试 634/634。`moon info`、`moon fmt` 后七份接口正文不变，四份仅生成注释有差别。Playgrounds 的 4 项打包、5 项脚本测试及 `check_artifacts.py` 三套演示、M18、M19 均通过。本轮未重跑真实编辑器宿主、Linux、macOS 或远端 CI。未提交、推送、发版或操作 GitHub 议题。
+
+**下一轮。** 主仓 M21.1 配 M23 首批逐包对照，Playgrounds P16 复用 07–09 三档报告。两仓的 `cells` 逐项一致，首次新增为格 3 第 13 步，首次收回为格 5 第 20 步。先在 `edc4929` Wasm 上试验每侧 10,000 条仅放行 TCP 81 的规则，两侧默认丢弃，查询 TCP 80，共享 50,000 步。每侧上限 10,000 时左侧停在第 2 行待执行的默认策略，退出 3。提高到 10,001 时双侧共 20,002 步，退出 0。两种分区一致。此处只核实预算边界，完整性能测量由下一轮完成。
+
+## 2027-01-01（UTC） · Codex · M19 主仓 Wasm 候选预演
+
+**范围。** 本地及远端 `main` 为 [`edc4929`](https://github.com/Dieci-Faust/Moon-Fwcheck/commit/edc4929a51e2c5f88b28d604b37c9fb2abff3743)。[Actions #103](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/52945083431) 的三平台及 Pages 成功只覆盖这一基线。保留路线图、交接、日志里的未提交改动和新增分工。原仓版本仍为 `0.3.7`，下载入口、分析逻辑、四件附件及[来源校验](../scripts/check_release_provenance.py)不变。
+
+**发布检查。** [构建脚本](../scripts/build_release.py)用隔离 Python 进程导入源码归档的 [`check_ctstate`](../scripts/check_m12.py#L723-L781)，让样例、默认目录和展开器都来自该归档。命令始终指向暂存的 `main.wasm`，不调用检查器的构建入口。带 M19 样例或说明的开发版及 `0.3.8` 起的候选必须通过。另按[文件回放](m19.md#回放差异)核对正斜杠相对 URI 及完整轨迹。独立审阅后增加默认与显式全局分区对照，移除测试中依赖断言执行的调用。见[发布说明](release.md#从标签构建)和[回归测试](../scripts/test_release_provenance.py)。
+
+**正反例。** `python scripts/test_release_provenance.py` 通过，覆盖历史跳过、样例或检查器缺失、带空格的暂存路径、错误附件和非零退出传播。仓外用 `python scripts/build_release.py REV` 重建 `v0.1.0`、`v0.2.0`、`v0.3.0`、`v0.3.5`、`v0.3.7`、`edc4929` 及候选均通过。核对 [GitHub v0.3.7](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/tag/v0.3.7) 四份下载摘要，重建的 Wasm 与下载件相同。下载件和 `edc4929` 都报 `0.3.7`。用前者配 `edc4929` 归档，旧检查通过，遇到 `ctstate` 退出 2，被新增检查拒绝。同一位置换回 `edc4929` 的 Wasm 通过，单改临时归档查询为 `NEW` 又被拒绝。
+
+**本地候选。** 在无远端的临时 Git 副本中仅同步 `moon.mod`、`moon_fwcheck.mbt` 和版本测试三处版号，连同两个脚本和发布说明生成模拟提交。Windows x64、MoonBit RC3、Python 3.12.6。以下 PowerShell 命令复查本机临时文件，`verify.py` 从对应归档取样并检查现成附件。目录和脚本未加入发布物。Wasm 747,601 字节，SHA-256 为 `7ed8ae6031f42b73960568ce818612b3402754a7c5f600c709e8e0d3bc795d0c`。
+
+```powershell
+$trial = Join-Path $env:TEMP 'fw-m19-aa9fd05f'
+$mock = '4c54a5011308b01af9527b974d32177151e52d43'
+$dir = Join-Path $trial "repo\_build\release\$mock"
+python "$trial\repo\scripts\check_release_provenance.py" $dir --commit $mock --version 0.3.8
+python -I "$trial\verify.py"
+python -I "$trial\legacy.py"
+python "$trial\compact.py"
+```
+
+**[#19](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/19)。** 对照[四项验收](VERIFICATION.md#m19-固定连接状态复验)。两种分区、两种编码及非法值、未建模条件检查通过。以下为默认分区结果，紧凑报告均能逐字节还原。以 `examples/compare/ufw-before.v4`、`examples/compare/ufw-after.v4` 的顺序比较，两侧 `trace --ctstate RELATED` 均退出 0。六组共 12 份报告与两份文件轨迹逐字节匹配 `edc4929`。另以七组旧查询、两种分区和两种编码对照 `v0.3.7`，28 次退出码、标准输出及标准错误均一致。
+
+| UFW 查询 | 旧版 → 新版 | 总步数 | 结果及退出码 |
+|---|---|---:|---|
+| NEW | 默认丢弃 → 默认丢弃 | 8 | EQUIVALENT，0 |
+| ESTABLISHED | 放行 → 放行 | 4 | EQUIVALENT，0 |
+| RELATED，默认或限 6 步 | 第 5 行放行 → 第 2 行默认丢弃 | 6 | DIFFERENT，4，首差格 0 |
+| RELATED，限 5 步 | 右侧还差第 2 行默认动作 | 5 | UNKNOWN，3 |
+| 缺状态 | 两侧第 5 行需状态 | 0 | UNKNOWN，3 |
+
+**[#25](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/25)。** 对照[已有证据](VERIFICATION.md#可选步骤去重复验)。将候选 Wasm 直接传给[七组对照](../benchmarks/compact/run.py)和[紧凑边界](../benchmarks/compact/boundary.py)。默认摘要、紧凑展开与首差回放通过，四组缩小、三组增大。两种编码各自恰好 16 MiB 时退出 4，再多一字节退出 2 且标准输出为空。三处状态一起替换仍可单独展开，给出可信原文的 `--expect` 会拒绝。Native 和 Wasm 耗时、峰值内存及还原成本沿用[历史测量](../benchmarks/compact/README.md#双端实测)，本轮未重新计时。
+
+**收尾。** 仓外候选的 `moon check --target all --deny-warn`、`moon test` 和 `moon test --release --deny-warn` 通过，默认 Wasm 调试及发布各 634 项。M19 专项 10 项、#25 专项 4 项、展开单测 15 项通过。`moon info`、`moon fmt` 后七份接口正文一致，四份仅首行生成注释改变，已在临时副本还原。根包相对 `a91052c` 的增量检查及 `git diff --check` 通过。
+
+**后续。** 两个议题各四项均有仓内记录，远端仍开放、未勾选。未在其他仓库联验样例包，未接触留出集，未做新候选的跨平台 CI 或 Pages 验收。原仓未暂存、提交、推送、打标签、发布或修改远端。临时目录可能被清理，模拟 SHA 仅用于本次预演。后续获授权后按真实提交重建并核对实际发布附件。
+
+## 2027-01-01（UTC） · Codex · 原子谓词与切分顺序试验
+
+阅读维护者提供的《01_P0核心基石与已核验资料》。在 [`edc4929`](https://github.com/Dieci-Faust/Moon-Fwcheck/commit/edc4929a51e2c5f88b28d604b37c9fb2abff3743) 的规则和查询上，用本机 Wasm 发布构建做离线对照。二进制 SHA-256 为 `6ef42745e1b7c67625d9e7fe920241bd928ad97b42f3d9f176017342b915091a`，与前一轮按提交重建的产物一致。本轮不涉及两个会话在做的 M19 候选包。
+
+**分组与切分。** 借用[原子谓词](https://doi.org/10.1109/TNET.2015.2398197)的思路，对这三个固定查询按两版完整规则条件的真假向量分组。临时 Python 程序按独立整数条件逐点枚举，检查报告覆盖、无重复、已判动作与未知归属。在每一种轴序下，先按外层轴的值构造内层结果，再合并内层结果完全相同的相邻段。统计展开后的连续矩形数，未实现通用决策图或更改引擎。
+
+- [SSH 收窄](../examples/range-demo/README.md)的 256 个来源只有两种匹配结果。255 个失去放行的来源分在 `.10` 两侧，完整报告需三段。按组取最小和最大地址会吞掉唯一例外。
+- [M16.5 取反](../benchmarks/m165/README.md)的 4,096 个包分为 4 个命中第一条、1 个命中第二条、4,091 个均未命中。四轴全排列的 24 种连续切分均得 16 格。实跑 `local` 为 16 格 90 步，`global` 分配 256 格后仍有 1,015 个包未知，含唯一反例。
+- [排除样例](../examples/range-demo/README.md#同一个首差两个变化方向)固定 `eth1`，来源尾段 0–7，TCP 目的端口 21–24。旧版仅匹配 22，新版要求来源尾段不在 2–3 且端口不在 21、23。分别有 18、6、6、2 个包均未命中、仅新版命中、均命中、仅旧版命中。实跑 `local` 在 12、13、41 步下逐格匹配仓内报告。另将 32 个组合各自提交单点查询，按矩形核对两侧去掉包坐标后的完整轨迹和费用相同，取每格一次双侧追踪的成本做模拟。
+
+| 排除样例 | 完整覆盖格数 | 双侧合计步数 | 第一处已证实的变化 |
+|---|---:|---:|---|
+| 现有 local 实跑 | 12 | 41 | 第 13 步，.0–.1 的 24 新增放行 |
+| 来源优先，相邻同结果合并模拟 | 11 | 37 | 第 13 步，同上 |
+| 端口优先模拟 | 8 | 25 | 第 9 步，.2–.3 的 22 收回放行 |
+
+**解释与下一步。** 端口优先时，21 和 23 各覆盖整个来源段，22 和 24 各分三段。12 步下可确认 16 个包和撤回的放行，但要到第 18 步才确认新增放行。现有顺序在第 13 步便确认新增放行。建议在 M21 对照中分开记录两个方向的首次发现、已判覆盖、全流程耗时和内存。现有[有序覆盖复核](../internal/verify/comparison.mbt#L517-L556)固定目的端口为最内轴。模拟未经过另一套顺序的生产覆盖校验，步数不包含构图、证据复核或报告写出成本。未测运行时提速。更换顺序前还需独立核对预算耗尽时的未知尾块、首差及报告兼容性。
+
+**资料核对。** 以下四条 DOI 的正式题名与资料中的简写或改写不同。Z-P01 末位作者为 Jun Li。Z-P06 排除了源端口和连接状态，论文的合成样本至多 400 条。Z-P05 研究 Cilium，多层拒绝优先级应核对[固定版本文档](https://github.com/cilium/cilium/blob/v1.19.5/Documentation/security/policy/deny.rst#L15-L17)。原生 Kubernetes 双向许可仍按[官方语义](https://kubernetes.io/docs/concepts/services-networking/network-policies/)独立核对。
+
+- Z-P01 [Kano: Efficient Cloud Native Network Policy Verification](https://doi.org/10.1109/TNSM.2022.3229675)
+- Z-P04 [NPV: Fast Network Policy Verification for Cloud-Native Networking](https://doi.org/10.1109/ICDCS60910.2024.00050)
+- Z-P05 [A Decision-Diagram Framework for Conflict Detection in Multi-Layer Cilium Network Policies](https://doi.org/10.3390/jcp6040136)
+- Z-P06 [Automated, Formally Proven Conversion of Listed-Rule Firewalls to Tree-Rule Firewalls](https://doi.org/10.3390/sym18101596)
+
+本轮仅更新两份交接记录，未改资料原件、源码、测试或副仓。未复现论文全部实验，未重跑全套测试，未提交或推送。
+
+## 2027-01-01（UTC） · Codex · M19 两仓分工
+
+与四位子智能体讨论主仓构建、试用包、用户验收和替代方案后，分别在 Moon-Fwcheck 和 Moon-Fwcheck-Playgrounds 新建会话。已核对两者工作目录及首次回复，均开始执行。主仓在[构建脚本](../scripts/build_release.py)中核对实际暂存的 Wasm，兼顾历史构建和四件附件。0.3.8 只在仓外演练。配套仓在本地候选包放入固定版本的两份规则和查询，保留[四份原报告](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/tree/v0.12.0/vscode-extension/test/fixtures/m19)，从独立来源核对 CLI 摘要。
+
+交叉复验需从能看到 `examples/` 的目录传入正斜杠相对路径，按旧版、新版顺序比较。普通、紧凑、缺状态和限 5 步四例预期退出码依次为 4、4、3、3。另核对两侧带状态的完整轨迹。版本字符串不足以区分 v0.3.7 附件和随后支持 M19 的开发构建。本轮仅协调、核对会话并更新记录，未验收新候选、提交、推送、关单或发布。
+
+## 2027-01-01（UTC） · Codex · 四仓交接与 M19 复算
+
+**基线。** 读四仓交接和最新日志，核对本地提交及 GitHub。主仓 [`edc4929`](https://github.com/Dieci-Faust/Moon-Fwcheck/commit/edc4929a51e2c5f88b28d604b37c9fb2abff3743) 的 [Actions #103](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/52945083431) 三平台及 Pages 成功，部署记录与远端 `main` 同一 SHA。线上 HTML 返回 200，演示按钮与三个资料链接匹配模板，未操作浏览器。主仓接手时路线图、交接和日志已有未提交内容，均保留。三个副仓工作树干净。
+
+**下载与源码的区别。** 用 GitHub 附件摘要核对本机 [v0.3.7](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/tag/v0.3.7) 的 `main.wasm`，运行 [UFW 查询](m19.md#复现-ufw-样例)时拒绝 `ctstate`，退出 2。在仓外用主仓提交归档和 RC3 重建发布模式的 Wasm CLI，与 [Playgrounds v0.12.0 的四份报告](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/tree/v0.12.0/vscode-extension/test/fixtures/m19)逐字节相同。普通和紧凑报告均退出 4，展开后与原文一致。两侧 `trace --ctstate RELATED` 匹配完整轨迹，旧版第 5 行放行，新版第 2 行默认丢弃。缺状态或总预算 5 步均退出 3，结果未知。`NEW` 和 `ESTABLISHED` 均等价。主仓全目标严格检查、默认测试 634/634、根包接口增量检查通过。`moon info` 和 `moon fmt` 后七份接口正文不变，四份只有首行注释变化。
+
+**副仓。** [Playgrounds 23 项作业](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/actions/runs/52918089648)、[Nftcheck 三平台](https://github.com/Dieci-Faust/Moon-Nftcheck/actions/runs/52078464408)、Netpol [三平台](https://github.com/Dieci-Faust/Moon-Netpol/actions/runs/52932794109)和[独立检查](https://github.com/Dieci-Faust/Moon-Netpol/actions/runs/52932797733)均成功。仓外空模块只添加 `moon_nftcheck@0.1.0`，使用已有注册表缓存，依赖树显示传递引入唯一的 `moon_fwcheck@0.3.0`，两者来自 registry。Wasm 和 JS 各通过两项调用测试，覆盖跨表先放行后丢弃及同级次序未知时的可能路径。建议 Nftcheck 对照[已存在的联合回放](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/tree/v0.12.0/bridges/nftcheck)核对 M3.4。Netpol 保留 0.1.0 联合示例，后续可用 [#3](https://github.com/Dieci-Faust/Moon-Netpol/issues/3) 验证两版允许总数相同但具体连接一增一撤。
+
+**建议。** 优先让用户下载后就能用 `moonrun` 复算 M19。配套材料保留 `examples/compare/` 相对路径，确保报告中的 URI 一致。按[验收记录](VERIFICATION.md)复核主仓 [#19](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/19)、[#25](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/25)。本轮仅更新主仓两份记录，未改副仓、重装扩展、动用留出集、提交、推送、关单或发布。
+
 ## 2026-12-31（UTC） · Codex · 工作台演示入口与在线资料
 
 按维护者认可的[在线工作台](https://dieci-faust.github.io/Moon-Fwcheck/)调整方案，将[顶栏](../web/index.template.html)的演示按钮移至「双版对比」旁并加以突出。小屏保留「演示」与完整无障碍名称。两种入口均复用原有第 4 包引导，未改分析与报告逻辑。「重置示例」仍回到第 1 包。「使用说明」新增三个静态链接，标明需联网、新标签页打开，保留原内容安全策略。同步[工作台文档](../web/README.md#评委-3-分钟验收捷径)与[浏览器测试](../scripts/test_web.cjs)。
@@ -121,6 +340,12 @@
 
 **交付边界。** 未读取系统连接表或独立留出集，未向内核加载规则。未提交、推送、关单或发版。后续若获授权，连同新样例和清单一起提交，并按新提交核对三平台与 Pages。此前 Actions #99 只对应预发布基线。
 
+## 2026-12-30（UTC） · Codex · v0.3.7 发布后核对与下一步建议
+
+核对远端 `main`、[预发布标签](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/tag/v0.3.7)及 [Actions #99](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/52649634297)，均对应 `9a8fff8329e2f4e156ed7740cd0e89a836b35e8b`。Windows、macOS、Linux 和 Pages 全部成功，Latest 为 `v0.3.0`。对照 [#25](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/25) 的四项验收与[实测及复现](../benchmarks/compact/README.md)，已有证据支持关闭，远端清单尚未勾选。
+
+用预发布 Wasm 在仓外临时目录对照 [#19](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/19) 的最小规则。两侧 INPUT 默认丢弃，旧版放行 `ESTABLISHED,RELATED`，新版只放行 `ESTABLISHED`。未指定状态时范围比较为 `UNKNOWN`，两次单包追踪均为 `uncertainMatch`，均退出 3。给查询增加 `"ctstate":"RELATED"` 后报未知字段，退出 2。建议后续先核对三种状态下的双侧追踪与紧凑报告还原，保留无状态规则旧输出。此次仅记录建议和基线，未改功能、提交或变更议题。
+
 ## 2026-12-30（UTC） · Codex · #25 提交与 v0.3.7 预发布准备
 
 **范围。** 按项目三段版本号将本次 [GitHub 预发布](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/tag/v0.3.7)定为 `v0.3.7`。相对 `v0.3.5` 收录 IPv6、三链入口、证据复核、局部分区与取反优化、范围演示和可选步骤去重。同步清单、库与 CLI 版本、断言和中英文用法。Latest 和 Mooncakes 保留 `v0.3.0`，不改旧标签或附件。
@@ -203,6 +428,12 @@
 
 **本地开发阶段。** [四项本地验收](../ROADMAP.md#m165-源地址取反)已完成。未提交、推送、更新议题或发版。尚无 M16.5 的远端结果。后续获授权推送时，须核对同一提交的 Windows、macOS、Linux 和 Pages。
 
+## 2026-12-29（UTC） · Codex · Playgrounds 范围报告接入建议
+
+**衔接。** 主仓 [`386e411`](https://github.com/Dieci-Faust/Moon-Fwcheck/commit/386e411c9cdebaacb054f087d2387673b885abc1) 的 [Actions #96](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/52540072613) 已通过三平台和 Pages，[#18](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/18) 已勾选四项并关闭。核对 Playgrounds `ca9caaf` 及扩展 v0.9.0。建议单独提供只读报告入口，保留 P12 双版样本预览和 P14 按要求评审。顶层 `firstDifference` 是格索引，已有路径首差结构含义不同。原始报告没有两侧规则内容摘要，单独导入只展示报告行号。
+
+**本地样例。** 从主仓该提交的源码归档构建 Native 和 Wasm 优化版。对照 11 份全局分区报告及 1 份 SSH 四包报告，退出码、输出一致。另按手写条件逐点核对 10 份小域的已判动作和覆盖。IPv6 全域只检查零格预算和大整数计数。临时交接包 `_build/playgrounds-m18-386e411.zip` 含读我、规则、查询、预期和原始输出，已复核压缩包和文件摘要。本轮仅提供建议，未修改 Playgrounds、提交、推送或更新议题，未完成 [#26](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/26) 的双分区验收。
+
 ## 2026-12-29（UTC） · Codex · M18 提交与验收
 
 **范围。** 维护者授权提交、推送并关闭 [#18](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/18)。提交前核对本地与远端 `main` 均为 `126fcbdc0c501ceeee273eef8a10acb490670681`。本次一并提交三入口实现、回归测试、进程对照、转发样例、已见清单和相关文档。独立研究提案和调研笔记保留在本地。未启动后续候选或发布新版。
@@ -230,6 +461,40 @@
 **验证。** [本地复验](VERIFICATION.md#m18-入口选择复验)通过四后端严格检查、调试和发布测试，Wasm 611 项、覆盖率 95.68%。Native 和 Wasm 的 102 份进程报告一致，原 89 份又与 M16.4.4 Native 对照一致。逐条运行文档中的转发比较和两次 `trace`，退出码为 4、0、0，分别在第 7 行放行和第 4 行默认丢弃。M11、M16.3 两组变异各检出 11 项。双模式归档、输出上限和 README 独立调用均通过。M10 已见清单检查使用 `git ls-files`，已在仓外 Git 副本中暂存两份新增规则并通过检查。
 
 **交接。** 复跑 M18 专项 12 项，执行 `moon info` 和 `moon fmt`。7 份生成接口仅 `internal/verify` 的正文有变化，两个函数和三个结构增加入口及出接口，根包与 `a91052c` 一致。建议提交前定向复核网卡要求和有限预算下的切点变化。未提交、推送、修改议题、发版或验证远端三平台与 Pages。后续候选仍先评估 #24。
+
+## 2026-12-29（UTC） · Codex · 将独立验证与算法优化写入路线图
+
+**范围。** 在 [路线图](../ROADMAP.md#独立验证与算法优化)记录 M22–M26 五项研究提案、建议时机和首轮验收目标。用[两端口反例](../ROADMAP.md#贯穿测试与证据复核的两端口反例)说明独立逐包预期、有限预算的运行结果与覆盖完整性如何区分。同步交接，保留 M18 优先、随后评估 M16.5 的顺序。
+
+**检查。** 接手时 `HEAD` 为 `126fcbd`，三份文档已有未提交改动。核对新增链接、锚点、表格及差异空白，确认原有内容保留。示例引用上一轮实测。本轮仅更新文档，未重跑算法测试、变更 GitHub 议题、提交或推送。
+
+## 2026-12-29（UTC） · Codex · 数学工具调研复核
+
+**范围。** 阅读仓外《Moon-Fwcheck AI 数学与工具调研》v2，对照 v1 的工具与建议章节及当前源码 `126fcbd`。接手时路线图、交接和本日志已有本地改动。核对了本机 `moon prove --help`，未运行形式证明，未独立核验数学论文或外部项目的构建。
+
+**临时试验。** 在仓外副本的白盒测试中导入 `moonbitlang/core/quickcheck`，未安装额外模块。种子 7，随机生成 1,000 次非空端口集合，另穷举 80–87 的 255 个非空子集与 36 个闭区间，共 9,180 对。逐端口核对 [uniform_ports](../internal/verify/comparison_uniform.mbt#L54-L74) 的全含和不交结果。另一项试验故意只看代表包命中的放行规则是否覆盖整格，旧版先丢弃 TCP 81 再放行所有 TCP，新版直接放行所有 TCP。固定下界 80，将非负宽度截到 7，QuickCheck 经 31 次成功缩减得到宽度 1。两项试验在 Wasm、Wasm GC、JS、Native 均通过。另复跑 [M13.1 导出](m13.md#复现与导出)，共 40 组、8,548 包次。
+
+**结果与边界。** 用 Native 和 Wasm 分别跑 `global` 和 `local`，其余三轴固定。查询 80–81，给 1 格为 `UNKNOWN`，2 格为 `DIFFERENT`。查询 81–82，1 格已证实差异且 82 仍未知。反例针对简化判据，当前实现正确区分三种情况。源端口数字 65535 可用，65536 和字符串 `"65535"` 均退出 2。本轮只补交接和日志，未改调研文档、生产代码、测试、议题或排期。下一项仍为 M18.1。
+
+## 2026-12-29（UTC） · Codex · 整理范围比较议题与接手顺序
+
+**清理过期优先级。** 本地及远端 `main` 为 `126fcbdc0c501ceeee273eef8a10acb490670681`。接手时交接、路线图与本日志已有未提交改动。核对 [M16.2 四项验收](VERIFICATION.md#m1624-交付复验)和 [Actions #94](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/52435135921)，确认 `cba9cff` 的三平台和 Pages 成功，且已合入当前基线。勾选 [#23](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/23) 的四项，去掉「必做」和置顶，按完成关闭并保留历史。核对当前基线 [Actions #95](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/52483036090) 后，将三链复现、预算与证据验收写入 [#18](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/18)。
+
+**候选与分工。** 新建 [#24 取反切分](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/24)、[#25 追踪步骤无损去重](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/25) 和 [#26 范围变化演示](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/26)，统一标为「后续候选」。M18 后优先评估 #24。更新 #19 的前置条件、#21 的测量基线和 #20、#22 的适用边界。主仓保留 CLI 示例与复核职责，未改配套仓。
+
+**核对与下一步。** 回读 GitHub 的 8 个开放议题与已关闭的 #23，核对正文、标签、勾选状态及置顶列表。逐一检查 31 处固定提交文件链接及锚点。从 #18、#24、#26 正文提取输入和命令参数，使用已核对摘要的 Native 与 Wasm 程序复跑，标准输出和退出码跨后端一致，符合[上一轮基线](#2026-12-29utc--codex--范围比较优化评估)。同步本地路线图与交接。下一项仍是唯一置顶的 #18，从 M18.1 开始。本轮未改算法、重跑全套测试、提交或推送。
+
+## 2026-12-29（UTC） · Codex · 范围比较优化评估
+
+**范围与基线。** 对照交接、首页、路线图和仓外《Moon-Fwcheck 思想集》两版 v1.1，评估下一步投入。本地与远端 `main` 均为 `126fcbd`，接手时路线图、交接与本日志已有未提交修改。核对 [CLI 源码与两端程序摘要](../benchmarks/m164/selection.md)，用已归档的 Native 与 Wasm 在临时目录复测，以下对应调用的标准输出与退出码一致。[三链样例](../ROADMAP.md#m181-三链样例)只改 `FORWARD`，省略入口时两种分区均为 `UNKNOWN`，诊断 `chain`、0 步。M18.1 仍先写入口隔离测试，轮换未选链的合法规则并核对所选链的预算消耗。
+
+**取反回退。** 查询 TCP，源 `192.0.2.0/29`、目的 `198.51.100.0/29`、源端口 1000–1007、目的端口 2000–2007。两版 `filter/INPUT` 默认 DROP，第一条放行 `192.0.2.0/30:1001 → 198.51.100.1:2001`，第二条将 `192.0.2.6:1006 → 198.51.100.6:2006` 从 ACCEPT 改为 DROP。以独立整数条件枚举 4,096 个组合，逐格检查覆盖、已判动作和未知归属，并在两侧回放唯一差异。默认预算下 `local` 用 16 格、90 步找出差异。两版第一条同时改用 `! -s 192.0.2.4/30`，只在查询域内与原条件等效。[现有回退](../internal/verify/comparison_local.mbt#L212)使结果与全局相同，256 格、1,532 步，未知 1,015 个组合，含唯一差异。可先评估在查询域内保留排除方向，只为单段补集缩小候选，继续用原规则复核整格。
+
+**展示与证据。** [M9 收窄例](m9.md#四个包都通过时还会漏掉什么)四包仍相同。另固定 TCP 42000 → `198.51.100.20:22` 比较整个 `192.0.2.0/24`，仅 `.10` 保留放行，另 255 个来源从第 8 行放行转为第 3 行默认丢弃。[M15 排除例](m15.md#m152-地址与端口排除)的总步数上限为 13 和 41 时首差均为格 3，新增放行、收回放行、未变、未知分别为 (2, 0, 6, 24) 和 (6, 2, 24, 0)。适合作为 Playgrounds 直接读取范围报告的候选验收。
+
+**体积试验。** 本地 250 份归档按原文字节摘要去重得 115 份。用 Python 将左右侧各自重复的完整步骤按首次出现编号，保留每条路径的有序引用。展开后 115 份逐字节还原，72 份变小、43 份变大。`scanf` 局部报告从 5,837,889 降到 460,397 字节。另测[四轴长路径](../benchmarks/m164/check_output.py)，恰好 16 MiB 的局部报告离线编码后为 3,036,351 字节。原 CLI 文件名加一字节仍退出 2、无输出。只测体积，未测新编码耗时、内存或在 CLI 中实现。
+
+**检查与交接。** 在独立副本通过四后端严格检查、默认 599 项测试、`moon info` 和 `moon fmt`。7 份接口中 5 份只变化生成器首行。本轮仅增补两处交接记录，未调整路线图、开发功能、提交、推送或发版。
 
 ## 2026-12-29（UTC） · Codex · M18 入口选择交接
 

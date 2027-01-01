@@ -126,6 +126,16 @@ jobs:
           python3 scripts/check_m163.py --release
           python3 scripts/check_m163_mutations.py
 
+      - name: Reproduce M21 process results and M23 independent packet checks
+        if: runner.os == 'Linux'
+        run: |
+          python3 -m unittest discover -s benchmarks/m21
+          python3 -m unittest discover -s benchmarks/m212
+          python3 -m unittest discover -s benchmarks/m213
+          python3 -B scripts/linux_lab/test_client.py
+          python3 benchmarks/m21/run.py --check --warmups 0 --rounds 1 --output _build/m21-ci
+          python3 benchmarks/m21/run.py --review _build/m21-ci --check
+
       - name: Verify both range grids, dense cases and report limits
         if: runner.os == 'Linux'
         run: |

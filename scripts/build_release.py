@@ -12,11 +12,14 @@ import sys
 import tempfile
 from zipfile import ZipFile
 
+from check_m8b import invalid_constant, unique_object
+from check_m8b_ranges import expect
 from check_release_provenance import verify_release_dir
 
 
 ROOT = Path(__file__).resolve().parents[1]
 V010_COMMIT = "a91052c93dd3eb0881a28e608c5b683d1f0d1899"
+UFW = ("examples/compare/ufw-before.v4", "examples/compare/ufw-after.v4", "examples/compare/ufw-related.json")
 
 
 def output(*command, cwd=ROOT):
@@ -36,15 +39,45 @@ def configure_legacy_warnings(source, commit):
     return f"-{warning}"
 
 
+def check_m19(wasm, source, version):
+    # Development builds after v0.3.7 still reported 0.3.7. A partial fixture
+    # set must fail, and newer releases must not silently lose the whole check.
+    if (version < (0, 3, 8) and not (source / "docs/m19.md").exists()
+            and not any((source / path).exists() for path in UFW)):
+        return False
+    for path in (*UFW, "scripts/check_m12.py"):
+        if not (source / path).is_file():
+            raise SystemExit(f"Missing M19 release input in source archive: {path}")
+
+    # Import in a fresh interpreter so cli_runner.ROOT and the default paths
+    # bind to the archive. check_m12.main() would build a different executable.
+    subprocess.run([sys.executable, "-I", "-c",
+                    "import sys\n"
+                    "sys.path.insert(0, 'scripts')\n"
+                    "from check_m12 import check_ctstate\n"
+                    "check_ctstate([['moonrun', sys.argv[1], '--']])",
+                    wasm.resolve()], cwd=source, check=True, timeout=180)
+    return True
+
+
+def decode_smoke_report(data, reference=None):
+    # A duplicate field can hide an earlier value. Python equality also treats
+    # True, 1 and 1.0 as identical, even for line numbers in replay evidence.
+    value = json.loads(data.decode("utf8"), object_pairs_hook=unique_object, parse_constant=invalid_constant)
+    if reference is not None:
+        expect(value, reference)
+    return value
+
+
 def smoke_test(wasm, source, version):
     # Keep the example paths relative so we can verify the SARIF source URI.
-    def report(*args, expected=0):
+    def report(*args, expected=0, reference=None):
         result = subprocess.run(["moonrun", wasm, "--", *args], cwd=source,
                                 capture_output=True, timeout=120)
         if result.returncode != expected or result.stderr:
             raise SystemExit(f"Release CLI {args[:2]} expected exit {expected}, "
                              f"got {result.returncode}: {result.stderr[:300]!r}")
-        return json.loads(result.stdout)
+        return decode_smoke_report(result.stdout, reference)
 
     original = "examples/ai-order.v4"
     trace_report = report("trace", original, "--src", "203.0.113.9", "--dst", "198.51.100.20",
@@ -77,7 +110,8 @@ def smoke_test(wasm, source, version):
                 or [(c["index"], c["status"]) for c in verify["checks"]] != checks):
             raise SystemExit(f"Unexpected verification results for {policy}")
     commands = "analyze/trace/compare/verify"
-    if tuple(map(int, version.split("."))) < (0, 3, 0):
+    release = tuple(map(int, version.split(".")))
+    if release < (0, 3, 0):
         return commands
 
     ranges = report("verify", after, "examples/verify/ranges.json", "--mode", "ranges")
@@ -98,7 +132,25 @@ def smoke_test(wasm, source, version):
             if (rewrite["span"]["line"], packet["destinationIp"], packet["destinationPort"]) != (
                     3, "198.51.100.20", 8080):
                 raise SystemExit("Unexpected DNAT for forwarded input")
-    return commands + "/ranges/trace-path"
+    commands += "/ranges/trace-path"
+    if not check_m19(wasm, source, release):
+        return commands
+
+    # check_ctstate replays rules on stdin. Also exercise the documented file
+    # names and default partition, preserving the same URIs on every platform.
+    result = report("compare-range", *UFW, expected=4)
+    report("compare-range", *UFW, "--partition", "global", expected=4, reference=result)
+    left, right, _ = UFW
+    if (result["leftUri"], result["rightUri"]) != (left, right):
+        raise SystemExit("Unexpected UFW policy URIs")
+    cell, = result["cells"]
+    for side, name in (("left", left), ("right", right)):
+        reference = dict(sourceUri=name, parseDiagnostics=[], diagnostics=[], traces=[cell[side]])
+        report("trace", name, "--format", "json", "--family", "ipv4", "--table", "filter",
+               "--chain", "INPUT", "--src", "192.0.2.10", "--dst", "198.51.100.20",
+               "--proto", "tcp", "--sport", "42000", "--dport", "80", "--ctstate", "RELATED",
+               "--max-steps", "10000", reference=reference)
+    return commands + "/compare-range(ctstate)"
 
 
 def main():

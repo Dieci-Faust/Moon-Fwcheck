@@ -1,0 +1,1345 @@
+{
+  "meta": {
+    "utc": "2027-01-01T03:43:43.283197+00:00",
+    "toolchain": [
+      "moon 0.1.20261218 (6ec65ea 2026-12-18)",
+      "moonc v1.0.0-rc3+59b6157b9 (2026-12-22)",
+      "moonrun 0.1.20261218 (6ec65ea 2026-12-18)"
+    ],
+    "system": {
+      "os": "Windows-11-10.0.22631-SP0",
+      "machine": "AMD64",
+      "cpu": "AMD64 Family 25 Model 97 Stepping 2, AuthenticAMD",
+      "logicalCPUs": 32,
+      "python": "3.12.6"
+    },
+    "sourceSHA256": "4c29b318e2d1acb0078b69c0b5889dda9573ad7e8ad7f2262bf793088288c9b0",
+    "executables": {
+      "native": "d865b9d5eb98f6413810e1efd334a9feb0c534bcc1ad5f1d41672709b3205d48",
+      "wasm": "6ef42745e1b7c67625d9e7fe920241bd928ad97b42f3d9f176017342b915091a"
+    },
+    "warmups": 1,
+    "rounds": 5,
+    "timeoutSeconds": 120
+  },
+  "measurementsSHA256": "c9a6f0747fcd764f7e7c127418d66d19491415c6b96521dc9acc47acc35482a6",
+  "oracle": {
+    "sha256": "a5b8f7a8d83f98e3873866e88fce160c63cfcf51117f50ca246a46118b4a8270",
+    "groups": {
+      "ports": {
+        "00": 18,
+        "01": 6,
+        "10": 2,
+        "11": 6
+      },
+      "ssh": {
+        "001000": 255,
+        "001001": 1
+      },
+      "negated": {
+        "0000": 4091,
+        "1010": 4,
+        "0101": 1
+      }
+    }
+  },
+  "cases": {
+    "sparse-1000": {
+      "rulesPerSide": 1000,
+      "limits": {
+        "maxSteps": 10000,
+        "maxRegions": 256,
+        "maxTotalSteps": 50000
+      },
+      "inputs": {
+        "before.v4": "9b61d024e09223dbadbc72ab9af05c0cfeed5a771304532e1b01b3e46417a16d",
+        "after.v4": "a405729a6057fcc4c314b19aef19e03e8c6db9c2436ad087a987334ca5302c13",
+        "range.json": "698817a8d2db54bb6ac9273c723975b032573854682fae93e2c2ee0efd8748c6"
+      },
+      "global": {
+        "exit": 4,
+        "stdoutBytes": 214796,
+        "stdoutSHA256": "da63f5b3f6785326b967d5d6e60486d33de225af566c40165ae3df541f73937b",
+        "evidence": {
+          "verdict": "DIFFERENT",
+          "assigned": 9,
+          "cells": 9,
+          "steps": 1830,
+          "decided": 16,
+          "gained": 1,
+          "lost": 1,
+          "same": 14,
+          "unknown": 0,
+          "unknownByReason": {},
+          "first": {
+            "gained": {
+              "cell": 0,
+              "steps": 200
+            },
+            "lost": {
+              "cell": 8,
+              "steps": 1830
+            }
+          }
+        }
+      },
+      "local": {
+        "exit": 4,
+        "stdoutBytes": 119216,
+        "stdoutSHA256": "9b327c0fd9099fb1a37ed283a91c02d4558e19831e39c92ff45351a4092713e6",
+        "evidence": {
+          "verdict": "DIFFERENT",
+          "assigned": 5,
+          "cells": 5,
+          "steps": 1014,
+          "decided": 16,
+          "gained": 1,
+          "lost": 1,
+          "same": 14,
+          "unknown": 0,
+          "unknownByReason": {},
+          "first": {
+            "gained": {
+              "cell": 0,
+              "steps": 200
+            },
+            "lost": {
+              "cell": 4,
+              "steps": 1014
+            }
+          }
+        }
+      }
+    },
+    "miss-1000": {
+      "rulesPerSide": 1000,
+      "limits": {
+        "maxSteps": 10000,
+        "maxRegions": 256,
+        "maxTotalSteps": 50000
+      },
+      "inputs": {
+        "before.v4": "3fc30a63bae59f90f37e65fe074a88492a98232e58bf2b3230386a6e44f13661",
+        "after.v4": "3fc30a63bae59f90f37e65fe074a88492a98232e58bf2b3230386a6e44f13661",
+        "range.json": "5ab1b47216ebe887283c0a36c17932219a8529341003e9219ecdb5363c66fd06"
+      },
+      "global": {
+        "exit": 0,
+        "stdoutBytes": 229272,
+        "stdoutSHA256": "da9f9a41b796472b2d55827e6cd19c7a58f4f1e517234077baada2c09083ff8d",
+        "evidence": {
+          "verdict": "EQUIVALENT",
+          "assigned": 1,
+          "cells": 1,
+          "steps": 2002,
+          "decided": 1,
+          "gained": 0,
+          "lost": 0,
+          "same": 1,
+          "unknown": 0,
+          "unknownByReason": {},
+          "first": {
+            "gained": null,
+            "lost": null
+          }
+        }
+      },
+      "local": {
+        "exit": 0,
+        "stdoutBytes": 229272,
+        "stdoutSHA256": "da9f9a41b796472b2d55827e6cd19c7a58f4f1e517234077baada2c09083ff8d",
+        "evidence": {
+          "verdict": "EQUIVALENT",
+          "assigned": 1,
+          "cells": 1,
+          "steps": 2002,
+          "decided": 1,
+          "gained": 0,
+          "lost": 0,
+          "same": 1,
+          "unknown": 0,
+          "unknownByReason": {},
+          "first": {
+            "gained": null,
+            "lost": null
+          }
+        }
+      }
+    },
+    "sparse-5000": {
+      "rulesPerSide": 5000,
+      "limits": {
+        "maxSteps": 10000,
+        "maxRegions": 256,
+        "maxTotalSteps": 50000
+      },
+      "inputs": {
+        "before.v4": "d935efe5a89b150734f8a0d2ec3417bd9c7ab636805384c25beaecc826534983",
+        "after.v4": "e4d8b3ed6e6d4060a50715cafdf5b7f8afee7ccc06e14ecf3b3a85d8a1ae3318",
+        "range.json": "698817a8d2db54bb6ac9273c723975b032573854682fae93e2c2ee0efd8748c6"
+      },
+      "global": {
+        "exit": 4,
+        "stdoutBytes": 1035596,
+        "stdoutSHA256": "7772cb9754148a08c687dc64e1a38119bacabb27965e7d2c75baaa239d86e431",
+        "evidence": {
+          "verdict": "DIFFERENT",
+          "assigned": 9,
+          "cells": 9,
+          "steps": 9030,
+          "decided": 16,
+          "gained": 1,
+          "lost": 1,
+          "same": 14,
+          "unknown": 0,
+          "unknownByReason": {},
+          "first": {
+            "gained": {
+              "cell": 0,
+              "steps": 1000
+            },
+            "lost": {
+              "cell": 8,
+              "steps": 9030
+            }
+          }
+        }
+      },
+      "local": {
+        "exit": 4,
+        "stdoutBytes": 575216,
+        "stdoutSHA256": "455ab995238c2ed48f8a8a7e9bdb25b283b2b55aa071a9d8faad408511ce8e82",
+        "evidence": {
+          "verdict": "DIFFERENT",
+          "assigned": 5,
+          "cells": 5,
+          "steps": 5014,
+          "decided": 16,
+          "gained": 1,
+          "lost": 1,
+          "same": 14,
+          "unknown": 0,
+          "unknownByReason": {},
+          "first": {
+            "gained": {
+              "cell": 0,
+              "steps": 1000
+            },
+            "lost": {
+              "cell": 4,
+              "steps": 5014
+            }
+          }
+        }
+      }
+    },
+    "miss-5000": {
+      "rulesPerSide": 5000,
+      "limits": {
+        "maxSteps": 10000,
+        "maxRegions": 256,
+        "maxTotalSteps": 50000
+      },
+      "inputs": {
+        "before.v4": "5cef93d854bd8649aa54f2a7f76a1a5d1eae2997984bace5a150351c380992d1",
+        "after.v4": "5cef93d854bd8649aa54f2a7f76a1a5d1eae2997984bace5a150351c380992d1",
+        "range.json": "5ab1b47216ebe887283c0a36c17932219a8529341003e9219ecdb5363c66fd06"
+      },
+      "global": {
+        "exit": 0,
+        "stdoutBytes": 1149273,
+        "stdoutSHA256": "ccb983b8b0bf2fe8d6dc4a86ac6c498038efae50ffd49e95a60779c4e22ff56d",
+        "evidence": {
+          "verdict": "EQUIVALENT",
+          "assigned": 1,
+          "cells": 1,
+          "steps": 10002,
+          "decided": 1,
+          "gained": 0,
+          "lost": 0,
+          "same": 1,
+          "unknown": 0,
+          "unknownByReason": {},
+          "first": {
+            "gained": null,
+            "lost": null
+          }
+        }
+      },
+      "local": {
+        "exit": 0,
+        "stdoutBytes": 1149273,
+        "stdoutSHA256": "ccb983b8b0bf2fe8d6dc4a86ac6c498038efae50ffd49e95a60779c4e22ff56d",
+        "evidence": {
+          "verdict": "EQUIVALENT",
+          "assigned": 1,
+          "cells": 1,
+          "steps": 10002,
+          "decided": 1,
+          "gained": 0,
+          "lost": 0,
+          "same": 1,
+          "unknown": 0,
+          "unknownByReason": {},
+          "first": {
+            "gained": null,
+            "lost": null
+          }
+        }
+      }
+    },
+    "sparse-10000": {
+      "rulesPerSide": 10000,
+      "limits": {
+        "maxSteps": 10000,
+        "maxRegions": 256,
+        "maxTotalSteps": 50000
+      },
+      "inputs": {
+        "before.v4": "821b29c2b9f36adc838ef8a1c2d6eb4aa5c7741cb84e6f60b52c0c4d55991155",
+        "after.v4": "f679b7950aa21b9f31a5d5fdc91ee5d68cf8646385d12bf94a76f916dc1cd62a",
+        "range.json": "698817a8d2db54bb6ac9273c723975b032573854682fae93e2c2ee0efd8748c6"
+      },
+      "global": {
+        "exit": 4,
+        "stdoutBytes": 2061717,
+        "stdoutSHA256": "914e6138d3f9e45fa050e35c5e3a27d022fd07f5f8e506f155184883ce1ae3ed",
+        "evidence": {
+          "verdict": "DIFFERENT",
+          "assigned": 9,
+          "cells": 9,
+          "steps": 18030,
+          "decided": 16,
+          "gained": 1,
+          "lost": 1,
+          "same": 14,
+          "unknown": 0,
+          "unknownByReason": {},
+          "first": {
+            "gained": {
+              "cell": 0,
+              "steps": 2000
+            },
+            "lost": {
+              "cell": 8,
+              "steps": 18030
+            }
+          }
+        }
+      },
+      "local": {
+        "exit": 4,
+        "stdoutBytes": 1145281,
+        "stdoutSHA256": "58b75eb0a6fcc75c2b1a2aebb55555f76081a901972c2557594440b62c81c043",
+        "evidence": {
+          "verdict": "DIFFERENT",
+          "assigned": 5,
+          "cells": 5,
+          "steps": 10014,
+          "decided": 16,
+          "gained": 1,
+          "lost": 1,
+          "same": 14,
+          "unknown": 0,
+          "unknownByReason": {},
+          "first": {
+            "gained": {
+              "cell": 0,
+              "steps": 2000
+            },
+            "lost": {
+              "cell": 4,
+              "steps": 10014
+            }
+          }
+        }
+      }
+    },
+    "sparse-limited-10000": {
+      "rulesPerSide": 10000,
+      "limits": {
+        "maxSteps": 10000,
+        "maxRegions": 256,
+        "maxTotalSteps": 10014
+      },
+      "inputs": {
+        "before.v4": "821b29c2b9f36adc838ef8a1c2d6eb4aa5c7741cb84e6f60b52c0c4d55991155",
+        "after.v4": "f679b7950aa21b9f31a5d5fdc91ee5d68cf8646385d12bf94a76f916dc1cd62a",
+        "range.json": "891adfa798de12c82cbf75d9f4a25bb21e79d5304af9bad5e057f975fe36abda"
+      },
+      "global": {
+        "exit": 4,
+        "stdoutBytes": 917592,
+        "stdoutSHA256": "572a1701afd9604b420955245ac66e32e00b49321438f27e421d23e7f8b257ae",
+        "evidence": {
+          "verdict": "DIFFERENT",
+          "assigned": 9,
+          "cells": 9,
+          "steps": 10014,
+          "decided": 6,
+          "gained": 1,
+          "lost": 0,
+          "same": 5,
+          "unknown": 10,
+          "unknownByReason": {
+            "stepBudget": 10
+          },
+          "first": {
+            "gained": {
+              "cell": 0,
+              "steps": 2000
+            },
+            "lost": null
+          }
+        }
+      },
+      "local": {
+        "exit": 4,
+        "stdoutBytes": 1145281,
+        "stdoutSHA256": "cf5bba5fd02cf4f74e837759e754834a0c02063137a4b67ab964508a8622af48",
+        "evidence": {
+          "verdict": "DIFFERENT",
+          "assigned": 5,
+          "cells": 5,
+          "steps": 10014,
+          "decided": 16,
+          "gained": 1,
+          "lost": 1,
+          "same": 14,
+          "unknown": 0,
+          "unknownByReason": {},
+          "first": {
+            "gained": {
+              "cell": 0,
+              "steps": 2000
+            },
+            "lost": {
+              "cell": 4,
+              "steps": 10014
+            }
+          }
+        }
+      }
+    },
+    "miss-10000": {
+      "rulesPerSide": 10000,
+      "limits": {
+        "maxSteps": 10000,
+        "maxRegions": 256,
+        "maxTotalSteps": 50000
+      },
+      "inputs": {
+        "before.v4": "6ce331341d22d262eec1ecc5ffafc655a56df50dbb78a0374b4bb5307ad51e77",
+        "after.v4": "6ce331341d22d262eec1ecc5ffafc655a56df50dbb78a0374b4bb5307ad51e77",
+        "range.json": "5ab1b47216ebe887283c0a36c17932219a8529341003e9219ecdb5363c66fd06"
+      },
+      "global": {
+        "exit": 3,
+        "stdoutBytes": 672,
+        "stdoutSHA256": "0dcbcf5329c5a72e4acc58152226f1aabce3b722d4c1b7e729278ef1f82f384d",
+        "evidence": {
+          "verdict": "UNKNOWN",
+          "assigned": 1,
+          "cells": 1,
+          "steps": 10000,
+          "decided": 0,
+          "gained": 0,
+          "lost": 0,
+          "same": 0,
+          "unknown": 1,
+          "unknownByReason": {
+            "stepLimit": 1
+          },
+          "first": {
+            "gained": null,
+            "lost": null
+          }
+        }
+      },
+      "local": {
+        "exit": 3,
+        "stdoutBytes": 672,
+        "stdoutSHA256": "0dcbcf5329c5a72e4acc58152226f1aabce3b722d4c1b7e729278ef1f82f384d",
+        "evidence": {
+          "verdict": "UNKNOWN",
+          "assigned": 1,
+          "cells": 1,
+          "steps": 10000,
+          "decided": 0,
+          "gained": 0,
+          "lost": 0,
+          "same": 0,
+          "unknown": 1,
+          "unknownByReason": {
+            "stepLimit": 1
+          },
+          "first": {
+            "gained": null,
+            "lost": null
+          }
+        }
+      }
+    },
+    "miss-complete-10000": {
+      "rulesPerSide": 10000,
+      "limits": {
+        "maxSteps": 10001,
+        "maxRegions": 256,
+        "maxTotalSteps": 50000
+      },
+      "inputs": {
+        "before.v4": "6ce331341d22d262eec1ecc5ffafc655a56df50dbb78a0374b4bb5307ad51e77",
+        "after.v4": "6ce331341d22d262eec1ecc5ffafc655a56df50dbb78a0374b4bb5307ad51e77",
+        "range.json": "7eeb6345fa4a9ee692f1b35a7ec0dd8b62ad656bf71c796f01d18fa8ad4275ad"
+      },
+      "global": {
+        "exit": 0,
+        "stdoutBytes": 2299281,
+        "stdoutSHA256": "f20dad584aac727c324e656477d6dd657fa82ba24fa4e00ffe786cc137f656a8",
+        "evidence": {
+          "verdict": "EQUIVALENT",
+          "assigned": 1,
+          "cells": 1,
+          "steps": 20002,
+          "decided": 1,
+          "gained": 0,
+          "lost": 0,
+          "same": 1,
+          "unknown": 0,
+          "unknownByReason": {},
+          "first": {
+            "gained": null,
+            "lost": null
+          }
+        }
+      },
+      "local": {
+        "exit": 0,
+        "stdoutBytes": 2299281,
+        "stdoutSHA256": "f20dad584aac727c324e656477d6dd657fa82ba24fa4e00ffe786cc137f656a8",
+        "evidence": {
+          "verdict": "EQUIVALENT",
+          "assigned": 1,
+          "cells": 1,
+          "steps": 20002,
+          "decided": 1,
+          "gained": 0,
+          "lost": 0,
+          "same": 1,
+          "unknown": 0,
+          "unknownByReason": {},
+          "first": {
+            "gained": null,
+            "lost": null
+          }
+        }
+      }
+    },
+    "fallback-1000": {
+      "rulesPerSide": 1000,
+      "limits": {
+        "maxSteps": 10000,
+        "maxRegions": 256,
+        "maxTotalSteps": 50000
+      },
+      "inputs": {
+        "before.v4": "c703331b7e56e325693b31188a8d55beb407d1741a240ed284c7b859ae807b91",
+        "after.v4": "42adfac73e9f58de25f5c72dd4987657e5b305960ec2dc1ce957ee91dfede725",
+        "range.json": "698817a8d2db54bb6ac9273c723975b032573854682fae93e2c2ee0efd8748c6"
+      },
+      "global": {
+        "exit": 4,
+        "stdoutBytes": 214796,
+        "stdoutSHA256": "da63f5b3f6785326b967d5d6e60486d33de225af566c40165ae3df541f73937b",
+        "evidence": {
+          "verdict": "DIFFERENT",
+          "assigned": 9,
+          "cells": 9,
+          "steps": 1830,
+          "decided": 16,
+          "gained": 1,
+          "lost": 1,
+          "same": 14,
+          "unknown": 0,
+          "unknownByReason": {},
+          "first": {
+            "gained": {
+              "cell": 0,
+              "steps": 200
+            },
+            "lost": {
+              "cell": 8,
+              "steps": 1830
+            }
+          }
+        }
+      },
+      "local": {
+        "exit": 4,
+        "stdoutBytes": 214796,
+        "stdoutSHA256": "da63f5b3f6785326b967d5d6e60486d33de225af566c40165ae3df541f73937b",
+        "evidence": {
+          "verdict": "DIFFERENT",
+          "assigned": 9,
+          "cells": 9,
+          "steps": 1830,
+          "decided": 16,
+          "gained": 1,
+          "lost": 1,
+          "same": 14,
+          "unknown": 0,
+          "unknownByReason": {},
+          "first": {
+            "gained": {
+              "cell": 0,
+              "steps": 200
+            },
+            "lost": {
+              "cell": 8,
+              "steps": 1830
+            }
+          }
+        }
+      }
+    },
+    "overflow-10000": {
+      "rulesPerSide": 10000,
+      "limits": {
+        "maxSteps": 10000,
+        "maxRegions": 256,
+        "maxTotalSteps": 50000
+      },
+      "inputs": {
+        "before.v4": "b1f3cab23fe4af9636f0849fdc0fe4cb96351b4196d4c886f3680ca7137035ef",
+        "after.v4": "b1f3cab23fe4af9636f0849fdc0fe4cb96351b4196d4c886f3680ca7137035ef",
+        "range.json": "c94a438540770a96577f3ec8430c80896b831b2ee85de308abe3249e32787295"
+      },
+      "global": {
+        "exit": 2,
+        "stdoutBytes": 0,
+        "stdoutSHA256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "evidence": null
+      },
+      "local": {
+        "exit": 2,
+        "stdoutBytes": 0,
+        "stdoutSHA256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "evidence": null
+      }
+    },
+    "ports-12": {
+      "rulesPerSide": 1,
+      "limits": {
+        "maxSteps": 10000,
+        "maxRegions": 256,
+        "maxTotalSteps": 12
+      },
+      "inputs": {
+        "before.v4": "e2209d882303ceccb60f635693350a249990bebc59a6024d1a06e570a66326b5",
+        "after.v4": "e5737b3678c87b9a8505d36d43ceb6d076aaed555a545d51e67602b29bfe4ed2",
+        "range.json": "f9b117a7d2dba22e98b8fc28c2b7f9db6540920d2644cfbbd01e89d33d86661b"
+      },
+      "global": {
+        "exit": 3,
+        "stdoutBytes": 6195,
+        "stdoutSHA256": "8c4ffd75afc6bb27e85abbe029966420efdedadd013b2853e7ef67fa3928f6b6",
+        "evidence": {
+          "verdict": "UNKNOWN",
+          "assigned": 12,
+          "cells": 12,
+          "steps": 12,
+          "decided": 6,
+          "gained": 0,
+          "lost": 0,
+          "same": 6,
+          "unknown": 26,
+          "unknownByReason": {
+            "stepBudget": 26
+          },
+          "first": {
+            "gained": null,
+            "lost": null
+          }
+        },
+        "observedSHA256": "a9bcea9d8f0c789226bbff6c58a36bcc9547e1ed8e73d7c3d84572c0817a7065"
+      },
+      "local": {
+        "exit": 3,
+        "stdoutBytes": 6195,
+        "stdoutSHA256": "8c4ffd75afc6bb27e85abbe029966420efdedadd013b2853e7ef67fa3928f6b6",
+        "evidence": {
+          "verdict": "UNKNOWN",
+          "assigned": 12,
+          "cells": 12,
+          "steps": 12,
+          "decided": 6,
+          "gained": 0,
+          "lost": 0,
+          "same": 6,
+          "unknown": 26,
+          "unknownByReason": {
+            "stepBudget": 26
+          },
+          "first": {
+            "gained": null,
+            "lost": null
+          }
+        },
+        "observedSHA256": "a9bcea9d8f0c789226bbff6c58a36bcc9547e1ed8e73d7c3d84572c0817a7065"
+      }
+    },
+    "ports-13": {
+      "rulesPerSide": 1,
+      "limits": {
+        "maxSteps": 10000,
+        "maxRegions": 256,
+        "maxTotalSteps": 13
+      },
+      "inputs": {
+        "before.v4": "e2209d882303ceccb60f635693350a249990bebc59a6024d1a06e570a66326b5",
+        "after.v4": "e5737b3678c87b9a8505d36d43ceb6d076aaed555a545d51e67602b29bfe4ed2",
+        "range.json": "949f679083a924f8be2e32b986ba9dd7bb71718aa7f87e7a3e045ce5fecbd62e"
+      },
+      "global": {
+        "exit": 4,
+        "stdoutBytes": 7147,
+        "stdoutSHA256": "a1932b85a7ffa5072f9dd27aabe2a45fbe4e34aa981b023800f67b6d44014a13",
+        "evidence": {
+          "verdict": "DIFFERENT",
+          "assigned": 12,
+          "cells": 12,
+          "steps": 13,
+          "decided": 8,
+          "gained": 2,
+          "lost": 0,
+          "same": 6,
+          "unknown": 24,
+          "unknownByReason": {
+            "stepBudget": 24
+          },
+          "first": {
+            "gained": {
+              "cell": 3,
+              "steps": 13
+            },
+            "lost": null
+          }
+        },
+        "observedSHA256": "ec282bf2e37e346bbb8198835b77a9450498fc8b8c92c839fdf83de184ace012"
+      },
+      "local": {
+        "exit": 4,
+        "stdoutBytes": 7147,
+        "stdoutSHA256": "a1932b85a7ffa5072f9dd27aabe2a45fbe4e34aa981b023800f67b6d44014a13",
+        "evidence": {
+          "verdict": "DIFFERENT",
+          "assigned": 12,
+          "cells": 12,
+          "steps": 13,
+          "decided": 8,
+          "gained": 2,
+          "lost": 0,
+          "same": 6,
+          "unknown": 24,
+          "unknownByReason": {
+            "stepBudget": 24
+          },
+          "first": {
+            "gained": {
+              "cell": 3,
+              "steps": 13
+            },
+            "lost": null
+          }
+        },
+        "observedSHA256": "ec282bf2e37e346bbb8198835b77a9450498fc8b8c92c839fdf83de184ace012"
+      }
+    },
+    "ports-41": {
+      "rulesPerSide": 1,
+      "limits": {
+        "maxSteps": 10000,
+        "maxRegions": 256,
+        "maxTotalSteps": 41
+      },
+      "inputs": {
+        "before.v4": "e2209d882303ceccb60f635693350a249990bebc59a6024d1a06e570a66326b5",
+        "after.v4": "e5737b3678c87b9a8505d36d43ceb6d076aaed555a545d51e67602b29bfe4ed2",
+        "range.json": "d83d1da995333d398dd3b7dde51a8360b8ef3bdc45bc6d17bf239cd6870de1df"
+      },
+      "global": {
+        "exit": 4,
+        "stdoutBytes": 15183,
+        "stdoutSHA256": "9349be5dcbf2ded2d026f204eb4c0963aaf60c2bde49c6c425a88940cf4a3877",
+        "evidence": {
+          "verdict": "DIFFERENT",
+          "assigned": 12,
+          "cells": 12,
+          "steps": 41,
+          "decided": 32,
+          "gained": 6,
+          "lost": 2,
+          "same": 24,
+          "unknown": 0,
+          "unknownByReason": {},
+          "first": {
+            "gained": {
+              "cell": 3,
+              "steps": 13
+            },
+            "lost": {
+              "cell": 5,
+              "steps": 20
+            }
+          }
+        },
+        "observedSHA256": "16dfe9ca79320d70d9742c3482068368c4860ab93f07b03332ff8bd803cb0bd0"
+      },
+      "local": {
+        "exit": 4,
+        "stdoutBytes": 15183,
+        "stdoutSHA256": "9349be5dcbf2ded2d026f204eb4c0963aaf60c2bde49c6c425a88940cf4a3877",
+        "evidence": {
+          "verdict": "DIFFERENT",
+          "assigned": 12,
+          "cells": 12,
+          "steps": 41,
+          "decided": 32,
+          "gained": 6,
+          "lost": 2,
+          "same": 24,
+          "unknown": 0,
+          "unknownByReason": {},
+          "first": {
+            "gained": {
+              "cell": 3,
+              "steps": 13
+            },
+            "lost": {
+              "cell": 5,
+              "steps": 20
+            }
+          }
+        },
+        "observedSHA256": "16dfe9ca79320d70d9742c3482068368c4860ab93f07b03332ff8bd803cb0bd0"
+      }
+    },
+    "ssh": {
+      "rulesPerSide": 3,
+      "limits": {
+        "maxSteps": 10000,
+        "maxRegions": 256,
+        "maxTotalSteps": 50000
+      },
+      "inputs": {
+        "before.v4": "a921d8867aa66ca01b526feb550a8b7dfbbfb642e77e1ee7f2276dcb7f4bf27d",
+        "after.v4": "bcfce866a693a3295f368a70a43eff8656e1b393cdd72047ea69947dcbe1c280",
+        "range.json": "835587528d233245a1681cd811c40a8eaf6c3b4ded7de62d414964771a466846"
+      },
+      "global": {
+        "exit": 4,
+        "stdoutBytes": 5201,
+        "stdoutSHA256": "fb022e419cfc46bde809a73857ca988147d211cec6059807fa189a1e0a8c06e6",
+        "evidence": {
+          "verdict": "DIFFERENT",
+          "assigned": 3,
+          "cells": 3,
+          "steps": 20,
+          "decided": 256,
+          "gained": 0,
+          "lost": 255,
+          "same": 1,
+          "unknown": 0,
+          "unknownByReason": {},
+          "first": {
+            "gained": null,
+            "lost": {
+              "cell": 0,
+              "steps": 7
+            }
+          }
+        },
+        "observedSHA256": "800a1ccc40ffb2b77665158607874697525fd776b3a0f08ce431ac07d4279592"
+      },
+      "local": {
+        "exit": 4,
+        "stdoutBytes": 5201,
+        "stdoutSHA256": "fb022e419cfc46bde809a73857ca988147d211cec6059807fa189a1e0a8c06e6",
+        "evidence": {
+          "verdict": "DIFFERENT",
+          "assigned": 3,
+          "cells": 3,
+          "steps": 20,
+          "decided": 256,
+          "gained": 0,
+          "lost": 255,
+          "same": 1,
+          "unknown": 0,
+          "unknownByReason": {},
+          "first": {
+            "gained": null,
+            "lost": {
+              "cell": 0,
+              "steps": 7
+            }
+          }
+        },
+        "observedSHA256": "800a1ccc40ffb2b77665158607874697525fd776b3a0f08ce431ac07d4279592"
+      }
+    },
+    "negated": {
+      "rulesPerSide": 2,
+      "limits": {
+        "maxSteps": 10000,
+        "maxRegions": 256,
+        "maxTotalSteps": 50000
+      },
+      "inputs": {
+        "before.v4": "bd4d7198f7658bb7cb112ab075f57d2e4e2af25aafcf3f5d6e44983b9f11ba37",
+        "after.v4": "87772be968a25a0a51b022cddd49bb70f23944af3d581444294ec8e6c723ccea",
+        "range.json": "aa9f7b71eba0cc2aa418e522b419fb182c9d7df2f66f792fed908f54b480bbe4"
+      },
+      "global": {
+        "exit": 3,
+        "stdoutBytes": 386712,
+        "stdoutSHA256": "bbcc00aa103cd4d29bcc89cead256f6ad4736b7c79ab9a15ae3a8f49e65c7408",
+        "evidence": {
+          "verdict": "UNKNOWN",
+          "assigned": 256,
+          "cells": 260,
+          "steps": 1532,
+          "decided": 3081,
+          "gained": 0,
+          "lost": 0,
+          "same": 3081,
+          "unknown": 1015,
+          "unknownByReason": {
+            "regionLimit": 1015
+          },
+          "first": {
+            "gained": null,
+            "lost": null
+          }
+        },
+        "observedSHA256": "d85e937beb4f283950ee1f0f208de7d748bfeda5b89f176b1b9f56dc16a82e95"
+      },
+      "local": {
+        "exit": 4,
+        "stdoutBytes": 23891,
+        "stdoutSHA256": "00a2c6800e7614599c615c98610f9e91818b3749cf55a748b19b834e8131a49c",
+        "evidence": {
+          "verdict": "DIFFERENT",
+          "assigned": 16,
+          "cells": 16,
+          "steps": 90,
+          "decided": 4096,
+          "gained": 0,
+          "lost": 1,
+          "same": 4095,
+          "unknown": 0,
+          "unknownByReason": {},
+          "first": {
+            "gained": null,
+            "lost": {
+              "cell": 11,
+              "steps": 66
+            }
+          }
+        },
+        "observedSHA256": "2f71367a8f969dca77c3fe16e035a2b7bedfaffb3035e08328fe3061d7403655"
+      }
+    }
+  },
+  "timings": {
+    "sparse-1000": {
+      "global": {
+        "native": {
+          "medianNs": 35494700,
+          "medianPeakBytes": 10301440,
+          "maxPeakBytes": 10358784
+        },
+        "wasm": {
+          "medianNs": 81221200,
+          "medianPeakBytes": 28409856,
+          "maxPeakBytes": 29392896
+        }
+      },
+      "local": {
+        "native": {
+          "medianNs": 32498400,
+          "medianPeakBytes": 10350592,
+          "maxPeakBytes": 10362880
+        },
+        "wasm": {
+          "medianNs": 73159900,
+          "medianPeakBytes": 28442624,
+          "maxPeakBytes": 29429760
+        }
+      }
+    },
+    "miss-1000": {
+      "global": {
+        "native": {
+          "medianNs": 38100500,
+          "medianPeakBytes": 10727424,
+          "maxPeakBytes": 10854400
+        },
+        "wasm": {
+          "medianNs": 78153700,
+          "medianPeakBytes": 28676096,
+          "maxPeakBytes": 28958720
+        }
+      },
+      "local": {
+        "native": {
+          "medianNs": 34968600,
+          "medianPeakBytes": 10731520,
+          "maxPeakBytes": 10907648
+        },
+        "wasm": {
+          "medianNs": 81760200,
+          "medianPeakBytes": 28667904,
+          "maxPeakBytes": 29937664
+        }
+      }
+    },
+    "sparse-5000": {
+      "global": {
+        "native": {
+          "medianNs": 125186300,
+          "medianPeakBytes": 22372352,
+          "maxPeakBytes": 22425600
+        },
+        "wasm": {
+          "medianNs": 177473000,
+          "medianPeakBytes": 40046592,
+          "maxPeakBytes": 40132608
+        }
+      },
+      "local": {
+        "native": {
+          "medianNs": 105883900,
+          "medianPeakBytes": 22298624,
+          "maxPeakBytes": 22306816
+        },
+        "wasm": {
+          "medianNs": 150306500,
+          "medianPeakBytes": 35782656,
+          "maxPeakBytes": 35971072
+        }
+      }
+    },
+    "miss-5000": {
+      "global": {
+        "native": {
+          "medianNs": 142777800,
+          "medianPeakBytes": 24186880,
+          "maxPeakBytes": 24240128
+        },
+        "wasm": {
+          "medianNs": 186120300,
+          "medianPeakBytes": 39923712,
+          "maxPeakBytes": 40017920
+        }
+      },
+      "local": {
+        "native": {
+          "medianNs": 141375500,
+          "medianPeakBytes": 24182784,
+          "maxPeakBytes": 24584192
+        },
+        "wasm": {
+          "medianNs": 180147300,
+          "medianPeakBytes": 40120320,
+          "maxPeakBytes": 40415232
+        }
+      }
+    },
+    "sparse-10000": {
+      "global": {
+        "native": {
+          "medianNs": 257848200,
+          "medianPeakBytes": 37072896,
+          "maxPeakBytes": 37150720
+        },
+        "wasm": {
+          "medianNs": 280086400,
+          "medianPeakBytes": 56918016,
+          "maxPeakBytes": 57081856
+        }
+      },
+      "local": {
+        "native": {
+          "medianNs": 214230000,
+          "medianPeakBytes": 37089280,
+          "maxPeakBytes": 37093376
+        },
+        "wasm": {
+          "medianNs": 255174500,
+          "medianPeakBytes": 49053696,
+          "maxPeakBytes": 49180672
+        }
+      }
+    },
+    "sparse-limited-10000": {
+      "global": {
+        "native": {
+          "medianNs": 208327400,
+          "medianPeakBytes": 37093376,
+          "maxPeakBytes": 37154816
+        },
+        "wasm": {
+          "medianNs": 245994800,
+          "medianPeakBytes": 49119232,
+          "maxPeakBytes": 49410048
+        }
+      },
+      "local": {
+        "native": {
+          "medianNs": 213958900,
+          "medianPeakBytes": 37093376,
+          "maxPeakBytes": 37150720
+        },
+        "wasm": {
+          "medianNs": 246734800,
+          "medianPeakBytes": 48791552,
+          "maxPeakBytes": 49065984
+        }
+      }
+    },
+    "miss-10000": {
+      "global": {
+        "native": {
+          "medianNs": 186118000,
+          "medianPeakBytes": 36777984,
+          "maxPeakBytes": 36823040
+        },
+        "wasm": {
+          "medianNs": 214635200,
+          "medianPeakBytes": 47984640,
+          "maxPeakBytes": 48812032
+        }
+      },
+      "local": {
+        "native": {
+          "medianNs": 170954600,
+          "medianPeakBytes": 36773888,
+          "maxPeakBytes": 36806656
+        },
+        "wasm": {
+          "medianNs": 215068000,
+          "medianPeakBytes": 47796224,
+          "maxPeakBytes": 48062464
+        }
+      }
+    },
+    "miss-complete-10000": {
+      "global": {
+        "native": {
+          "medianNs": 301494500,
+          "medianPeakBytes": 39952384,
+          "maxPeakBytes": 40042496
+        },
+        "wasm": {
+          "medianNs": 338640400,
+          "medianPeakBytes": 60477440,
+          "maxPeakBytes": 60604416
+        }
+      },
+      "local": {
+        "native": {
+          "medianNs": 301644800,
+          "medianPeakBytes": 39985152,
+          "maxPeakBytes": 40017920
+        },
+        "wasm": {
+          "medianNs": 321442200,
+          "medianPeakBytes": 57548800,
+          "maxPeakBytes": 57634816
+        }
+      }
+    },
+    "fallback-1000": {
+      "global": {
+        "native": {
+          "medianNs": 34769600,
+          "medianPeakBytes": 10235904,
+          "maxPeakBytes": 10305536
+        },
+        "wasm": {
+          "medianNs": 78434900,
+          "medianPeakBytes": 28286976,
+          "maxPeakBytes": 29302784
+        }
+      },
+      "local": {
+        "native": {
+          "medianNs": 36927100,
+          "medianPeakBytes": 10227712,
+          "maxPeakBytes": 10248192
+        },
+        "wasm": {
+          "medianNs": 78873600,
+          "medianPeakBytes": 28258304,
+          "maxPeakBytes": 28528640
+        }
+      }
+    },
+    "overflow-10000": {
+      "global": {
+        "native": {
+          "medianNs": 591761200,
+          "medianPeakBytes": 108830720,
+          "maxPeakBytes": 108855296
+        },
+        "wasm": {
+          "medianNs": 686987600,
+          "medianPeakBytes": 154181632,
+          "maxPeakBytes": 154435584
+        }
+      },
+      "local": {
+        "native": {
+          "medianNs": 599750100,
+          "medianPeakBytes": 108830720,
+          "maxPeakBytes": 108883968
+        },
+        "wasm": {
+          "medianNs": 709330200,
+          "medianPeakBytes": 154255360,
+          "maxPeakBytes": 154447872
+        }
+      }
+    },
+    "ports-12": {
+      "global": {
+        "native": {
+          "medianNs": 13379700,
+          "medianPeakBytes": 7954432,
+          "maxPeakBytes": 7979008
+        },
+        "wasm": {
+          "medianNs": 47900100,
+          "medianPeakBytes": 21467136,
+          "maxPeakBytes": 23552000
+        }
+      },
+      "local": {
+        "native": {
+          "medianNs": 12916000,
+          "medianPeakBytes": 7962624,
+          "maxPeakBytes": 8019968
+        },
+        "wasm": {
+          "medianNs": 44489400,
+          "medianPeakBytes": 21590016,
+          "maxPeakBytes": 21684224
+        }
+      }
+    },
+    "ports-13": {
+      "global": {
+        "native": {
+          "medianNs": 12398800,
+          "medianPeakBytes": 7958528,
+          "maxPeakBytes": 8003584
+        },
+        "wasm": {
+          "medianNs": 44444300,
+          "medianPeakBytes": 21602304,
+          "maxPeakBytes": 23429120
+        }
+      },
+      "local": {
+        "native": {
+          "medianNs": 12200400,
+          "medianPeakBytes": 7962624,
+          "maxPeakBytes": 7970816
+        },
+        "wasm": {
+          "medianNs": 45949700,
+          "medianPeakBytes": 21471232,
+          "maxPeakBytes": 23547904
+        }
+      }
+    },
+    "ports-41": {
+      "global": {
+        "native": {
+          "medianNs": 14782100,
+          "medianPeakBytes": 7970816,
+          "maxPeakBytes": 7991296
+        },
+        "wasm": {
+          "medianNs": 46776600,
+          "medianPeakBytes": 22110208,
+          "maxPeakBytes": 23363584
+        }
+      },
+      "local": {
+        "native": {
+          "medianNs": 12967100,
+          "medianPeakBytes": 7970816,
+          "maxPeakBytes": 7987200
+        },
+        "wasm": {
+          "medianNs": 46588700,
+          "medianPeakBytes": 22179840,
+          "maxPeakBytes": 23334912
+        }
+      }
+    },
+    "ssh": {
+      "global": {
+        "native": {
+          "medianNs": 13149500,
+          "medianPeakBytes": 7946240,
+          "maxPeakBytes": 7958528
+        },
+        "wasm": {
+          "medianNs": 47630500,
+          "medianPeakBytes": 21540864,
+          "maxPeakBytes": 23257088
+        }
+      },
+      "local": {
+        "native": {
+          "medianNs": 12953600,
+          "medianPeakBytes": 7962624,
+          "maxPeakBytes": 7970816
+        },
+        "wasm": {
+          "medianNs": 45587600,
+          "medianPeakBytes": 21393408,
+          "maxPeakBytes": 21536768
+        }
+      }
+    },
+    "negated": {
+      "global": {
+        "native": {
+          "medianNs": 26601900,
+          "medianPeakBytes": 9248768,
+          "maxPeakBytes": 9269248
+        },
+        "wasm": {
+          "medianNs": 69212000,
+          "medianPeakBytes": 24707072,
+          "maxPeakBytes": 24801280
+        }
+      },
+      "local": {
+        "native": {
+          "medianNs": 13806200,
+          "medianPeakBytes": 7950336,
+          "maxPeakBytes": 7962624
+        },
+        "wasm": {
+          "medianNs": 47515900,
+          "medianPeakBytes": 22872064,
+          "maxPeakBytes": 23027712
+        }
+      }
+    }
+  }
+}

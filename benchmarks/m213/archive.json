@@ -1,0 +1,183 @@
+{
+  "sha256": {
+    "large": "aa0c960607573bce7db2f1c31b7422c40940c9bdc824fdbd8bb55b48a075f7ac",
+    "small": "b890e3ccef68bd4cc1cd686a7efcb4f50eff0db8fc031e6abb5973a642384700",
+    "medians": "f42226847717f8e4285389fd0f1a1096915568864d080ea4af728cd1997ddb44"
+  },
+  "measurementsSHA256": "7566a1648104e387e224ffbe0165ee03a147d291565ff755618d6ed7d232c464",
+  "summarySHA256": "9f7611aa049620adddf2ae5e529af132d98bdba7e3f9f8c2671d2c3ae100e1cf",
+  "builds": {
+    "environment": {
+      "utc": "2027-01-01T05:31:59.569894+00:00",
+      "toolchain": [
+        "moon 0.1.20261218 (6ec65ea 2026-12-18)",
+        "moonc v1.0.0-rc3+59b6157b9 (2026-12-22)",
+        "moonrun 0.1.20261218 (6ec65ea 2026-12-18)"
+      ],
+      "system": {
+        "os": "Windows-11-10.0.22631-SP0",
+        "machine": "AMD64",
+        "cpu": "AMD64 Family 25 Model 97 Stepping 2, AuthenticAMD",
+        "logicalCPUs": 32,
+        "python": "3.12.6"
+      }
+    },
+    "builds": {
+      "plain-original": {
+        "source": "905fd4c87ca8b8f0a153cc773dd116d4fb63a1216dc02244cae47bc98f2af1dd",
+        "binaries": {
+          "native": "plain-original/_build/native/release/build/cmd/main/main.exe",
+          "wasm": "plain-original/_build/wasm/release/build/cmd/main/main.wasm"
+        },
+        "hashes": {
+          "native": "327a33444cea2cd9874d849388743afd4291718d2339210eedaeb8537e07c91e",
+          "wasm": "6ef42745e1b7c67625d9e7fe920241bd928ad97b42f3d9f176017342b915091a"
+        }
+      },
+      "plain-reuse": {
+        "source": "715b656b115742e41293a0cb4315de4a875f81c17b88bef2aae7d8b61dcf451e",
+        "binaries": {
+          "native": "plain-reuse/_build/native/release/build/cmd/main/main.exe",
+          "wasm": "plain-reuse/_build/wasm/release/build/cmd/main/main.wasm"
+        },
+        "hashes": {
+          "native": "6e05fef66000477fb23c26a75a36ddf1782ece4b4a7f51162afe02ba8d765dc1",
+          "wasm": "5dcd1f73959decd2989bf34599f00f30e5ceeaa43d5f04c512d99ff45794b0b0"
+        }
+      },
+      "timed-original": {
+        "source": "a5d4c783d1e2c44d14eb4c3ebd131178f1f74f5374fbfe54038329771db70e8f",
+        "binaries": {
+          "native": "timed-original/_build/native/release/build/cmd/main/main.exe",
+          "wasm": "timed-original/_build/wasm/release/build/cmd/main/main.wasm"
+        },
+        "hashes": {
+          "native": "29bcc87fe78fb0c8793f1fbbb993d3de4f62d7cb6bcf7bac43ab248d455f79b6",
+          "wasm": "b4f4a3fc2bf8ddc7875efd84ace5b7d9068736d378af5cbac0dc8e2c98bb823f"
+        }
+      },
+      "timed-reuse": {
+        "source": "d15a99ebcbc05a1f4cc1f65ab306a8fe8f61771e73201bd691c561b79ca79db0",
+        "binaries": {
+          "native": "timed-reuse/_build/native/release/build/cmd/main/main.exe",
+          "wasm": "timed-reuse/_build/wasm/release/build/cmd/main/main.wasm"
+        },
+        "hashes": {
+          "native": "8e96a340d0828ab7ecc3439eae82966df7d75b89535690a14bb1d2c6ba4e43da",
+          "wasm": "7e1755a94273c855d9cec5271f843bdb5f7a2183c960e67d1b04f02d1b1b7be3"
+        }
+      }
+    }
+  },
+  "loads": [
+    {
+      "mode": "plain",
+      "index": 0,
+      "busyPercent": [
+        3.16
+      ]
+    },
+    {
+      "mode": "plain",
+      "index": 1,
+      "busyPercent": [
+        1.42
+      ]
+    },
+    {
+      "mode": "plain",
+      "index": 2,
+      "busyPercent": [
+        0.34
+      ]
+    },
+    {
+      "mode": "plain",
+      "index": 3,
+      "busyPercent": [
+        0.15
+      ]
+    },
+    {
+      "mode": "plain",
+      "index": 4,
+      "busyPercent": [
+        19.03
+      ]
+    },
+    {
+      "mode": "timed",
+      "index": 0,
+      "busyPercent": [
+        0.83
+      ]
+    },
+    {
+      "mode": "timed",
+      "index": 1,
+      "busyPercent": [
+        1.08
+      ]
+    },
+    {
+      "mode": "timed",
+      "index": 2,
+      "busyPercent": [
+        5.98
+      ]
+    },
+    {
+      "mode": "timed",
+      "index": 3,
+      "busyPercent": [
+        14.01
+      ]
+    },
+    {
+      "mode": "timed",
+      "index": 4,
+      "busyPercent": [
+        10.21
+      ]
+    }
+  ],
+  "invocations": 2080,
+  "meta": {
+    "utc": "2027-01-01T05:35:07.672283+00:00",
+    "toolchain": [
+      "moon 0.1.20261218 (6ec65ea 2026-12-18)",
+      "moonc v1.0.0-rc3+59b6157b9 (2026-12-22)",
+      "moonrun 0.1.20261218 (6ec65ea 2026-12-18)"
+    ],
+    "system": {
+      "os": "Windows-11-10.0.22631-SP0",
+      "machine": "AMD64",
+      "cpu": "AMD64 Family 25 Model 97 Stepping 2, AuthenticAMD",
+      "logicalCPUs": 32,
+      "python": "3.12.6"
+    },
+    "warmups": 1,
+    "rounds": 4,
+    "timeoutSeconds": 120,
+    "buildsSHA256": "b29b2c6d0a509c9fee06643ebe0655de62b38b452843c2bb2f2467a61a3d11c4",
+    "phases": [
+      "query",
+      "preflight",
+      "parse",
+      "relex",
+      "partition",
+      "trace",
+      "admitted",
+      "freeze",
+      "render",
+      "snapshot",
+      "recorded",
+      "write"
+    ],
+    "flags": [
+      "globalProjection",
+      "globalEmptyOrLarge",
+      "innerAxes"
+    ]
+  }
+}

@@ -1,4 +1,4 @@
-"""Reject wrong commits, wrong versions, missing files and tampered digests."""
+"""Check release smoke-test selection and reject invalid release provenance."""
 
 import hashlib
 import json
@@ -8,7 +8,7 @@ import tempfile
 from pathlib import Path
 from unittest.mock import patch
 
-from build_release import V010_COMMIT, configure_legacy_warnings
+from build_release import UFW, V010_COMMIT, check_m19, configure_legacy_warnings, decode_smoke_report
 from check_release_provenance import verify_release_dir
 
 
@@ -69,10 +69,90 @@ def check_legacy_warnings(source):
         assert package.read_bytes() == b'import {}\n\nwarnings = "-pub_struct_all_private"\n'
 
 
+def check_m19_archive(root):
+    source = root / "source"
+    scripts = source / "scripts"
+    scripts.mkdir(parents=True)
+    wasm = root / "staged files" / "main.wasm"
+    wasm.parent.mkdir()
+    wasm.write_bytes(b"candidate")
+    # Old archives have check_m12.py but no check_ctstate or UFW fixtures.
+    checker = scripts / "check_m12.py"
+    checker.write_bytes(b"")
+    if check_m19(wasm, source, (0, 3, 7)):
+        raise AssertionError("expected the pre-M19 archive to skip the UFW smoke test")
+
+    def missing(version, path):
+        try:
+            check_m19(wasm, source, version)
+        except SystemExit as exc:
+            assert path in str(exc), exc
+            return
+        raise AssertionError(f"skipped M19 with missing {path}")
+
+    missing((0, 3, 8), UFW[0])
+    (source / "examples/compare").mkdir(parents=True)
+    (source / UFW[0]).write_bytes(b"archive")
+    missing((0, 3, 7), UFW[1])
+    for name in UFW[1:]:
+        (source / name).write_bytes(b"archive")
+    checker.unlink()
+    missing((0, 3, 8), "scripts/check_m12.py")
+
+    # Probe the real subprocess boundary, including paths with spaces. No
+    # compiler or real Wasm is needed for the dispatch and failure tests.
+    checker.write_text("""
+import json
+from pathlib import Path
+
+def check_ctstate(commands):
+    Path("calls").write_text(json.dumps(commands), encoding="utf8")
+    if Path(commands[0][1]).read_bytes() != b"candidate":
+        raise SystemExit(42)
+""", encoding="utf8")
+    calls = source / "calls"
+    for version in ((0, 3, 7), (0, 3, 8)):
+        if not check_m19(wasm, source, version):
+            raise AssertionError(f"skipped M19 for {version}")
+        assert json.loads(calls.read_text(encoding="utf8")) == [["moonrun", str(wasm.resolve()), "--"]]
+        calls.unlink()
+    wasm.write_bytes(b"wrong executable")
+    try:
+        check_m19(wasm, source, (0, 3, 8))
+    except subprocess.CalledProcessError as exc:
+        assert exc.returncode == 42, exc
+    else:
+        raise AssertionError("accepted failed M19 smoke test")
+
+
+def check_replay_evidence():
+    reference = dict(sourceUri=UFW[0], parseDiagnostics=[], diagnostics=[],
+                     traces=[dict(stopSpan=dict(line=5, column=1))])
+    good = json.dumps(reference, sort_keys=True, separators=(",", ":")).encode()
+    decode_smoke_report(good, reference)
+    for before, after in (
+        (b'"sourceUri":', b'"sourceUri":"other","sourceUri":'),
+        (b'"line":5', b'"line":4,"line":5'),
+        (b'"line":5', b'"line":5.0'),
+        (b'"column":1', b'"column":true'),
+        (b'"diagnostics":[]', b'"diagnostics":null'),
+        (b'"parseDiagnostics":[]', b'"parseDiagnostics":{}'),
+        (b'"line":5', b'"line":NaN'),
+    ):
+        changed = good.replace(before, after)
+        try:
+            decode_smoke_report(changed, reference)
+        except ValueError:
+            continue
+        raise AssertionError(f"accepted altered file replay: {after!r}")
+
+
 def main():
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
         check_legacy_warnings(root)
+        check_m19_archive(root)
+        check_replay_evidence()
         good = make_release(root / "good")
         meta = verify_release_dir(good, expected_commit=COMMIT, expected_version="0.2.1")
         assert meta["commit"] == COMMIT and meta["version"] == "0.2.1"
@@ -145,7 +225,7 @@ def main():
         write_sums(bad_commit)
         must_reject(bad_commit, "malformed build.json commit")
 
-    print("PASS release provenance rejection fixtures and legacy warning scope")
+    print("PASS release provenance rejection fixtures, legacy warnings and archived M19 smoke tests")
 
 
 if __name__ == "__main__":

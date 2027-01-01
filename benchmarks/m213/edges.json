@@ -1,0 +1,566 @@
+{
+  "edge-quoted": {
+    "inputs": {
+      "before.v4": "7a88156ca88d8797f252f3b68f6bb9b5cd0db7a68f8809e3f66fabad171c1476",
+      "after.v4": "2d24234eaa26dbc19813eb2c553423e0cac211ac79245cdd421fd9dd4022f28c",
+      "range.json": "b1056778b0b9bf5cab71120c9b6d81538f355fee6a92404704bc9dbc683c8607"
+    },
+    "query": {
+      "src": "192.0.2.10/31",
+      "dst": "198.51.100.20",
+      "proto": "tcp",
+      "sport": 42000,
+      "dport": 80
+    },
+    "global": {
+      "exit": 0,
+      "stdoutBytes": 2788,
+      "stdoutSHA256": "3f4a3b4f668f0cdfc77f7a65acd470ce1b1e45c1af93ff74dfb9d76574b2ac6b",
+      "evidence": {
+        "verdict": "EQUIVALENT",
+        "assigned": 2,
+        "cells": 2,
+        "steps": 6,
+        "decided": 2,
+        "gained": 0,
+        "lost": 0,
+        "same": 2,
+        "unknown": 0,
+        "unknownByReason": {},
+        "first": {
+          "gained": null,
+          "lost": null
+        }
+      }
+    },
+    "local": {
+      "exit": 0,
+      "stdoutBytes": 2788,
+      "stdoutSHA256": "3f4a3b4f668f0cdfc77f7a65acd470ce1b1e45c1af93ff74dfb9d76574b2ac6b",
+      "evidence": {
+        "verdict": "EQUIVALENT",
+        "assigned": 2,
+        "cells": 2,
+        "steps": 6,
+        "decided": 2,
+        "gained": 0,
+        "lost": 0,
+        "same": 2,
+        "unknown": 0,
+        "unknownByReason": {},
+        "first": {
+          "gained": null,
+          "lost": null
+        }
+      }
+    }
+  },
+  "edge-ipv6": {
+    "inputs": {
+      "before.v4": "23264b71ecedb5770f69316897e5762c29750efcb08d2dc4c75940c3f3739791",
+      "after.v4": "78747484e2f4f031adeaffb50753bbf73d945ea85006db1719a039b3729a28e0",
+      "range.json": "c13f66717607d0306d3a716f24b5ba561d248df4f6ac957bc6cf422986860c2e"
+    },
+    "query": {
+      "src": "2001:db8::/127",
+      "dst": "2001:db8::2",
+      "proto": "tcp",
+      "sport": 42000,
+      "dport": 80
+    },
+    "global": {
+      "exit": 4,
+      "stdoutBytes": 2853,
+      "stdoutSHA256": "4ef399f56fba2ed6846e6baf7dcfddc4158bf0ebf97c5b329d8eecf308b55014",
+      "evidence": {
+        "verdict": "DIFFERENT",
+        "assigned": 2,
+        "cells": 2,
+        "steps": 5,
+        "decided": 2,
+        "gained": 0,
+        "lost": 1,
+        "same": 1,
+        "unknown": 0,
+        "unknownByReason": {},
+        "first": {
+          "gained": null,
+          "lost": {
+            "cell": 0,
+            "steps": 3
+          }
+        }
+      }
+    },
+    "local": {
+      "exit": 4,
+      "stdoutBytes": 2853,
+      "stdoutSHA256": "4ef399f56fba2ed6846e6baf7dcfddc4158bf0ebf97c5b329d8eecf308b55014",
+      "evidence": {
+        "verdict": "DIFFERENT",
+        "assigned": 2,
+        "cells": 2,
+        "steps": 5,
+        "decided": 2,
+        "gained": 0,
+        "lost": 1,
+        "same": 1,
+        "unknown": 0,
+        "unknownByReason": {},
+        "first": {
+          "gained": null,
+          "lost": {
+            "cell": 0,
+            "steps": 3
+          }
+        }
+      }
+    }
+  },
+  "edge-ufw-new": {
+    "inputs": {
+      "before.v4": "1bd28d7253c6e27a7b13af355f15c882fc8090c08f5a09966a603fb00effbb2d",
+      "after.v4": "30e63ae07992b0f53efca684b807c66b219403b467613503120843af08a93509",
+      "range.json": "5d274128244d1ed85d4ba8ea51872ef4ad2047d20823b0a561168d8e688102ca"
+    },
+    "query": {
+      "src": "192.0.2.10",
+      "dst": "198.51.100.20",
+      "proto": "tcp",
+      "sport": 42000,
+      "dport": [
+        80,
+        81
+      ],
+      "ctstate": "NEW"
+    },
+    "global": {
+      "exit": 0,
+      "stdoutBytes": 2247,
+      "stdoutSHA256": "616df5e914be116a86483fb264a9986ba7a66d89f85524ae5731f25ac0af152f",
+      "evidence": {
+        "verdict": "EQUIVALENT",
+        "assigned": 1,
+        "cells": 1,
+        "steps": 8,
+        "decided": 2,
+        "gained": 0,
+        "lost": 0,
+        "same": 2,
+        "unknown": 0,
+        "unknownByReason": {},
+        "first": {
+          "gained": null,
+          "lost": null
+        }
+      }
+    },
+    "local": {
+      "exit": 0,
+      "stdoutBytes": 2247,
+      "stdoutSHA256": "616df5e914be116a86483fb264a9986ba7a66d89f85524ae5731f25ac0af152f",
+      "evidence": {
+        "verdict": "EQUIVALENT",
+        "assigned": 1,
+        "cells": 1,
+        "steps": 8,
+        "decided": 2,
+        "gained": 0,
+        "lost": 0,
+        "same": 2,
+        "unknown": 0,
+        "unknownByReason": {},
+        "first": {
+          "gained": null,
+          "lost": null
+        }
+      }
+    }
+  },
+  "edge-ufw-established": {
+    "inputs": {
+      "before.v4": "1bd28d7253c6e27a7b13af355f15c882fc8090c08f5a09966a603fb00effbb2d",
+      "after.v4": "30e63ae07992b0f53efca684b807c66b219403b467613503120843af08a93509",
+      "range.json": "48d9b058c2bc3ca3cc62b72939dfbc1cd11df3c7f3c8e65f10a15976f174e603"
+    },
+    "query": {
+      "src": "192.0.2.10",
+      "dst": "198.51.100.20",
+      "proto": "tcp",
+      "sport": 42000,
+      "dport": [
+        80,
+        81
+      ],
+      "ctstate": "ESTABLISHED"
+    },
+    "global": {
+      "exit": 0,
+      "stdoutBytes": 1891,
+      "stdoutSHA256": "7efb55d60f227b71ec058db4b508808febc337b495215b64b1b84f58e36e303a",
+      "evidence": {
+        "verdict": "EQUIVALENT",
+        "assigned": 1,
+        "cells": 1,
+        "steps": 4,
+        "decided": 2,
+        "gained": 0,
+        "lost": 0,
+        "same": 2,
+        "unknown": 0,
+        "unknownByReason": {},
+        "first": {
+          "gained": null,
+          "lost": null
+        }
+      }
+    },
+    "local": {
+      "exit": 0,
+      "stdoutBytes": 1891,
+      "stdoutSHA256": "7efb55d60f227b71ec058db4b508808febc337b495215b64b1b84f58e36e303a",
+      "evidence": {
+        "verdict": "EQUIVALENT",
+        "assigned": 1,
+        "cells": 1,
+        "steps": 4,
+        "decided": 2,
+        "gained": 0,
+        "lost": 0,
+        "same": 2,
+        "unknown": 0,
+        "unknownByReason": {},
+        "first": {
+          "gained": null,
+          "lost": null
+        }
+      }
+    }
+  },
+  "edge-ufw-related": {
+    "inputs": {
+      "before.v4": "1bd28d7253c6e27a7b13af355f15c882fc8090c08f5a09966a603fb00effbb2d",
+      "after.v4": "30e63ae07992b0f53efca684b807c66b219403b467613503120843af08a93509",
+      "range.json": "b82f8b7a94f9bbbb103199af159caa7efce9c3b754cd2705310018397094cd51"
+    },
+    "query": {
+      "src": "192.0.2.10",
+      "dst": "198.51.100.20",
+      "proto": "tcp",
+      "sport": 42000,
+      "dport": [
+        80,
+        81
+      ],
+      "ctstate": "RELATED",
+      "maxTotalSteps": 6
+    },
+    "global": {
+      "exit": 4,
+      "stdoutBytes": 2061,
+      "stdoutSHA256": "0b5815679ed7cdd7cefa0d2dbede901c8ff2270832ac0dd74a79a9bda5278783",
+      "evidence": {
+        "verdict": "DIFFERENT",
+        "assigned": 1,
+        "cells": 1,
+        "steps": 6,
+        "decided": 2,
+        "gained": 0,
+        "lost": 2,
+        "same": 0,
+        "unknown": 0,
+        "unknownByReason": {},
+        "first": {
+          "gained": null,
+          "lost": {
+            "cell": 0,
+            "steps": 6
+          }
+        }
+      }
+    },
+    "local": {
+      "exit": 4,
+      "stdoutBytes": 2061,
+      "stdoutSHA256": "0b5815679ed7cdd7cefa0d2dbede901c8ff2270832ac0dd74a79a9bda5278783",
+      "evidence": {
+        "verdict": "DIFFERENT",
+        "assigned": 1,
+        "cells": 1,
+        "steps": 6,
+        "decided": 2,
+        "gained": 0,
+        "lost": 2,
+        "same": 0,
+        "unknown": 0,
+        "unknownByReason": {},
+        "first": {
+          "gained": null,
+          "lost": {
+            "cell": 0,
+            "steps": 6
+          }
+        }
+      }
+    }
+  },
+  "edge-ufw-limited": {
+    "inputs": {
+      "before.v4": "1bd28d7253c6e27a7b13af355f15c882fc8090c08f5a09966a603fb00effbb2d",
+      "after.v4": "30e63ae07992b0f53efca684b807c66b219403b467613503120843af08a93509",
+      "range.json": "7801b9a327405e3df042d6fb5e744f0c39c24adde818b18d2dbd8771ad4fadd8"
+    },
+    "query": {
+      "src": "192.0.2.10",
+      "dst": "198.51.100.20",
+      "proto": "tcp",
+      "sport": 42000,
+      "dport": [
+        80,
+        81
+      ],
+      "ctstate": "RELATED",
+      "maxTotalSteps": 5
+    },
+    "global": {
+      "exit": 3,
+      "stdoutBytes": 690,
+      "stdoutSHA256": "0b36395d277920fc086c02cf053e9cbc6fb97c4703234864eadd70fad9bf5711",
+      "evidence": {
+        "verdict": "UNKNOWN",
+        "assigned": 1,
+        "cells": 1,
+        "steps": 5,
+        "decided": 0,
+        "gained": 0,
+        "lost": 0,
+        "same": 0,
+        "unknown": 2,
+        "unknownByReason": {
+          "stepBudget": 2
+        },
+        "first": {
+          "gained": null,
+          "lost": null
+        }
+      }
+    },
+    "local": {
+      "exit": 3,
+      "stdoutBytes": 690,
+      "stdoutSHA256": "0b36395d277920fc086c02cf053e9cbc6fb97c4703234864eadd70fad9bf5711",
+      "evidence": {
+        "verdict": "UNKNOWN",
+        "assigned": 1,
+        "cells": 1,
+        "steps": 5,
+        "decided": 0,
+        "gained": 0,
+        "lost": 0,
+        "same": 0,
+        "unknown": 2,
+        "unknownByReason": {
+          "stepBudget": 2
+        },
+        "first": {
+          "gained": null,
+          "lost": null
+        }
+      }
+    }
+  },
+  "edge-ufw-missing": {
+    "inputs": {
+      "before.v4": "1bd28d7253c6e27a7b13af355f15c882fc8090c08f5a09966a603fb00effbb2d",
+      "after.v4": "30e63ae07992b0f53efca684b807c66b219403b467613503120843af08a93509",
+      "range.json": "a2ab9090c7e76ee254592271d177f738e4e164010a1134482a5d188cda73025f"
+    },
+    "query": {
+      "src": "192.0.2.10",
+      "dst": "198.51.100.20",
+      "proto": "tcp",
+      "sport": 42000,
+      "dport": [
+        80,
+        81
+      ]
+    },
+    "global": {
+      "exit": 3,
+      "stdoutBytes": 979,
+      "stdoutSHA256": "2265065cb60828a0edcd5d11ea4a29152e5928f73f98aa1e3d35cc19573cdb74",
+      "evidence": {
+        "verdict": "UNKNOWN",
+        "assigned": 0,
+        "cells": 1,
+        "steps": 0,
+        "decided": 0,
+        "gained": 0,
+        "lost": 0,
+        "same": 0,
+        "unknown": 2,
+        "unknownByReason": {
+          "unsupported": 2
+        },
+        "first": {
+          "gained": null,
+          "lost": null
+        }
+      }
+    },
+    "local": {
+      "exit": 3,
+      "stdoutBytes": 979,
+      "stdoutSHA256": "2265065cb60828a0edcd5d11ea4a29152e5928f73f98aa1e3d35cc19573cdb74",
+      "evidence": {
+        "verdict": "UNKNOWN",
+        "assigned": 0,
+        "cells": 1,
+        "steps": 0,
+        "decided": 0,
+        "gained": 0,
+        "lost": 0,
+        "same": 0,
+        "unknown": 2,
+        "unknownByReason": {
+          "unsupported": 2
+        },
+        "first": {
+          "gained": null,
+          "lost": null
+        }
+      }
+    }
+  },
+  "edge-invalid-header": {
+    "inputs": {
+      "before.v4": "57b05fa14cedf21d894277a56d2f7777358caa006c2c792aac65d051dddbef95",
+      "after.v4": "8e42685f811f4b9fb80a4068ae8ca035adc98da8721283814e2aef1eb15b81d3",
+      "range.json": "53330aa1dab95f159e7e5d18c9d0bf74ff231b5d4ae0c38841104c2731f15354"
+    },
+    "query": {
+      "src": "192.0.2.10",
+      "dst": "198.51.100.20",
+      "proto": "tcp",
+      "sport": 42000,
+      "dport": 80
+    },
+    "global": {
+      "exit": 2,
+      "stdoutBytes": 402,
+      "stdoutSHA256": "4713628cd46a1c1ec2ff80ff29866d483c3c1c72fb17f529baa1abf31ce252fc",
+      "evidence": null
+    },
+    "local": {
+      "exit": 2,
+      "stdoutBytes": 402,
+      "stdoutSHA256": "4713628cd46a1c1ec2ff80ff29866d483c3c1c72fb17f529baa1abf31ce252fc",
+      "evidence": null
+    }
+  },
+  "edge-invalid-chain": {
+    "inputs": {
+      "before.v4": "372414975f1f137c8ff8bc17172ebcf74b241419116c44324a98f34d335ea938",
+      "after.v4": "ae5e592be216516146eec6d4b8b3cd44d4ea908864a73056f0d1da7fa4fd14fe",
+      "range.json": "b8c5408b0f14dadddefcc7132c8e44a720d938a1bc2b45b9f38c5c7d58769825"
+    },
+    "query": {
+      "src": "192.0.2.10",
+      "dst": "198.51.100.20",
+      "proto": "tcp",
+      "sport": 42000,
+      "dport": 80,
+      "chain": "OUTPUT"
+    },
+    "global": {
+      "exit": 2,
+      "stdoutBytes": 344,
+      "stdoutSHA256": "0dd77d6d5effa2130ef94f1687b52a4a011c8ddb5760ead8247819f0ed2acfca",
+      "evidence": null
+    },
+    "local": {
+      "exit": 2,
+      "stdoutBytes": 344,
+      "stdoutSHA256": "0dd77d6d5effa2130ef94f1687b52a4a011c8ddb5760ead8247819f0ed2acfca",
+      "evidence": null
+    }
+  },
+  "edge-invalid-symbol": {
+    "inputs": {
+      "before.v4": "9603ebccf8eab9f82c064c867db6ad71efadfc75aeff9fc9774d977c47a30a59",
+      "after.v4": "319fceb7da6a2be38136a6a60c01475195a26b239a0e5b7222b0dea869b72362",
+      "range.json": "53330aa1dab95f159e7e5d18c9d0bf74ff231b5d4ae0c38841104c2731f15354"
+    },
+    "query": {
+      "src": "192.0.2.10",
+      "dst": "198.51.100.20",
+      "proto": "tcp",
+      "sport": 42000,
+      "dport": 80
+    },
+    "global": {
+      "exit": 2,
+      "stdoutBytes": 344,
+      "stdoutSHA256": "f839d50b639458f498fe4614f8c650dee66d879415bf93b23f990821812888b9",
+      "evidence": null
+    },
+    "local": {
+      "exit": 2,
+      "stdoutBytes": 344,
+      "stdoutSHA256": "f839d50b639458f498fe4614f8c650dee66d879415bf93b23f990821812888b9",
+      "evidence": null
+    }
+  },
+  "edge-invalid-separator": {
+    "inputs": {
+      "before.v4": "d3edd89905c3e5de8afe6f737ffb1e65e25d7a21ba8c41f2a30a9626b8b2fd9d",
+      "after.v4": "79d6387ab9677007d735a4458448f18ef5c6cf724388f37e8a1f58577799759b",
+      "range.json": "53330aa1dab95f159e7e5d18c9d0bf74ff231b5d4ae0c38841104c2731f15354"
+    },
+    "query": {
+      "src": "192.0.2.10",
+      "dst": "198.51.100.20",
+      "proto": "tcp",
+      "sport": 42000,
+      "dport": 80
+    },
+    "global": {
+      "exit": 2,
+      "stdoutBytes": 352,
+      "stdoutSHA256": "6390ea0b0e931edd24a876d2fba45767528ade38bfb1ea8b0fb37ac15c9e0f06",
+      "evidence": null
+    },
+    "local": {
+      "exit": 2,
+      "stdoutBytes": 352,
+      "stdoutSHA256": "6390ea0b0e931edd24a876d2fba45767528ade38bfb1ea8b0fb37ac15c9e0f06",
+      "evidence": null
+    }
+  },
+  "edge-invalid-lexer": {
+    "inputs": {
+      "before.v4": "3ef05a891f956ab9f86619b31be50d539e9fd5bc756638487a911db92463f859",
+      "after.v4": "9f3c6080959ef105900cac2059c2f5fc5721d220455fe4a77cbc55691714a2b3",
+      "range.json": "53330aa1dab95f159e7e5d18c9d0bf74ff231b5d4ae0c38841104c2731f15354"
+    },
+    "query": {
+      "src": "192.0.2.10",
+      "dst": "198.51.100.20",
+      "proto": "tcp",
+      "sport": 42000,
+      "dport": 80
+    },
+    "global": {
+      "exit": 2,
+      "stdoutBytes": 817,
+      "stdoutSHA256": "d20d4cb68bd1c7ac93f2cff517ca19684a73076f62bd11c0f16d13ec5efda005",
+      "evidence": null
+    },
+    "local": {
+      "exit": 2,
+      "stdoutBytes": 817,
+      "stdoutSHA256": "d20d4cb68bd1c7ac93f2cff517ca19684a73076f62bd11c0f16d13ec5efda005",
+      "evidence": null
+    }
+  }
+}

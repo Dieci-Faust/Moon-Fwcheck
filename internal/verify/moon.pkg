@@ -8,5 +8,7 @@ import {
 
 import {
   "moonbitlang/core/bench",
+  "moonbitlang/core/debug",
   "moonbitlang/core/env",
+  "moonbitlang/core/quickcheck",
 } for "wbtest"

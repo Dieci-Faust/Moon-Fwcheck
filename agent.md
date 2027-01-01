@@ -2,6 +2,36 @@
 
 ## 接手状态
 
+**2027-01-01（UTC） · [十人复审](docs/development-log.md#2027-01-01utc--codex--第三轮四仓复审与第四轮目标)与[第四轮目标](ROADMAP.md#2027-年第四轮目标)。** 四仓源码回溯标签为 `checkpoint-2027-01-01-r3`，注册表与 Release 保持原样。主仓先做原生 Linux 证据的固定版本离线复核与 M22.3，配套三仓分别做 P19、M2.6.3、M4.3。核对各自基线和真实文件，保留原始归档，后续新任务仅限本地。主仓 M21.3 汇总恢复与 M22 同因缩减复审结果见[验收总览](docs/VERIFICATION.md#m213-词法复用与-m222-用户链)。
+
+**2027-01-01（UTC） · [原生 Linux 测试机](scripts/linux_lab/README.md)已部署并通过[两批验收](docs/development-log.md#2027-01-01utc--codex--原生-linux-测试机部署与复核)。** 普通 SSH 账户使用 `~/moon-lab/lab status` 查看，`start all` 新建四项串行任务，按 ID 取回并在本地复核。M10.2 的 240 个合成查询在原生 Linux 重建四轮均一致，Playgrounds 28 个可比查询和 5 个对照通过，Nftcheck 的 28 项工具检查符合预期。Docker 自检通过。原 WSL2 归档保留。尚无 nftables 逐包对照或 Netpol 集群验收。不要将固定测试输入当作当前未发布业务代码的验收。
+
+**2027-01-01（UTC） · [Docker 接入检查](docs/development-log.md#2027-01-01utc--codex--docker-接入检查)。** 普通 SSH 账户无需 sudo 即可访问本机 Docker 29.10.2。仅核对服务连接，未创建容器。M10.2 仍使用独立网络命名空间。
+
+**2027-01-01（UTC） · [原生 Linux 权限复测](docs/development-log.md#2027-01-01utc--codex--原生-linux-权限复测)。** [首次预检](docs/development-log.md#2027-01-01utc--codex--原生-linux-接入预检)的命名空间阻塞已解除。Ubuntu 24.04.5 LTS 普通账户通过 [M10.2 探针](benchmarks/m10/probe/probe.py)的 8 项双栈回环校准，隔离环境内 nftables 规则读写也通过。当前路径不需要免密 sudo 或虚拟机。正式的 240 项双轮对照尚未在该机运行，[既有归档](docs/m10-pilot.md)仍来自 WSL2。
+
+**2027-01-01（UTC） · [第三轮主仓本地验收通过](docs/VERIFICATION.md#m213-词法复用与-m222-用户链)。** [M21.3](benchmarks/m213/README.md) 在隔离候选中把两侧共四次扫描减至两次。2,080 次串行调用，独立复核 1,820 次归属和 26 条非法输入诊断。万条取反全局在 Native / Wasm 的配对时间比分别为 0.764 / 0.870。短输入有 25/48 组未降，万条共享链局部 Wasm 峰值工作集中位数上升 6.66 MiB。临时跨包函数只在副本，生产源码与接口保持原样。[M22.2](benchmarks/m22/README.md#m222-用户链) 通过 1,728 次用户链隔离对照，覆盖共享目标、普通调用、goto、显式和隐式返回、预算及同格异因重放。见[本轮日志](docs/development-log.md#2027-01-01utc--codex--m213-词法复用与-m222-用户链)。基线 `edc4929` 加工作区成果，保留 M19、M21.1、M21.2、M22 首批及其他三仓分工。未提交或发布。
+
+**2027-01-01（UTC） · [四仓十人复审](docs/development-log.md#2027-01-01utc--codex--四仓十人复审与第三轮分工)后转入[第三轮](ROADMAP.md#2027-年第三轮目标)。** 主仓已补 M21.2 历史表校验与 M22 同格中断缩减回归，复跑见[验证总览](docs/VERIFICATION.md#m212-阶段成本与-m22-链隔离)。主仓接 M21.3 隔离词法复用试验与 M22.2 用户链性质，Playgrounds 接 P18 选点恢复，Netpol 接 M2.6.2 全端口比较，Nftcheck 接 M4.2 匿名端口集合。保留各自工作区及原始候选。未发布的源码不能用同版本号的旧二进制代替。
+
+**2027-01-01（UTC） · [Netpol 与 Nftcheck 已分别接单](docs/development-log.md#2027-01-01utc--codex--netpol-与-nftcheck-并行指派)。** [并行目标和验收样例](ROADMAP.md#netpol-与-nftcheck-并行任务)已写入总路线图。Netpol 从 0.2.0 开始做 M2.6.1 指定查询的双版比较。Nftcheck 从 0.1.0 开始核对 M3.4 发布与联合回放记录，并实施 M4.1 单个 TCP 目的端口闭区间。两项均处于开发阶段。接收时分仓核对各自的路线图、专项验收、`agent.md` 与开发日志，现有发布版、主仓和 Playgrounds 的任务不变。
+
+**2027-01-01（UTC） · [M21.2](benchmarks/m212/README.md) 与 [M22 首批](benchmarks/m22/README.md)已在主仓本地通过。** 基线 `edc4929` 加工作区改动。两端两分区 672 次串行调用，独立复核 1,792 次逐包归属。每侧万条取反同给 8,020 步，`global` 判完 36/64，`local` 判完 64/64。足额时后者少用 4,012 步但进程中位数没有下降。万条共享链局部回退，长报告生成是主要成本。[三链属性](internal/verify/m22_isolation_wbtest.mbt)通过 2,688 次隔离对照，合成费用错误由四条缩至一条。四后端调试、发布均通过，Wasm 行覆盖率 95.67%。[验收](docs/VERIFICATION.md#m212-阶段成本与-m22-链隔离) · [开发记录](docs/development-log.md#2027-01-01utc--codex--m212-阶段成本与-m22-链隔离)。保留首轮 13 份文件、原始数据和 M19 本地成果。P17 仍由 Playgrounds 负责。未提交、未发布。
+
+**2027-01-01（UTC） · [六人交叉复审与第二轮目标](docs/development-log.md#2027-01-01utc--codex--六人交叉复审与第二轮目标)。** 主仓 M21.1、M23 首批样本和 Playgrounds P16 本地候选通过交叉复核。主仓已补轮换、环境与真值顺序检查，保留 [M21.1 基线](benchmarks/m21/reference.json)和 13 份尚未跟踪的基准文件。接手先读[第二轮目标](ROADMAP.md#2027-年第二轮目标)。主仓负责 M21.2 和 M22 首批，Playgrounds 负责候选打包检查和 P17 选中包复算。两仓均保留现有未提交改动，交付时各自更新路线图、专项交接、`agent.md` 与最新日志。未安排远端操作。
+
+**2027-01-01（UTC） · [M21.1 与 M23 首批样本](benchmarks/m21/README.md)已完成本地验收。** 15 组输入、双端双分区，360 次串行进程测量。每侧万条规则时，稀疏组共享 10,014 步，全局判完 6/16，局部判完 16/16。全失配组的每侧 10,000/10,001 步边界已纳入[回归](benchmarks/m21/workloads.py)。[独立 MoonBit 真值](benchmarks/m21/oracle/main.mbt)覆盖 4,384 个点，按预算与分区核对 8,896 次归属。三档排除例与[共用验收样例](ROADMAP.md#共用验收样例)一致。见[开发记录](docs/development-log.md#2027-01-01utc--codex--m211-与-m23-首批样本)与[固定摘要](benchmarks/m21/reference.json)。接手先用新目录跑 `python -B benchmarks/m21/run.py --check --warmups 0 --rounds 1 --output _build/m21-replay`。下一轮按[路线图](ROADMAP.md#基准与逐包对照)处理 M21.2 和 M22。P16 分工不变，未启动生产分区改造。
+
+**2027-01-01（UTC） · [两仓交叉审查通过](docs/development-log.md#2027-01-01utc--codex--两仓交叉审查与首轮目标)，转入[第一轮目标](ROADMAP.md#2027-年第一轮目标)。** 主仓负责 M21.1 性能基线与 M23 首批独立对照，Playgrounds 负责 P16 双向变化证据和小域矩阵。按[共用样例](ROADMAP.md#共用验收样例)分别记录新增与收回放行的首次确认，保持未知区域和现有报告顺序。两个任务均按本地交付，结束时各仓亲自补验收或交接说明、`agent.md` 与开发日志。保留已有未提交改动，未安排 GitHub 议题或发布操作。
+
+**2027-01-01（UTC） · [M19 主仓 Wasm 候选预演](docs/development-log.md#2027-01-01utc--codex--m19-主仓-wasm-候选预演)已通过。** [构建脚本](scripts/build_release.py)用同一源码归档的检查和样例直接复验暂存的 `main.wasm`。仓外 `0.3.8` 模拟提交 `4c54a5011308b01af9527b974d32177151e52d43`，Wasm SHA-256 为 `7ed8ae6031f42b73960568ce818612b3402754a7c5f600c709e8e0d3bc795d0c`。本机可运行 `python -I "$env:TEMP\fw-m19-aa9fd05f\verify.py"`，临时目录可能被清理。联合验收请按该摘要核对候选，保留 `examples/compare/` 正斜杠相对路径。主仓仍为 `edc4929` 加未提交改动，真实 [v0.3.7](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/tag/v0.3.7) 不支持此查询。配套包已联合复验，正式升版及发布待后续处理，#19、#25 仍开放。获授权后以正式源码提交重新构建，按[月赛提交验收](#月赛提交验收)核对同一 SHA。
+
+**2027-01-01（UTC） · [原子谓词与切分顺序试验](docs/development-log.md#2027-01-01utc--codex--原子谓词与切分顺序试验)。** 建议先给 M21 增加小域逐包对照，再评估 M26 的顺序选择。[32 包样例](examples/range-demo/README.md#同一个首差两个变化方向)的现有 `local` 为 12 格、41 步，先切目的端口的离线模拟为 8 格、25 步，首次发现的变化方向也不同。[M16.5](benchmarks/m165/README.md) 的 24 种轴序模拟则均为 16 格。保留现有[覆盖顺序检查](internal/verify/comparison.mbt#L517-L556)和[整格复核](internal/verify/comparison_uniform.mbt#L81-L111)。这是研究建议，未修改生产分区、排期或 M19 两仓分工。
+
+**2027-01-01（UTC） · [M19 两仓分工](docs/development-log.md#2027-01-01utc--codex--m19-两仓分工)完成本地验收。** 主仓候选 `main.wasm` 与 Playgrounds 离线包[联合复算通过](docs/development-log.md#2027-01-01utc--codex--两仓交叉审查与首轮目标)。现有下载、标签和议题状态保持不变。
+
+**2027-01-01（UTC） · [四仓交接与 M19 复算](docs/development-log.md#2027-01-01utc--codex--四仓交接与-m19-复算)。** 主仓本地与远端 `main` 均为 [`edc4929`](https://github.com/Dieci-Faust/Moon-Fwcheck/commit/edc4929a51e2c5f88b28d604b37c9fb2abff3743)，[Actions #103](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/52945083431) 三平台及 Pages 全绿。用该提交重建的 Wasm CLI 逐字节复现 Playgrounds v0.12.0 的四份 M19 报告，预发布版 v0.3.7 拒绝同一查询。建议下一次预发布提供支持 M19 的 CLI、保留相对路径的 UFW 原件和复验命令，稳定版 0.3.0 保持不变。主仓 #19、#25 已有验收记录，议题仍开放。发版和关单待授权。
+
 **2026-12-31（UTC） · [工作台演示入口](web/README.md#评委-3-分钟验收捷径)已更新。** 顶栏「3 分钟演示」在 460 像素及以下显示为「演示」，窄屏可直接进入第 4 包。普通双版对比首次打开和重置仍从第 1 包开始。「使用说明」提供可选的主仓、扩展与生态链接。见[按钮评估](docs/development-log.md#2026-12-31utc--codex--在线工作台按钮评估)及[实现与复验](docs/development-log.md#2026-12-31utc--codex--工作台演示入口与在线资料)。[`4ccaab4`](https://github.com/Dieci-Faust/Moon-Fwcheck/commit/4ccaab49d4545a8c6ee843d503893f1feb95a98d) 的 [Actions #102](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/52940834342) 仅对应上一基线。推送后按[月赛提交验收](#月赛提交验收)核对新提交和线上按钮，结果随交付回复提供。
 
 **2026-12-31（UTC） · 评审动图已更新。** [中英文首页共用的 GIF](docs/images/ssh-replay.gif) 保留网页段，VS Code 段已用 Playgrounds `v0.12.0` 正式扩展和同版试用包[重新录制](docs/development-log.md#2026-12-31utc--codex--重录-vs-code-回放)。点「打开回放报告」加载 `moon-fwcheck-replay/replay.json`，展开第 4 条。两栏首次分歧均为第 6 行，停止位置为第 6、8 行。后续更新演示时同步检查画面、扩展、下载和安装入口。最终提交按[月赛提交验收](#月赛提交验收)核对三平台和 Pages。
@@ -18,6 +48,8 @@
 
 **2026-12-30 · [M19 固定连接状态 #19](docs/m19.md)完成本地实现和[四项验收](docs/VERIFICATION.md#m19-固定连接状态复验)。** `compare-range` 可给出一个 `ctstate`，用相同的 `--ctstate` 在两侧 `trace` 回放。UFW 样例仅 `RELATED` 从放行改为丢弃。四后端调试及发布通过，仓外 Wasm 行覆盖率 95.76%。当时仅完成本地验证。`v0.3.7` 不含此改动。
 
+**2026-12-30 · 预发布验收。** 远端 `main` 与 `v0.3.7` 标签均指向 [`9a8fff8`](https://github.com/Dieci-Faust/Moon-Fwcheck/commit/9a8fff8329e2f4e156ed7740cd0e89a836b35e8b)。[Actions #99](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/52649634297) 三平台和 Pages 均通过。[#25](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/25) 四项已有[验证记录](docs/VERIFICATION.md#可选步骤去重复验)，议题仍开放。该运行仅覆盖预发布基线。
+
 **2026-12-30 · [v0.3.7 GitHub 预发布](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/tag/v0.3.7)。** 本次发布范围从 `v0.3.5` 扩展到双栈与三链比较、局部切分、[演示](examples/range-demo/README.md)及[可选紧凑报告](benchmarks/compact/README.md)。保留 Latest 和 Mooncakes `v0.3.0`。按[月赛提交验收](#月赛提交验收)核对标签指向的 `main` 提交。构建 SHA、三平台和 Pages 运行链接及四个附件以预发布记录为准。见[复现方法](#历史版本与恢复点)。
 
 **2026-12-30 · [#25 可选步骤去重](benchmarks/compact/README.md)完成本地原型、独立复审及外审修正。** `compare-range --format compact-json` 以 `fwcheck-range-steps-v1` 表示，默认仍为内联步骤。七组基准中四组缩小、三组变大。两种格式各自限制为 16 MiB，均保留完整证据。见[复验与审查](docs/VERIFICATION.md#可选步骤去重复验)。2026-12-30（UTC）已按 [DeepSeek 外审复核](docs/VERIFICATION.md#步骤去重外审复核)收紧独立展开并补齐回归。在本机 Git 有基线时，可用 `python benchmarks/compact/run.py --check-baseline` 从 `28f81c4` 独立重建七组对照。
@@ -26,7 +58,15 @@
 
 **2026-12-29 · [M16.5 源地址取反](benchmarks/m165/README.md)已实现。** [四项本地验收](ROADMAP.md#m165-源地址取反)、[独立复审](docs/VERIFICATION.md#m165-独立复审)和[提交前复核](docs/development-log.md#2026-12-29utc--codex--m165-提交前复核与交付)均通过。相对 M18 基线 `386e411`，取反样例在 `--partition local` 下用 16 格、90 步判完 4,096 包，首差索引 11。默认全局保留原结果。交付 SHA 与三平台、Pages 验收见 [#24](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/24)。本轮不发版。
 
+**2026-12-29 · M18 已交付。** [`386e411`](https://github.com/Dieci-Faust/Moon-Fwcheck/commit/386e411c9cdebaacb054f087d2387673b885abc1) 的 [Actions #96](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/52540072613) 三平台和 Pages 全部通过，#18 已按完成关闭。已给 Playgrounds 准备[只读导入建议与本地样例](docs/development-log.md#2026-12-29utc--codex--playgrounds-范围报告接入建议)。后续的 [P15 源码](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/blob/ec404a616b41fc8088d7f7bca958220bfe47c1c5/README.md#打开范围比较报告)已支持打开外部范围报告。
+
 **2026-12-29 · [M18 内置链入口选择](docs/m18.md)已实现，四项本地验收与[定向复审](docs/development-log.md#2026-12-29utc--codex--m18-定向复审)通过。** `compare-range` 的 JSON 查询可设 `chain` 为 `INPUT`（默认）、`OUTPUT`、`FORWARD`，按方向提供 `inIface` 和 `outIface`。见[四后端与进程对照](docs/VERIFICATION.md#m18-入口选择复验)和[自审发现和修复](docs/VERIFICATION.md#自审中的两个反例)。保留 `Standalone` 对独立测试轨迹的 `INPUT` 约束，正常比较和写出均按查询入口复核。交付提交及三平台、Pages 的运行链接见 [#18](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/18)。本轮不发版。
+
+**[M22–M26 研究计划](ROADMAP.md#独立验证与算法优化)。** M23 的首批样本随 M21.1 验收，M22 已有三链属性和同因缩减。独立检查器、形式化证明和切分策略搜索仍待研究。M 编号与 GitHub 议题号独立。
+
+**2026-12-29 · [数学工具调研复核](docs/development-log.md#2026-12-29utc--codex--数学工具调研复核)。** 本机 RC3 的 `moonbitlang/core/quickcheck` 已能按种子测试并缩减反例。M18 已有手算预期，后续可沿用 [M13 的逐包记录](docs/m13.md#复现与导出)，分开保存独立答案与每种预算、分区的运行结果。保留[前序规则整格失配检查](internal/verify/comparison_uniform.mbt#L81-L111)。本次仅临时试验，项目未新增依赖。
+
+**2026-12-29 · [优化评估与复现样例](docs/development-log.md#2026-12-29utc--codex--范围比较优化评估)。** 基线 `126fcbd` 的三链样例在分区前即停止，M18 已解除这个限制。M16.5 已用两种域内等效的来源条件复测 `local` 的取反回退。主仓已用三档预算核对双向变化和未判定组合。追踪步骤去重只做了离线体积试验，未改变命令、格式或排期。
 
 **2026-12-29 · `main` 已交付 M16.3 至 M16.4.4。** 本地与远端核对到同一提交 [`126fcbdc0c501ceeee273eef8a10acb490670681`](https://github.com/Dieci-Faust/Moon-Fwcheck/commit/126fcbdc0c501ceeee273eef8a10acb490670681)。[Actions #95](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/52483036090) 的 Windows、macOS、Linux 和 Pages 部署均通过。见[提交前复验](docs/development-log.md#2026-12-29utc--codex--m163-至-m1644-推送验收)与[交接实测](docs/development-log.md#2026-12-29utc--codex--m18-入口选择交接)。当时的预发布版为 `v0.3.5`，正式版为 `v0.3.0`。
 
@@ -90,6 +130,10 @@ git ls-remote origin refs/heads/main
 
 ### 下一步建议
 
+**按[四仓验收条件](ROADMAP.md#四仓本地验收)分仓推进。** 主仓先执行 `python -B benchmarks/m213/experiment.py --review _build/m213-zsz7lb6_/results --history` 与 `moon test internal/verify --filter 'M22.2*' --deny-warn`。本轮原始目录与单轮 `_build/m213-zsz7lb6_/replay` 分开。若已清理，按[构建和复跑](benchmarks/m213/README.md#复跑)在新目录做确定性核对。下一步建议先异机复测小输入、共享长报告和峰值工作集，另审根包与内部包之间的边界和 token 所有权。不要把试验桥接或计数器直接并入生产。用户链扩展可加随机可达拓扑，继续保留固定前缀与同因重放。M26 仍暂缓。各仓交付时由负责人亲自更新本仓路线图、专项交接、`agent.md` 和开发日志。
+
+**先复核[第二轮](ROADMAP.md#2027-年第二轮目标)材料。** 本机执行 `python -B benchmarks/m212/profile_cli.py --review _build/m212-mychy9f3/results --check`，再用 `moon test internal/verify --filter 'M22*' --deny-warn` 重放隔离与缩减。若缓存已清理，按[新目录复跑](benchmarks/m212/README.md#复跑)重建。保留 [M21.1 原始参考](benchmarks/m21/reference.json)，单独核对[两端阶段表](benchmarks/m212/medians.csv)。`render` 已含快照复核和 Recorded 遍历，勿重复计时。后续建议在另一台机器复测解析、再次词法扫描和长报告写出，扩展 M22 到合法用户链图时继续固定可达行号和来源、按分区对照自身基线。M26 仍暂缓，公开接口、默认分区、预算上限和报告顺序保持原样。P17 由配套仓独立验收。
+
 **接手 M19。** 保留[查询和预算测试](internal/verify/m19_oracle_wbtest.mbt)与[负例和替换证据](internal/verify/m19_admission_wbtest.mbt)。`has_unmodeled_match` 仍用于无状态调用和静态分析。只有 `Rule::ctstate_selector` 确认整个扩展条件受支持时，才可用显式状态解出匹配。先在分区时排除状态不匹配的切点，追踪仍逐条计步。检查 `model.ctstate` 与两侧 `packet.ctstate`，省略时均不写。根包相对 `a91052c` 的接口增量由 [check_interfaces.py](scripts/check_interfaces.py) 逐项核对。复验应同时核对两份 UFW 规则、查询和 [M10 清单](benchmarks/m10/seen.json)。
 
 **接手 #25。** [写出器](internal/verify/comparison_compact.mbt)仅处理快照复核后的完整步骤。改根包的轨迹字段或顺序时，复测默认与紧凑两种写法，切勿只刷新基准摘要。对照 [#26 固定报告](examples/range-demo/README.md)、[两端边界与耗时](benchmarks/compact/README.md)和旧版 CLI。展开工具复用 `scripts/check_m12.py`，运行时保留仓内脚本。`--expect` 要求可信原文，单独展开无法核实规则语义。
@@ -150,6 +194,8 @@ git ls-remote origin refs/heads/main
 - 所选入口含用户链调用、`RETURN`、网卡条件或地址及端口取反时使用 `PreparedInput.multi` 和[调用栈复核](internal/verify/comparison_chains.mbt)，平面一侧保留 M11 的 `rules`，按完整匹配空间剔除完全遮蔽的切点。两侧合并边界后只分区一次。`Goto` 返回后可能直接采用所选入口的默认动作，此时停止位置与最后一步不同。成对证据只按最终动作判等，未知后缀和首个已证实差异可同时存在。
 
 ### 季度赛与配套项目
+
+**2027-01-01（UTC） · [第三轮配套分工](ROADMAP.md#四仓本地验收)。** Moon-Netpol 与 Moon-Nftcheck 分别维护 Pod 许可和 nftables 路径，两个模型的结论均限于各自的输入与观察点。[第二轮验收](ROADMAP.md#netpol-与-nftcheck-并行任务)与下方记录保留为历史基线。
 
 **2026-12-28 · 四仓现状。** [生态方案](docs/ecosystem.md)里的建仓计划是早期设想。当时的录屏使用 v0.8.0，当前版本见[接手状态](#接手状态)。区分以下已发布功能与源码示例。
 

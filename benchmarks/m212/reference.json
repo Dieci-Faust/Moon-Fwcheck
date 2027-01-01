@@ -1,0 +1,1055 @@
+{
+  "dense-1000": {
+    "inputs": {
+      "before.v4": "209530a7192308160d49485a60ea689626683f4f40bdb6ff22a710d7bb52bd8d",
+      "after.v4": "cec28f80d4bfe348645ec7b9e5dbea78330ccd6d8bf5b52952c9919173b5795f",
+      "range.json": "aec8d9f6c6ca3a7d8f37bee21d333938547275b2ba82412c63e9cef13da77062"
+    },
+    "rulesPerSide": 1000,
+    "query": {
+      "src": "192.0.2.0/29",
+      "dst": "198.51.100.1",
+      "proto": "tcp",
+      "sport": 42000,
+      "dport": [
+        80,
+        87
+      ],
+      "maxSteps": 10002,
+      "maxTotalSteps": 50000,
+      "maxRegions": 256
+    },
+    "global": {
+      "exit": 4,
+      "stdoutBytes": 520162,
+      "stdoutSHA256": "4151a866d6b612d1da280f42184d41c7a0e4a1c531c903d22e902bbde3803a19",
+      "evidence": {
+        "verdict": "DIFFERENT",
+        "assigned": 64,
+        "cells": 64,
+        "steps": 4160,
+        "decided": 64,
+        "gained": 32,
+        "lost": 32,
+        "same": 0,
+        "unknown": 0,
+        "unknownByReason": {},
+        "first": {
+          "gained": {
+            "cell": 0,
+            "steps": 2
+          },
+          "lost": {
+            "cell": 1,
+            "steps": 6
+          }
+        }
+      }
+    },
+    "local": {
+      "exit": 4,
+      "stdoutBytes": 520162,
+      "stdoutSHA256": "4151a866d6b612d1da280f42184d41c7a0e4a1c531c903d22e902bbde3803a19",
+      "evidence": {
+        "verdict": "DIFFERENT",
+        "assigned": 64,
+        "cells": 64,
+        "steps": 4160,
+        "decided": 64,
+        "gained": 32,
+        "lost": 32,
+        "same": 0,
+        "unknown": 0,
+        "unknownByReason": {},
+        "first": {
+          "gained": {
+            "cell": 0,
+            "steps": 2
+          },
+          "lost": {
+            "cell": 1,
+            "steps": 6
+          }
+        }
+      }
+    }
+  },
+  "wildcard-1000": {
+    "inputs": {
+      "before.v4": "2a3e76737b5e7052d8b1efed545b8fe17504aeda5557f6c9a5c2de07427f1718",
+      "after.v4": "dce30095af7287b347a0379356c9f9f09d5147a4c4fa1cceba4c83a9f3de403b",
+      "range.json": "aec8d9f6c6ca3a7d8f37bee21d333938547275b2ba82412c63e9cef13da77062"
+    },
+    "rulesPerSide": 1000,
+    "query": {
+      "src": "192.0.2.0/29",
+      "dst": "198.51.100.1",
+      "proto": "tcp",
+      "sport": 42000,
+      "dport": [
+        80,
+        87
+      ],
+      "maxSteps": 10002,
+      "maxTotalSteps": 50000,
+      "maxRegions": 256
+    },
+    "global": {
+      "exit": 4,
+      "stdoutBytes": 9234,
+      "stdoutSHA256": "0737e3b806bf7333f5a3a38ee8a69ad47b7e930bc61b25c7fa7b1fa65b4229ca",
+      "evidence": {
+        "verdict": "DIFFERENT",
+        "assigned": 7,
+        "cells": 7,
+        "steps": 26,
+        "decided": 64,
+        "gained": 40,
+        "lost": 8,
+        "same": 16,
+        "unknown": 0,
+        "unknownByReason": {},
+        "first": {
+          "gained": {
+            "cell": 0,
+            "steps": 2
+          },
+          "lost": {
+            "cell": 4,
+            "steps": 12
+          }
+        }
+      }
+    },
+    "local": {
+      "exit": 4,
+      "stdoutBytes": 9234,
+      "stdoutSHA256": "0737e3b806bf7333f5a3a38ee8a69ad47b7e930bc61b25c7fa7b1fa65b4229ca",
+      "evidence": {
+        "verdict": "DIFFERENT",
+        "assigned": 7,
+        "cells": 7,
+        "steps": 26,
+        "decided": 64,
+        "gained": 40,
+        "lost": 8,
+        "same": 16,
+        "unknown": 0,
+        "unknownByReason": {},
+        "first": {
+          "gained": {
+            "cell": 0,
+            "steps": 2
+          },
+          "lost": {
+            "cell": 4,
+            "steps": 12
+          }
+        }
+      }
+    }
+  },
+  "negated-1000": {
+    "inputs": {
+      "before.v4": "dfe27dc912d08b3a4c23122a4c753a3ac5294378494b3c1f11e0687d5d0430b5",
+      "after.v4": "a4d6ab0047d588dd12aad9563993dae6019a6ac50313ae3ec777e65f007dbbba",
+      "range.json": "aec8d9f6c6ca3a7d8f37bee21d333938547275b2ba82412c63e9cef13da77062"
+    },
+    "rulesPerSide": 1000,
+    "query": {
+      "src": "192.0.2.0/29",
+      "dst": "198.51.100.1",
+      "proto": "tcp",
+      "sport": 42000,
+      "dport": [
+        80,
+        87
+      ],
+      "maxSteps": 10002,
+      "maxTotalSteps": 50000,
+      "maxRegions": 256
+    },
+    "global": {
+      "exit": 4,
+      "stdoutBytes": 144699,
+      "stdoutSHA256": "854ae0a951e8815dddef2138833ac0e449756dd04d04be832a3a1e33bcc86601",
+      "evidence": {
+        "verdict": "DIFFERENT",
+        "assigned": 6,
+        "cells": 6,
+        "steps": 1232,
+        "decided": 64,
+        "gained": 4,
+        "lost": 4,
+        "same": 56,
+        "unknown": 0,
+        "unknownByReason": {},
+        "first": {
+          "gained": {
+            "cell": 0,
+            "steps": 202
+          },
+          "lost": {
+            "cell": 5,
+            "steps": 1232
+          }
+        }
+      }
+    },
+    "local": {
+      "exit": 4,
+      "stdoutBytes": 96454,
+      "stdoutSHA256": "0fb14aa3827a23b9bf258818bdb29be01105fa4cadf3e5ad9d3793dd952463cf",
+      "evidence": {
+        "verdict": "DIFFERENT",
+        "assigned": 4,
+        "cells": 4,
+        "steps": 820,
+        "decided": 64,
+        "gained": 4,
+        "lost": 4,
+        "same": 56,
+        "unknown": 0,
+        "unknownByReason": {},
+        "first": {
+          "gained": {
+            "cell": 0,
+            "steps": 202
+          },
+          "lost": {
+            "cell": 3,
+            "steps": 820
+          }
+        }
+      }
+    }
+  },
+  "shared-1000": {
+    "inputs": {
+      "before.v4": "f98fa96f7beb71cc595b64ed69a658ef84908ac227f85d56ae5a81942e604190",
+      "after.v4": "e87df47b8bc86b4b7b7ffe6c512a807c62d0f38304bd582c2b9dd8d54b7f3e8b",
+      "range.json": "aec8d9f6c6ca3a7d8f37bee21d333938547275b2ba82412c63e9cef13da77062"
+    },
+    "rulesPerSide": 1000,
+    "query": {
+      "src": "192.0.2.0/29",
+      "dst": "198.51.100.1",
+      "proto": "tcp",
+      "sport": 42000,
+      "dport": [
+        80,
+        87
+      ],
+      "maxSteps": 10002,
+      "maxTotalSteps": 50000,
+      "maxRegions": 256
+    },
+    "global": {
+      "exit": 4,
+      "stdoutBytes": 452063,
+      "stdoutSHA256": "38336cd0b82eb5e2bcea4a6ffd033fbc3c18211587ddfa1c74661f94b8270398",
+      "evidence": {
+        "verdict": "DIFFERENT",
+        "assigned": 8,
+        "cells": 8,
+        "steps": 4064,
+        "decided": 64,
+        "gained": 16,
+        "lost": 4,
+        "same": 44,
+        "unknown": 0,
+        "unknownByReason": {},
+        "first": {
+          "gained": {
+            "cell": 0,
+            "steps": 4
+          },
+          "lost": {
+            "cell": 2,
+            "steps": 26
+          }
+        }
+      }
+    },
+    "local": {
+      "exit": 4,
+      "stdoutBytes": 449862,
+      "stdoutSHA256": "1561fd466e14ab37cf4a88e3ee25652495d2c68ab36eed4b321eb6a69cc96808",
+      "evidence": {
+        "verdict": "DIFFERENT",
+        "assigned": 7,
+        "cells": 7,
+        "steps": 4052,
+        "decided": 64,
+        "gained": 16,
+        "lost": 4,
+        "same": 44,
+        "unknown": 0,
+        "unknownByReason": {},
+        "first": {
+          "gained": {
+            "cell": 0,
+            "steps": 4
+          },
+          "lost": {
+            "cell": 2,
+            "steps": 26
+          }
+        }
+      }
+    }
+  },
+  "dense-5000": {
+    "inputs": {
+      "before.v4": "e78de688c8228692bde1fd00f99fc882b316a40f40438a56498f35cc2f78b68a",
+      "after.v4": "0ba0a8d266cdb0b6dd6f276d82e1b961e93e7d3db354f20f5484bb38bdca675b",
+      "range.json": "aec8d9f6c6ca3a7d8f37bee21d333938547275b2ba82412c63e9cef13da77062"
+    },
+    "rulesPerSide": 5000,
+    "query": {
+      "src": "192.0.2.0/29",
+      "dst": "198.51.100.1",
+      "proto": "tcp",
+      "sport": 42000,
+      "dport": [
+        80,
+        87
+      ],
+      "maxSteps": 10002,
+      "maxTotalSteps": 50000,
+      "maxRegions": 256
+    },
+    "global": {
+      "exit": 4,
+      "stdoutBytes": 520162,
+      "stdoutSHA256": "4151a866d6b612d1da280f42184d41c7a0e4a1c531c903d22e902bbde3803a19",
+      "evidence": {
+        "verdict": "DIFFERENT",
+        "assigned": 64,
+        "cells": 64,
+        "steps": 4160,
+        "decided": 64,
+        "gained": 32,
+        "lost": 32,
+        "same": 0,
+        "unknown": 0,
+        "unknownByReason": {},
+        "first": {
+          "gained": {
+            "cell": 0,
+            "steps": 2
+          },
+          "lost": {
+            "cell": 1,
+            "steps": 6
+          }
+        }
+      }
+    },
+    "local": {
+      "exit": 4,
+      "stdoutBytes": 520162,
+      "stdoutSHA256": "4151a866d6b612d1da280f42184d41c7a0e4a1c531c903d22e902bbde3803a19",
+      "evidence": {
+        "verdict": "DIFFERENT",
+        "assigned": 64,
+        "cells": 64,
+        "steps": 4160,
+        "decided": 64,
+        "gained": 32,
+        "lost": 32,
+        "same": 0,
+        "unknown": 0,
+        "unknownByReason": {},
+        "first": {
+          "gained": {
+            "cell": 0,
+            "steps": 2
+          },
+          "lost": {
+            "cell": 1,
+            "steps": 6
+          }
+        }
+      }
+    }
+  },
+  "wildcard-5000": {
+    "inputs": {
+      "before.v4": "67d9ad21cf7b5732d1f0a5d733dc05479e4f1ebab1c8a57f46dc44867c482415",
+      "after.v4": "b6691495c94b2f5e8daf42536e49024e1598a868b596df0f23076c5cdc70dd97",
+      "range.json": "aec8d9f6c6ca3a7d8f37bee21d333938547275b2ba82412c63e9cef13da77062"
+    },
+    "rulesPerSide": 5000,
+    "query": {
+      "src": "192.0.2.0/29",
+      "dst": "198.51.100.1",
+      "proto": "tcp",
+      "sport": 42000,
+      "dport": [
+        80,
+        87
+      ],
+      "maxSteps": 10002,
+      "maxTotalSteps": 50000,
+      "maxRegions": 256
+    },
+    "global": {
+      "exit": 4,
+      "stdoutBytes": 9234,
+      "stdoutSHA256": "0737e3b806bf7333f5a3a38ee8a69ad47b7e930bc61b25c7fa7b1fa65b4229ca",
+      "evidence": {
+        "verdict": "DIFFERENT",
+        "assigned": 7,
+        "cells": 7,
+        "steps": 26,
+        "decided": 64,
+        "gained": 40,
+        "lost": 8,
+        "same": 16,
+        "unknown": 0,
+        "unknownByReason": {},
+        "first": {
+          "gained": {
+            "cell": 0,
+            "steps": 2
+          },
+          "lost": {
+            "cell": 4,
+            "steps": 12
+          }
+        }
+      }
+    },
+    "local": {
+      "exit": 4,
+      "stdoutBytes": 9234,
+      "stdoutSHA256": "0737e3b806bf7333f5a3a38ee8a69ad47b7e930bc61b25c7fa7b1fa65b4229ca",
+      "evidence": {
+        "verdict": "DIFFERENT",
+        "assigned": 7,
+        "cells": 7,
+        "steps": 26,
+        "decided": 64,
+        "gained": 40,
+        "lost": 8,
+        "same": 16,
+        "unknown": 0,
+        "unknownByReason": {},
+        "first": {
+          "gained": {
+            "cell": 0,
+            "steps": 2
+          },
+          "lost": {
+            "cell": 4,
+            "steps": 12
+          }
+        }
+      }
+    }
+  },
+  "negated-5000": {
+    "inputs": {
+      "before.v4": "1b19497a3a57b8455878214c71abf6677a32840e7e44896cd40e4a4f2a0376f1",
+      "after.v4": "c9243ecfe9bf79faddde7bd46e110e424fb681c0dd8cd2af6d9fee9ad51800bb",
+      "range.json": "aec8d9f6c6ca3a7d8f37bee21d333938547275b2ba82412c63e9cef13da77062"
+    },
+    "rulesPerSide": 5000,
+    "query": {
+      "src": "192.0.2.0/29",
+      "dst": "198.51.100.1",
+      "proto": "tcp",
+      "sport": 42000,
+      "dport": [
+        80,
+        87
+      ],
+      "maxSteps": 10002,
+      "maxTotalSteps": 50000,
+      "maxRegions": 256
+    },
+    "global": {
+      "exit": 4,
+      "stdoutBytes": 691899,
+      "stdoutSHA256": "7a818b5c9f9d8f12248ba5b30fcb47e933d0553d1d7611d0a756dfc2b116fe1f",
+      "evidence": {
+        "verdict": "DIFFERENT",
+        "assigned": 6,
+        "cells": 6,
+        "steps": 6032,
+        "decided": 64,
+        "gained": 4,
+        "lost": 4,
+        "same": 56,
+        "unknown": 0,
+        "unknownByReason": {},
+        "first": {
+          "gained": {
+            "cell": 0,
+            "steps": 1002
+          },
+          "lost": {
+            "cell": 5,
+            "steps": 6032
+          }
+        }
+      }
+    },
+    "local": {
+      "exit": 4,
+      "stdoutBytes": 461255,
+      "stdoutSHA256": "c08037ed4d869cc6bfb9436e72741fe9a78a4a79f4eb53d88c78cd89b9228df0",
+      "evidence": {
+        "verdict": "DIFFERENT",
+        "assigned": 4,
+        "cells": 4,
+        "steps": 4020,
+        "decided": 64,
+        "gained": 4,
+        "lost": 4,
+        "same": 56,
+        "unknown": 0,
+        "unknownByReason": {},
+        "first": {
+          "gained": {
+            "cell": 0,
+            "steps": 1002
+          },
+          "lost": {
+            "cell": 3,
+            "steps": 4020
+          }
+        }
+      }
+    }
+  },
+  "shared-5000": {
+    "inputs": {
+      "before.v4": "da85998879ca6935f29507e6d7c3165d2a4845f3c5f667cd10f317e4009d334e",
+      "after.v4": "481bd31dc75ff1756988c13634087d9908de200311ea3a7dd5286e19f8b43354",
+      "range.json": "aec8d9f6c6ca3a7d8f37bee21d333938547275b2ba82412c63e9cef13da77062"
+    },
+    "rulesPerSide": 5000,
+    "query": {
+      "src": "192.0.2.0/29",
+      "dst": "198.51.100.1",
+      "proto": "tcp",
+      "sport": 42000,
+      "dport": [
+        80,
+        87
+      ],
+      "maxSteps": 10002,
+      "maxTotalSteps": 50000,
+      "maxRegions": 256
+    },
+    "global": {
+      "exit": 4,
+      "stdoutBytes": 2220064,
+      "stdoutSHA256": "83d38dfa075e876d284b96328ec4f4f711867cc357219a704432d0511191e09b",
+      "evidence": {
+        "verdict": "DIFFERENT",
+        "assigned": 8,
+        "cells": 8,
+        "steps": 20064,
+        "decided": 64,
+        "gained": 16,
+        "lost": 4,
+        "same": 44,
+        "unknown": 0,
+        "unknownByReason": {},
+        "first": {
+          "gained": {
+            "cell": 0,
+            "steps": 4
+          },
+          "lost": {
+            "cell": 2,
+            "steps": 26
+          }
+        }
+      }
+    },
+    "local": {
+      "exit": 4,
+      "stdoutBytes": 2217863,
+      "stdoutSHA256": "bb2584eb423e4d6d6f5c2ff6e1ebaa6f936abdd18c055c9070d184d325ba8a7e",
+      "evidence": {
+        "verdict": "DIFFERENT",
+        "assigned": 7,
+        "cells": 7,
+        "steps": 20052,
+        "decided": 64,
+        "gained": 16,
+        "lost": 4,
+        "same": 44,
+        "unknown": 0,
+        "unknownByReason": {},
+        "first": {
+          "gained": {
+            "cell": 0,
+            "steps": 4
+          },
+          "lost": {
+            "cell": 2,
+            "steps": 26
+          }
+        }
+      }
+    }
+  },
+  "dense-10000": {
+    "inputs": {
+      "before.v4": "0fbda453db4fb9f5ea3355735dad3f13319c224aa4a52edf6fcafbd2e4809832",
+      "after.v4": "bc72f04dcaa5f07b0a244b4fa502dd9027b5c9104b7a2e0e84ede512d2465bc7",
+      "range.json": "aec8d9f6c6ca3a7d8f37bee21d333938547275b2ba82412c63e9cef13da77062"
+    },
+    "rulesPerSide": 10000,
+    "query": {
+      "src": "192.0.2.0/29",
+      "dst": "198.51.100.1",
+      "proto": "tcp",
+      "sport": 42000,
+      "dport": [
+        80,
+        87
+      ],
+      "maxSteps": 10002,
+      "maxTotalSteps": 50000,
+      "maxRegions": 256
+    },
+    "global": {
+      "exit": 4,
+      "stdoutBytes": 520162,
+      "stdoutSHA256": "4151a866d6b612d1da280f42184d41c7a0e4a1c531c903d22e902bbde3803a19",
+      "evidence": {
+        "verdict": "DIFFERENT",
+        "assigned": 64,
+        "cells": 64,
+        "steps": 4160,
+        "decided": 64,
+        "gained": 32,
+        "lost": 32,
+        "same": 0,
+        "unknown": 0,
+        "unknownByReason": {},
+        "first": {
+          "gained": {
+            "cell": 0,
+            "steps": 2
+          },
+          "lost": {
+            "cell": 1,
+            "steps": 6
+          }
+        }
+      }
+    },
+    "local": {
+      "exit": 4,
+      "stdoutBytes": 520162,
+      "stdoutSHA256": "4151a866d6b612d1da280f42184d41c7a0e4a1c531c903d22e902bbde3803a19",
+      "evidence": {
+        "verdict": "DIFFERENT",
+        "assigned": 64,
+        "cells": 64,
+        "steps": 4160,
+        "decided": 64,
+        "gained": 32,
+        "lost": 32,
+        "same": 0,
+        "unknown": 0,
+        "unknownByReason": {},
+        "first": {
+          "gained": {
+            "cell": 0,
+            "steps": 2
+          },
+          "lost": {
+            "cell": 1,
+            "steps": 6
+          }
+        }
+      }
+    }
+  },
+  "wildcard-10000": {
+    "inputs": {
+      "before.v4": "22b219c09b09fc3f60242aaa59231c529d52de061f90d9e6c2ce612cef69b03c",
+      "after.v4": "0580241ec2e10a481441873d1e773c3ab6e5d21f1de84528a486dfd0d8d4c494",
+      "range.json": "aec8d9f6c6ca3a7d8f37bee21d333938547275b2ba82412c63e9cef13da77062"
+    },
+    "rulesPerSide": 10000,
+    "query": {
+      "src": "192.0.2.0/29",
+      "dst": "198.51.100.1",
+      "proto": "tcp",
+      "sport": 42000,
+      "dport": [
+        80,
+        87
+      ],
+      "maxSteps": 10002,
+      "maxTotalSteps": 50000,
+      "maxRegions": 256
+    },
+    "global": {
+      "exit": 4,
+      "stdoutBytes": 9234,
+      "stdoutSHA256": "0737e3b806bf7333f5a3a38ee8a69ad47b7e930bc61b25c7fa7b1fa65b4229ca",
+      "evidence": {
+        "verdict": "DIFFERENT",
+        "assigned": 7,
+        "cells": 7,
+        "steps": 26,
+        "decided": 64,
+        "gained": 40,
+        "lost": 8,
+        "same": 16,
+        "unknown": 0,
+        "unknownByReason": {},
+        "first": {
+          "gained": {
+            "cell": 0,
+            "steps": 2
+          },
+          "lost": {
+            "cell": 4,
+            "steps": 12
+          }
+        }
+      }
+    },
+    "local": {
+      "exit": 4,
+      "stdoutBytes": 9234,
+      "stdoutSHA256": "0737e3b806bf7333f5a3a38ee8a69ad47b7e930bc61b25c7fa7b1fa65b4229ca",
+      "evidence": {
+        "verdict": "DIFFERENT",
+        "assigned": 7,
+        "cells": 7,
+        "steps": 26,
+        "decided": 64,
+        "gained": 40,
+        "lost": 8,
+        "same": 16,
+        "unknown": 0,
+        "unknownByReason": {},
+        "first": {
+          "gained": {
+            "cell": 0,
+            "steps": 2
+          },
+          "lost": {
+            "cell": 4,
+            "steps": 12
+          }
+        }
+      }
+    }
+  },
+  "negated-10000": {
+    "inputs": {
+      "before.v4": "af08f6796dd3dcec21478ac40b70ad9084e889c1583efcb10e90c5cc949cdd4a",
+      "after.v4": "3542bcf4da93d4c469b7bfae18e20701ae551094b457495ce39aa603d0924cba",
+      "range.json": "aec8d9f6c6ca3a7d8f37bee21d333938547275b2ba82412c63e9cef13da77062"
+    },
+    "rulesPerSide": 10000,
+    "query": {
+      "src": "192.0.2.0/29",
+      "dst": "198.51.100.1",
+      "proto": "tcp",
+      "sport": 42000,
+      "dport": [
+        80,
+        87
+      ],
+      "maxSteps": 10002,
+      "maxTotalSteps": 50000,
+      "maxRegions": 256
+    },
+    "global": {
+      "exit": 4,
+      "stdoutBytes": 1375992,
+      "stdoutSHA256": "cafcc0276e423c16122c09d071569b150fd7bf992860bd29bbad19af9500225d",
+      "evidence": {
+        "verdict": "DIFFERENT",
+        "assigned": 6,
+        "cells": 6,
+        "steps": 12032,
+        "decided": 64,
+        "gained": 4,
+        "lost": 4,
+        "same": 56,
+        "unknown": 0,
+        "unknownByReason": {},
+        "first": {
+          "gained": {
+            "cell": 0,
+            "steps": 2002
+          },
+          "lost": {
+            "cell": 5,
+            "steps": 12032
+          }
+        }
+      }
+    },
+    "local": {
+      "exit": 4,
+      "stdoutBytes": 917315,
+      "stdoutSHA256": "cbd221140049c5e5358d02a1b2485f75a60bb07eb249361468bcc4299989aced",
+      "evidence": {
+        "verdict": "DIFFERENT",
+        "assigned": 4,
+        "cells": 4,
+        "steps": 8020,
+        "decided": 64,
+        "gained": 4,
+        "lost": 4,
+        "same": 56,
+        "unknown": 0,
+        "unknownByReason": {},
+        "first": {
+          "gained": {
+            "cell": 0,
+            "steps": 2002
+          },
+          "lost": {
+            "cell": 3,
+            "steps": 8020
+          }
+        }
+      }
+    }
+  },
+  "negated-limited-10000": {
+    "inputs": {
+      "before.v4": "af08f6796dd3dcec21478ac40b70ad9084e889c1583efcb10e90c5cc949cdd4a",
+      "after.v4": "3542bcf4da93d4c469b7bfae18e20701ae551094b457495ce39aa603d0924cba",
+      "range.json": "8a73ba50097f827fdce17013672bd14d4561de92b01ff87777f7a1bdf32b6404"
+    },
+    "rulesPerSide": 10000,
+    "query": {
+      "src": "192.0.2.0/29",
+      "dst": "198.51.100.1",
+      "proto": "tcp",
+      "sport": 42000,
+      "dport": [
+        80,
+        87
+      ],
+      "maxSteps": 10002,
+      "maxTotalSteps": 8020,
+      "maxRegions": 256
+    },
+    "global": {
+      "exit": 4,
+      "stdoutBytes": 917574,
+      "stdoutSHA256": "87652e827be499d9aa3b9b09b4b0d6358c9a833180ff878538f109d1afd4504c",
+      "evidence": {
+        "verdict": "DIFFERENT",
+        "assigned": 6,
+        "cells": 6,
+        "steps": 8020,
+        "decided": 36,
+        "gained": 4,
+        "lost": 0,
+        "same": 32,
+        "unknown": 28,
+        "unknownByReason": {
+          "stepBudget": 28
+        },
+        "first": {
+          "gained": {
+            "cell": 0,
+            "steps": 2002
+          },
+          "lost": null
+        }
+      }
+    },
+    "local": {
+      "exit": 4,
+      "stdoutBytes": 917314,
+      "stdoutSHA256": "d8ecaa38ab5f32b1838515051df59eca20fec1d35faae74bc88d6be09cf25151",
+      "evidence": {
+        "verdict": "DIFFERENT",
+        "assigned": 4,
+        "cells": 4,
+        "steps": 8020,
+        "decided": 64,
+        "gained": 4,
+        "lost": 4,
+        "same": 56,
+        "unknown": 0,
+        "unknownByReason": {},
+        "first": {
+          "gained": {
+            "cell": 0,
+            "steps": 2002
+          },
+          "lost": {
+            "cell": 3,
+            "steps": 8020
+          }
+        }
+      }
+    }
+  },
+  "shared-10000": {
+    "inputs": {
+      "before.v4": "925b1428ac9519c4eb0d52d33a85dd73b1a82c6c5690c60dc6f48ce0560343a2",
+      "after.v4": "7b41f994dee03058dd4a508a29c91cceed9cba9e8a7f718c542c3e9785f6b11a",
+      "range.json": "aec8d9f6c6ca3a7d8f37bee21d333938547275b2ba82412c63e9cef13da77062"
+    },
+    "rulesPerSide": 10000,
+    "query": {
+      "src": "192.0.2.0/29",
+      "dst": "198.51.100.1",
+      "proto": "tcp",
+      "sport": 42000,
+      "dport": [
+        80,
+        87
+      ],
+      "maxSteps": 10002,
+      "maxTotalSteps": 50000,
+      "maxRegions": 256
+    },
+    "global": {
+      "exit": 4,
+      "stdoutBytes": 4430084,
+      "stdoutSHA256": "bf96a473e556e5a63442ecedc749b382fc4da553fe5703572c41d48d30fc9460",
+      "evidence": {
+        "verdict": "DIFFERENT",
+        "assigned": 8,
+        "cells": 8,
+        "steps": 40064,
+        "decided": 64,
+        "gained": 16,
+        "lost": 4,
+        "same": 44,
+        "unknown": 0,
+        "unknownByReason": {},
+        "first": {
+          "gained": {
+            "cell": 0,
+            "steps": 4
+          },
+          "lost": {
+            "cell": 2,
+            "steps": 26
+          }
+        }
+      }
+    },
+    "local": {
+      "exit": 4,
+      "stdoutBytes": 4430084,
+      "stdoutSHA256": "bf96a473e556e5a63442ecedc749b382fc4da553fe5703572c41d48d30fc9460",
+      "evidence": {
+        "verdict": "DIFFERENT",
+        "assigned": 8,
+        "cells": 8,
+        "steps": 40064,
+        "decided": 64,
+        "gained": 16,
+        "lost": 4,
+        "same": 44,
+        "unknown": 0,
+        "unknownByReason": {},
+        "first": {
+          "gained": {
+            "cell": 0,
+            "steps": 4
+          },
+          "lost": {
+            "cell": 2,
+            "steps": 26
+          }
+        }
+      }
+    }
+  },
+  "shared-limited-10000": {
+    "inputs": {
+      "before.v4": "925b1428ac9519c4eb0d52d33a85dd73b1a82c6c5690c60dc6f48ce0560343a2",
+      "after.v4": "7b41f994dee03058dd4a508a29c91cceed9cba9e8a7f718c542c3e9785f6b11a",
+      "range.json": "5a0fc88546a6b8a4a4863e269d734f69f4f0ffa15192fed5d98c116d4c11c628"
+    },
+    "rulesPerSide": 10000,
+    "query": {
+      "src": "192.0.2.0/29",
+      "dst": "198.51.100.1",
+      "proto": "tcp",
+      "sport": 42000,
+      "dport": [
+        80,
+        87
+      ],
+      "maxSteps": 10002,
+      "maxTotalSteps": 20026,
+      "maxRegions": 256
+    },
+    "global": {
+      "exit": 4,
+      "stdoutBytes": 7103,
+      "stdoutSHA256": "f63ecf20dab78ccc6a29e13bc82b55df6c9bc47a6cf0b48d7d159b83213c9485",
+      "evidence": {
+        "verdict": "DIFFERENT",
+        "assigned": 8,
+        "cells": 8,
+        "steps": 20026,
+        "decided": 16,
+        "gained": 8,
+        "lost": 4,
+        "same": 4,
+        "unknown": 48,
+        "unknownByReason": {
+          "stepBudget": 48
+        },
+        "first": {
+          "gained": {
+            "cell": 0,
+            "steps": 4
+          },
+          "lost": {
+            "cell": 2,
+            "steps": 26
+          }
+        }
+      }
+    },
+    "local": {
+      "exit": 4,
+      "stdoutBytes": 7103,
+      "stdoutSHA256": "f63ecf20dab78ccc6a29e13bc82b55df6c9bc47a6cf0b48d7d159b83213c9485",
+      "evidence": {
+        "verdict": "DIFFERENT",
+        "assigned": 8,
+        "cells": 8,
+        "steps": 20026,
+        "decided": 16,
+        "gained": 8,
+        "lost": 4,
+        "same": 4,
+        "unknown": 48,
+        "unknownByReason": {
+          "stepBudget": 48
+        },
+        "first": {
+          "gained": {
+            "cell": 0,
+            "steps": 4
+          },
+          "lost": {
+            "cell": 2,
+            "steps": 26
+          }
+        }
+      }
+    }
+  }
+}
