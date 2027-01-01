@@ -1,5 +1,6 @@
-"""Exercise M25.1 as a standalone process with only four input files."""
+"""Exercise M25 as a standalone process with only four input files."""
 
+import copy
 import json
 import shutil
 import subprocess
@@ -21,6 +22,64 @@ def fixture(steps):
     return (DEMO / name).read_bytes(), (DEMO / "reports" / name).read_bytes()
 
 
+LOCAL = ("--partition", "local")
+GLOBAL = ("--partition", "global")
+BEFORE = (b"*filter\n:INPUT DROP [0:0]\n"
+          b"-A INPUT -s 192.0.2.0 -p tcp --dport 80 -j DROP\n"
+          b"-A INPUT -s 192.0.2.2/31 -p tcp -j ACCEPT\nCOMMIT\n")
+AFTER = b"*filter\n:INPUT DROP [0:0]\nCOMMIT\n"
+
+
+def eight(local=True):
+    """Handwritten grid and four possible paths, independent of both programs."""
+    query = dict(src="192.0.2.0/30", dst="198.51.100.20", proto="tcp", inIface="eth1",
+                 sport=42000, dport=[80, 81], maxRegions=6, maxTotalSteps=20)
+    model = dict(family="ipv4", proto="tcp", table="filter", chain="INPUT", inIface="eth1")
+
+    def box(a, b, p, q):
+        return dict(src=[f"192.0.2.{a}", f"192.0.2.{b}"], dst=[query["dst"]] * 2,
+                    sport=[42000, 42000], dport=[p, q])
+
+    def step(line, kind, action=None):
+        event = dict(kind=kind)
+        if action:
+            event["action"] = dict(kind=action)
+        return dict(chain="INPUT", span=dict(line=line, column=1, length=6 if line == 2 else 2),
+                    event=event)
+
+    end = step(2, "endOfChain")
+    skip = step(3, "skipped", "drop")
+    hit = [step(3, "matched", "drop")]
+    miss = [skip, step(4, "skipped", "accept"), end]
+    loss = [skip, step(4, "matched", "accept")]
+
+    def trace(region, path):
+        packet = dict(sourceIp=region["src"][0], destinationIp=query["dst"], protocol="tcp",
+                      sourcePort=42000, destinationPort=region["dport"][0], inIface="eth1", outIface=None)
+        verdict = "ACCEPT" if path == loss else "DROP"
+        outcome = (dict(kind="defaultPolicy", verdict="DROP", message="default policy DROP")
+                   if path[-1] == end else dict(kind="ruleVerdict", verdict=verdict, message=verdict))
+        return dict(table="filter", entryChain="INPUT", packet=packet, steps=copy.deepcopy(path),
+                    stopChain="INPUT", stopSpan=path[-1]["span"].copy(), outcome=outcome)
+
+    def cell(region, path):
+        return dict(region=region, leftSteps=len(path), rightSteps=1, reason=None,
+                    left=trace(region, path), right=trace(region, [end]))
+
+    cells = [cell(box(0, 0, 80, 80), hit), cell(box(0, 0, 81, 81), miss)]
+    if local:
+        cells += [cell(box(1, 1, 80, 81), miss), cell(box(2, 3, 80, 81), loss)]
+    else:
+        cells += [cell(box(1, 1, p, p), miss) for p in (80, 81)]
+        cells += [cell(box(2, 3, p, p), loss) for p in (80, 81)]
+    budget = dict(maxRegions=6, maxSteps=10000, maxTotalSteps=20,
+                  stepsUsed=13 if local else 20, regionsUsed=4 if local else 6)
+    report = dict(verdict="DIFFERENT", firstDifference=3 if local else 4, model=model,
+                  leftUri="before.v4", rightUri="after.v4", region=box(0, 3, 80, 81),
+                  budget=budget, cells=cells, diagnostics=[])
+    return dict(left=BEFORE, right=AFTER, query=query, report=report)
+
+
 class PortableCheck(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -29,7 +88,7 @@ class PortableCheck(unittest.TestCase):
         cls.folder = Path(tmp.name)
         shutil.copyfile(SCRIPTS / "check_m25.py", cls.folder / "check_m25.py")
 
-    def check(self, steps=41, *, ok=False, **changes):
+    def check(self, steps=41, *, ok=False, options=(), **changes):
         query, report = fixture(steps)
         files = dict(left=LEFT, right=RIGHT, query=query, report=report)
         for name, value in changes.items():
@@ -37,16 +96,160 @@ class PortableCheck(unittest.TestCase):
             files[name] = value if isinstance(value, bytes) else json.dumps(value).encode()
         for name, raw in files.items():
             (self.folder / name).write_bytes(raw)
-        proc = subprocess.run([sys.executable, "-IB", "check_m25.py", *files],
+        proc = subprocess.run([sys.executable, "-IB", "check_m25.py", *files, *options],
                               cwd=self.folder, capture_output=True, timeout=10)
         self.assertEqual(proc.returncode, 0 if ok else 2, (proc.stdout[:300], proc.stderr[:500]))
         if ok:
             self.assertFalse(proc.stderr)
-            self.assertIsInstance(json.loads(proc.stdout), dict)
+            result = json.loads(proc.stdout)
+            self.assertIsInstance(result, dict)
+            return result
         else:
             self.assertEqual(proc.stdout, b"")
             self.assertTrue(proc.stderr.strip())
             self.assertNotIn(b"Traceback", proc.stderr)
+
+    def test_partition_argument(self):
+        for options in (GLOBAL, LOCAL):
+            self.check(ok=True, options=options)  # The 09 grids coincide.
+        for bad in (("--part", "local"), ("--partition",), ("--partition", "auto"),
+                    ("--partition=LOCAL",), (*LOCAL, *GLOBAL), (*GLOBAL, *LOCAL),
+                    (*LOCAL, "--partition=local"), (*GLOBAL, *GLOBAL)):
+            with self.subTest(options=bad):
+                self.check(options=bad)
+        for key in ("query", "report"):
+            case = eight()
+            case[key]["partition"] = "local"
+            self.check(options=LOCAL, **case)
+
+    def test_partition_choice(self):
+        # Even a fully consistent report from the other mode must fail.
+        local, whole = eight(), eight(False)
+        self.check(**local)
+        self.check(options=GLOBAL, **local)
+        self.check(options=LOCAL, **whole)
+        self.check(ok=True, **whole)
+        for case, options, index, fuel in ((local, LOCAL, 3, 13), (whole, GLOBAL, 4, 17)):
+            result = self.check(ok=True, options=options, **case)
+            self.assertEqual(result["first"]["lost"], dict(
+                cell=index, steps=fuel, sourceIp="192.0.2.2", destinationPort=80, leftLine=4, rightLine=2))
+            self.assertEqual(result["counts"], dict(gained=0, lost=4, sameVerdict=4, unknown=0))
+
+    def test_local_mutations(self):
+        for variant in ("omit", "repeat", "order", "boundary", "representative", "charge", "first",
+                        "early merge", "late split", "hidden rule"):
+            with self.subTest(variant=variant):
+                case = eight()
+                report = case["report"]
+                cells = report["cells"]
+                if variant == "omit":
+                    cells.pop(2)
+                    report.update(firstDifference=2)
+                    report["budget"].update(regionsUsed=3, stepsUsed=9)
+                elif variant == "repeat":
+                    cells[2] = cells[1]
+                elif variant == "order":
+                    cells[1], cells[2] = cells[2], cells[1]
+                elif variant == "boundary":
+                    cells[2]["region"]["src"][1] = "192.0.2.2"
+                    cells[3]["region"]["src"][0] = "192.0.2.3"
+                    for side in ("left", "right"):
+                        cells[3][side]["packet"]["sourceIp"] = "192.0.2.3"
+                elif variant == "representative":
+                    for side in ("left", "right"):
+                        cells[3][side]["packet"]["destinationPort"] = 81
+                elif variant == "charge":
+                    cells[3].update(leftSteps=1, rightSteps=2)
+                elif variant == "first":
+                    report["firstDifference"] = 2
+                elif variant == "early merge":
+                    # Same verdict, different paths at .0:80 and .0:81.
+                    cells[0]["region"]["dport"][1] = 81
+                    cells.pop(1)
+                    report.update(firstDifference=2)
+                    report["budget"].update(regionsUsed=3, stepsUsed=9)
+                elif variant == "late split":
+                    cells[3:] = eight(False)["report"]["cells"][4:]
+                    report["budget"].update(regionsUsed=5, stepsUsed=16)
+                else:
+                    # All four lower corners still match the claimed paths.
+                    case["left"] = BEFORE.replace(b"/31 -p tcp", b"/31 -p tcp --dport 80")
+                self.check(options=LOCAL, **case)
+
+    def test_local_tail(self):
+        case = eight()
+        report = case["report"]
+        case["query"]["maxRegions"] = 2
+        report.update(firstDifference=None, verdict="UNKNOWN")
+        report["budget"].update(maxRegions=2, regionsUsed=2, stepsUsed=6)
+        for cell in report["cells"][2:]:
+            cell.update(left=None, right=None, leftSteps=0, rightSteps=0,
+                        reason=dict(kind="regionLimit", side=None, span=None))
+        self.check(ok=True, options=LOCAL, **case)
+        for variant in ("merged", "moved", "charged", "started", "filled"):
+            with self.subTest(variant=variant):
+                bad = copy.deepcopy(report)
+                cells = bad["cells"]
+                if variant == "merged":
+                    cells[2]["region"]["src"][1] = "192.0.2.3"
+                    cells.pop()
+                elif variant == "moved":
+                    cells[2]["region"]["src"][1] = "192.0.2.2"
+                    cells[3]["region"]["src"][0] = "192.0.2.3"
+                elif variant == "charged":
+                    bad["budget"]["stepsUsed"] = 7
+                    cells[2]["leftSteps"] = 1
+                elif variant == "started":
+                    cells[3]["reason"].update(kind="stepBudget", side="left")
+                else:
+                    cells[3] = eight()["report"]["cells"][3]
+                    bad.update(firstDifference=3, verdict="DIFFERENT")
+                    bad["budget"].update(stepsUsed=9, regionsUsed=3)
+                self.check(options=LOCAL, **dict(case, report=bad))
+
+    def test_local_partial(self):
+        case = eight()
+        report = case["report"]
+        case["query"]["maxTotalSteps"] = 12
+        report["budget"].update(maxTotalSteps=12, stepsUsed=12)
+        report.update(firstDifference=None, verdict="UNKNOWN")
+        last = report["cells"][3]
+        last.update(left=None, right=None, rightSteps=0,
+                    reason=dict(kind="stepBudget", side="right", span=None))
+        self.check(ok=True, options=LOCAL, **case)
+        last["reason"].update(side="left", span=dict(line=2, column=1, length=6))
+        self.check(options=LOCAL, **case)
+        last["reason"].update(side="right", span=None)
+        last.update(leftSteps=1, rightSteps=1)
+        self.check(options=LOCAL, **case)
+
+    def test_unknown_after_difference(self):
+        case = eight(False)
+        report = case["report"]
+        case["query"]["maxTotalSteps"] = 17
+        report["budget"].update(maxTotalSteps=17, stepsUsed=17)
+        report["cells"][5].update(left=None, right=None, leftSteps=0, rightSteps=0,
+                                  reason=dict(kind="stepBudget", side="left", span=None))
+        result = self.check(ok=True, **case)
+        self.assertEqual(result["counts"], dict(gained=0, lost=2, sameVerdict=4, unknown=2))
+        self.check(options=LOCAL, **case)
+        report.update(firstDifference=None, verdict="UNKNOWN")
+        self.check(**case)
+
+    def test_local_zero_fuel(self):
+        # The partition still determines every assigned rectangle.
+        case = eight()
+        report = case["report"]
+        case["query"]["maxTotalSteps"] = 0
+        report["budget"].update(maxTotalSteps=0, stepsUsed=0)
+        report.update(firstDifference=None, verdict="UNKNOWN")
+        for cell in report["cells"]:
+            cell.update(left=None, right=None, leftSteps=0, rightSteps=0,
+                        reason=dict(kind="stepBudget", side="left", span=None))
+        self.check(ok=True, options=("--partition=local",), **case)
+        self.check(**case)
+        report["cells"][3]["reason"].update(kind="regionLimit", side=None)
+        self.check(options=LOCAL, **case)
 
     def test_controls(self):
         for steps in (12, 13, 41):

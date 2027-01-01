@@ -113,10 +113,10 @@ jobs:
       - name: Check range examples, both change directions and M18 report compatibility
         run: python scripts/check_range_demo.py --export _build/range-demo-ci
 
-      - name: Test the standalone M25.1 evidence checker and rejection cases
+      - name: Test M25.1 compatibility, M25.2 partition selection and rejection cases
         run: python -IB scripts/test_m25.py -v
 
-      - name: Verify M25.1 archives and rebuild the reports on Native and Wasm
+      - name: Replay M25.1 archives and verify both M25.2 grids on Native and Wasm
         run: python -IB scripts/replay_m25.py --rebuild
 
       - name: Expand compact reports and check both 16 MiB boundaries

@@ -1,4 +1,4 @@
-"""Check one M25.1 before.v4 / after.v4 comparison from four files, offline.
+"""Check one M25 before.v4 / after.v4 comparison from four files, offline.
 
 Python 3.10+, standard library only. No imports from the producer. See docs/m25.md
 for the accepted grammar, grid, budgets and trust boundary.
@@ -212,14 +212,30 @@ def runs(values, masks):
     yield values[start], values[-1]
 
 
-def grid(q, sides):
+def rows(q, sides, partition):
+    """Derive both axes from the texts, never from the submitted rectangles."""
+    masks = [pair for side in sides for pair in selectors(q, side)]
+    # Each source test is one CIDR or its complement. Only the latter can
+    # leave two live runs, with a hole strictly inside the query. Even one
+    # such cut on either side forces the whole local comparison to be global.
+    local = partition == "local" and not any(
+        src[0] and src[-1] and not all(src) for src, _ in masks
+    )
+    # At most 64 selectors and 129 source bands. Fixed dst and sport add
+    # no narrowing scans, so even 64 * (1 + 129) visits fit in 65,536.
+    for band in runs(list(q.src), [s for s, _ in masks]):
+        # All source predicates are constant throughout this band.
+        index = int(band[0]) - int(q.src.network_address)
+        active = [ports for src, ports in masks if not local or src[index]]
+        for ports in runs(q.ports, active):
+            yield band, ports
+
+
+def grid(q, sides, partition):
     if not q.regions:
         yield (q.src.network_address, q.src.broadcast_address), (q.ports[0], q.ports[-1]), False
         return
-    masks = [pair for side in sides for pair in selectors(q, side)]
-    sources = list(runs(list(q.src), [s for s, _ in masks]))
-    ports = list(runs(q.ports, [p for _, p in masks]))
-    for i, (s, p) in enumerate(product(sources, ports)):
+    for i, (s, p) in enumerate(rows(q, sides, partition)):
         if i == q.regions:
             # The unallocated suffix is at most two rectangles in this profile.
             yield s, (p[0], q.ports[-1]), False
@@ -301,9 +317,9 @@ def evidence(q, sides, point, runs):
     return result, direction
 
 
-def verify(q, sides, report):
+def verify(q, sides, report, partition):
     cells = report.pop("cells", None)
-    boxes = list(grid(q, sides))
+    boxes = list(grid(q, sides, partition))
     require(type(cells) is list and len(cells) == len(boxes), "cells: wrong type or count")
     counts = dict(gained=0, lost=0, sameVerdict=0, unknown=0)
     first = dict(gained=None, lost=None)
@@ -351,14 +367,19 @@ def verify(q, sides, report):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    parser.add_argument("--partition", choices=("global", "local"), action="append",
+                        help="expected CLI partition, at most once (default: global)")
     for name in ("left", "right", "query", "report"):
         parser.add_argument(name, type=Path)
     args = parser.parse_args()
+    if args.partition and len(args.partition) != 1:
+        parser.error("--partition may be specified only once")
+    partition = args.partition[0] if args.partition else "global"
     try:
         sides = policy(args.left), policy(args.right)
-        result = verify(query(args.query), sides, document(args.report, 4 * 1024**2))
+        result = verify(query(args.query), sides, document(args.report, 4 * 1024**2), partition)
     except (OSError, ValueError, RecursionError) as exc:
-        print(f"M25.1 rejected: {exc}", file=sys.stderr)
+        print(f"M25 rejected ({partition}): {exc}", file=sys.stderr)
         return 2
     print(json.dumps(result, separators=(",", ":")))
     return 0

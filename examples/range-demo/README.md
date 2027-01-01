@@ -57,7 +57,7 @@ python -IB scripts/check_m25.py examples/compare/eth-prefix.v4 examples/compare/
 
 [检查器](../../scripts/check_m25.py)只读取四份文件，不依赖 MoonBit、预期清单或 CLI。它逐包核对有序分区和两侧证据。新增放行首次确认在格 3、累计第 13 步，收回放行在格 5、第 20 步。格 5 的 `.3:22` 也经过核对，报告代表仍是 `.2:22`。未知包次依次为 26、24、0。检查通过退出 0，报告本身仍可为 `UNKNOWN`。
 
-在已导出的 `ports-41/` 目录，另带一份 `check_m25.py`，可执行 `python -IB check_m25.py before.v4 after.v4 query.json report.json`。只接受 [M25.1 指定的语法、标签和全局网格](../../docs/m25.md)。这里的两种分区恰好相同。其余 SSH 和 IPv6 演示不在该子集内。
+在已导出的 `ports-41/` 目录，另带一份 `check_m25.py`，可执行 `python -IB check_m25.py before.v4 after.v4 query.json report.json`。默认检查全局网格，检查局部网格要加 `--partition local`。这里排除 .2–.3 后剩下两段来源，触发局部模式的全局回退，无法从报告判断生成时的选项。见 [M25.2 的分区对照、语法和标签](../../docs/m25.md)。其余 SSH 和 IPv6 演示不在该子集内。
 
 ### 回放两个方向
 

@@ -1,4 +1,4 @@
-"""Replay M25.1 archives. With --rebuild, also test fresh Native and Wasm CLI output."""
+"""Replay M25 archives. With --rebuild, check both partitions on Native and Wasm."""
 
 import argparse
 import json
@@ -6,6 +6,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from contextlib import ExitStack
 from pathlib import Path
 
 
@@ -37,8 +38,9 @@ ARCHIVE = {
 }
 
 
-def check(folder, label, expected):
-    proc = subprocess.run([sys.executable, "-IB", "check_m25.py", *FILES],
+def check(folder, label, expected, mode=None):
+    options = [] if mode is None else ["--partition", mode]
+    proc = subprocess.run([sys.executable, "-IB", "check_m25.py", *FILES, *options],
                           cwd=folder, capture_output=True, timeout=15)
     if proc.returncode or proc.stderr:
         raise SystemExit(f"{label}: checker exit {proc.returncode}, stderr={proc.stderr!r}")
@@ -58,14 +60,19 @@ def build(folder, target):
     return ["moonrun", path, "--"] if target == "wasm" else [path]
 
 
-def rebuild(folder, command, label, expected, mode="global"):
+def rebuild(folder, command, label, expected, mode="global", output=None):
     code = {"UNKNOWN": 3, "DIFFERENT": 4, "EQUIVALENT": 0}[expected["verdict"]]
     proc = subprocess.run([*command, "compare-range", *FILES[:3], "--partition", mode],
                           cwd=folder, capture_output=True, timeout=30)
     if proc.returncode != code or proc.stderr:
         raise SystemExit(f"{label}: CLI exit {proc.returncode}, stderr={proc.stderr!r}")
     (folder / FILES[3]).write_bytes(proc.stdout)
-    check(folder, label, expected)
+    if output is not None:
+        dest = output / label
+        dest.mkdir(parents=True)
+        for name in FILES:
+            shutil.copyfile(folder / name, dest / name)
+    check(folder, label, expected, mode)
     return proc.stdout
 
 
@@ -74,7 +81,7 @@ def stage(folder, left, right, query):
         (folder / name).write_bytes(raw)
 
 
-def examples(folder, commands):
+def examples(folder, commands, output):
     left = (ROOT / "examples/compare/eth-prefix.v4").read_bytes()
     right = (ROOT / "examples/compare/exclusions.v4").read_bytes()
     decided = unknown = 0
@@ -90,12 +97,17 @@ def examples(folder, commands):
         print(name, json.dumps(result, separators=(",", ":")))
         for target, command in commands.items():
             for mode in ("global", "local"):
-                label = f"{target}/{mode}/{name}"
+                label = f"{target}/{mode}/ports-{limit}"
                 # The child has already checked this raw stream against both texts
                 # and the query when we additionally compare the archived bytes.
-                if rebuild(folder, command, label, expected, mode) != raw:
+                if rebuild(folder, command, label, expected, mode, output) != raw:
                     raise SystemExit(f"{label}: CLI bytes changed")
     print(f"PASS archives: {decided + unknown} memberships, {decided} decided, {unknown} unknown")
+
+
+def table(default, *rules):
+    lines = ["*filter", f":INPUT {default} [0:0]", *("-A INPUT " + r for r in rules), "COMMIT"]
+    return ("\n".join(lines) + "\n").encode()
 
 
 def boundaries():
@@ -110,10 +122,6 @@ def boundaries():
         (5, summary(17, 5, (2, 0, 8, 22), GAIN)),
     ):
         yield f"regions-{slots}", left, right, dict(query, maxRegions=slots), expected
-
-    def table(default, *rules):
-        lines = ["*filter", f":INPUT {default} [0:0]", *("-A INPUT " + r for r in rules), "COMMIT"]
-        return ("\n".join(lines) + "\n").encode()
 
     left = table("DROP", "-p tcp --dport 23 -j ACCEPT")
     right = table("DROP", "-p tcp --dport 23 -j DROP")
@@ -160,24 +168,139 @@ def boundaries():
         2, 1, (1, 0, 0, 0), gained=(0, 2, query["src"], 65535, 3, 3))
 
 
+def partitions():
+    """Hand calculations, in global then local order. No report is an oracle."""
+    a, b, c = "192.0.2.0", "192.0.2.1", "192.0.2.2"
+    query = dict(src=a + "/30", dst="198.51.100.20", sport=42000, dport=[80, 81],
+                 proto="tcp", inIface="eth1")
+    left = table("DROP", f"-s {a} -p tcp --dport 80 -j DROP", f"-s {c}/31 -p tcp -j ACCEPT")
+    right = table("DROP")
+    # Cumulative fees 2,6,10,14,17,20 vs 2,6,10,13. The same .2:80
+    # witness represents two packets in one partition and four in the other.
+    full = summary(13, 4, (0, 4, 4, 0), lost=(3, 13, c, 80, 4, 2))
+    none = summary(0, 0, (0, 0, 0, 8))
+    for slots, fuel, whole, local in (
+        (6, 20, summary(20, 6, (0, 4, 4, 0), lost=(4, 17, c, 80, 4, 2)), full),
+        (4, 20, summary(14, 4, (0, 0, 4, 4)), full),
+        (6, 12, summary(12, 6, (0, 0, 3, 5)), summary(12, 4, (0, 0, 4, 4))),
+        (6, 13, summary(13, 6, (0, 0, 3, 5)), full),
+        (6, 17, summary(17, 6, (0, 2, 4, 2), lost=(4, 17, c, 80, 4, 2)), full),
+        (0, 0, none, none),
+        (1, 20, summary(2, 1, (0, 0, 1, 7)), summary(2, 1, (0, 0, 1, 7))),
+        (2, 20, summary(6, 2, (0, 0, 2, 6)), summary(6, 2, (0, 0, 2, 6))),
+        (3, 20, summary(10, 3, (0, 0, 3, 5)), summary(10, 3, (0, 0, 4, 4))),
+        (4, 0, summary(0, 4, (0, 0, 0, 8)), summary(0, 4, (0, 0, 0, 8))),
+    ):
+        request = dict(query, maxRegions=slots, maxTotalSteps=fuel)
+        yield f"eight-{slots}-{fuel}", left, right, request, (whole, local)
+
+    # The misses that would reach the default stop after line 4. Later
+    # regions can still finish. Swapping sides adds one step per interruption.
+    capped = dict(query, maxSteps=2, maxTotalSteps=20)
+    yield "left-limit", left, right, capped, (
+        summary(14, 6, (0, 4, 1, 3), lost=(4, 11, c, 80, 4, 2)),
+        summary(9, 4, (0, 4, 1, 3), lost=(3, 9, c, 80, 4, 2)))
+    yield "right-limit", right, left, capped, (
+        summary(17, 6, (4, 0, 1, 3), gained=(4, 14, c, 80, 2, 4)),
+        summary(11, 4, (4, 0, 1, 3), gained=(3, 11, c, 80, 2, 4)))
+
+    other = table("DROP", f"-s {b} -p tcp -j ACCEPT")
+    yield "both-directions", left, other, query, (
+        summary(24, 6, (2, 4, 2, 0), (2, 12, b, 80, 2, 3), (4, 20, c, 80, 4, 2)),
+        summary(16, 4, (2, 4, 2, 0), (2, 12, b, 80, 2, 3), (3, 16, c, 80, 4, 2)))
+
+    # An interior exclusion on the right forces both policies' global cuts,
+    # even with no port test on that side. A skipped interface cannot do so.
+    hole = f"! -s {b} -p tcp -j DROP"
+    fallback = summary(22, 6, (0, 4, 4, 0), lost=(4, 19, c, 80, 4, 3))
+    yield "other-side-hole", left, table("DROP", hole), query, (fallback, fallback)
+    skipped = (
+        summary(26, 6, (0, 4, 4, 0), lost=(4, 22, c, 80, 4, 2)),
+        summary(17, 4, (0, 4, 4, 0), lost=(3, 17, c, 80, 4, 2)))
+    yield "inactive-hole", left, table("DROP", "-i eth2 " + hole), query, skipped
+    yield "outside-port", left, table("DROP", f"! -s {b} -p tcp --dport 82 -j DROP"), query, skipped
+    yield "unreachable-hole", left, table("DROP", "-p tcp -j DROP", hole), query, (
+        summary(20, 6, (0, 4, 4, 0), lost=(4, 17, c, 80, 4, 3)),
+        summary(13, 4, (0, 4, 4, 0), lost=(3, 13, c, 80, 4, 3)))
+    # The excluded address is outside the query. The port cut applies to every row.
+    outside = table("DROP", "! -s 192.0.2.4 -p tcp --dport 81 -j ACCEPT")
+    same_grid = summary(23, 6, (2, 2, 4, 0), (1, 7, a, 81, 2, 3), (4, 20, c, 80, 4, 2))
+    yield "outside-source", left, outside, query, (same_grid, same_grid)
+
+    # Intervening interface rule does not replace the last exact selector.
+    shadow = table("DROP", f"-s {a}/31 -p tcp -j ACCEPT", f"-i eth1 -s {c}/31 -p tcp --dport 80 -j DROP",
+                   f"-s {a} -p tcp --dport 81 -j DROP")
+    yield "local-shadow", shadow, right, query, (
+        summary(12, 4, (0, 4, 4, 0), lost=(0, 2, a, 80, 3, 2)),
+        summary(10, 3, (0, 4, 4, 0), lost=(0, 2, a, 80, 3, 2)))
+
+    # Different sides supply cuts in the first and last row. Four slots
+    # reach .1:80 globally, .2:80 locally, at the same total cost.
+    early = table("DROP", f"-s {a} -p tcp --dport 80 -j ACCEPT")
+    late = table("DROP", f"-s {c}/31 -p tcp --dport 81 -j ACCEPT")
+    request = dict(query, dport=[80, 82])
+    loss = (0, 3, a, 80, 3, 2)
+    yield "loss-first", early, late, request, (
+        summary(34, 9, (2, 1, 9, 0), (7, 30, c, 81, 2, 3), loss),
+        summary(22, 6, (2, 1, 9, 0), (4, 18, c, 81, 2, 3), loss))
+    yield "inner-tail", early, late, dict(request, maxRegions=4), (
+        summary(15, 4, (0, 1, 3, 8), lost=loss), summary(15, 4, (0, 1, 7, 4), lost=loss))
+
+    # Only port 82 matches the negated list. Excluding a boundary address
+    # leaves one interval, excluding .1 leaves two and disables local cuts.
+    request = dict(query, dport=[80, 83])
+    both = summary(25, 9, (0, 3, 13, 0), lost=(1, 5, a, 82, 3, 2))
+    for excluded, whole, local in (
+        (a, summary(17, 6, (0, 3, 13, 0), lost=(4, 14, b, 82, 3, 2)),
+         summary(11, 4, (0, 3, 13, 0), lost=(2, 8, b, 82, 3, 2))),
+        ("192.0.2.3", summary(17, 6, (0, 3, 13, 0), lost=(1, 5, a, 82, 3, 2)),
+         summary(11, 4, (0, 3, 13, 0), lost=(1, 5, a, 82, 3, 2))),
+        (b, both, both),
+    ):
+        rule = f"! -s {excluded} -p tcp -m multiport ! --dports 83,81,80 -j ACCEPT"
+        yield f"exclude-{excluded}", table("DROP", rule), right, request, (whole, local)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--rebuild", action="store_true", help="build and run both CLI targets")
+    parser.add_argument("--output", type=Path, help="retain builds and four-file cases in a new directory")
     args = parser.parse_args()
-    with tempfile.TemporaryDirectory(prefix="fw-m25-") as tmp:
-        root = Path(tmp)
+    with ExitStack() as stack:
+        if args.output is None:
+            root = Path(stack.enter_context(tempfile.TemporaryDirectory(prefix="fw-m25-")))
+        else:
+            if not args.rebuild:
+                parser.error("--output requires --rebuild")
+            root = args.output.resolve()
+            if root.exists():
+                parser.error("--output must be a new directory")
+            root.mkdir(parents=True)
         folder = root / "portable"
         folder.mkdir()
         shutil.copyfile(ROOT / "scripts/check_m25.py", folder / "check_m25.py")
         commands = {t: build(root / "build", t) for t in ("native", "wasm")} if args.rebuild else {}
-        examples(folder, commands)
-        for target, command in commands.items():
+        examples(folder, commands, args.output)
+        if commands:
             count = 0
             for label, left, right, query, expected in boundaries():
                 stage(folder, left, right, json.dumps(query).encode())
-                rebuild(folder, command, f"{target}/{label}", expected)
+                reports = [rebuild(folder, cmd, f"{target}/global/{label}", expected, output=args.output)
+                           for target, cmd in commands.items()]
+                if reports[0] != reports[1]:
+                    raise SystemExit(f"{label}/global: Native and Wasm bytes differ")
                 count += 1
-            print(f"PASS {target}: 3 CLI reports x 2 partitions, {count} boundary cases")
+            print(f"PASS 3 CLI reports x 2 partitions and {count} boundary cases: identical across targets")
+            count = 0
+            for label, left, right, query, expected in partitions():
+                stage(folder, left, right, json.dumps(query).encode())
+                for mode, result in zip(("global", "local"), expected, strict=True):
+                    reports = [rebuild(folder, cmd, f"{target}/{mode}/{label}", result, mode, args.output)
+                               for target, cmd in commands.items()]
+                    if reports[0] != reports[1]:
+                        raise SystemExit(f"{label}/{mode}: Native and Wasm bytes differ")
+                count += 1
+            print(f"PASS {count} cases x 2 partitions x 2 targets: checked, identical across targets")
 
 
 if __name__ == "__main__":

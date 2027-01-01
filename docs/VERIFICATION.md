@@ -1,6 +1,6 @@
 # 验证与审计总览
 
-> 一页速览。统计口径和适用边界见下表。当前正式版为 [`v0.3.0`](release.md)，最新 `main` 状态见 [Actions](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/workflows/stable_check.yml?query=branch%3Amain)。最新本地复验见 [M25.1 小域证据](#m251-小域证据复验)，外部基线对应 2026-12-26 的 `c33e4ce`。其余行除特别注明外对应 `518ee12` 及其后的文档提交。再次修改代码后需重新测量。
+> 一页速览。统计口径和适用边界见下表。当前正式版为 [`v0.3.0`](release.md)，最新 `main` 状态见 [Actions](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/workflows/stable_check.yml?query=branch%3Amain)。最新本地复验见 [M25.2 双分区](#m252-双分区复验)，外部基线对应 2026-12-26 的 `c33e4ce`。其余行除特别注明外对应 `518ee12` 及其后的文档提交。再次修改代码后需重新测量。
 >
 > 相关材料：[架构与关键不变式](ARCHITECTURE.md) · [技术贡献与攻关](CONTRIBUTIONS.md) · [README](../README.md) · [English README](../README.en.md)
 
@@ -8,6 +8,7 @@
 
 | 评审关注点 | 已记录结果 | 口径与边界 | 原始证据 |
 |---|---|---|---|
+| [M25.2 双分区](#m252-双分区复验) | 4 格 20 步时全局耗 14 步，4 包未知。局部耗 13 步，4 包收回。双端 75 对报告逐字节一致 | 原四文件命令默认全局，显式局部，单链小域。19 组黑盒，21 次通过、113 次按预期拒绝 | [手算](../ROADMAP.md#主仓第六轮验收细则)、[范围与用法](m25.md)、[MoonBit 回归](../internal/verify/m25_partition_wbtest.mbt) |
 | [M25.1 小域证据](#m251-小域证据复验) | 07–09 逐点核对 96 次，已判 46、未知 50。12 个正例和 79 个拒绝例通过 | 独立 Python 进程，单链 IPv4 TCP INPUT，全局网格。相同 32 个包，三种预算 | [用法与预期](m25.md)、[单文件检查器](../scripts/check_m25.py)、[三份原件](../examples/range-demo/README.md#独立检查三档证据) |
 | [第四轮离线复验](#第四轮离线复验) | 两批八份原生包通过，六轮 M10 逐 ID 相符。M22.3 三种可达图各 1,536 次对照 | 同组 240 个查询与 8 个校准，历史 WSL2 读表状态未知。图与缩减只覆盖列出的变换 | [固定来源](../scripts/linux_lab/pinned.py)、[逐项口径](m10-pilot.md#六轮离线对照)、[手算与缩减](../benchmarks/m22/README.md#m223-共享后缀) |
 | [M21.3 词法复用与 M22.2 用户链](#m213-词法复用与-m222-用户链) | 两侧共四次词法扫描减至两次，1,820 次逐包归属一致。1,728 次无环图隔离对照通过 | 临时跨包函数仅在候选副本，保留短输入退化及工作集上升。固定可达图和种子 | [配对实测](../benchmarks/m213/medians.csv)、[归档](../benchmarks/m213/archive.json)、[图性质](../internal/verify/m222_graph_wbtest.mbt) |
@@ -52,6 +53,58 @@
 - **性能优化有证据也有边界**：双轴候选索引在源端口互斥等长链上把候选访问降为 0，带来约 40× Native 提速；同时如实记录双轴唯一目的地址在 1,000 条时的退化，以及混合预算回退的额外成本。
 - **外部内核基线**：用无特权 WSL2 命名空间对 4 份示例、13 个查询做真实内核对照，裁决、outcome kind、终止行与 `trace` 输出 13/13 一致；7 份示例文件的 `iptables-restore --test`（v6 用 `ip6tables-restore --test`）接受性与 `analyze` 的解析诊断 7/7 一致。[外部基线](baseline.md) §4 另记录 Batfish 0.36.0 抽测（11 个 IPv4 查询按动作 8 一致、按裁决+停止行 7/11；ai-order 的 multiport 行未建模；dual-stack.v6 不可比）与 iptables-translate/nft 的定位实测，非功能/性能基准。
 - **明确未验证范围**：三例真实内核试验（M9）尚未执行；真实路由、连接跟踪、服务监听和外部报告的大样本原始批次不在已复现结论内。见 [M9](m9.md) 与 [M10 评测](../ROADMAP.md#集成与独立验证)。
+
+## M25.2 双分区复验
+
+2027-01-01（UTC），主仓第六轮本地候选。起始 `main`、HEAD 和 `checkpoint-2027-01-01-r5^{}` 均为 `55510efafe9d42432522c46db1a07a188a99b106`。[第五轮主线记录](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/53112551313)仅对应基线。保留总负责人的三处启动记录。新目录按 `git ls-files -co --exclude-standard` 从实际工作树逐文件复制，包含新增测试，不带旧构建。Windows、MoonBit 0.1.20261218、MSVC x64、Node 26.13.0、Python 3.12.6。
+
+**总验收补测。** [重建脚本](../scripts/replay_m25.py)对 21 个旧全局边界逐例核对两端报告原始字节，并保留独立的手算检查。加上三档原件的两种分区、24 个双分区场景，合计 75 对。整改前后各重建一次，每次两端各 300 个文件逐一相同。八包样例的 24 份原始输出与启动对照相同。主仓另从 P21 验收包直接读取三份报告、对应查询和两侧规则，全局及局部均通过。效果相同的格子不能用来反推分区。见[四仓验收记录](development-log.md#2027-01-01utc--codex-总负责人--第六轮四仓验收)。
+
+### 复跑与材料
+
+从源码根目录执行。独立的前两项只需 Python 3.10+。两个输出目录均用新路径。若在无 Git 元数据的副本核对接口，按下节说明只读引用原仓历史。
+
+```sh
+python -IB scripts/test_m25.py -v
+python -IB scripts/replay_m25.py
+python -IB scripts/replay_m25.py --rebuild --output _build/m25-evidence
+python -B scripts/check_range_demo.py --export _build/portable
+python -B scripts/check_m12.py --target native --release
+moon check --target all --deny-warn
+moon test --deny-warn
+moon test --target all --deny-warn
+moon test --target all --release --deny-warn
+moon info
+moon fmt
+python -IB scripts/check_interfaces.py
+python -IB scripts/check_interfaces.py --root-baseline a91052c93dd3eb0881a28e608c5b683d1f0d1899
+```
+
+本机验收目录 `_build/r6-m25-20270101/` 保留 `src/`、检查日志、`interfaces.diff`、`reports/build/` 中的发布构建、`reports/{native,wasm}/{global,local}/` 中各个用例的四文件和 `results.json` 中的 75 组摘要与报告 SHA-256。八包用例名为 `eight-格数-步数`，详见[取出一份报告检查](m25.md#八包例中分区如何改变结果)。重建不依赖此目录。三平台 [CI](../.github/workflows/stable_check.yml) 继续分步执行黑盒与 `python -IB scripts/replay_m25.py --rebuild`。本机另跑过这条临时目录命令。
+
+### 八包实测
+
+从[两条规则](../ROADMAP.md#两种分区的八包对照)先算格，再核对费用和停止行。下表的格数只计已分配格，三个包数依次为同判、收回、未知。没有新增放行。双端每份原始流分别核对，表内不把相同包重复相加。
+
+| 格上限 / 总步数 | global 格 / 步 | global 三类包数 | local 格 / 步 | local 三类包数 |
+|---|---|---|---|---|
+| 6 / 20 | 6 / 20 | 4、4、0 | 4 / 13 | 4、4、0 |
+| 4 / 20 | 4 / 14 | 4、0、4 | 4 / 13 | 4、4、0 |
+| 6 / 12 | 6 / 12 | 3、0、5 | 4 / 12 | 4、0、4 |
+| 6 / 13 | 6 / 13 | 3、0、5 | 4 / 13 | 4、4、0 |
+| 6 / 17 | 6 / 17 | 4、2、2 | 4 / 13 | 4、4、0 |
+| 0 / 0 | 0 / 0 | 0、0、8 | 0 / 0 | 0、0、8 |
+
+全局在格 4 第 17 步、局部在格 3 第 13 步首次确认 .2:80 收回，均为旧版第 4 行、新版第 2 行。6 / 12 时全局格 3 左侧待第 2 行，局部格 3 右侧未启动。6 / 17 时全局格 5 左侧未启动，仍为 `DIFFERENT`。给 2 个格名额时余 .1 和 .2–.3 两个全端口尾块，相邻也必须分列。给单侧 2 步、总 20 步时局部左侧中断仍能继续，9 步判 1 包同判、4 包收回、3 包未知，左右互换后 11 步。
+
+### 回归与独立复审
+
+- [MoonBit 手写路径](../internal/verify/m25_partition_wbtest.mbt)每后端检查 9 档 × 2 分区。严格检查和默认 654 项通过。调试、发布各 Wasm 654、Wasm GC 598、JS 609、Native 643 项通过。格式化后源码一致，8 份接口正文一致，4 个首行生成注释差异仅在副本。根包仍符合 v0.1.0 加 M19 的接口约定。
+- [黑盒](../scripts/test_m25.py) 19 组共 134 次进程调用，21 次通过，113 次以 2 拒绝、标准输出为空。含未传和显式参数、重复冲突、两种自洽报告交叉错用、空余额、错拆合、整格内非代表包变化、漏格、重格、移界、首差、单侧费用及未知尾块。仍包含第五轮全部用例。
+- [双端重建](../scripts/replay_m25.py)每端 75 份。07–09 三档各两种分区与原件逐字节相同，退出码 3、4、4，三档合计已判 46、未知 50。每端另验 21 份全局旧边界报告及 24 个新场景 × 两种分区的 48 份报告。新场景包括六档手算、行内截断、先收回后新增、局部遮蔽、网卡失配、域外和内部取反、相邻及离散多端口。留存流再按相同参数逐对比对，75 对完全相同。27 组双模式输入中 18 组报告有别，交叉错选均拒绝。其余 9 组相同，无法识别生成模式。M12 进程回归及范围示例导出通过，27 项摘要一致。
+- 未参与实现的复审者在 `_build/r6-m25-review/` 以种子 252 核对 120 组 × 64 包，240 份 Native 报告通过，82 次错模式和 120 次改界、改费用或改首差均拒绝。另验 6 组 × 两模式 × 双端共 24 份流。双方各 32 条、4,096 包时，全局 256 格、16,876 步，1,840 包未知。局部 249 格、15,378 步，无未知。复审者实跑当时的 17 组黑盒及 19 个新场景，另手算复核后增的 2 组黑盒及 5 个场景。交付副本实跑全部用例。
+
+**边界。** 单链 IPv4 TCP INPUT，固定目的地址、源端口和入口网卡。检查器依据受信原文、查询与外部分区参数，不能证明原件身份。无用户链或更大域的中途扫描回退结论。生产接口、格式、默认网格、上限和版本保持原样。本次未验证远端 CI 或 Pages，未连接测试机、操作防火墙、集群或独立留出集。
 
 ## M25.1 小域证据复验
 

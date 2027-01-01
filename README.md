@@ -143,7 +143,7 @@ moon run cmd/main -- compare-range examples/ai-order.v4 examples/compare/after.v
 
 **四包都相同，为什么仍有 255 个来源失去放行？** [SSH 收窄示例](examples/range-demo/README.md)改查 `192.0.2.0/24`，其中唯一被抽到的地址 `.10` 恰好保留放行。对照[四包结果](examples/range-demo/reports/sampled.json)与[全段结果](examples/range-demo/reports/ssh.json)，再看[相同首差下的双向变化](examples/range-demo/README.md#同一个首差两个变化方向)，了解剩余未知区域如何影响统计。
 
-**只拿到两份原文、查询和报告，能核对吗？** 在源码根目录运行 `python -IB scripts/replay_m25.py`，用 Python 3.10+ 独立核对上面双向变化的三档报告。32 个组合各检查三次，已判 46、未知 50。单份报告可以只带[检查脚本](scripts/check_m25.py)和四份文件离线复算。见 [M25.1 的用法和受限语法](docs/m25.md)。
+**只拿到两份原文、查询和报告，能核对吗？** 在源码根目录运行 `python -IB scripts/replay_m25.py`，用 Python 3.10+ 独立核对上面双向变化的三档报告。32 个组合各检查三次，已判 46、未知 50。单份报告可以只带[检查脚本](scripts/check_m25.py)和四份文件离线复算。原四文件命令默认检查全局网格，局部网格请显式加 `--partition local`。报告不记录分区选项。见 [M25.2 八包对照与受限语法](docs/m25.md)。
 
 [IPv6 SSH 示例](docs/m16-ipv6.md#回放-ipv6-ssh-变化)将放行来源收窄到 `2001:db8::/64`。检查相邻两个 `/64`，预期退出 **4**。`cells[3]` 显示 `2001:db8:0:1::` 的 TCP 22 从旧版第 6 行放行改为新版第 3 行默认丢弃。两个网段的 HTTPS 均保持放行。
 

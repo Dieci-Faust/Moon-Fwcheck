@@ -2,6 +2,20 @@
 
 ## 接手状态
 
+**2027-01-01（UTC） · 第六轮授权推送与回溯。** 本轮对应 [M25.2](docs/VERIFICATION.md#m252-双分区复验)、[P21 aa4850b](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/commit/aa4850bcea958437f514283c31a3a8bb49e029d9)、[M2.6.5 af6d038](https://github.com/Dieci-Faust/Moon-Netpol/commit/af6d038f5a1d9b4b1aaea85da60ded3cd1984ed0)、[M4.5 6e34759](https://github.com/Dieci-Faust/Moon-Nftcheck/commit/6e34759c3dbc5c927687cf5ffa5328fb02954384)。跨仓统一回溯标签为 `checkpoint-2027-01-01-r6`。推送前已逐文件核对 977 份工作树文件与 138 项产物及日志摘要，另补总仓的推送记录。各仓以实际 main 提交和注释标签的解引用为准。最终四仓 SHA、Actions、Pages 与标签复测结果另存本机 `_build/r6-checkpoint-20270101/handoff.md` 和交付回复。下文“未提交”等描述保留对应阶段的状态。仅主仓参赛，版本及发布渠道不变。
+
+**2027-01-01（UTC） · [第六轮四仓本地验收通过](docs/development-log.md#2027-01-01utc--codex-总负责人--第六轮四仓验收)。** M25.2、P21、M2.6.5、M4.5 已完成十二位独立审查者交叉复核。验收报告、四仓文件清单和最终包摘要在本机 `_build/r6-accept-20270101/handoff.md`。Playgrounds 请取其仓内 `_build/p21-e1e2c6d/accepted/`，旧的 `final/` 留作对照。已用主仓检查器对新包三档样例复算。
+
+四仓均保留第五轮 HEAD 和空暂存区。后续获明确授权再提交和推送，核对 7 个新增文件均已包含，按各仓精确 SHA 验证全部作业与主仓 Pages，再打回溯标签。第五轮的 41 项通过仅是基线。无新一轮指派、版本发布、内核测试或集群操作。
+
+**2027-01-01（UTC） · [第六轮 M25.2 本地验收通过](docs/VERIFICATION.md#m252-双分区复验)。** 本仓 `main`、HEAD 和 `checkpoint-2027-01-01-r5^{}` 仍指向 `55510efafe9d42432522c46db1a07a188a99b106`。[Actions 53112551313](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/53112551313) 属于第五轮。保留下面的启动记录和总负责人的路线图、日志原文。第六轮尚未暂存、提交或推送。
+
+- **复核入口。** [四文件检查器](docs/m25.md)默认全局，局部显式用 `--partition local`。4 格 20 步时全局耗 14 步、4 包未知，局部耗 13 步、4 包收回。6 格 17 步全局已收回 2 包，另 2 包未知。07–09 触发整对全局回退，双分区均通过不能说明当时使用了哪种选项。
+- **复验结果。** `python -IB scripts/test_m25.py -v` 通过 19 组，`python -IB scripts/replay_m25.py --rebuild` 复验三档原件、每端 21 个旧边界和双分区 24 个新场景。留存 75 对报告一致。四端调试和发布通过，8 份接口正文无变化。手算与独立抽查见[本轮日志](docs/development-log.md#2027-01-01utc--codex--m252-单链双分区独立复核)。
+- **交接。** 新增未跟踪文件 [internal/verify/m25_partition_wbtest.mbt](internal/verify/m25_partition_wbtest.mbt) 需随候选保留。证据在 `_build/r6-m25-20270101/`，复审在 `_build/r6-m25-review/`。后续跨仓复核见上方总验收记录。后续如扩展用户链，应先明确调用、返回与分区回退的独立预期。生产 API、默认网格、预算、格式和版本保持原样，未引入词法试验。
+
+**2027-01-01（UTC） · [第六轮启动](ROADMAP.md#2027-年第六轮目标)。** 第五轮四仓 41 项均已通过。主仓 [55510ef](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/53112551313) 三平台和 Pages 部署 9002071945 与 `checkpoint-2027-01-01-r5` 对齐。主仓接 M25.2，先按[八包对照](ROADMAP.md#两种分区的八包对照)复核分区不同的输入。Playgrounds、Netpol、Nftcheck 分别接 P21、M2.6.5、M4.5。总负责人已写本节、总目标和[启动记录](docs/development-log.md#2027-01-01utc--codex--第六轮四仓启动)，主仓开发时保留三处已有改动。仅本地开发，推送另行授权。
+
 **2027-01-01（UTC） · [第五轮四仓提交前验收](docs/development-log.md#2027-01-01utc--codex--第五轮四仓提交前验收)。** 主仓三平台 CI 已加入 [M25.1 黑盒测试和双端重建](.github/workflows/stable_check.yml)，Nftcheck 已加入 M4.4 双端测试、手算报告对照与根包排除检查。四仓本地复验通过。配套仓提交见[总路线图](ROADMAP.md#2027-年第五轮目标)。第五轮源码回溯标签为 `checkpoint-2027-01-01-r5`，推送后以各仓同一 SHA 的作业、主仓 Pages 和标签指向为准。未升级已发布包。
 
 下一轮优先复核两种分区确实不同的单链输入。新任务先更新总路线图，再分仓指派。保留旧工作流记录、试验副本和原始证据。
@@ -360,7 +374,7 @@ moon test
 
 | 范围 | 从仓库根目录执行 |
 |---|---|
-| M25.1 小域证据 | `python -IB scripts/test_m25.py -v`、`python -IB scripts/replay_m25.py --rebuild`。只复核固定报告可省略 `--rebuild`。单份四文件入口见[示例](docs/m25.md#从一份报告开始)，不能把未知补成已判 |
+| M25.1 与 M25.2 小域证据 | `python -IB scripts/test_m25.py -v`、`python -IB scripts/replay_m25.py --rebuild`、`moon test internal/verify --filter 'M25.2*' --target all --deny-warn`。只复核固定报告可省略 `--rebuild`。单份四文件命令默认全局，局部须[明确传参](docs/m25.md#从一份报告开始)，不能把未知补成已判 |
 | M19 固定连接状态 | `moon test --target all --filter 'M19*'`、`python scripts/check_m12.py --target native --release` 和[接口、回放与旧输出复验](docs/VERIFICATION.md#m19-固定连接状态复验)。`scripts/check_m10.py` 依赖 Git 已跟踪全部规则样例 |
 | 可选步骤去重 #25 | `moon test --target all --filter 'Compact #25*'`，`python -m unittest discover -s benchmarks/compact`、`python benchmarks/compact/run.py --check`、`python benchmarks/compact/boundary.py`。性能复测单独保存新文件。该阶段仅内部 `render_comparison` 增加可选参数，后续 M19 的根包增量见上行 |
 | 范围变化演示 #26 | `moon test internal/verify --filter 'Range demo #26*'` 共 2 项。`python scripts/check_range_demo.py` 重放两种分区、Native 和 Wasm 的原始报告，另测 M9 要求与 IPv6 大数。按[导出说明](examples/range-demo/README.md#复验与导出)核对示例包。运行 `python scripts/check_m10.py` 前确认 Git 已登记候选规则路径 |
