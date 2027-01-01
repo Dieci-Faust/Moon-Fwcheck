@@ -67,8 +67,10 @@ def capture(folder, partition, target, result, reference):
     return identity
 
 
-def collect(root, cases, commands, warmups, rounds):
+def collect(root, cases, commands, warmups, rounds, *, source_fingerprint=None):
     """Run both release CLIs once per case and partition per pass, including warmups."""
+    if source_fingerprint is None:
+        source_fingerprint = source_id
     cases = list(cases)
     if not cases or warmups < 0 or rounds < 1 or set(commands) != {"native", "wasm"}:
         raise ValueError("need cases, both backends, nonnegative warmups and at least one round")
@@ -81,7 +83,7 @@ def collect(root, cases, commands, warmups, rounds):
         return {name: digest(path.read_bytes()) for name, path in binaries.items()}
 
     inputs = prepare(root, cases)
-    meta = dict(**environment(), sourceSHA256=source_id(), executables=executable_ids(), inputs=inputs,
+    meta = dict(**environment(), sourceSHA256=source_fingerprint(), executables=executable_ids(), inputs=inputs,
                 warmups=warmups, rounds=rounds, timeoutSeconds=TIMEOUT)
     rows = {(case.name, target, part): dict(name=case.name, target=target, partition=part,
                                           warmupSamples=[], samples=[])
@@ -111,7 +113,7 @@ def collect(root, cases, commands, warmups, rounds):
                 sample = dict(order=j * len(ORDER) + slot, ns=ns, peakBytes=peak)
                 rows[name, target, part]["warmupSamples" if i < warmups else "samples"].append(sample)
 
-    if source_id() != meta["sourceSHA256"] or executable_ids() != meta["executables"]:
+    if source_fingerprint() != meta["sourceSHA256"] or executable_ids() != meta["executables"]:
         raise ValueError("CLI source or executable changed during measurement")
     for name, files in inputs.items():
         for filename, expected in files.items():

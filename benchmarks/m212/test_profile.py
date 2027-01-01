@@ -6,6 +6,8 @@ import math
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
 
 if __package__:
     from . import profile_cli as p
@@ -85,14 +87,58 @@ class ProbeTest(unittest.TestCase):
         self.assertFalse(expected)
 
     def test_staged_sources(self):
-        plain = p.stage.sources(p.stage.ROOT)
+        plain = p.stage.r6_sources()
         timed = p.stage.instrument(plain)
+        self.assertEqual(len(plain), 64)
+        lines = (p.HERE / "README.md").read_text(encoding="utf-8").splitlines()
+        for label, tree in (("普通源码", plain), ("插桩源码", timed)):
+            self.assertIn(f"| {label} | `{p.stage.fingerprint(tree)}` |", lines)
         self.assertNotEqual(plain, timed)
         self.assertNotIn("internal/verify/probes.mbt", plain)
         for anchor in (b"", b"report.check_snapshot()\nreport.check_snapshot()"):
             key = "internal/verify/comparison_report.mbt"
             with self.assertRaises(ValueError):
                 p.stage.instrument(plain | {key: plain[key].replace(b"report.check_snapshot()", anchor)})
+        key = "internal/verify/iptables_adapter.mbt"
+        with self.assertRaisesRegex(ValueError, "lex_iptables"):
+            p.stage.instrument(plain | {key: plain[key].replace(b"let lex = @lib.lex_iptables(text)", b"")})
+
+    def test_git_source_requires_local_commit_and_matching_fingerprint(self):
+        with self.assertRaisesRegex(ValueError, "full commit"):
+            p.stage.git_sources("HEAD", p.stage.R6_SOURCE)
+        with self.assertRaisesRegex(ValueError, "fetch-depth: 0"):
+            p.stage.git_sources("0" * 40, p.stage.R6_SOURCE)
+        with self.assertRaisesRegex(ValueError, "wrong CLI sources"):
+            p.stage.git_sources(p.stage.R6_COMMIT, "0" * 64)
+
+    def test_plain_measurement_rechecks_staged_sources(self):
+        with tempfile.TemporaryDirectory() as name:
+            folder = Path(name)
+            binary = folder / "fake"
+            binary.write_bytes(b"unchanged")
+            commands = dict(native=[binary], wasm=["moonrun", binary, "--"])
+            output = SimpleNamespace(returncode=0, stdout=b"{}\n", stderr=b"")
+            fingerprints = iter((p.stage.R6_SOURCE, "0" * 64))
+            with (
+                patch.object(p.measure, "environment", return_value={}),
+                patch.object(p.measure, "measure", return_value=(output, 1, 1)),
+                patch.object(p.measure, "source_id", side_effect=AssertionError("unexpected checkout")),
+                self.assertRaisesRegex(ValueError, "changed during measurement"),
+            ):
+                p.measure.collect(folder, [self.case], commands, 0, 1, source_fingerprint=fingerprints.__next__)
+
+    def test_review_rejects_changed_plain_even_with_matching_metadata(self):
+        with tempfile.TemporaryDirectory() as name:
+            folder = Path(name)
+            plain = folder / "plain"
+            (plain / "internal").mkdir(parents=True)
+            (plain / "moon.mod").write_bytes(b"unexpected\r\n")
+            files = p.stage.sources(plain)
+            self.assertEqual(files, {"moon.mod": b"unexpected\n"})
+            meta = dict(phases=list(p.stage.PHASES), flags=list(p.stage.FLAGS),
+                        paths={"plain": {}, "timed": {}}, sourceSHA256=p.stage.fingerprint(files))
+            with patch.object(p.baseline, "check_metadata"), self.assertRaisesRegex(ValueError, "historical M21.2"):
+                p.check_builds(folder, meta)
 
     def test_raw_pair(self):
         with tempfile.TemporaryDirectory() as name:

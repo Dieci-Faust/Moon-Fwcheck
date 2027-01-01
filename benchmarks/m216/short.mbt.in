@@ -1,0 +1,54 @@
+///|
+// Restrict the timed loop to the public parser and its consumer. Keep one
+// result alive, and use the number of tables and diagnostics on every visit.
+fn consume(text : String, ipv6 : Bool, sink : @bench.Bench) -> Int {
+  let result = parse(text, ipv6)
+  let value = result.policy.tables.length() + 31 * result.diagnostics.length()
+  sink.keep(result)
+  value
+}
+
+///|
+fn parse(text : String, ipv6 : Bool) -> @lib.ParseResult {
+  if ipv6 {
+    @lib.parse_iptables_v6(text)
+  } else {
+    @lib.parse_iptables_v4(text)
+  }
+}
+
+///|
+fn main {
+  let args = @env.args()
+  let start = @string.parse_int(args[1]) catch { _ => abort("offset") }
+  let warm = @string.parse_int(args[2]) catch { _ => abort("warmups") }
+  let count = @string.parse_int(args[3]) catch { _ => abort("loops") }
+  let cases : Array[(String, String, String, Bool)] = [
+    INPUT_ROWS
+  ]
+  let results = []
+  let sink = @bench.Bench()
+  for j in 0..<cases.length() {
+    let (name, left, right, ipv6) = cases[(start + j) % cases.length()]
+    fn both() -> Int {
+      consume(left, ipv6, sink) + 131 * consume(right, ipv6, sink)
+    }
+    let mut pre = 0
+    for _ in 0..<warm {
+      pre += both()
+    }
+    let mut total = 0
+    let timer = @bench.monotonic_clock_start()
+    for _ in 0..<count {
+      total += both()
+    }
+    let elapsed = @bench.monotonic_clock_end(timer)
+    results.push((name, pre, total, elapsed))
+  }
+  // Compare both original texts and the Debug representations after timing.
+  let check = cases.map(fn(input) {
+    let (_, left, right, ipv6) = input
+    (input, @debug.to_string((parse(left, ipv6), parse(right, ipv6))))
+  })
+  println(@json.to_json((warm, count, results, check)).stringify())
+}

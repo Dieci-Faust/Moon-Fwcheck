@@ -2,6 +2,34 @@
 
 ## 接手状态
 
+**2027-01-01（UTC） · 第九轮 M21.6 本地验收通过。** 先读[总路线图](ROADMAP.md#第九轮-m216-生产性能与月赛复验)、[一月贡献和两类性能证据](docs/m216.md)、[本次开发日志](docs/development-log.md#2027-01-01utc--codex--第九轮生产优化与月赛复验)。主仓保留三份生产文件的变更，64 件生产源码指纹为 `b7c5e79f3fcde8dd3d338835b2dc386c3bd0e464fab417f28fe2a87c6be4e058`。Windows 与 Ubuntu 四端调试及发布均通过，覆盖率 95.87%，11 位独立审查完成。第八轮基线可从第九轮[精确复建](benchmarks/m216/focus.md#操作)。短命令仍有波动。两条工具线已整合，下方“另验”属于专项交接时点。
+
+**下一步以交付为主。** 保持第八、九轮工作树和全部证据。本机总交接在 `_build/r9-20270101/handoff.md`，实测的离线网页为 `_build/r9-20270101/demo/index.html`。最近线上主仓仍是第七轮 [7502020](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/53131813866)。本轮未提交、推送或发布。若获授权，完整纳入两轮新增文件，推送后按[月赛提交验收](#月赛提交验收)核对精确 SHA 三平台和 Pages。只有主仓参赛。
+
+**2027-01-01（UTC） · 第九轮 M21.6 短输入工具。** 在 `_build/r9-20270101/bench` 独立副本完成[进程内解析对照](benchmarks/m216/short.md)。原文固定为 M21.3 的 12 例，五个 UFW 查询共用同一对策略，另按 8 组不同文本汇总。Windows 通过四项单测、八进程冒烟和八种反例。正式测量由总负责人单独安排。见[专项日志](docs/development-log.md#2027-01-01utc--codex--m216-进程内短输入)与该副本 `_build/handoff.md`。
+
+**2027-01-01（UTC） · M21.6 配对复验工具。** 在独立副本完成[原始输出与性能配对入口](benchmarks/m216/focus.md)。基线为第八轮验收的本地源码，64 件 CLI 文件组合摘要须与 `cec85d5a` 开头的记录一致。六个大例和四个短例正式方案共 720 次，Ubuntu 可再用 GNU time 独立复测 Native 360 次。本线同源 48 次冒烟通过。正式采集及生产取舍由总负责人另验。见[专项日志](docs/development-log.md#2027-01-01utc--codex--m216-配对复验工具)及本机 `_build/r9-20270101/focus/_build/handoff.md`。
+
+**2027-01-01（UTC） · 第八轮 M21.5 本地验收通过。** 从[总路线图](ROADMAP.md#第八轮生产扫描优化)、[生产验收报告](docs/m215.md)和[本次开发日志](docs/development-log.md#2027-01-01utc--codex--第八轮生产扫描验收)接手。主仓工作树已启用逐行解析，准入复用原文标记。双侧通过预检时词法调用由 4 次变为 2 次。原接口保留，新增 [`parse_iptables_with_markers`](docs/m215.md#公开接口)。CLI 长报告先完整核对预算再分块写出。版本仍为 `0.3.9`，未提交、推送或发布本轮改动。下方各专项的待整合说明和第一批数据属于历史记录。
+
+**复核与下一步。** 最终 64 件 CLI 源码摘要 `cec85d5ab1afcd281018cae78eebf9512cb1261188ceaed25205107e2df99cf2`。两平台四端调试与发布通过。12 位独立审查完成。大负载完整命令耗时中位降幅为 Windows Native 28.98%、Wasm 19.27%，Ubuntu Native 37.34%、Wasm 21.55%。[复跑方法](benchmarks/m215/performance.md)和[逐侧计数](benchmarks/m215/verification.md)都需要含第七轮提交的 Git 工作树，历史 M21.2–3 还需第六轮对象。保留所有原件，详见本机 `_build/r8-20270101/handoff.md`。先查短输入与预算中断例的峰值，再考虑进一步优化。最近一次线上验收对应第七轮 [7502020](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/53131813866)。第八轮推送需另获授权，随后按精确 SHA 核对三平台和 Pages。
+
+**2027-01-01（UTC） · 第八轮 M21.5 逐行词法器。** 独立工作树 `_build/r8-stream` 完成[词法实现](lexer.mbt)和[四项白盒](lexer_stream_wbtest.mbt)。调用方须在下一次读行前消费视图，纯错误行也返回。公开词法结果保留真实换行，四端调试与发布模式每组均通过 89,910 次旧版对照。详见[开发日志](docs/development-log.md#2027-01-01utc--codex--m215-逐行词法器)和本工作树 `_build/r8-stream/handoff.md`。此处仍用旧解析器，生产接入、计量及取舍由总负责人另验。
+
+**2027-01-01（UTC） · 第八轮 M21.5 词法计数与报告对照已在 Windows 本机通过。** [复跑说明](benchmarks/m215/verification.md)及[专项日志](docs/development-log.md#2027-01-01utc--codex--m215-词法计数与报告对照)。从第七轮 `7502020` 与当前生产候选（CLI 摘要 `903f31b0` 开头）各建普通和计数版。31 组共 496 次调用，逐分区核对 Native 和 Wasm 的原始报告和退出码。108 对双侧通过预检时从 4 次变为 2 次，另 16 对中每个拒绝侧均为零次。
+
+本线证据在独立工作树 `_build/r8-proof/_build/proof01/`，另查 `review01.log`。请整合 `benchmarks/m215/` 下的 `verify.py`、`test_verify.py`、`verification.md` 与本线两处交接。须同时采用历史线 `stage.git_sources` 及新生产词法器。若最终生产源码有变化，应对合并后的副本重跑。未测性能或托管 CI。
+
+**2027-01-01（UTC） · 第八轮 M21.5 配对复验工具。** [运行说明](benchmarks/m215/performance.md)与[本线日志](docs/development-log.md#2027-01-01utc--codex--m215-配对复验工具)。从含 `7502020` 的 Git 工作树执行 `python -IB benchmarks/m215/run.py prepare $run --candidate .`。整合时带上历史线 `benchmarks/m212/stage.py` 的取源函数和新旧两版入口。采集、复验用同一目录的 `measure` 和 `review`。正式数据由总负责人在安静机器上另测。优先检查短例、千条密集和取反、万条共享链及中断例的逐组耗时与峰值。
+
+本线证据保留在独立工作树 `_build/r8-perf/_build/`。同源冒烟 48 次、新旧工具 6 和 9 项测试、旧 Windows 三批和 Linux 一批只读复验通过。历史原件与冒烟均不能证明当前生产树的性能。
+
+**2027-01-01（UTC） · 第八轮 M21.5 历史实验复建。** 在 `_build/r8-history` 独立工作树完成 [M21.2 取源](benchmarks/m212/README.md#固定双扫描源码)和 [M21.3 复核](benchmarks/m213/README.md#复跑)。构建和插桩单测需要完整 Git 仓库中的第六轮 `506d983`。缺对象或指纹不符会报错。已有结果可用 `--review` 从保留的源码副本复核。M21.1 仍默认核对工作树，M21.4 和生产代码未改。
+
+Windows 复建两项历史实验的 12 个发布程序，528 次功能调用、离线复核和四个普通版 CLI 的范围回归均通过。见[本线日志](docs/development-log.md#2027-01-01utc--codex--m215-历史实验复建)及本工作树 `_build/r8hist/handoff.md`。整合时一并带上 `benchmarks/m21/measure.py` 的可选指纹回调。当前生产候选另验，本线没有性能结论，未提交或推送。
+
+**2027-01-01（UTC） · 第八轮启动。** 先读[生产扫描优化计划](ROADMAP.md#第八轮生产扫描优化)和[本轮日志](docs/development-log.md)。第七轮线上 [7502020](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/53131813866) 为本轮基线，四仓 34/34 已核对。本轮只开发主仓 M21.5，原始证据留在各自目录。新工作记录在本机 `_build/r8-20270101/`。
+
 **2027-01-01（UTC） · 第七轮四仓主线交付，主仓准备 `v0.3.9`。** 先看[总路线图](ROADMAP.md#最新进展)与[本次开发日志](docs/development-log.md#2027-01-01utc--codex--第七轮主线交付与-v039-准备)。主仓版本、CLI 横幅和测试已同步。可下载预发布仍为 `v0.3.7`，稳定版和 Mooncakes 仍为 `0.3.0`。本次仅推送四仓 `main`，不建标签或 Release。下方“未授权”“未提交”等均为当时记录。
 
 三个配套仓沿用验收件，见 [P22 a55ede6](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/commit/a55ede625b2829533bdee440604fda9bd32e2d20)、[M3.1 1ae98a1](https://github.com/Dieci-Faust/Moon-Netpol/commit/1ae98a1ff397723490f42c40d947b64b72430829) 和 [M4.6 d1db814](https://github.com/Dieci-Faust/Moon-Nftcheck/commit/d1db8146421a8c51d69653f9a03a4aea8e5b61dc)。四仓最终 SHA、Actions、主仓 Pages 部署及本地构建摘要随交付回复和本机 `_build/r7-push-20270101/handoff.md` 提供。复建一次扫描实验请用[指定的两份源码](docs/m214.md#从第六轮复建)。下一步先解决接口和共享链峰值问题，生产扫描与默认分区保持原样。
@@ -475,7 +503,7 @@ python3 scripts/check_coverage.py  # 需要全新检出或仓库外干净副本
 moon info
 moon fmt
 python3 scripts/check_interfaces.py
-git diff --exit-code a91052c HEAD -- pkg.generated.mbti
+python3 scripts/check_interfaces.py --root-baseline a91052c93dd3eb0881a28e608c5b683d1f0d1899
 git diff HEAD -- '*.mbti'
 git diff --check
 git status --short

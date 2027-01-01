@@ -16,11 +16,15 @@ Moon-Fwcheck 用 **MoonBit** 离线检查 `iptables-save` 和 `ip6tables-save` �
 
 **`main` 正在准备 `v0.3.9`，尚未发布。** 从源码可试用[固定连接状态](docs/m19.md)和[单层用户链证据复核](docs/m25.md)。可下载的预发布版仍为 `v0.3.7`，稳定版和 Mooncakes 包仍为 `0.3.0`。
 
+[第九轮实测](docs/m216.md)覆盖六个较大输入和四个短例。与第八轮相比，完整命令在大负载下的耗时中位降幅为 Windows Native 13.99%、Wasm 7.51%，Ubuntu Native 8.37%、Wasm 9.63%。短例仍受启动顺序影响。
+
+[第八轮生产扫描](docs/m215.md)让 `compare-range` 对通过预检的每侧只分词一次。解析器逐行处理规则，准入检查复用原文标记。与第七轮相比，大负载下完整命令的耗时中位降幅在 Windows 为 Native 28.98%、Wasm 19.27%，在 Ubuntu 为 37.34%、21.55%。短输入没有稳定提速。见[两批测量与限制](docs/m215.md#完整命令的性能)。
+
 [第六轮检查点](https://github.com/Dieci-Faust/Moon-Fwcheck/tree/checkpoint-2027-01-01-r6) 已通过三平台检查和 Pages 部署。[独立检查器](docs/m25.md) 可从两份原文、查询和报告复核全局或局部分区。在[八包样例](ROADMAP.md#两种分区的八包对照)中，同为 4 格、20 步，全局还有 4 包未知，局部已证实 4 包收回放行。
 
-[第七轮进展](ROADMAP.md#最新进展)中，[单层用户链复核](docs/m25.md)能区分显式返回与走到链尾。试试[两端口样例](ROADMAP.md#m253-专项手算与反例)，第 7 步仍未知，第 8 步确认端口 81 新增放行。[单次扫描候选](docs/m214.md)仍在隔离评估，线上工具保持原实现。
+[第七轮进展](ROADMAP.md#第七轮交付记录)中，[单层用户链复核](docs/m25.md)能区分显式返回与走到链尾。试试[两端口样例](ROADMAP.md#m253-专项手算与反例)，第 7 步仍未知，第 8 步确认端口 81 新增放行。[第七轮回调实验](docs/m214.md)保留为独立对照。
 
-[Ubuntu 专项复验](docs/r7-linux.md)在独立回环环境核对了 188 次内核裁决。单次扫描候选的大负载耗时在 Windows 和 Linux 均下降，短输入和峰值内存的变化见[分组结果](docs/r7-linux.md#m214-时间与峰值)。
+第七轮的 [Ubuntu 专项复验](docs/r7-linux.md)在隔离回环中核对了主仓 M25.3 的 12 次内核裁决，另有配套项目 Nftcheck 的 176 次。第八、九轮只在专机运行离线用户态程序。
 
 ## 配套生态（四仓 · 6 个 Mooncakes 包）
 
@@ -36,6 +40,8 @@ Moon-Fwcheck 用 **MoonBit** 离线检查 `iptables-save` 和 `ip6tables-save` �
 ## 评委 3 分钟验收捷径
 
 [打开双版对比第 4 包](https://dieci-faust.github.io/Moon-Fwcheck/#demo)，点右版「首次不同」→「最终裁决」。**同一个 SSH 包，两次 `ACCEPT`，命中行却从 6 变成了 8。**
+
+再选第 3 包，外部 SSH 从 `ACCEPT` 变为 `DROP`。想独立核对另一组范围报告，可在源码根目录运行 `python -IB scripts/replay_m25.py`（Python 3.10+）。[三档预算](examples/range-demo/README.md#独立检查三档证据)共核对 96 包次，已判 46、未知 50。
 
 [![网页工作台回放第 4 包，再用 Playgrounds v0.12.0 在 VS Code 中复核。两版在第 6 行分歧，旧版第 6 行放行，新版第 8 行按管理网段放行。](docs/images/ssh-replay.gif)](https://dieci-faust.github.io/Moon-Fwcheck/#demo)
 
@@ -306,7 +312,7 @@ CLI 每份规则最多 4 MiB、20,000 行，拒绝空输入。CLI 和工作台�
 
 | 任务 | 推荐入口 | 会得到什么 |
 |---|---|---|
-| 读取策略 | `parse_iptables_v4`、`parse_iptables_v6` | 规则表、链、执行顺序和解析诊断。需要查看词元时可单独调用 `lex_iptables` |
+| 读取策略 | `parse_iptables_v4`、`parse_iptables_v6` | 规则表、链、执行顺序和解析诊断。需要稀疏标记时调用 [`parse_iptables_with_markers`](docs/m215.md#公开接口)，完整词元用 `lex_iptables` |
 | 审查整份策略 | `analyze_policy` | 链内遮蔽、冗余和冲突（`FW001`–`FW003`），拓扑问题（`FW004`–`FW006`），敏感服务暴露和待复核项（`FW007`、`FW008`） |
 | 分项分析 | `analyze_rules`、`analyze_topology` | 只分析规则或拓扑。单表可用 `analyze_table_rules`、`analyze_table_topology` |
 | 追踪和导出 | `Packet::new`、`trace_packet`、`render_report` | 逐步路径、裁决或停止原因，以及 Text、JSON、SARIF 报告 |
@@ -382,7 +388,7 @@ let report = @moon_fwcheck.render_report(
 
 ## 复现测试与交叉验证
 
-在仓库根目录运行。历史对照需要本地已有基线提交，建议完整克隆。覆盖率用 [`python3 scripts/check_coverage.py`](scripts/check_coverage.py) 重测（Linux CI 每次执行；本地请在全新检出或仓库外的干净副本中运行）。[共享词法用例](examples/tokenization-cases.json)覆盖 CLI 和工作台桥的 LF、CRLF 输入。当前脚本在 Native 和 Wasm 间核对 36 份双版回放报告、[102 份范围比较报告](docs/VERIFICATION.md#m18-入口选择复验)（IPv4 74 份、IPv6 28 份）及 92 份入站路径报告。
+在仓库根目录运行。历史对照需要本地已有基线提交，建议完整克隆。覆盖率用 [`python3 scripts/check_coverage.py`](scripts/check_coverage.py) 重测（Linux CI 每次执行；本地请在全新检出或仓库外的干净副本中运行）。[共享词法用例](examples/tokenization-cases.json)覆盖 CLI 和工作台桥的 LF、CRLF 输入。M18 阶段在 Native 和 Wasm 间核对 36 份双版回放报告、[102 份范围比较报告](docs/VERIFICATION.md#m18-入口选择复验)（IPv4 74 份、IPv6 28 份）及 92 份入站路径报告。
 
 ```sh
 moon check --target all --deny-warn
@@ -401,6 +407,10 @@ python3 scripts/check_m10.py
 python3 scripts/test_m11_mutations.py
 python3 scripts/check_m11_mutations.py
 python3 scripts/check_m12.py --target native --release
+python3 -IB scripts/replay_m25.py
+python3 -IB scripts/test_m25.py
+python3 -IB -m unittest discover -s benchmarks/m215
+python3 -IB -m unittest discover -s benchmarks/m216
 python3 scripts/check_m163.py --release
 python3 scripts/check_m163_mutations.py
 python3 benchmarks/m164/test_baseline.py

@@ -115,26 +115,19 @@ fn ComparisonQuery::preflight(
 /// COMMIT. A stray token after COMMIT must not inherit the preceding table.
 fn diagnostic_tables(
   parsed : @lib.ParseResult,
-  lex : @lib.LexResult,
+  commits : Array[@lib.Token],
 ) -> Map[Int32, Int32] {
   let mut last_diagnostic = 0
   for diag in parsed.diagnostics {
     last_diagnostic = last_diagnostic.max(diag.span.line)
   }
   let ends = Map([])
-  let mut last_line = 0
-  for token in lex.tokens {
+  // On parse failure only lexically intact, line-leading COMMITs survive.
+  for token in commits {
     if token.span.line > last_diagnostic {
       break
     }
-    if token.span.line != last_line && token.kind is Word("COMMIT") {
-      ends[token.span.line] = true
-    }
-    last_line = token.span.line
-  }
-  // The parser skips directives on lexically invalid lines.
-  for error in lex.errors {
-    ends.remove(error.span.line)
+    ends[token.span.line] = true
   }
   let owners = Map([])
   for i, table in parsed.policy.tables {
@@ -282,18 +275,10 @@ fn ComparisonQuery::adapt_input(
     return None
   }
   // Policies without address conditions still inherit the query's family.
-  let parsed = if self.ipv6 {
-    @lib.parse_iptables_v6(text)
-  } else {
-    @lib.parse_iptables_v4(text)
-  }
-  // The parser includes lexer diagnostics. Use the same decoded text for
-  // token evidence since the public AST omits TableBuilder.explicit.
-  let lex = @lib.lex_iptables(text)
-  let tokens = lex.tokens
+  let (parsed, markers) = @lib.parse_iptables_with_markers(text, ipv6=self.ipv6)
   let tables = parsed.policy.tables
   if !parsed.diagnostics.is_empty() {
-    let indices = diagnostic_tables(parsed, lex)
+    let indices = diagnostic_tables(parsed, markers)
     for diag in parsed.diagnostics {
       invalid.push(
         issue(
@@ -344,16 +329,10 @@ fn ComparisonQuery::adapt_input(
       }
     }
   }
-  // Unlike a closing quote, a standalone negation must be separated from
-  // the next field. Use the lexer so quoted comments and escapes stay opaque.
-  // After a clean parse each Bang belongs to a rule in the latest table.
+  // Marked negations touch a following field on the same physical line.
   let mut owner = 0
-  for i, token in tokens {
-    if token.kind is Bang &&
-      tokens.get(i + 1) is Some(next) &&
-      !(next.kind is Newline) &&
-      token.span.line == next.span.line &&
-      token.span.col + token.span.len == next.span.col {
+  for token in markers {
+    if token.kind is Bang {
       while owner + 1 < tables.length() &&
             tables[owner + 1].span.line <= token.span.line {
         owner += 1
@@ -376,7 +355,7 @@ fn ComparisonQuery::adapt_input(
     return None
   }
   let table = tables[index]
-  guard tokens.any(t => t.span == table.span && t.kind is TableHeader("filter")) else {
+  guard markers.any(t => t.span == table.span && t.kind is TableHeader("filter")) else {
     invalid.push(
       issue(
         "implicitFilter",
@@ -398,7 +377,7 @@ fn ComparisonQuery::adapt_input(
     )
     return None
   }
-  guard tokens.any(t => {
+  guard markers.any(t => {
       t.span == chain.span && t.kind is ChainDecl(name) && name == self.chain
     }) &&
     chain.default_policy is (Accept | Drop) else {

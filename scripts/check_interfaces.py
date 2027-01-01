@@ -24,11 +24,14 @@ def git(*args):
 
 
 def check_root(baseline):
-    """Pin every declaration to v0.1.0 plus the reviewed M19 delta."""
+    """Pin every declaration to v0.1.0 plus the reviewed M19 and M21.5 deltas."""
     original = interface_body(git("show", f"{baseline}:pkg.generated.mbti"))
     expected = original
     for anchor, replacement in [
         (b"pub fn lex_iptables(", b"pub fn is_ctstate(String) -> Bool\n\npub fn lex_iptables("),
+        (b"pub fn parse_iptables_v6(String) -> ParseResult\n\n",
+         b"pub fn parse_iptables_v6(String) -> ParseResult\n\n"
+         b"pub fn parse_iptables_with_markers(String, ipv6~ : Bool) -> (ParseResult, Array[Token])\n\n"),
         (b"}\npub fn Packet::new(", b"  ctstate : String?\n}\npub fn Packet::new("),
         (b"out_iface? : String) -> Self?", b"out_iface? : String, ctstate? : String) -> Self?"),
         (b"pub fn Rule::is_exact_match_space(",
@@ -40,13 +43,13 @@ def check_root(baseline):
             raise SystemExit(f"Expected one root interface declaration containing {anchor!r}")
         expected = expected.replace(anchor, replacement)
     if interface_body((ROOT / "pkg.generated.mbti").read_bytes()) != expected:
-        raise SystemExit("Unexpected root API change beyond the recorded M19 declarations")
-    print(f"PASS root interface matches {baseline} plus M19")
+        raise SystemExit("Unexpected root API change beyond the recorded M19 and M21.5 declarations")
+    print(f"PASS root interface matches {baseline} plus M19 and M21.5")
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--root-baseline", help="compare the root API with this release plus M19")
+    parser.add_argument("--root-baseline", help="compare the root API with this release plus M19 and M21.5")
     args = parser.parse_args()
     if args.root_baseline:
         check_root(args.root_baseline)

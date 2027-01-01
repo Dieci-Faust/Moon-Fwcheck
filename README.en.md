@@ -16,11 +16,15 @@ Moon-Fwcheck uses **MoonBit** to check `iptables-save` and `ip6tables-save` rule
 
 **The `main` branch is preparing `v0.3.9`.** To try [fixed connection states](docs/m19.md) and [evidence checks for one level of user-defined chains](docs/m25.md), build from source. The latest downloadable prerelease is still `v0.3.7`. The stable release and Mooncakes package remain at `0.3.0`.
 
+[Round 9](docs/m216.md) covers six larger inputs and four short cases. Relative to round 8, median paired end-to-end time on the larger inputs fell by 13.99% on Native and 7.51% on Wasm on Windows, and by 8.37% and 9.63% on Ubuntu. Short runs remain sensitive to launch order.
+
+[Round 8](docs/m215.md) tokenizes each `compare-range` input once after byte checks. Admission reuses source markers from the line-by-line parser. Compared with round 7, median paired end-to-end time on large inputs fell by 28.98% on Native and 19.27% on Wasm on Windows, and by 37.34% and 21.55% on Ubuntu. Short inputs showed no consistent speedup. See the [measurements and limits](docs/m215.md#完整命令的性能).
+
 The [round 6 checkpoint](https://github.com/Dieci-Faust/Moon-Fwcheck/tree/checkpoint-2027-01-01-r6) passed checks on three operating systems and deployed to Pages. The [standalone checker](docs/m25.md) verifies both global and local partitions using the original rules, query and report. In the [eight-packet example](ROADMAP.md#两种分区的八包对照), a budget of four cells and 20 steps leaves four packets unresolved globally. Local partitioning confirms that all four lost access.
 
-[Round 7](ROADMAP.md#最新进展) extends the [checker](docs/m25.md) to one level of user-defined chains. In the [two-port example](ROADMAP.md#m253-专项手算与反例), step 7 leaves port 81 unresolved. Step 8 confirms newly allowed traffic. The [single-scan candidate](docs/m214.md) remains isolated from the deployed workbench.
+[Round 7](ROADMAP.md#第七轮交付记录) extends the [checker](docs/m25.md) to one level of user-defined chains. In the [two-port example](ROADMAP.md#m253-专项手算与反例), step 7 leaves port 81 unresolved. Step 8 confirms newly allowed traffic. The [round 7 callback experiment](docs/m214.md) remains available separately.
 
-The [Ubuntu follow-up](docs/r7-linux.md) checked 188 kernel decisions on isolated loopback interfaces. The isolated single-scan candidate ran large CLI workloads faster on both Windows and Linux. The [measurements](docs/r7-linux.md#m214-时间与峰值) also cover slower short inputs and increases in peak memory.
+The [round 7 Ubuntu check](docs/r7-linux.md) recorded 12 kernel decisions for Moon-Fwcheck M25.3 on isolated loopback interfaces and 176 for the separate Nftcheck project. Rounds 8 and 9 ran offline user-space tests on the dedicated machine.
 
 ## Ecosystem (4 repositories · 6 Mooncakes packages)
 
@@ -36,6 +40,8 @@ The first row links to the **stable release `v0.3.0` and prerelease `v0.3.7`**. 
 ## Three-minute review
 
 [Open packet 4](https://dieci-faust.github.io/Moon-Fwcheck/#demo). On the right, click 「首次不同」 (first difference), then 「最终裁决」 (verdict). **Both versions accept the same SSH packet. It matches line 6 in the old policy and line 8 in the new one.**
+
+Select packet 3 to see external SSH change from `ACCEPT` to `DROP`. For a separate offline range check, run `python -IB scripts/replay_m25.py` from the source root with Python 3.10+. The [three budgets](examples/range-demo/README.md#独立检查三档证据) cover 96 packet checks, with 46 decided and 50 unknown.
 
 [![The web workbench replays packet 4, followed by an optional check in VS Code with Playgrounds v0.12.0. The paths split at line 6. The old rules accept it there and the new rules accept it on line 8.](docs/images/ssh-replay.gif)](https://dieci-faust.github.io/Moon-Fwcheck/#demo)
 
@@ -306,7 +312,7 @@ The CLI limits each text, JSON, or SARIF report to 16 MiB of UTF-8. If it exceed
 
 | Task | Recommended entry points | What you get |
 |---|---|---|
-| Read a policy | `parse_iptables_v4`, `parse_iptables_v6` | Tables, chains, execution order, and parse diagnostics. Call `lex_iptables` separately if you need tokens |
+| Read a policy | `parse_iptables_v4`, `parse_iptables_v6` | Tables, chains, execution order, and parse diagnostics. Use [`parse_iptables_with_markers`](docs/m215.md#公开接口) for sparse markers or `lex_iptables` for all tokens |
 | Audit a whole policy | `analyze_policy` | Intra-chain shadowing, redundancy, and conflicts (`FW001`–`FW003`), topology findings (`FW004`–`FW006`), sensitive-service exposure, and review items (`FW007`, `FW008`) |
 | Component analysis | `analyze_rules`, `analyze_topology` | Rules-only or topology-only analysis. Per-table variants are `analyze_table_rules` and `analyze_table_topology` |
 | Trace and export | `Packet::new`, `trace_packet`, `render_report` | Step-by-step paths, verdicts or stop reasons, and Text, JSON, and SARIF reports |
@@ -382,7 +388,7 @@ In packet tracing, `-i +` and `-o +` do not restrict the interface. [Range compa
 
 ## Reproducing tests and cross-validation
 
-Run from the repository root. Historical comparisons need the baseline commits locally, so a full clone is recommended. Measure coverage with [`python3 scripts/check_coverage.py`](scripts/check_coverage.py) (run by Linux CI on every CI run; locally use a fresh checkout or a clean copy outside other build directories). The [shared lexer cases](examples/tokenization-cases.json) cover LF and CRLF in the CLI and browser bridge. The current checks compare 36 packet comparison reports, [102 range comparison reports](docs/VERIFICATION.md#m18-入口选择复验) (74 IPv4 and 28 IPv6) and 92 inbound-path reports across Native and Wasm.
+Run from the repository root. Historical comparisons need the baseline commits locally, so a full clone is recommended. Measure coverage with [`python3 scripts/check_coverage.py`](scripts/check_coverage.py) (run by Linux CI on every CI run; locally use a fresh checkout or a clean copy outside other build directories). The [shared lexer cases](examples/tokenization-cases.json) cover LF and CRLF in the CLI and browser bridge. The M18 checks compared 36 packet comparison reports, [102 range comparison reports](docs/VERIFICATION.md#m18-入口选择复验) (74 IPv4 and 28 IPv6) and 92 inbound-path reports across Native and Wasm.
 
 ```sh
 moon check --target all --deny-warn
@@ -401,6 +407,10 @@ python3 scripts/check_m10.py
 python3 scripts/test_m11_mutations.py
 python3 scripts/check_m11_mutations.py
 python3 scripts/check_m12.py --target native --release
+python3 -IB scripts/replay_m25.py
+python3 -IB scripts/test_m25.py
+python3 -IB -m unittest discover -s benchmarks/m215
+python3 -IB -m unittest discover -s benchmarks/m216
 python3 scripts/check_m163.py --release
 python3 scripts/check_m163_mutations.py
 python3 benchmarks/m164/test_baseline.py

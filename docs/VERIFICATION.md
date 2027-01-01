@@ -1,6 +1,6 @@
 # 验证与审计总览
 
-> 一页速览。统计口径和适用边界见下表。当前正式版为 [`v0.3.0`](release.md)，最新 `main` 状态见 [Actions](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/workflows/stable_check.yml?query=branch%3Amain)。最新本地复验见[第七轮汇总](#第七轮本地整合)和 [M25.3 单层用户链](#m253-单层用户链复验)，外部基线对应 2026-12-26 的 `c33e4ce`。其余行除特别注明外对应 `518ee12` 及其后的文档提交。再次修改代码后需重新测量。
+> 一页速览。统计口径和适用边界见下表。当前正式版为 [`v0.3.0`](release.md)，最新 `main` 状态见 [Actions](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/workflows/stable_check.yml?query=branch%3Amain)。最新本地复验见[第九轮双平台复验](m216.md)、[第八轮生产扫描](m215.md)、[第七轮汇总](#第七轮本地整合)和 [M25.3 单层用户链](#m253-单层用户链复验)，外部基线对应 2026-12-26 的 `c33e4ce`。其余行除特别注明外对应 `518ee12` 及其后的文档提交。再次修改代码后需重新测量。
 >
 > 相关材料：[架构与关键不变式](ARCHITECTURE.md) · [技术贡献与攻关](CONTRIBUTIONS.md) · [README](../README.md) · [English README](../README.en.md)
 
@@ -8,6 +8,8 @@
 
 | 评审关注点 | 已记录结果 | 口径与边界 | 原始证据 |
 |---|---|---|---|
+| [M21.6 共享链和长轨迹](m216.md) | Windows 与 Ubuntu 调试及发布各通过 Wasm 672、Wasm GC 615、JS 626、Native 661 项。Wasm 行覆盖率 **7,005/7,307 = 95.87%** | 两平台各 720 次完整命令，48 组大负载耗时中位比均下降。普通解析另取第七轮基线。短命令没有稳定提速 | [计量与覆盖范围](m216.md#完整命令对照) · [复跑](../benchmarks/m216/focus.md) · [边界测试](../internal/verify/m216_wbtest.mbt) |
+| [M21.5 逐行解析和准入](m215.md) | 双侧均通过字节预检时词法入口 4→2，拒绝侧 0 次。固定根接口仅在 M19 之外多一条声明 | 新旧 CLI 按分区和输入比对原始字节，计量与插桩分开。历史 M21.2–3 另取固定双扫描源码 | [逐侧验证](../benchmarks/m215/verification.md) · [性能复验](../benchmarks/m215/performance.md) · [接口回归](../parser_markers_test.mbt) |
 | [M25.3 单层用户链](#m253-单层用户链复验) | 7 步未知，8 步确认 81 新增。双端 201 对正例四文件一致，8 对范围外输入均拒绝 | 23 组黑盒，43 次通过、170 次按预期拒绝。仅 INPUT 普通跳入一层，含显式与链尾返回 | [手算](../ROADMAP.md#m253-专项手算与反例)、[用法](m25.md)、[MoonBit 回归](../internal/verify/m25_chains_wbtest.mbt) |
 | [M25.2 双分区](#m252-双分区复验) | 4 格 20 步时全局耗 14 步，4 包未知。局部耗 13 步，4 包收回。双端 75 对报告逐字节一致 | 原四文件命令默认全局，显式局部，单链小域。19 组黑盒，21 次通过、113 次按预期拒绝 | [手算](../ROADMAP.md#主仓第六轮验收细则)、[范围与用法](m25.md)、[MoonBit 回归](../internal/verify/m25_partition_wbtest.mbt) |
 | [M25.1 小域证据](#m251-小域证据复验) | 07–09 逐点核对 96 次，已判 46、未知 50。12 个正例和 79 个拒绝例通过 | 独立 Python 进程，单链 IPv4 TCP INPUT，全局网格。相同 32 个包，三种预算 | [用法与预期](m25.md)、[单文件检查器](../scripts/check_m25.py)、[三份原件](../examples/range-demo/README.md#独立检查三档证据) |
@@ -38,7 +40,7 @@
 | [M12.3 双侧范围比较](m12.md#m123-命令行与-json) | `compare-range` 在 256 格恰好用完 50,000 步时判等价，少一步或一格均保留未知 | 源码命令。三态判定、错误退出与报告写出分别检查 | [进程对照](../scripts/check_m12.py)、[复验记录](#m123-本地复验) |
 | [M12.4 交叉复审](m12.md#m124-交叉复审) | 25 包内及源、目的子网内部的差异可定位，双方未支持时整域未知，10,001 步反例按原上限回放成功 | 仅合成输入与仓内示例。独立逐包预期见 M13.1 | [九项回归](../internal/verify/m12_review_wbtest.mbt)、[整改与复验](#m124-外审整改) |
 | M9 接入验收 | Windows 调试与发布各通过 Wasm 405、Wasm GC 357、JS 368、Native 394 项。私有接入仓库用固定 RC3 构建，手动阻断合成回归，重放反例并复验修复 | 2026-12-24 共新增 7 项命令行测试。Windows RC1 与 WSL RC2、RC3 通过 10 组接入回归、27 项报告及退出码负例、2 项构建负例 | [验收记录](m9.md#托管验收记录)、[外审处置](m9-review.md)、[回放](../cmd/main/m9_wbtest.mbt)、[边界](../cmd/main/m9_bounds_wbtest.mbt)、[进程对照](../scripts/check_m9.py) |
-| 代码覆盖率 | **6,923 / 7,236 = 95.67%** | Wasm 默认测试，2027-01-01 在含 M23 真值程序的隔离副本复测。Linux CI 每次由 [`scripts/check_coverage.py`](../scripts/check_coverage.py) 重测并要求不低于 95.0%。不含 Python、Node 或浏览器检查 | [覆盖率脚本](../scripts/check_coverage.py)、[开发日志](development-log.md) |
+| 历史覆盖率 · M23 副本 | 6,923 / 7,236 = 95.67% | Wasm 默认测试，2027-01-01 在含 M23 真值程序的隔离副本复测。Linux CI 每次由 [`scripts/check_coverage.py`](../scripts/check_coverage.py) 重测并要求不低于 95.0%。不含 Python、Node 或浏览器检查 | [覆盖率脚本](../scripts/check_coverage.py)、[开发日志](development-log.md) |
 | 变异锁定 | M7 **136/136**（MoonBit 126 + Web 10）、M8b 14 项定向 + 44 项额外、M8c **18/18**、[M11 **11/11**](#m116-复验)、[M16.3 **11/11**](#m163-范围证据复验) | 每项只改一处，必须由指定断言检出。编译失败、超时或其他失败不算检出，变异前后各跑正常对照 | [ADR 001](adr-001-architecture-split.md#变异测试)、[M8b 复测](m8b-retest.md)、[M8c 验收](m8c.md#m8c4-独立验收) |
 | 性能 | Native 库内 `sport-mix` 5,000 条：815.125 → 20.604 ms（**约 40×**）；`fixed-src` 约 19× | M6 → `399d389` 同机三版本；预热 3 轮、计时 9 轮，报告逐字节一致。**只代表该受测分布**，部分分布会退化 | [M7 审查](../benchmarks/m7/review.md#三版本复测)、[原始数据](../benchmarks/m7/measurements/review/native.json) |
 | 内核源码核对 | 对照 **Linux 6.8** `ip_tables.c`/`x_tables.h`、iptables 1.8.7 源码与 1.8.10 离线翻译 | M7 校正 `-i +`/`-o +` 空前缀和取反语义，当时只核对源码与离线翻译。M10.2 回环试评未覆盖空前缀 | [M7 跨厂商复核](../benchmarks/m7/review.md#跨厂商复核与修复)、[M9 计划](m9.md) |
@@ -286,7 +288,7 @@ moon fmt
 
 根包 [`Packet`](../trace.mbt) 增加可空字段 `ctstate : String?`，`Packet::new` 增加可选参数 `ctstate`。另新增 `is_ctstate`、`Rule::ctstate_selector`，并为 `StateMatchClause` 增加记录模块绑定的私有字段。[独立调用方检查](../scripts/check_source.py)验证了 README 中省略状态的构造调用，未覆盖[旧代码完整解构 `Packet` 的警告](m19.md#兼容性)。
 
-下方 `--root-baseline` 命令只检查根包相对 `a91052c` 的上述五处变化。[CI](../.github/workflows/stable_check.yml#L44-L54) 还会在 `moon info` 和 `moon fmt` 后单独运行 `python scripts/check_interfaces.py`，核对所有包的接口正文与 `HEAD` 一致。
+下方 `--root-baseline` 命令核对相对 `a91052c` 的完整根接口，仅允许上述五处变化和 [M21.5 的一条解析入口](m215.md#公开接口)。[CI](../.github/workflows/stable_check.yml#L44-L54) 还会在 `moon info` 和 `moon fmt` 后单独运行 `python scripts/check_interfaces.py`，核对所有包的接口正文与 `HEAD` 一致。
 
 ```sh
 moon test --target all --filter 'M19*'

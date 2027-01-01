@@ -73,8 +73,9 @@ pub fn m213_scan_count() -> Int {
 
 
 def build(root):
+    source = stage.r6_sources()
+    print(f"M21.3 historical CLI: {stage.R6_COMMIT} ({stage.R6_SOURCE})", flush=True)
     root.mkdir(parents=True)
-    source = stage.sources(stage.ROOT)
     info = dict(environment=measure.environment(), builds={})
     for mode in MODES:
         for variant in VARIANTS:
@@ -86,7 +87,7 @@ def build(root):
             info["builds"][key] = dict(source=stage.fingerprint(files),
                                        binaries={t: p.relative_to(root).as_posix() for t, p in paths.items()},
                                        hashes={t: measure.digest(p.read_bytes()) for t, p in paths.items()})
-    expect(stage.fingerprint(source), measure.source_id(), "source during build")
+    expect(stage.fingerprint(source), stage.R6_SOURCE, "source during build")
     baseline.write(root / "builds.json", info)
     verify(root)
 
@@ -94,6 +95,7 @@ def build(root):
 def verify(root):
     info = decode((root / "builds.json").read_bytes())
     original = stage.sources(root / "plain-original")
+    expect(stage.fingerprint(original), stage.R6_SOURCE, "historical M21.3 CLI")
     commands = {}
     for mode in MODES:
         for variant in VARIANTS:

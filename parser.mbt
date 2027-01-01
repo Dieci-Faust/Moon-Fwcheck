@@ -18,13 +18,13 @@ pub struct ParseResult {
 ///|
 /// Parses an IPv4 `iptables-save` file (or bare `-A` ACL snippet) into an AST + diagnostics.
 pub fn parse_iptables_v4(input : String) -> ParseResult {
-  parse_iptables_internal(input, false)
+  parse_iptables_internal(input, false, None)
 }
 
 ///|
 /// Parses an IPv6 `ip6tables-save` file (or bare `-A` ACL snippet) into an AST + diagnostics.
 pub fn parse_iptables_v6(input : String) -> ParseResult {
-  parse_iptables_internal(input, true)
+  parse_iptables_internal(input, true, None)
 }
 
 ///|
@@ -42,57 +42,58 @@ priv struct TableBuilder {
 }
 
 ///|
-/// Shared parser core parameterized by address family (`is_ipv6`).
-fn parse_iptables_internal(input : String, is_ipv6 : Bool) -> ParseResult {
-  let lex = lex_iptables(input)
-  let diagnostics : Array[ParseDiagnostic] = []
-  let lex_error_lines : Map[Int32, Bool] = Map([])
-  for err in lex.errors {
-    diagnostics.push({ code: "PARSE001", message: err.message, span: err.span, })
-    lex_error_lines[err.span.line] = true
+/// Parses a policy and returns sparse source markers in file order.
+/// On success these are explicit table headers, chain declarations, leading
+/// COMMIT words, and standalone ! tokens touching the next field on their line.
+/// On error only leading COMMIT words on lexically intact lines are returned
+/// (even with trailing fields), so callers can attribute diagnostics to tables.
+/// Each call owns its result. No markers or tokens can be supplied by the caller.
+pub fn parse_iptables_with_markers(
+  input : String,
+  ipv6~ : Bool,
+) -> (ParseResult, Array[Token]) {
+  let markers = []
+  let parsed = parse_iptables_internal(input, ipv6, Some(markers))
+  if parsed.diagnostics.is_empty() {
+    (parsed, markers)
+  } else {
+    // A truncated Array can still own the discarded names in its spare slots.
+    (parsed, markers.filter(t => t.kind is Word("COMMIT")))
   }
-  let tokens = lex.tokens
+}
+
+///|
+// Consume the line before the next call reuses the lexer's buffers. Preserve
+// the public diagnostic order: lexical errors first, then parser recovery.
+fn parse_iptables_internal(
+  input : String,
+  is_ipv6 : Bool,
+  markers : Array[Token]?,
+) -> ParseResult {
+  let lexer = IptablesLexer::new(input)
+  let lexical : Array[ParseDiagnostic] = []
+  let diagnostics : Array[ParseDiagnostic] = []
   let tables : Array[Table] = []
   let mut current : TableBuilder? = None
-  let error_lines : Array[Int32] = lex_error_lines.keys().collect()
-  error_lines.sort()
-  let mut next_error_line = 0
-  // Errors between tables belong to a following bare fragment. An explicit
-  // header starts a new scope and never inherits errors from outside it.
   let mut pending_bare_error = false
-  // Slice one logical line at a time. Advance before handling any error so
-  // recovery never reprocesses a rejected directive.
-  let mut cursor = 0
-  while cursor < tokens.length() {
-    let start = cursor
-    while cursor < tokens.length() && !(tokens[cursor].kind is Newline) {
-      cursor += 1
-    }
-    let line_tokens = tokens[start:cursor]
-    if cursor < tokens.length() {
-      cursor += 1
-    }
-    if line_tokens.is_empty() {
-      continue
-    }
-    let line_no = line_tokens[0].span.line
-    // Flush token-less errors before this line while the owning table is active.
-    // An error on an explicit *table header line belongs to that new table, not
-    // the preceding committed table.
-    while next_error_line < error_lines.length() &&
-          error_lines[next_error_line] <= line_no {
+  while lexer.next_line() {
+    let line_tokens = lexer.tokens[:]
+    if !lexer.errors.is_empty() {
+      for err in lexer.errors {
+        lexical.push({ code: "PARSE001", message: err.message, span: err.span, })
+      }
+      // Even a tokenless error taints the active table. Between tables a
+      // damaged header starts its own scope. Other errors await a bare rule.
       if current is Some(tb) {
         tb.has_parse_errors = true
-      } else if error_lines[next_error_line] < line_no ||
+      } else if line_tokens.is_empty() ||
         !(line_tokens[0].kind is TableHeader(_)) {
         pending_bare_error = true
       }
-      next_error_line += 1
-    }
-    // Fail-closed: never turn lexically corrupted/truncated lines into AST rules or declarations.
-    // A corrupted *table header still opens an explicit tainted table scope so following
-    // declarations neither synthesize an implicit *filter nor poison a prior clean *filter.
-    if lex_error_lines.contains(line_no) {
+      if line_tokens.is_empty() {
+        continue
+      }
+      // Keep the damaged header's scope but never execute its directives.
       if line_tokens[0].kind is TableHeader(tname) {
         if current is Some(prev) {
           if prev.explicit && !prev.committed {
@@ -125,6 +126,17 @@ fn parse_iptables_internal(input : String, is_ipv6 : Bool) -> ParseResult {
     // Support `iptables-save -c` per-rule leading `[pkts:bytes]` counters before `-A`/`-I`.
     let effective_tokens = strip_leading_rule_counter(line_tokens)
     let first = effective_tokens[0]
+    if markers is Some(found) &&
+      (
+        first.kind is Word("COMMIT") ||
+        (
+          lexical.is_empty() &&
+          diagnostics.is_empty() &&
+          first.kind is (TableHeader(_) | ChainDecl(_))
+        )
+      ) {
+      found.push(first)
+    }
     match first.kind {
       TableHeader(tname) => {
         let valid_table = is_known_table_name(tname)
@@ -229,6 +241,18 @@ fn parse_iptables_internal(input : String, is_ipv6 : Bool) -> ParseResult {
         }
         if diagnostics.length() > before {
           tb.has_parse_errors = true
+        } else if markers is Some(found) &&
+          lexical.is_empty() &&
+          diagnostics.is_empty() {
+          // Use source order, including for -I. Quoted text is a single token.
+          for i in 0..<(effective_tokens.length() - 1) {
+            let token = effective_tokens[i]
+            if token.kind is Bang &&
+              token.span.col + token.span.len ==
+              effective_tokens[i + 1].span.col {
+              found.push(token)
+            }
+          }
         }
       }
       _ => {
@@ -246,10 +270,6 @@ fn parse_iptables_internal(input : String, is_ipv6 : Bool) -> ParseResult {
     }
   }
   if current is Some(rem) {
-    // Trailing token-less lexical errors have no next line to trigger a flush.
-    if next_error_line < error_lines.length() {
-      rem.has_parse_errors = true
-    }
     if rem.explicit && !rem.committed {
       diagnostics.push({
         code: "PARSE002",
@@ -258,8 +278,7 @@ fn parse_iptables_internal(input : String, is_ipv6 : Bool) -> ParseResult {
       })
     }
     tables.push(finalize_table(rem, diagnostics))
-  } else if (next_error_line < error_lines.length() || pending_bare_error) &&
-    !tables.is_empty() {
+  } else if pending_bare_error && !tables.is_empty() {
     let last_idx = tables.length() - 1
     tables[last_idx] = { ..tables[last_idx], has_parse_errors: true, }
   }
@@ -280,7 +299,12 @@ fn parse_iptables_internal(input : String, is_ipv6 : Bool) -> ParseResult {
       first_table[table.name] = idx
     }
   }
-  { policy: { is_ipv6, tables, }, diagnostics, }
+  if lexical.is_empty() {
+    { policy: { is_ipv6, tables, }, diagnostics, }
+  } else {
+    lexical.append(diagnostics[:])
+    { policy: { is_ipv6, tables, }, diagnostics: lexical, }
+  }
 }
 
 ///|

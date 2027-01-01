@@ -32,6 +32,8 @@ pub fn parse_iptables_v4(String) -> ParseResult
 
 pub fn parse_iptables_v6(String) -> ParseResult
 
+pub fn parse_iptables_with_markers(String, ipv6~ : Bool) -> (ParseResult, Array[Token])
+
 pub fn render_report(ReportFormat, source_uri? : String, parse_diagnostics? : Array[ParseDiagnostic], diagnostics? : Array[Diagnostic], traces? : Array[TraceResult]) -> String
 
 pub fn trace_packet(PolicyFile, Packet, String, String, max_steps? : Int32) -> TraceResult

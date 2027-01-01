@@ -1,0 +1,113 @@
+{
+  "internal/verify/comparison_compact.mbt": [
+    [
+      15,
+      16,
+      "  Inline(@compare.TraceEnvelope)\n"
+    ],
+    [
+      22,
+      23,
+      "fn indexed_trace(\n"
+    ],
+    [
+      24,
+      25,
+      "  ids : Map[StepKey, Int32],\n  side : PolicySide,\n) -> Json raise VerifyError {\n"
+    ],
+    [
+      32,
+      32,
+      "  let refs = trace.steps.map(fn(step) {\n    let key : StepKey = { step, }\n    let id = match ids.get(key) {\n      Some(id) => id\n      None => {\n        // Map preserves insertion order. Encode the side in the low bit so\n        // a reference from the other policy cannot be silently accepted.\n        let next = ids.length() * 2 + (if side == Left { 0 } else { 1 })\n        ids[key] = next\n        next\n      }\n    }\n    @json.to_json(id)\n  })\n"
+    ],
+    [
+      55,
+      55,
+      "    \"stepRefs\": Json::array(refs),\n"
+    ],
+    [
+      59,
+      60,
+      "fn indexed_step(step : @lib.TraceStep) -> Json raise VerifyError {\n"
+    ],
+    [
+      67,
+      68,
+      "  let event : Json = match step.event {\n"
+    ],
+    [
+      73,
+      77,
+      ""
+    ],
+    [
+      80,
+      81,
+      "    \"event\": event,\n"
+    ],
+    [
+      102,
+      134,
+      ""
+    ],
+    [
+      140,
+      141,
+      ""
+    ],
+    [
+      142,
+      145,
+      "    Inline(envelope) => {\n      let fragment = envelope.json_trace(trace) catch {\n        @compare.Invalid(message) => raise Invalid(message)\n"
+    ],
+    [
+      146,
+      149,
+      "      self.append(fragment)\n"
+    ],
+    [
+      152,
+      168,
+      "      self.append(indexed_trace(trace, ids, side).stringify())\n"
+    ]
+  ],
+  "internal/verify/comparison_report.mbt": [
+    [
+      4,
+      6,
+      "  // Inline trace fragments can be several MiB. Keep immutable views until\n  // the entire report fits, then allocate its exact UTF-16 length once.\n"
+    ],
+    [
+      8,
+      33,
+      ""
+    ],
+    [
+      40,
+      42,
+      "  let size = @utf8.encode(part).length()\n  guard size <= self.remaining else {\n"
+    ],
+    [
+      46,
+      47,
+      "  self.remaining -= size\n"
+    ],
+    [
+      211,
+      212,
+      "    let envelope = @compare.TraceEnvelope::json() catch {\n      @compare.Invalid(message) => raise Invalid(message)\n    }\n    Inline(envelope)\n"
+    ]
+  ],
+  "internal/verify/partition.mbt": [
+    [
+      181,
+      199,
+      "    selector.intersect(domain).unwrap_or(@lib.PortSet::any())\n"
+    ],
+    [
+      201,
+      203,
+      "    self.src.intersect(m.src_ip).unwrap_or(self.src),\n    self.dst.intersect(m.dst_ip).unwrap_or(self.dst),\n"
+    ]
+  ]
+}

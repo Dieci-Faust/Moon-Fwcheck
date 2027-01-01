@@ -2,8 +2,35 @@
 // Keep the UTF-8 limit on the complete document. Never give the caller a
 // successful prefix if the second trace or a later diagnostic does not fit.
 priv struct ComparisonWriter {
-  builder : StringBuilder
+  // Join the validated views once. Native and Wasm can then allocate the
+  // exact UTF-16 length. JS uses string concatenation.
+  parts : Array[StringView]
   mut remaining : Int32
+}
+
+///|
+// JSON fragments are whole strings. Start with one byte per UTF-16 unit,
+// then charge one more for each half of a pair (four bytes in total).
+// Stop on overflow, even when the caller supplied a negative limit.
+fn after_utf8(part : StringView, budget : Int32) -> Int32 {
+  guard budget >= part.length() else { return -1 }
+  let mut left = budget - part.length()
+  for i in 0..<part.length() {
+    let c = part[i]
+    if c >= 0x80 {
+      left -= if c < 0x800 ||
+        c.is_leading_surrogate() ||
+        c.is_trailing_surrogate() {
+        1
+      } else {
+        2
+      }
+      if left < 0 {
+        return -1
+      }
+    }
+  }
+  left
 }
 
 ///|
@@ -11,14 +38,14 @@ fn ComparisonWriter::append(
   self : ComparisonWriter,
   part : StringView,
 ) -> Unit raise VerifyError {
-  let size = @utf8.encode(part).length()
-  guard size <= self.remaining else {
+  let available = after_utf8(part, self.remaining)
+  guard available >= 0 else {
     raise Invalid(
       "comparison report too large. Reduce the range or input size.",
     )
   }
-  self.remaining -= size
-  self.builder.write_view(part)
+  self.remaining = available
+  self.parts.push(part)
 }
 
 ///|
@@ -182,10 +209,7 @@ fn ComparisonWriter::report(
   let traces : ComparisonTraces = if compact {
     Indexed(Map([]), Map([]))
   } else {
-    let envelope = @compare.TraceEnvelope::json() catch {
-      @compare.Invalid(message) => raise Invalid(message)
-    }
-    Inline(envelope)
+    Inline
   }
   for i, cell in report.cells {
     if i > 0 {
@@ -212,10 +236,7 @@ pub fn render_comparison(
   max_bytes~ : Int32,
   compact~ : Bool = false,
 ) -> String raise VerifyError {
-  let out : ComparisonWriter = {
-    builder: StringBuilder::StringBuilder(),
-    remaining: max_bytes,
-  }
+  let out : ComparisonWriter = { parts: [], remaining: max_bytes, }
   out.append("{")
   match result {
     Ok(report) => out.report(report, compact)
@@ -227,5 +248,5 @@ pub fn render_comparison(
     }
   }
   out.append("}")
-  out.builder.to_string()
+  out.parts.join("")
 }

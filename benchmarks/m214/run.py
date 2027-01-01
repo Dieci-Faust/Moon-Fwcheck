@@ -7,6 +7,7 @@ import shutil
 import subprocess
 import sys
 from collections import defaultdict
+from dataclasses import dataclass
 from pathlib import Path, PurePosixPath, PureWindowsPath
 from statistics import median
 
@@ -25,6 +26,27 @@ R6 = "905fd4c87ca8b8f0a153cc773dd116d4fb63a1216dc02244cae47bc98f2af1dd"
 digest = measure.digest
 
 
+@dataclass(frozen=True)
+class GitBaseline:
+    """A source-only comparison with a pinned Git tree and balanced formal trials."""
+    experiment: str
+    commit: str
+    sha256: str
+    warmups: int
+    rounds: int
+
+
+@dataclass(frozen=True)
+class LocalBaseline:
+    """A reviewed source snapshot without a Git commit, and a fixed case selection."""
+    experiment: str
+    sha256: str
+    file_count: int
+    names: tuple[str, ...]
+    warmups: int
+    rounds: int
+
+
 def sha(path):
     return digest(path.read_bytes())
 
@@ -34,24 +56,36 @@ def tool():
     return dict(path=str(runner), sha256=sha(runner))
 
 
-def prepare(root, args):
+def prepare(root, args, *, pinned=None):
     """Use isolated uninstrumented builds, or preserve the supplied executables."""
     root.mkdir(parents=True)
     info = dict(environment=measure.environment(), runner=tool(), builds={})
     for side in SIDES:
         folder = root / side
         source = getattr(args, side)
-        if source:
+        if isinstance(source, GitBaseline):
+            files = stage.git_sources(source.commit, source.sha256)
+            item = dict(experiment=source.experiment, commit=source.commit)
+        elif source:
             source = source.resolve(strict=True)
             # Match the original stage's definition of CLI sources, including
             # LF normalisation. Do not silently drop a new nested package.
             if any(len(p.relative_to(source).parts) > 3 for p in (source / "internal").rglob("moon.pkg")):
                 raise ValueError("nested internal package: supply explicit --*-bin paths")
             files = stage.sources(source)
+            item = dict(source=str(source))
+            if side == "baseline" and isinstance(pinned, LocalBaseline):
+                expect(len(files), pinned.file_count, "baseline file count")
+                expect(stage.fingerprint(files), pinned.sha256, "baseline sources")
+                item["experiment"] = pinned.experiment
+        if source:
             commands = stage.build(folder, files)
             paths = {t: Path(cmd[0 if t == "native" else 1]) for t, cmd in commands.items()}
-            item = dict(source=str(source), sourceSHA256=stage.fingerprint(files))
-            expect(stage.fingerprint(stage.sources(source)), item["sourceSHA256"], side)
+            item["sourceSHA256"] = stage.fingerprint(files)
+            if isinstance(source, GitBaseline):
+                expect(item["sourceSHA256"], source.sha256, side)
+            else:
+                expect(stage.fingerprint(stage.sources(source)), item["sourceSHA256"], side)
         else:
             folder.mkdir()
             supplied = [p.resolve(strict=True) for p in getattr(args, side + "_bin")]
@@ -86,22 +120,40 @@ def verify_builds(root):
     return info
 
 
-def workloads(smoke):
+def workloads(smoke, *, pinned=None):
     if smoke:
         return {c.name: c for c in edges.cases() if c.name in SMOKE}
-    return {c.name: c for c in [*cases.cases(), *edges.cases()]}
+    all_cases = {c.name: c for c in [*cases.cases(), *edges.cases()]}
+    if isinstance(pinned, LocalBaseline):
+        return {name: all_cases[name] for name in pinned.names}
+    return all_cases
 
 
-def settings(info, smoke, warmups, rounds):
+def settings(info, smoke, warmups, rounds, *, pinned=None, balanced=False):
     if type(smoke) is not bool or type(warmups) is not int or type(rounds) is not int:
         raise ValueError("invalid trial settings")
+    a, b = (info["builds"][s] for s in SIDES)
+    if pinned is not None:
+        expect(a.get("experiment"), pinned.experiment, "experiment")
+        if isinstance(pinned, LocalBaseline):
+            if not a.get("source") or "commit" in a:
+                raise ValueError("expected a local baseline built from source")
+        else:
+            expect(a.get("commit"), pinned.commit, "baseline commit")
+        expect(a["sourceSHA256"], pinned.sha256, "baseline sources")
+        if not b.get("source") or not b["sourceSHA256"]:
+            raise ValueError("expected a candidate built from source")
+        expect(balanced, not smoke, "balanceSlots")
+        if not smoke:
+            expect((warmups, rounds), (pinned.warmups, pinned.rounds), "formal schedule")
+    elif "experiment" in a or "commit" in a:
+        raise ValueError("not an M21.4 build")
     if smoke:
         expect((warmups, rounds), (0, 2))
         return
     if warmups < 1 or rounds < 2 or rounds % 2:
         raise ValueError("need at least one warmup and a positive even number of measured rounds")
-    a, b = (info["builds"][s] for s in SIDES)
-    if a["sourceSHA256"] is not None:
+    if pinned is None and a["sourceSHA256"] is not None:
         expect(a["sourceSHA256"], R6, "round 6 baseline")
     same_source = a["sourceSHA256"] is not None and a["sourceSHA256"] == b["sourceSHA256"]
     if same_source or a["executables"] == b["executables"]:
@@ -155,14 +207,14 @@ def check_pair(row, stdout, stderr, seen):
         raise ValueError(f"unexpected CLI output at {key}, exit {row['exit']}, stderr {stderr[:200]!r}")
 
 
-def capture(root, smoke, warmups, rounds, balanced=False):
+def capture(root, smoke, warmups, rounds, balanced=False, *, pinned=None):
     balance_slots(dict(warmups=warmups, rounds=rounds, balanceSlots=balanced))
     info = verify_builds(root)
-    settings(info, smoke, warmups, rounds)
+    settings(info, smoke, warmups, rounds, pinned=pinned, balanced=balanced)
     expect(tool(), info["runner"], "moonrun")
     env = measure.environment()
     expect(env["toolchain"], info["environment"]["toolchain"], "toolchain")
-    by_name = workloads(smoke)
+    by_name = workloads(smoke, pinned=pinned)
     folder = root / "trial"
     folder.mkdir()
     meta = dict(**env, smoke=smoke, warmups=warmups, rounds=rounds, root=str(root),
@@ -234,7 +286,7 @@ def verify_run(folder, row, command, cache):
     return cache[row["stdoutSHA256"]], cache[row["stderrSHA256"]]
 
 
-def summarize(root):
+def summarize(root, *, pinned=None, aggregate=None):
     """Validate archived records and recompute both distributions without launching a process."""
     folder = root / "trial"
     info = verify_builds(root)
@@ -242,14 +294,15 @@ def summarize(root):
     expect(meta["buildsSHA256"], sha(root / "builds.json"))
     expect(meta["timeoutSeconds"], measure.TIMEOUT)
     expect(meta["toolchain"], info["environment"]["toolchain"])
-    settings(info, meta["smoke"], meta["warmups"], meta["rounds"])
+    settings(info, meta["smoke"], meta["warmups"], meta["rounds"],
+             pinned=pinned, balanced=balance_slots(meta))
     for build in info["builds"].values():
         for env in (info["environment"], meta):
             baseline.check_metadata(dict(env, executables=build["executables"],
                                          sourceSHA256=build["sourceSHA256"] or "0" * 64,
                                          warmups=meta["warmups"], rounds=meta["rounds"],
                                          timeoutSeconds=meta["timeoutSeconds"]))
-    by_name = workloads(meta["smoke"])
+    by_name = workloads(meta["smoke"], pinned=pinned)
     expect(set(meta["inputs"]), set(by_name))
     summaries = {}
     for name, case in by_name.items():
@@ -287,13 +340,17 @@ def summarize(root):
         reference = decode((HERE.parent / "m213/edges.json").read_bytes())
         expect(summaries, {n: reference[n] for n in SMOKE})
     else:
-        experiment.check_references(dict(cases=summaries))
-    return dict(meta=meta, loads=loads, samplesSHA256=digest(raw), invocations=len(rows),
-                cases=summaries, rows=results(groups))
+        selected = pinned.names if isinstance(pinned, LocalBaseline) else None
+        experiment.check_references(dict(cases=summaries), selected=selected)
+    summary = dict(meta=meta, loads=loads, samplesSHA256=digest(raw), invocations=len(rows),
+                   cases=summaries, rows=results(groups))
+    if aggregate is not None and not meta["smoke"]:
+        summary["groupMedians"] = aggregate(groups)
+    return summary
 
 
-def finish(root, review):
-    summary = summarize(root)
+def finish(root, review, *, pinned=None, aggregate=None):
+    summary = summarize(root, pinned=pinned, aggregate=aggregate)
     folder = root / "trial"
     for name, data in (("summary.json", experiment.json_bytes(summary)),
                        ("medians.csv", experiment.table(summary))):
@@ -305,6 +362,7 @@ def finish(root, review):
                 f.write(data)
     label = "smoke only" if summary["meta"]["smoke"] else "paired trial"
     print(f"PASS {label}: {len(summary['cases'])} cases, {summary['invocations']} CLI calls, {folder}")
+    return summary
 
 
 def main():

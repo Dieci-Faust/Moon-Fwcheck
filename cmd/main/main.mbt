@@ -520,7 +520,19 @@ async fn run(argv : ArrayView[String]) -> Int32 {
 
 ///|
 async fn write_output(writer : &@io.TextWriter, text : String) -> Unit {
-  writer.write(text)
+  // The whole document has already passed validation. Bound the transient
+  // UTF-8 encoding buffer without cutting through a Unicode surrogate pair.
+  let chunk = 32 * 1024
+  let mut start = 0
+  while text.length() - start > chunk {
+    let mut end = start + chunk
+    if text[end - 1].is_leading_surrogate() {
+      end -= 1
+    }
+    writer.write(text[start:end])
+    start = end
+  }
+  writer.write(text[start:])
   if !text.has_suffix("\n") {
     writer.write("\n")
   }

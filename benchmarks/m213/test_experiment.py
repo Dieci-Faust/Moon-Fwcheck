@@ -16,10 +16,13 @@ else:
 
 class BuildTests(unittest.TestCase):
     def test_scoped_changes(self):
-        src = exp.stage.sources(exp.stage.ROOT)
+        src = exp.stage.r6_sources()
+        archived = exp.decode((exp.HERE / "archive.json").read_bytes())["builds"]["builds"]
         self.assertEqual(src, exp.builds.transform(src, "plain", "original"))
         for mode in exp.MODES:
             left, right = (exp.builds.transform(src, mode, v) for v in exp.VARIANTS)
+            self.assertEqual(exp.stage.fingerprint(left), archived[f"{mode}-original"]["source"])
+            self.assertEqual(exp.stage.fingerprint(right), archived[f"{mode}-reuse"]["source"])
             self.assertEqual(set(left), set(right))
             self.assertEqual({k for k in left if left[k] != right[k]}, {"parser.mbt", exp.builds.ADAPTER})
             self.assertNotIn(b"m213_parse_once", left["parser.mbt"])
@@ -30,6 +33,18 @@ class BuildTests(unittest.TestCase):
             for key in ("parser.mbt", exp.builds.ADAPTER):
                 with self.assertRaises(ValueError):
                     exp.builds.transform(src | {key: src[key] * 2}, mode, "reuse")
+
+    def test_verify_rejects_changed_original_even_with_matching_manifest(self):
+        with tempfile.TemporaryDirectory() as name:
+            root = Path(name)
+            plain = root / "plain-original"
+            (plain / "internal").mkdir(parents=True)
+            (plain / "moon.mod").write_bytes(b"unexpected")
+            info = exp.decode((exp.HERE / "archive.json").read_bytes())["builds"]
+            info["builds"]["plain-original"]["source"] = exp.stage.fingerprint(exp.stage.sources(plain))
+            exp.baseline.write(root / "builds.json", info)
+            with self.assertRaisesRegex(ValueError, "historical M21.3"):
+                exp.builds.verify(root)
 
     def test_alternating_pairs(self):
         names = ["a", "b", "c"]

@@ -1,0 +1,458 @@
+{
+  "experiment": "M21.5",
+  "baselineCommit": "7502020a718ad2aa67239d0321726203fa510e0e",
+  "initial": [
+    "windows1",
+    "linux1"
+  ],
+  "final": [
+    "windows",
+    "linux"
+  ],
+  "verification": {
+    "inputs": 31,
+    "invocations": 496,
+    "scanPairs": 124,
+    "passedPreflightLeftRight": {
+      "11": 108,
+      "01": 8,
+      "10": 4,
+      "00": 4
+    },
+    "scanTotals": {
+      "original": {
+        "left": 224,
+        "right": 232
+      },
+      "current": {
+        "left": 112,
+        "right": 116
+      }
+    },
+    "resultsSHA256": "a6faeecbdb6e6a8e47f840b08cacb95a6ae71471b94d6d050bfbbf930e988bb3"
+  },
+  "trials": {
+    "windows1": {
+      "system": {
+        "os": "Windows-11-10.0.22631-SP0",
+        "machine": "AMD64",
+        "cpu": "AMD64 Family 25 Model 97 Stepping 2, AuthenticAMD",
+        "logicalCPUs": 32,
+        "python": "3.12.6"
+      },
+      "utc": "2027-01-01T11:55:50.873717+00:00",
+      "toolchain": [
+        "moon 0.1.20261218 (6ec65ea 2026-12-18)",
+        "moonc v1.0.0-rc3+59b6157b9 (2026-12-22)",
+        "moonrun 0.1.20261218 (6ec65ea 2026-12-18)"
+      ],
+      "warmups": 1,
+      "rounds": 8,
+      "balanceSlots": true,
+      "invocations": 1872,
+      "groups": {
+        "native-large": {
+          "time": {
+            "ratio": 0.7163212647535238,
+            "higher": 0,
+            "total": 28,
+            "higherPairs": 0
+          },
+          "peak": {
+            "ratio": 0.7827064002904316,
+            "higher": 2,
+            "total": 28,
+            "higherPairs": 11
+          }
+        },
+        "native-short": {
+          "time": {
+            "ratio": 0.995469790906168,
+            "higher": 11,
+            "total": 24,
+            "higherPairs": 97
+          },
+          "peak": {
+            "ratio": 1.0033982859460844,
+            "higher": 23,
+            "total": 24,
+            "higherPairs": 179
+          }
+        },
+        "wasm-large": {
+          "time": {
+            "ratio": 0.8092935920982767,
+            "higher": 0,
+            "total": 28,
+            "higherPairs": 3
+          },
+          "peak": {
+            "ratio": 0.9136063292654887,
+            "higher": 6,
+            "total": 28,
+            "higherPairs": 47
+          }
+        },
+        "wasm-short": {
+          "time": {
+            "ratio": 0.9910345007598119,
+            "higher": 8,
+            "total": 24,
+            "higherPairs": 79
+          },
+          "peak": {
+            "ratio": 0.9897994989566901,
+            "higher": 0,
+            "total": 24,
+            "higherPairs": 4
+          }
+        }
+      },
+      "builds": {
+        "baseline": {
+          "executables": {
+            "native": "7a5b8ec3d0e1d03815db5a2f12aad49c4319a23c851618df980694737b318df6",
+            "wasm": "bbc5d6d7ccc951d3b61bd70cff5c5fc5dfd5d1553fd8d6189c9747e6296b5813"
+          },
+          "sourceSHA256": "494611ed980c059e8d1c192c8851b5a9b65e3241864c21e1ec42636120ebfdc6"
+        },
+        "candidate": {
+          "executables": {
+            "native": "55c65ef4775c677103517f771fe87ad950ed31ca504e4ae9ff0251b1294d8d48",
+            "wasm": "a2855548a2a742ebb41030e40c74ef18207302398a596debefd862f17a859304"
+          },
+          "sourceSHA256": "903f31b0f1ea14b3737ff9a0bc53d26913658a5fd76ad75eda580517d5f87aa8"
+        }
+      },
+      "samplesSHA256": "d5cd4066abca68a38f75820941172c5ded588926337ae9f9107cccc23fcc5426",
+      "summarySHA256": "b2ea6c93d7ed76bba0d1ef191b329fc14d1c2dc1737195e55997a84909eef4c8",
+      "csvLFSHA256": "a11dc4493dd8403d423a74b90639c726e2c97f5169aacce8424b25b52bbcb741",
+      "csv": "windows-initial.csv"
+    },
+    "linux1": {
+      "system": {
+        "os": "Linux-7.0.0-56-generic-x86_64-with-glibc2.39",
+        "machine": "x86_64",
+        "cpu": "x86_64",
+        "logicalCPUs": 4,
+        "python": "3.12.3"
+      },
+      "utc": "2027-01-01T11:56:10.732394+00:00",
+      "toolchain": [
+        "moon 0.1.20261218 (6ec65ea 2026-12-18)",
+        "moonc v1.0.0-rc3+59b6157b9 (2026-12-22)",
+        "moonrun 0.1.20261218 (6ec65ea 2026-12-18)"
+      ],
+      "warmups": 1,
+      "rounds": 8,
+      "balanceSlots": true,
+      "invocations": 1872,
+      "groups": {
+        "native-large": {
+          "time": {
+            "ratio": 0.6421414075313141,
+            "higher": 0,
+            "total": 28,
+            "higherPairs": 0
+          },
+          "peak": {
+            "ratio": 0.8263411755767338,
+            "higher": 5,
+            "total": 28,
+            "higherPairs": 37
+          }
+        },
+        "native-short": {
+          "time": {
+            "ratio": 1.0029470882458562,
+            "higher": 14,
+            "total": 24,
+            "higherPairs": 99
+          },
+          "peak": {
+            "ratio": 1.000247414138995,
+            "higher": 15,
+            "total": 24,
+            "higherPairs": 98
+          }
+        },
+        "wasm-large": {
+          "time": {
+            "ratio": 0.7910590988276675,
+            "higher": 0,
+            "total": 28,
+            "higherPairs": 2
+          },
+          "peak": {
+            "ratio": 0.9631529902434282,
+            "higher": 8,
+            "total": 28,
+            "higherPairs": 67
+          }
+        },
+        "wasm-short": {
+          "time": {
+            "ratio": 0.9907257660033914,
+            "higher": 5,
+            "total": 24,
+            "higherPairs": 65
+          },
+          "peak": {
+            "ratio": 0.9914973233998373,
+            "higher": 3,
+            "total": 24,
+            "higherPairs": 45
+          }
+        }
+      },
+      "builds": {
+        "baseline": {
+          "executables": {
+            "native": "433d9a3152df6b79add7f465efa7ea05e85997b855a18bf6785ee8423de2da95",
+            "wasm": "bbc5d6d7ccc951d3b61bd70cff5c5fc5dfd5d1553fd8d6189c9747e6296b5813"
+          },
+          "sourceSHA256": "494611ed980c059e8d1c192c8851b5a9b65e3241864c21e1ec42636120ebfdc6"
+        },
+        "candidate": {
+          "executables": {
+            "native": "339cb9e6b5857511592445d500cd23f18d0c2acdeae346c821dedbd952695054",
+            "wasm": "a2855548a2a742ebb41030e40c74ef18207302398a596debefd862f17a859304"
+          },
+          "sourceSHA256": "903f31b0f1ea14b3737ff9a0bc53d26913658a5fd76ad75eda580517d5f87aa8"
+        }
+      },
+      "samplesSHA256": "58fbfff0e3d9d6a9d80e1dd8132dd5affecec62006835ec48370c126eea33ffa",
+      "summarySHA256": "cf25aaec7fc8d421c47b9a15156fb58d14328dd8e5561ab76754f54cc9f66088",
+      "csvLFSHA256": "ea63975a1af8a278ee378da4e58d91b3f221a33341d502f92464173c46e2ee8a",
+      "nativeGnuTime": {
+        "controlMedianBytes": 1286144.0,
+        "largeRatio": 0.7761875178539266,
+        "largeHigher": 0,
+        "largeTotal": 28,
+        "sharedLocal": 0.991862110764735,
+        "calls": 936,
+        "samplesSHA256": "01fc669c4cd67fc8ebbab654b13a50d08e121faa7201896804ad210921544af5",
+        "helperSHA256": "0cf343a94e005050f80129c3575dfdf18aca4333fa0348654cbc0cd762193b3e",
+        "csvLFSHA256": "aa960ddc0de1501341da1d6fb885ba09d5d20d47cd7230e591ffa6dc8e59ec7c",
+        "csv": "linux-native-rss-initial.csv",
+        "shortRatio": 0.9930997948087976,
+        "shortHigher": 5,
+        "shortTotal": 24,
+        "shortHigherPairs": 72,
+        "largeHigherPairs": 5
+      },
+      "csv": "linux-initial.csv"
+    },
+    "windows": {
+      "system": {
+        "os": "Windows-11-10.0.22631-SP0",
+        "machine": "AMD64",
+        "cpu": "AMD64 Family 25 Model 97 Stepping 2, AuthenticAMD",
+        "logicalCPUs": 32,
+        "python": "3.12.6"
+      },
+      "utc": "2027-01-01T12:07:37.847379+00:00",
+      "toolchain": [
+        "moon 0.1.20261218 (6ec65ea 2026-12-18)",
+        "moonc v1.0.0-rc3+59b6157b9 (2026-12-22)",
+        "moonrun 0.1.20261218 (6ec65ea 2026-12-18)"
+      ],
+      "warmups": 1,
+      "rounds": 8,
+      "balanceSlots": true,
+      "invocations": 1872,
+      "groups": {
+        "native-large": {
+          "time": {
+            "ratio": 0.7101735376847305,
+            "higher": 0,
+            "total": 28,
+            "higherPairs": 4
+          },
+          "peak": {
+            "ratio": 0.782136552209678,
+            "higher": 2,
+            "total": 28,
+            "higherPairs": 16
+          }
+        },
+        "native-short": {
+          "time": {
+            "ratio": 1.0032735209893493,
+            "higher": 13,
+            "total": 24,
+            "higherPairs": 93
+          },
+          "peak": {
+            "ratio": 1.0016884262561208,
+            "higher": 22,
+            "total": 24,
+            "higherPairs": 151
+          }
+        },
+        "wasm-large": {
+          "time": {
+            "ratio": 0.807349550235009,
+            "higher": 0,
+            "total": 28,
+            "higherPairs": 3
+          },
+          "peak": {
+            "ratio": 0.8438075080235198,
+            "higher": 1,
+            "total": 28,
+            "higherPairs": 16
+          }
+        },
+        "wasm-short": {
+          "time": {
+            "ratio": 0.993544365922766,
+            "higher": 8,
+            "total": 24,
+            "higherPairs": 83
+          },
+          "peak": {
+            "ratio": 0.9898915525457974,
+            "higher": 0,
+            "total": 24,
+            "higherPairs": 4
+          }
+        }
+      },
+      "builds": {
+        "baseline": {
+          "executables": {
+            "native": "6a113c417d0ead3dd4be5e8bffab15aa1c2c1cae93fcd6a6af7eac2dcaaa229c",
+            "wasm": "bbc5d6d7ccc951d3b61bd70cff5c5fc5dfd5d1553fd8d6189c9747e6296b5813"
+          },
+          "sourceSHA256": "494611ed980c059e8d1c192c8851b5a9b65e3241864c21e1ec42636120ebfdc6"
+        },
+        "candidate": {
+          "executables": {
+            "native": "3eea15404162c3e8b59f9646e27337c079f1bb00bd8e73058ce9fdba75a4dcbc",
+            "wasm": "62d1ddcc88470e9135516b8431e36e2700fbb5f28f9b777e891982c851640ee0"
+          },
+          "sourceSHA256": "cec85d5ab1afcd281018cae78eebf9512cb1261188ceaed25205107e2df99cf2"
+        }
+      },
+      "samplesSHA256": "81541d972e474393ccac2e843584e12d5117ab2cc83524b7a7c8a440193dd915",
+      "summarySHA256": "20fbc02f91113ca2aa2fc12cb02b868a77e412998ee2183246baadf2386d4391",
+      "csvLFSHA256": "fb73c26c621195c74f917283ca1821bf707d5c7f3af33308e2280088146ee7af",
+      "csv": "windows.csv"
+    },
+    "linux": {
+      "system": {
+        "os": "Linux-7.0.0-56-generic-x86_64-with-glibc2.39",
+        "machine": "x86_64",
+        "cpu": "x86_64",
+        "logicalCPUs": 4,
+        "python": "3.12.3"
+      },
+      "utc": "2027-01-01T12:08:34.802647+00:00",
+      "toolchain": [
+        "moon 0.1.20261218 (6ec65ea 2026-12-18)",
+        "moonc v1.0.0-rc3+59b6157b9 (2026-12-22)",
+        "moonrun 0.1.20261218 (6ec65ea 2026-12-18)"
+      ],
+      "warmups": 1,
+      "rounds": 8,
+      "balanceSlots": true,
+      "invocations": 1872,
+      "groups": {
+        "native-large": {
+          "time": {
+            "ratio": 0.6266255622677386,
+            "higher": 0,
+            "total": 28,
+            "higherPairs": 1
+          },
+          "peak": {
+            "ratio": 0.7837269792746384,
+            "higher": 6,
+            "total": 28,
+            "higherPairs": 30
+          }
+        },
+        "native-short": {
+          "time": {
+            "ratio": 0.970301984002523,
+            "higher": 2,
+            "total": 24,
+            "higherPairs": 59
+          },
+          "peak": {
+            "ratio": 1.0000825065413408,
+            "higher": 14,
+            "total": 24,
+            "higherPairs": 94
+          }
+        },
+        "wasm-large": {
+          "time": {
+            "ratio": 0.7845180982096959,
+            "higher": 0,
+            "total": 28,
+            "higherPairs": 3
+          },
+          "peak": {
+            "ratio": 0.9383517493520847,
+            "higher": 4,
+            "total": 28,
+            "higherPairs": 31
+          }
+        },
+        "wasm-short": {
+          "time": {
+            "ratio": 0.991718520133673,
+            "higher": 3,
+            "total": 24,
+            "higherPairs": 59
+          },
+          "peak": {
+            "ratio": 0.9889042687520315,
+            "higher": 4,
+            "total": 24,
+            "higherPairs": 46
+          }
+        }
+      },
+      "builds": {
+        "baseline": {
+          "executables": {
+            "native": "d0ede31efe7f6a0bbcfd2a8e27cbafce2d511c96cd09a485615dc147a8c570a5",
+            "wasm": "bbc5d6d7ccc951d3b61bd70cff5c5fc5dfd5d1553fd8d6189c9747e6296b5813"
+          },
+          "sourceSHA256": "494611ed980c059e8d1c192c8851b5a9b65e3241864c21e1ec42636120ebfdc6"
+        },
+        "candidate": {
+          "executables": {
+            "native": "39b65076175e24cffdbc6f19c8b0a260fd70d227aa3f3e1276f88d084f5c332a",
+            "wasm": "62d1ddcc88470e9135516b8431e36e2700fbb5f28f9b777e891982c851640ee0"
+          },
+          "sourceSHA256": "cec85d5ab1afcd281018cae78eebf9512cb1261188ceaed25205107e2df99cf2"
+        }
+      },
+      "samplesSHA256": "fea8b59d58c22e7112b02486d73f300a5a5c259baada738510b08cad84906473",
+      "summarySHA256": "fd83f76bd69b342d0f67a476884ac801f2f10c082086984da554bcbf23c93144",
+      "csvLFSHA256": "290fc15e7c126916a19b1e0c0d688c08a0500eacd30fb0cbbc3aa014fadc1383",
+      "nativeGnuTime": {
+        "controlMedianBytes": 1286144.0,
+        "largeRatio": 0.7452447591728908,
+        "largeHigher": 0,
+        "largeTotal": 28,
+        "sharedLocal": 0.8810370342704623,
+        "calls": 936,
+        "samplesSHA256": "1dbd0fb4ff784decf90457739fbe8991cb2d00eaf6e615430ee0e1f66008fad5",
+        "helperSHA256": "0cf343a94e005050f80129c3575dfdf18aca4333fa0348654cbc0cd762193b3e",
+        "csvLFSHA256": "14b4b429a11818eefed2412cb4c882510f5c25895931dc0de2c2a0f7dcea4d54",
+        "csv": "linux-native-rss.csv",
+        "shortRatio": 0.9973987527397823,
+        "shortHigher": 8,
+        "shortTotal": 24,
+        "shortHigherPairs": 81,
+        "largeHigherPairs": 0
+      },
+      "csv": "linux.csv"
+    }
+  }
+}

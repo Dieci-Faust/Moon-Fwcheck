@@ -62,190 +62,211 @@ pub fn SourceSpan::to_string(self : SourceSpan) -> String {
 /// Handles CRLF/LF newlines, `#` comments, `*table`, `:CHAIN`, `[pkt:byte]` counters,
 /// quoted strings with escapes, `!` negation, and preserves IPv6 `::` / port `:1024` tokens.
 pub fn lex_iptables(input : String) -> LexResult {
-  let chars = input.to_array()
-  let n = chars.length()
+  let lexer = IptablesLexer::new(input)
   let tokens : Array[Token] = []
   let errors : Array[LexError] = []
-  let mut i = 0
-  let mut line = 1
+  while lexer.next_line() {
+    tokens.append(lexer.tokens[:])
+    errors.append(lexer.errors[:])
+    if lexer.newline is Some(span) {
+      tokens.push({ kind: Newline, span, })
+    }
+  }
+  { tokens, errors, }
+}
+
+///|
+/// A cursor into the original UTF-16 string. Tokens and errors belong to the
+/// current line only. Consume any views before calling next_line again.
+priv struct IptablesLexer {
+  input : String
+  mut cursor : Int32
+  mut line : Int32
+  tokens : Array[Token]
+  errors : Array[LexError]
+  mut newline : SourceSpan?
+}
+
+///|
+fn IptablesLexer::new(input : String) -> IptablesLexer {
+  { input, cursor: 0, line: 1, tokens: [], errors: [], newline: None, }
+}
+
+///|
+/// Advance by one source character. Only a complete surrogate pair consumes
+/// two code units. Syntax delimiters are all ASCII.
+fn after_lex_char(input : String, i : Int32) -> Int32 {
+  if input[i].is_leading_surrogate() &&
+    i + 1 < input.length() &&
+    input[i + 1].is_trailing_surrogate() {
+    i + 2
+  } else {
+    i + 1
+  }
+}
+
+///|
+/// Skip blank and comment lines. A line containing only errors is still a
+/// result, even at EOF. A physical terminator is kept separate for callers
+/// collecting Newline tokens. Return false only after all results are read.
+fn IptablesLexer::next_line(self : IptablesLexer) -> Bool {
+  let input = self.input
+  let n = input.length()
+  let tokens = self.tokens
+  let errors = self.errors
+  // clear() alone keeps the removed strings alive in spare slots. Release
+  // just the previous line, never walk the capacity of the longest line.
+  tokens.fill({ kind: Newline, span: { line: 0, col: 0, len: 0, }, })
+  tokens.clear()
+  errors.clear()
+  self.newline = None
+  let mut i = self.cursor
+  let mut line = self.line
   let mut col = 1
   let mut line_start = true
   while i < n {
-    let c = chars[i]
+    let c = input[i]
     if is_inline_space(c) {
       i += 1
       col += 1
       continue
     }
     if c == '\r' || c == '\n' {
-      let nl_col = col
-      if c == '\r' && i + 1 < n && chars[i + 1] == '\n' {
+      if c == '\r' && i + 1 < n && input[i + 1] == '\n' {
         i += 2
       } else {
         i += 1
       }
       if !line_start {
-        tokens.push({ kind: Newline, span: { line, col: nl_col, len: 1, }, })
+        self.newline = Some({ line, col, len: 1, })
+        line += 1
+        break
       }
       line += 1
       col = 1
-      line_start = true
       continue
     }
     if c == '#' && line_start {
-      while i < n && chars[i] != '\n' && chars[i] != '\r' {
+      // No token or diagnostic can reference a column inside a comment.
+      while i < n && input[i] != '\n' && input[i] != '\r' {
         i += 1
-        col += 1
       }
       continue
     }
-    if c == '*' && line_start {
-      let start_col = col
+    let start_col = col
+    if c == '[' || c == '"' {
+      let close : UInt16 = if c == '[' { ']' } else { '"' }
       i += 1
       col += 1
-      let sb = StringBuilder::StringBuilder()
-      while i < n && !is_word_stop(chars[i]) {
-        sb.write_char(chars[i])
-        i += 1
-        col += 1
-      }
-      let name = sb.to_string()
-      let span : SourceSpan = { line, col: start_col, len: col - start_col, }
-      if name.length() == 0 {
-        errors.push({ message: "empty table name after '*'", span, })
-      } else {
-        tokens.push({ kind: TableHeader(name), span, })
-      }
-      line_start = false
-      continue
-    }
-    if c == ':' && line_start {
-      let start_col = col
-      i += 1
-      col += 1
-      let sb = StringBuilder::StringBuilder()
-      while i < n && !is_word_stop(chars[i]) {
-        sb.write_char(chars[i])
-        i += 1
-        col += 1
-      }
-      let name = sb.to_string()
-      let span : SourceSpan = { line, col: start_col, len: col - start_col, }
-      if name.length() == 0 {
-        errors.push({ message: "empty chain name after ':'", span, })
-      } else {
-        tokens.push({ kind: ChainDecl(name), span, })
-      }
-      line_start = false
-      continue
-    }
-    if c == '[' {
-      let start_col = col
-      i += 1
-      col += 1
-      let sb = StringBuilder::StringBuilder()
-      let mut closed = false
-      while i < n && chars[i] != '\n' && chars[i] != '\r' {
-        if chars[i] == ']' {
-          i += 1
-          col += 1
-          closed = true
-          break
-        }
-        sb.write_char(chars[i])
-        i += 1
-        col += 1
-      }
-      let span : SourceSpan = { line, col: start_col, len: col - start_col, }
-      if closed {
-        tokens.push({ kind: Counter(sb.to_string()), span, })
-      } else {
-        errors.push({
-          message: "unterminated packet/byte counter starting with '['",
-          span,
-        })
-      }
-      line_start = false
-      continue
-    }
-    if c == '"' {
-      let start_col = col
-      i += 1
-      col += 1
-      let sb = StringBuilder::StringBuilder()
-      let mut closed = false
-      while i < n && chars[i] != '\n' && chars[i] != '\r' {
-        if chars[i] == '\\' && i + 1 < n {
-          let next = chars[i + 1]
-          // A quoted backslash escapes one character. Physical line ends
-          // must still terminate an unclosed quote and allow recovery.
+      let mut chunk = i
+      let mut escaped : StringBuilder? = None
+      while i < n && input[i] != '\n' && input[i] != '\r' && input[i] != close {
+        if c == '"' && input[i] == '\\' && i + 1 < n {
+          let next = input[i + 1]
+          // Escaping never consumes a physical line end. Copy only the
+          // unescaped runs, and allocate a builder only on the first escape.
           if next != '\n' && next != '\r' {
-            sb.write_char(next)
-            i += 2
+            let sb = match escaped {
+              Some(sb) => sb
+              None => {
+                let sb = StringBuilder::StringBuilder()
+                escaped = Some(sb)
+                sb
+              }
+            }
+            sb.write_view(input[chunk:i])
+            chunk = i + 1
+            i = after_lex_char(input, chunk)
             col += 2
             continue
           }
         }
-        if chars[i] == '"' {
-          i += 1
-          col += 1
-          closed = true
-          break
-        }
-        sb.write_char(chars[i])
+        i = after_lex_char(input, i)
+        col += 1
+      }
+      let closed = i < n && input[i] == close
+      if closed {
         i += 1
         col += 1
       }
       let span : SourceSpan = { line, col: start_col, len: col - start_col, }
       if closed {
-        tokens.push({ kind: Quoted(sb.to_string()), span, })
+        let tail = input[chunk:i - 1]
+        let text = match escaped {
+          None => tail.to_owned()
+          Some(sb) => {
+            sb.write_view(tail)
+            sb.to_string()
+          }
+        }
+        let kind : TokenKind = if c == '[' {
+          Counter(text)
+        } else {
+          Quoted(text)
+        }
+        tokens.push({ kind, span, })
+      } else if c == '[' {
+        errors.push({
+          message: "unterminated packet/byte counter starting with '['",
+          span,
+        })
       } else {
         errors.push({ message: "unterminated quoted string", span, })
       }
-      line_start = false
-      continue
-    }
-    if c == '!' {
-      let span : SourceSpan = { line, col, len: 1, }
-      tokens.push({ kind: Bang, span, })
+    } else if c == '!' {
+      tokens.push({ kind: Bang, span: { line, col, len: 1, }, })
       i += 1
       col += 1
-      line_start = false
-      continue
-    }
-    let start_col = col
-    let sb = StringBuilder::StringBuilder()
-    // Take the first ordinary character unconditionally. A future change to
-    // word boundaries must never leave the cursor on a zero-length token.
-    sb.write_char(c)
-    i += 1
-    col += 1
-    while i < n && !is_word_stop(chars[i]) {
-      sb.write_char(chars[i])
-      i += 1
-      col += 1
-    }
-    let text = sb.to_string()
-    let span : SourceSpan = { line, col: start_col, len: col - start_col, }
-    if c == '-' && text.length() >= 2 {
-      tokens.push({ kind: Flag(text), span, })
     } else {
-      tokens.push({ kind: Word(text), span, })
+      let declaration = line_start && (c == '*' || c == ':')
+      let start = if declaration { i + 1 } else { i }
+      // Consume at least one character, even for an empty declaration.
+      i = after_lex_char(input, i)
+      col += 1
+      while i < n && !is_word_stop(input[i]) {
+        i = after_lex_char(input, i)
+        col += 1
+      }
+      let span : SourceSpan = { line, col: start_col, len: col - start_col, }
+      if declaration && start == i {
+        let message = if c == '*' {
+          "empty table name after '*'"
+        } else {
+          "empty chain name after ':'"
+        }
+        errors.push({ message, span, })
+      } else {
+        let text = input[start:i].to_owned()
+        let kind : TokenKind = if declaration {
+          if c == '*' {
+            TableHeader(text)
+          } else {
+            ChainDecl(text)
+          }
+        } else if c == '-' && text.length() >= 2 {
+          Flag(text)
+        } else {
+          Word(text)
+        }
+        tokens.push({ kind, span, })
+      }
     }
     line_start = false
   }
-  { tokens, errors, }
+  self.cursor = i
+  self.line = line
+  !line_start
 }
 
 ///|
 /// Only space and horizontal tab separate fields. VT and FF are literal
 /// argument data, including in unquoted comments. CR and LF end a line.
-fn is_inline_space(c : Char) -> Bool {
+fn is_inline_space(c : UInt16) -> Bool {
   c == ' ' || c == '\t'
 }
 
 ///|
 /// A hash begins a comment only at the start of a line, never inside a word.
-fn is_word_stop(c : Char) -> Bool {
+fn is_word_stop(c : UInt16) -> Bool {
   is_inline_space(c) || c == '\r' || c == '\n' || c == '"' || c == '['
 }

@@ -1,13 +1,20 @@
 """Copy just the CLI sources. Add coarse, nested intervals only in the second tree."""
 
+import io
 import json
+import os
 from pathlib import Path
+import re
 import subprocess
 import sys
+import tarfile
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "benchmarks"))
 from m164.run import fingerprint
+
+R6_COMMIT = "506d98343c54f8d5d1aa404cac4bbb635700e73e"
+R6_SOURCE = "905fd4c87ca8b8f0a153cc773dd116d4fb63a1216dc02244cae47bc98f2af1dd"
 
 PHASES = ("query", "preflight", "parse", "relex", "partition", "trace", "admitted",
           "freeze", "render", "snapshot", "recorded", "write")
@@ -21,6 +28,42 @@ def sources(folder):
             files.append(path / "moon.pkg")
             files.extend(p for p in path.glob("*.mbt") if not p.name.endswith(("_test.mbt", "_wbtest.mbt")))
     return {p.relative_to(folder).as_posix(): p.read_bytes().replace(b"\r\n", b"\n") for p in files}
+
+
+def git_sources(commit, expected):
+    """Read a pinned CLI tree from local Git objects, independent of the working tree."""
+    if not re.fullmatch("[0-9a-f]{40}", commit):
+        raise ValueError("expected a full commit SHA")
+    paths = [":(glob)" + folder + pattern for folder in ("", "cmd/main/", "internal/*/")
+             for pattern in ("moon.pkg", "*.mbt")]
+    paths += [":(exclude,glob)**/*_test.mbt", ":(exclude,glob)**/*_wbtest.mbt"]
+    try:
+        raw = subprocess.check_output(
+            ["git", "--no-replace-objects", "-c", "core.autocrlf=false", "archive", "--format=tar",
+             commit, "--", "moon.mod", *paths], cwd=ROOT, env=dict(os.environ, GIT_NO_LAZY_FETCH="1"),
+            stderr=subprocess.PIPE)
+    except (OSError, subprocess.CalledProcessError) as exc:
+        raise ValueError(f"cannot read {commit} locally. Use a full Git checkout (fetch-depth: 0). "
+                         "For a shallow clone, run git fetch --unshallow before retrying.") from exc
+    files = {}
+    with tarfile.open(fileobj=io.BytesIO(raw), mode="r:") as archive:
+        if archive.pax_headers.get("comment") != commit:
+            raise ValueError(f"unexpected Git archive for {commit}")
+        for item in archive:
+            if item.isdir():
+                continue
+            if not item.isfile() or item.name in files:
+                raise ValueError(f"unexpected archive entry: {item.name}")
+            files[item.name] = archive.extractfile(item).read().replace(b"\r\n", b"\n")
+    actual = fingerprint(files)
+    if actual != expected:
+        raise ValueError(f"wrong CLI sources at {commit}: {len(files)} files, {actual} != {expected}")
+    return files
+
+
+def r6_sources():
+    """M21.2 and M21.3 both need the historical double scan."""
+    return git_sources(R6_COMMIT, R6_SOURCE)
 
 
 def instrument(original):

@@ -91,9 +91,7 @@ def check_sample(result, sample, expected):
 
 
 def capture(root, workloads, warmups, rounds):
-    info, commands = builds.verify(root)
-    if info["builds"]["plain-original"]["source"] != measure.source_id():
-        raise ValueError("checkout changed, rebuild in a new directory")
+    _, commands = builds.verify(root)
     folder = root / "trial"
     folder.mkdir()
     hashes = measure.prepare(folder, workloads)
@@ -312,10 +310,10 @@ def write_summaries(folder, summary, *, resume):
             stream.write(data)
 
 
-def check_references(summary):
+def check_references(summary, *, selected=None):
     large = decode((HERE.parent / "m212/reference.json").read_bytes())
     small = decode((HERE / "edges.json").read_bytes())
-    expect(set(summary["cases"]), set(large) | set(small))
+    expect(set(summary["cases"]), set(large) | set(small) if selected is None else set(selected))
     for name, result in summary["cases"].items():
         if name in large:
             expect(result, {k: v for k, v in large[name].items() if k != "rulesPerSide"}, name)

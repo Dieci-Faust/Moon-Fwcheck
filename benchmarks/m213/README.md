@@ -6,6 +6,8 @@
 
 ## 复跑
 
+重建和插桩单测沿用 [M21.2 的固定双扫描源码](../m212/README.md#固定双扫描源码)，须有完整的本地 Git 历史。原版取自第六轮 `506d98343c54f8d5d1aa404cac4bbb635700e73e`。单测将普通、计时两种模式下的原版和复用版逐一对照 [archive.json](archive.json) 中四个源码指纹。采集、离线复核和范围回归都会核对保存的原版指纹、另外三棵源码的变换及二进制摘要。当前生产 CLI 的验证另行运行。
+
 在仓库根目录使用 Python 3.10+、MoonBit、moonrun 和 Native 工具链。Windows 先按[开发交接](../../agent.md#第一次运行)启用 MSVC。第一步生成四棵副本和八个二进制，目录必须全新。等其他构建或性能任务停止再运行第二步。第三步只读原始材料，不执行任何二进制。第四步用本地新生成的四个未插桩 CLI 追加[原有范围回归](../../scripts/check_m12.py)，须在性能对照结束后运行。
 
 ```sh
@@ -25,7 +27,7 @@ python -B benchmarks/m213/experiment.py --review _build/m213-zsz7lb6_/results --
 
 ## 试验边界
 
-[解析器](../../parser.mbt#L46)扫描输入并由 token 和词法错误构造语法树与诊断。[准入层](../../internal/verify/iptables_adapter.mbt#L285)收到树后还需要同一份 token 与错误，原实现再次扫描。只靠树无法恢复显式表头等证据。
+原版[解析器](https://github.com/Dieci-Faust/Moon-Fwcheck/blob/506d98343c54f8d5d1aa404cac4bbb635700e73e/parser.mbt#L47)扫描输入并由 token 和词法错误构造语法树与诊断。[准入层](https://github.com/Dieci-Faust/Moon-Fwcheck/blob/506d98343c54f8d5d1aa404cac4bbb635700e73e/internal/verify/iptables_adapter.mbt#L292)收到树后还需要同一份 token 与错误，原实现再次扫描。只靠树无法恢复显式表头等证据。
 
 [生成脚本](builds.py)匹配唯一源码锚点。候选根包用临时函数 `m213_parse_once` 返回配对的 `(ParseResult, LexResult)`。原入口取第一项，准入从同次调用取两项。地址族仍由查询指定，保留原始解码、输入检查、诊断归表、显式表头与链声明、符号检查、取反分隔、状态和完整策略检查。没有共享跨请求缓存，也没有接受外部 token 的入口。候选依赖解析阶段对 token 与错误数组只读。临时函数跨越根包与内部包边界，在副本内可见。正式落地仍需设计包边界、所有权及接口兼容策略。
 

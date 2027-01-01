@@ -179,11 +179,28 @@ fn CutDomain::cuts(self : CutDomain, m : @lib.MatchSpace) -> @lib.MatchSpace {
     if selector.contains(domain) {
       return @lib.PortSet::any()
     }
-    selector.intersect(domain).unwrap_or(@lib.PortSet::any())
+    // Repeated calls into a shared chain often clip the same contained
+    // selector. Reuse the immutable set, but keep every cut and its cost.
+    if domain.contains(selector) {
+      return selector
+    }
+    match selector.intersect(domain) {
+      Some(ports) => ports
+      None => @lib.PortSet::any()
+    }
+  }
+  fn address(selector : @lib.IpRange, domain : @lib.IpRange) -> @lib.IpRange {
+    if selector.contains(domain) {
+      domain
+    } else if domain.contains(selector) {
+      selector
+    } else {
+      domain.intersect(selector).unwrap_or(domain)
+    }
   }
   @lib.MatchSpace::from_port_sets(
-    self.src.intersect(m.src_ip).unwrap_or(self.src),
-    self.dst.intersect(m.dst_ip).unwrap_or(self.dst),
+    address(m.src_ip, self.src),
+    address(m.dst_ip, self.dst),
     m.proto,
     clip(m.src_port, self.sports),
     clip(m.dst_port, self.dports),

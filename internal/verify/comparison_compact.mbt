@@ -13,18 +13,16 @@ impl Hash for StepKey with fn hash_combine(self, hasher) {
 
 ///|
 priv enum ComparisonTraces {
-  Inline(@compare.TraceEnvelope)
+  Inline
   Indexed(Map[StepKey, Int32], Map[StepKey, Int32])
 }
 
 ///|
 // Serialize only complete, previously checked comparison traces. Keep the
 // field order of render_report so expansion reproduces its exact bytes.
-fn indexed_trace(
+fn comparison_trace_fields(
   trace : @lib.TraceResult,
-  ids : Map[StepKey, Int32],
-  side : PolicySide,
-) -> Json raise VerifyError {
+) -> Map[String, Json] raise VerifyError {
   let p = trace.packet
   let (kind, message, verdict) = match trace.outcome {
     RuleVerdict(v) => ("ruleVerdict", verdict_label(v), verdict_label(v))
@@ -32,20 +30,6 @@ fn indexed_trace(
       ("defaultPolicy", "default policy \{verdict_label(v)}", verdict_label(v))
     _ => raise Invalid("incomplete comparison trace")
   }
-  let refs = trace.steps.map(fn(step) {
-    let key : StepKey = { step, }
-    let id = match ids.get(key) {
-      Some(id) => id
-      None => {
-        // Map preserves insertion order. Encode the side in the low bit so
-        // a reference from the other policy cannot be silently accepted.
-        let next = ids.length() * 2 + (if side == Left { 0 } else { 1 })
-        ids[key] = next
-        next
-      }
-    }
-    @json.to_json(id)
-  })
   let packet : Map[String, Json] = {
     "sourceIp": Json::string(p.src_ip.to_string()),
     "destinationIp": Json::string(p.dst_ip.to_string()),
@@ -69,12 +53,11 @@ fn indexed_trace(
     },
     "stopChain": Json::string(trace.stop_chain),
     "stopSpan": comparison_span(trace.stop_span),
-    "stepRefs": Json::array(refs),
   }
 }
 
 ///|
-fn indexed_step(step : @lib.TraceStep) -> Json raise VerifyError {
+fn comparison_event(event : @lib.TraceEvent) -> Json raise VerifyError {
   fn action(a : @lib.PolicyAction) -> Json {
     match a {
       Jump(target) => { "kind": "jump", "target": Json::string(target) }
@@ -82,16 +65,20 @@ fn indexed_step(step : @lib.TraceStep) -> Json raise VerifyError {
       _ => { "kind": Json::string(a.to_string().to_lower()) }
     }
   }
-  let event : Json = match step.event {
+  match event {
     Skipped(a) => { "kind": "skipped", "action": action(a) }
     Matched(a) => { "kind": "matched", "action": action(a) }
     EndOfChain => { "kind": "endOfChain" }
     Uncertain(_, _) => raise Invalid("uncertain comparison step")
   }
+}
+
+///|
+fn indexed_step(step : @lib.TraceStep) -> Json raise VerifyError {
   {
     "chain": Json::string(step.chain),
     "span": comparison_span(Some(step.span)),
-    "event": event,
+    "event": comparison_event(step.event),
   }
 }
 
@@ -113,22 +100,72 @@ fn ComparisonWriter::step_table(
 }
 
 ///|
+// Keep serialized batches, never a JSON object tree for the whole path.
+// Numeric fields use decimal Int32. All strings go through the JSON encoder.
+fn ComparisonWriter::inline_steps(
+  self : ComparisonWriter,
+  steps : Array[@lib.TraceStep],
+) -> Unit raise VerifyError {
+  let buffer = StringBuilder::StringBuilder()
+  let mut last = None
+  let mut label = ""
+  for i, step in steps {
+    if i > 0 {
+      buffer.write_char(',')
+    }
+    if last != Some(step.chain) {
+      label = Json::string(step.chain).stringify()
+      last = Some(step.chain)
+    }
+    let span = step.span
+    let event = comparison_event(step.event).stringify()
+    buffer.write_string(
+      "{\"chain\":\{label},\"span\":{\"line\":\{span.line},\"column\":\{span.col},\"length\":\{span.len}},\"event\":\{event}}",
+    )
+    if (i + 1) % 128 == 0 {
+      self.append(buffer.to_string())
+      buffer.reset(keep_capacity=true)
+    }
+  }
+  buffer.write_string("]}")
+  self.append(buffer.to_string())
+}
+
+///|
 fn ComparisonWriter::trace(
   self : ComparisonWriter,
   traces : ComparisonTraces,
   side : PolicySide,
   trace : @lib.TraceResult,
 ) -> Unit raise VerifyError {
+  let fields = comparison_trace_fields(trace)
   match traces {
-    Inline(envelope) => {
-      let fragment = envelope.json_trace(trace) catch {
-        @compare.Invalid(message) => raise Invalid(message)
+    Inline => {
+      guard Json::object(fields).stringify().strip_suffix("}") is Some(head) else {
+        raise Invalid("unexpected trace fields")
       }
-      self.append(fragment)
+      self.append(head)
+      self.append(",\"steps\":[")
+      self.inline_steps(trace.steps)
     }
     Indexed(left, right) => {
       let ids = if side == Left { left } else { right }
-      self.append(indexed_trace(trace, ids, side).stringify())
+      let refs = trace.steps.map(fn(step) {
+        let key : StepKey = { step, }
+        let id = match ids.get(key) {
+          Some(id) => id
+          None => {
+            // Map preserves insertion order. Encode the side in the low bit so
+            // a reference from the other policy cannot be silently accepted.
+            let next = ids.length() * 2 + (if side == Left { 0 } else { 1 })
+            ids[key] = next
+            next
+          }
+        }
+        @json.to_json(id)
+      })
+      fields["stepRefs"] = Json::array(refs)
+      self.append(Json::object(fields).stringify())
     }
   }
 }

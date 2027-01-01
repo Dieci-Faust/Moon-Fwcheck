@@ -1,0 +1,602 @@
+{
+  "experiment": "M21.6",
+  "shortBaseline": "7502020a718ad2aa67239d0321726203fa510e0e",
+  "cliBaseline": "cec85d5ab1afcd281018cae78eebf9512cb1261188ceaed25205107e2df99cf2",
+  "candidate": "b7c5e79f3fcde8dd3d338835b2dc386c3bd0e464fab417f28fe2a87c6be4e058",
+  "trials": {
+    "windows": {
+      "utc": "2027-01-01T12:59:29.754533+00:00",
+      "system": {
+        "os": "Windows-11-10.0.22631-SP0",
+        "machine": "AMD64",
+        "cpu": "AMD64 Family 25 Model 97 Stepping 2, AuthenticAMD",
+        "logicalCPUs": 32,
+        "python": "3.12.6"
+      },
+      "toolchain": [
+        "moon 0.1.20261218 (6ec65ea 2026-12-18)",
+        "moonc v1.0.0-rc3+59b6157b9 (2026-12-22)",
+        "moonrun 0.1.20261218 (6ec65ea 2026-12-18)"
+      ],
+      "warmups": 1,
+      "rounds": 8,
+      "balanceSlots": true,
+      "builds": {
+        "baseline": {
+          "source": "cec85d5ab1afcd281018cae78eebf9512cb1261188ceaed25205107e2df99cf2",
+          "programs": {
+            "native": "287104a5235d660d46e893a29f4ba917f88ca7a42f87c10f17df441460682f0f",
+            "wasm": "62d1ddcc88470e9135516b8431e36e2700fbb5f28f9b777e891982c851640ee0"
+          }
+        },
+        "candidate": {
+          "source": "b7c5e79f3fcde8dd3d338835b2dc386c3bd0e464fab417f28fe2a87c6be4e058",
+          "programs": {
+            "native": "ce84119105f7d7b6fe1fcf3d4939636e0fd00d343437dfd57f4a21db33a2e485",
+            "wasm": "073d6f439a2aeead3af668afb51b5c8122ec253db3a94cc35438c46e7823d7a1"
+          }
+        }
+      },
+      "calls": 720,
+      "samplesSHA256": "35ab2730f49d78264158bfdcf11e6b33b16d15c561284e87b1fdb4c12b363725",
+      "groups": {
+        "native-large": {
+          "time": {
+            "ratio": 0.8601182448109492,
+            "higher": 0,
+            "total": 12,
+            "higherPairs": 5
+          },
+          "peak": {
+            "ratio": 0.9651003338479521,
+            "higher": 0,
+            "total": 12,
+            "higherPairs": 6
+          }
+        },
+        "native-short": {
+          "time": {
+            "ratio": 1.0174977569671615,
+            "higher": 6,
+            "total": 8,
+            "higherPairs": 31
+          },
+          "peak": {
+            "ratio": 0.9965325804795728,
+            "higher": 0,
+            "total": 8,
+            "higherPairs": 2
+          }
+        },
+        "wasm-large": {
+          "time": {
+            "ratio": 0.9249405646072895,
+            "higher": 0,
+            "total": 12,
+            "higherPairs": 7
+          },
+          "peak": {
+            "ratio": 0.9912864919326599,
+            "higher": 5,
+            "total": 12,
+            "higherPairs": 31
+          }
+        },
+        "wasm-short": {
+          "time": {
+            "ratio": 1.0090816333133084,
+            "higher": 5,
+            "total": 8,
+            "higherPairs": 39
+          },
+          "peak": {
+            "ratio": 0.999322791822627,
+            "higher": 3,
+            "total": 8,
+            "higherPairs": 31
+          }
+        }
+      },
+      "summarySHA256": "908cfc4512849300362021e8ecb9eb31740c649b4c2998e2d4465681aa0f0277",
+      "csv": {
+        "file": "windows.csv",
+        "sha256": "17f00acb7a848290e6a9b2d0989add04d3ea7ee4a3609a560c5b004081a73d07"
+      },
+      "shortParser": {
+        "samplesSHA256": "c06665a7f4e5556efb1d78607485b6f91683811434a4037f558fffce233357da",
+        "sources": {
+          "baseline": "494611ed980c059e8d1c192c8851b5a9b65e3241864c21e1ec42636120ebfdc6",
+          "candidate": "b7c5e79f3fcde8dd3d338835b2dc386c3bd0e464fab417f28fe2a87c6be4e058"
+        },
+        "smoke": false,
+        "calls": 32,
+        "warmupPairs": 64,
+        "measuredPairs": 2048,
+        "results": {
+          "native": {
+            "rows": {
+              "edge-quoted": {
+                "baselineUs": 13.7476806640625,
+                "candidateUs": 10.5256591796875,
+                "ratio": 0.7677364723995135,
+                "higherPairs": 0
+              },
+              "edge-ipv6": {
+                "baselineUs": 9.9885009765625,
+                "candidateUs": 8.0622802734375,
+                "ratio": 0.8037637866145781,
+                "higherPairs": 0
+              },
+              "edge-ufw-new": {
+                "baselineUs": 18.552099609375,
+                "candidateUs": 13.5707763671875,
+                "ratio": 0.7378039894945039,
+                "higherPairs": 0
+              },
+              "edge-ufw-established": {
+                "baselineUs": 18.2863525390625,
+                "candidateUs": 13.625439453125,
+                "ratio": 0.7462818693112421,
+                "higherPairs": 0
+              },
+              "edge-ufw-related": {
+                "baselineUs": 18.1483642578125,
+                "candidateUs": 13.671044921875001,
+                "ratio": 0.7471421314425718,
+                "higherPairs": 0
+              },
+              "edge-ufw-limited": {
+                "baselineUs": 18.213037109375,
+                "candidateUs": 13.6636962890625,
+                "ratio": 0.7580334094125016,
+                "higherPairs": 0
+              },
+              "edge-ufw-missing": {
+                "baselineUs": 18.0108642578125,
+                "candidateUs": 13.6422607421875,
+                "ratio": 0.7585169600809046,
+                "higherPairs": 0
+              },
+              "edge-invalid-header": {
+                "baselineUs": 4.0349853515625,
+                "candidateUs": 3.0891845703125,
+                "ratio": 0.7634727992311823,
+                "higherPairs": 0
+              },
+              "edge-invalid-chain": {
+                "baselineUs": 6.205224609375,
+                "candidateUs": 4.814257812499999,
+                "ratio": 0.7735620825622214,
+                "higherPairs": 0
+              },
+              "edge-invalid-symbol": {
+                "baselineUs": 8.391357421875,
+                "candidateUs": 6.034423828125,
+                "ratio": 0.7176754243597274,
+                "higherPairs": 0
+              },
+              "edge-invalid-separator": {
+                "baselineUs": 13.459326171875,
+                "candidateUs": 10.4037353515625,
+                "ratio": 0.7819169610131008,
+                "higherPairs": 0
+              },
+              "edge-invalid-lexer": {
+                "baselineUs": 10.3103759765625,
+                "candidateUs": 7.727734375000001,
+                "ratio": 0.7509584544356673,
+                "higherPairs": 0
+              }
+            },
+            "allCases": 0.7582751847467031,
+            "uniquePairs": 0.7656046358153479
+          },
+          "wasm": {
+            "rows": {
+              "edge-quoted": {
+                "baselineUs": 15.949926757812502,
+                "candidateUs": 13.9417724609375,
+                "ratio": 0.8863677345886425,
+                "higherPairs": 0
+              },
+              "edge-ipv6": {
+                "baselineUs": 12.2708251953125,
+                "candidateUs": 10.4016357421875,
+                "ratio": 0.840234049556311,
+                "higherPairs": 0
+              },
+              "edge-ufw-new": {
+                "baselineUs": 22.1706787109375,
+                "candidateUs": 18.566479492187497,
+                "ratio": 0.829601822418148,
+                "higherPairs": 0
+              },
+              "edge-ufw-established": {
+                "baselineUs": 22.6198974609375,
+                "candidateUs": 18.3948974609375,
+                "ratio": 0.8322079461725419,
+                "higherPairs": 0
+              },
+              "edge-ufw-related": {
+                "baselineUs": 21.75732421875,
+                "candidateUs": 17.9735107421875,
+                "ratio": 0.83584907408085,
+                "higherPairs": 0
+              },
+              "edge-ufw-limited": {
+                "baselineUs": 21.5705810546875,
+                "candidateUs": 17.872802734375,
+                "ratio": 0.8341926582385835,
+                "higherPairs": 0
+              },
+              "edge-ufw-missing": {
+                "baselineUs": 21.403564453125,
+                "candidateUs": 18.0923583984375,
+                "ratio": 0.8410453689730089,
+                "higherPairs": 0
+              },
+              "edge-invalid-header": {
+                "baselineUs": 4.8191650390625,
+                "candidateUs": 4.18310546875,
+                "ratio": 0.8355074714904425,
+                "higherPairs": 0
+              },
+              "edge-invalid-chain": {
+                "baselineUs": 7.6012939453125,
+                "candidateUs": 6.571362304687501,
+                "ratio": 0.8609599484426707,
+                "higherPairs": 0
+              },
+              "edge-invalid-symbol": {
+                "baselineUs": 10.691357421875,
+                "candidateUs": 8.882543945312499,
+                "ratio": 0.828596371303838,
+                "higherPairs": 0
+              },
+              "edge-invalid-separator": {
+                "baselineUs": 16.27744140625,
+                "candidateUs": 14.1435791015625,
+                "ratio": 0.8637327093649749,
+                "higherPairs": 0
+              },
+              "edge-invalid-lexer": {
+                "baselineUs": 12.4480712890625,
+                "candidateUs": 10.3050537109375,
+                "ratio": 0.8321132281055922,
+                "higherPairs": 0
+              }
+            },
+            "allCases": 0.8356782727856462,
+            "uniquePairs": 0.8378707605233767
+          }
+        },
+        "builds": {
+          "baseline": {
+            "source": "ab2c090db3ca1bf64443f810624d80df9c400839e86d6c85251a367d454ec6c5",
+            "programs": {
+              "native": "c6602d1aa8db2b567a28511f3f462282701cb305ac3786227e4c303803010b72",
+              "wasm": "e59ad75ea9effe2fbdda419e3a3d0b3b31b32135862a85ed4130ba17b0da946b"
+            }
+          },
+          "candidate": {
+            "source": "b72b4d4abfbd0213edc2fe3e57a2360d5d53cf3f5d9718e9aa974063237ee1cf",
+            "programs": {
+              "native": "50d1284464e20005bf986abe33dfdf83d3900238f8bd516b93549ce50b64ff2a",
+              "wasm": "f96509f8f2aa5124eee8c33c4fe323daa20aaee58d2621a5bf5d311e304af5f8"
+            }
+          }
+        },
+        "utc": "2027-01-01T13:00:51.825160+00:00"
+      }
+    },
+    "linux": {
+      "utc": "2027-01-01T13:01:25.386336+00:00",
+      "system": {
+        "os": "Linux-7.0.0-56-generic-x86_64-with-glibc2.39",
+        "machine": "x86_64",
+        "cpu": "x86_64",
+        "logicalCPUs": 4,
+        "python": "3.12.3"
+      },
+      "toolchain": [
+        "moon 0.1.20261218 (6ec65ea 2026-12-18)",
+        "moonc v1.0.0-rc3+59b6157b9 (2026-12-22)",
+        "moonrun 0.1.20261218 (6ec65ea 2026-12-18)"
+      ],
+      "warmups": 1,
+      "rounds": 8,
+      "balanceSlots": true,
+      "builds": {
+        "baseline": {
+          "source": "cec85d5ab1afcd281018cae78eebf9512cb1261188ceaed25205107e2df99cf2",
+          "programs": {
+            "native": "bab11709d457433bfd40fd83d1b012cb9f5fa9c7e62ee5076d767cbae58c0ec3",
+            "wasm": "62d1ddcc88470e9135516b8431e36e2700fbb5f28f9b777e891982c851640ee0"
+          }
+        },
+        "candidate": {
+          "source": "b7c5e79f3fcde8dd3d338835b2dc386c3bd0e464fab417f28fe2a87c6be4e058",
+          "programs": {
+            "native": "7e63f2072817b39ac478dd6f3196d3d2f27994dedbbfc7aef60fc8c79bc34628",
+            "wasm": "073d6f439a2aeead3af668afb51b5c8122ec253db3a94cc35438c46e7823d7a1"
+          }
+        }
+      },
+      "calls": 720,
+      "samplesSHA256": "e7eda392be3832d00314a44918971dae068b782bea2c5e8b47f25c7c9e945ed4",
+      "groups": {
+        "native-large": {
+          "time": {
+            "ratio": 0.9162770284904063,
+            "higher": 0,
+            "total": 12,
+            "higherPairs": 2
+          },
+          "peak": {
+            "ratio": 0.9966457712154486,
+            "higher": 3,
+            "total": 12,
+            "higherPairs": 24
+          }
+        },
+        "native-short": {
+          "time": {
+            "ratio": 0.9832008046594266,
+            "higher": 1,
+            "total": 8,
+            "higherPairs": 22
+          },
+          "peak": {
+            "ratio": 0.9997545950276264,
+            "higher": 3,
+            "total": 8,
+            "higherPairs": 29
+          }
+        },
+        "wasm-large": {
+          "time": {
+            "ratio": 0.9036596315538142,
+            "higher": 0,
+            "total": 12,
+            "higherPairs": 1
+          },
+          "peak": {
+            "ratio": 0.958574046150428,
+            "higher": 0,
+            "total": 12,
+            "higherPairs": 12
+          }
+        },
+        "wasm-short": {
+          "time": {
+            "ratio": 0.9877515337830639,
+            "higher": 2,
+            "total": 8,
+            "higherPairs": 16
+          },
+          "peak": {
+            "ratio": 1.0048784905145112,
+            "higher": 8,
+            "total": 8,
+            "higherPairs": 42
+          }
+        }
+      },
+      "summarySHA256": "df7eba69e091dd6ab991a1bbb89582c4c0f544aea4774d26644e8cb7be71f945",
+      "csv": {
+        "file": "linux.csv",
+        "sha256": "304b1aa8d5cfbebb2bb1b5c87f36413858276e75d887eeff0ed51fea889cde82"
+      },
+      "shortParser": {
+        "samplesSHA256": "b115379477257f8f981b6af65ebb116be7305533b9ee4685f470c49fb99b39ff",
+        "sources": {
+          "baseline": "494611ed980c059e8d1c192c8851b5a9b65e3241864c21e1ec42636120ebfdc6",
+          "candidate": "b7c5e79f3fcde8dd3d338835b2dc386c3bd0e464fab417f28fe2a87c6be4e058"
+        },
+        "smoke": false,
+        "calls": 32,
+        "warmupPairs": 64,
+        "measuredPairs": 2048,
+        "results": {
+          "native": {
+            "rows": {
+              "edge-quoted": {
+                "baselineUs": 7.39991943359375,
+                "candidateUs": 6.36876611328125,
+                "ratio": 0.8622241107053763,
+                "higherPairs": 0
+              },
+              "edge-ipv6": {
+                "baselineUs": 5.434503417968751,
+                "candidateUs": 4.636960205078125,
+                "ratio": 0.8535958515769004,
+                "higherPairs": 0
+              },
+              "edge-ufw-new": {
+                "baselineUs": 10.418580322265626,
+                "candidateUs": 8.509921142578126,
+                "ratio": 0.8153418215496966,
+                "higherPairs": 0
+              },
+              "edge-ufw-established": {
+                "baselineUs": 10.45022119140625,
+                "candidateUs": 8.524849853515626,
+                "ratio": 0.8157344607394456,
+                "higherPairs": 0
+              },
+              "edge-ufw-related": {
+                "baselineUs": 10.402031494140626,
+                "candidateUs": 8.530064208984376,
+                "ratio": 0.820207426901888,
+                "higherPairs": 0
+              },
+              "edge-ufw-limited": {
+                "baselineUs": 10.4477509765625,
+                "candidateUs": 8.51034375,
+                "ratio": 0.8138708416712832,
+                "higherPairs": 0
+              },
+              "edge-ufw-missing": {
+                "baselineUs": 10.4554443359375,
+                "candidateUs": 8.532470703125,
+                "ratio": 0.8154372144012948,
+                "higherPairs": 0
+              },
+              "edge-invalid-header": {
+                "baselineUs": 2.155798583984375,
+                "candidateUs": 1.8365908203125,
+                "ratio": 0.8530500145146993,
+                "higherPairs": 0
+              },
+              "edge-invalid-chain": {
+                "baselineUs": 3.3715166015625,
+                "candidateUs": 2.93581201171875,
+                "ratio": 0.8697957601966949,
+                "higherPairs": 0
+              },
+              "edge-invalid-symbol": {
+                "baselineUs": 5.9538564453125,
+                "candidateUs": 4.7814440917968755,
+                "ratio": 0.802724802104005,
+                "higherPairs": 0
+              },
+              "edge-invalid-separator": {
+                "baselineUs": 7.527931396484375,
+                "candidateUs": 6.358642333984375,
+                "ratio": 0.8427787276654997,
+                "higherPairs": 0
+              },
+              "edge-invalid-lexer": {
+                "baselineUs": 5.779073730468751,
+                "candidateUs": 4.64445654296875,
+                "ratio": 0.8037584980043,
+                "higherPairs": 0
+              }
+            },
+            "allCases": 0.8179709438206668,
+            "uniquePairs": 0.8479143710900995
+          },
+          "wasm": {
+            "rows": {
+              "edge-quoted": {
+                "baselineUs": 30.56756982421875,
+                "candidateUs": 27.163831787109373,
+                "ratio": 0.8767972251653191,
+                "higherPairs": 0
+              },
+              "edge-ipv6": {
+                "baselineUs": 23.9046689453125,
+                "candidateUs": 20.133553955078124,
+                "ratio": 0.8349605297283629,
+                "higherPairs": 0
+              },
+              "edge-ufw-new": {
+                "baselineUs": 43.52459716796875,
+                "candidateUs": 35.399534912109374,
+                "ratio": 0.8311283006391768,
+                "higherPairs": 0
+              },
+              "edge-ufw-established": {
+                "baselineUs": 42.148856689453126,
+                "candidateUs": 35.28536083984375,
+                "ratio": 0.8356980361137812,
+                "higherPairs": 0
+              },
+              "edge-ufw-related": {
+                "baselineUs": 41.349495361328124,
+                "candidateUs": 34.14819555664063,
+                "ratio": 0.8293389417153607,
+                "higherPairs": 0
+              },
+              "edge-ufw-limited": {
+                "baselineUs": 41.00492895507813,
+                "candidateUs": 33.90504443359375,
+                "ratio": 0.8293898565658142,
+                "higherPairs": 0
+              },
+              "edge-ufw-missing": {
+                "baselineUs": 41.11952124023438,
+                "candidateUs": 33.878905761718755,
+                "ratio": 0.8254925574798762,
+                "higherPairs": 0
+              },
+              "edge-invalid-header": {
+                "baselineUs": 8.578924072265625,
+                "candidateUs": 6.935089599609375,
+                "ratio": 0.8160383920502439,
+                "higherPairs": 0
+              },
+              "edge-invalid-chain": {
+                "baselineUs": 14.329510986328124,
+                "candidateUs": 11.85791943359375,
+                "ratio": 0.8268346828251769,
+                "higherPairs": 0
+              },
+              "edge-invalid-symbol": {
+                "baselineUs": 18.218275390625003,
+                "candidateUs": 13.998804443359376,
+                "ratio": 0.7720819015514575,
+                "higherPairs": 0
+              },
+              "edge-invalid-separator": {
+                "baselineUs": 30.19482275390625,
+                "candidateUs": 25.956044921874998,
+                "ratio": 0.859614348303023,
+                "higherPairs": 0
+              },
+              "edge-invalid-lexer": {
+                "baselineUs": 22.90979150390625,
+                "candidateUs": 18.473588623046872,
+                "ratio": 0.8091351881194689,
+                "higherPairs": 0
+              }
+            },
+            "allCases": 0.8293643991405875,
+            "uniquePairs": 0.8281122696954956
+          }
+        },
+        "builds": {
+          "baseline": {
+            "source": "ab2c090db3ca1bf64443f810624d80df9c400839e86d6c85251a367d454ec6c5",
+            "programs": {
+              "native": "7822ac52d3ffac22c5be8fa9244790697103151d592616b371cf652a4b637e31",
+              "wasm": "e59ad75ea9effe2fbdda419e3a3d0b3b31b32135862a85ed4130ba17b0da946b"
+            }
+          },
+          "candidate": {
+            "source": "b72b4d4abfbd0213edc2fe3e57a2360d5d53cf3f5d9718e9aa974063237ee1cf",
+            "programs": {
+              "native": "ed3a2ad880960a80547fbd4cf6e7c5883700ef89e3ba1719c36ee578c8f090f7",
+              "wasm": "f96509f8f2aa5124eee8c33c4fe323daa20aaee58d2621a5bf5d311e304af5f8"
+            }
+          }
+        },
+        "utc": "2027-01-01T13:03:26.952109+00:00"
+      },
+      "nativeRSS": {
+        "trialSHA256": "e7eda392be3832d00314a44918971dae068b782bea2c5e8b47f25c7c9e945ed4",
+        "rssSHA256": "13cde30852eeec3d570c4e2b4973e294341d4372c2418bb0a894e4471086821e",
+        "calls": 360,
+        "controlMedianBytes": 1286144.0,
+        "csv": {
+          "file": "linux-native-rss.csv",
+          "sha256": "d80705b14d6ca7be61abb52f2e50fa4da67a0bb955ea82000a763ac7ee91664a"
+        },
+        "groups": {
+          "large": {
+            "ratio": 0.9139453158738875,
+            "higher": 0,
+            "total": 12,
+            "higherPairs": 7
+          },
+          "short": {
+            "ratio": 1.0064072930831847,
+            "higher": 8,
+            "total": 8,
+            "higherPairs": 44
+          }
+        }
+      }
+    }
+  }
+}

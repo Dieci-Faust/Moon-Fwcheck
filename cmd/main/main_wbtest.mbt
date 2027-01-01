@@ -32,6 +32,20 @@ async test "stdout writes a single final LF" {
 }
 
 ///|
+async test "long writes preserve Unicode at successive chunk boundaries and a single LF" {
+  for n in [32766, 32767, 32768] {
+    let text = "a".repeat(n) + "🌙" + "月".repeat(32765) + "🌐"
+    for suffix in ["", "\n"] {
+      let output = @io.MemoryReader() <| writer => {
+        write_output(@io.Utf8Writer(writer), text + suffix)
+      }
+      defer output.close()
+      assert_eq(output.read_all(), @utf8.encode(text + "\n"))
+    }
+  }
+}
+
+///|
 test "usage preserves argparse line breaks and escapes untrusted diagnostics" {
   for args in [["verify", "f"], ["verify", "f", "q", "--wrong"]] {
     let message = try {

@@ -49,13 +49,15 @@ def binaries(commands):
 
 
 def capture(folder, workloads, warmups, rounds):
+    plain = stage.r6_sources()
+    print(f"M21.2 historical CLI: {stage.R6_COMMIT} ({stage.R6_SOURCE})", flush=True)
     folder.mkdir(parents=True)
-    plain = stage.sources(stage.ROOT)
     timed = stage.instrument(plain)
     commands = {kind: stage.build(folder / kind, files) for kind, files in (("plain", plain), ("timed", timed))}
     paths = {k: binaries(v) for k, v in commands.items()}
     print(f"Plain release: {len(workloads)} cases x 4 x {warmups}+{rounds} processes", flush=True)
-    record = measure.collect(folder, workloads, commands["plain"], warmups, rounds)
+    record = measure.collect(folder, workloads, commands["plain"], warmups, rounds,
+                             source_fingerprint=lambda: stage.fingerprint(stage.sources(folder / "plain")))
     meta = record["meta"]
     expect(meta["sourceSHA256"], stage.fingerprint(plain))
     meta["timedSHA256"] = stage.fingerprint(timed)
@@ -93,6 +95,7 @@ def check_builds(folder, meta):
     expect(meta["flags"], list(stage.FLAGS))
     expect(set(meta["paths"]), {"plain", "timed"})
     plain = stage.sources(folder / "plain")
+    expect(meta["sourceSHA256"], stage.R6_SOURCE, "historical M21.2 CLI")
     expect(meta["sourceSHA256"], stage.fingerprint(plain))
     expect(meta["timedSHA256"], stage.fingerprint(stage.instrument(plain)))
     expect(meta["timedSHA256"], stage.fingerprint(stage.sources(folder / "timed")))

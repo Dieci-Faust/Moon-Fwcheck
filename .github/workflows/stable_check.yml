@@ -41,7 +41,7 @@ jobs:
       - name: moon check
         run: moon check --target all --deny-warn
 
-      - name: Check the v0.1.0 root interface plus the explicit M19 additions
+      - name: Check the v0.1.0 root interface plus the explicit M19 and M21.5 additions
         if: runner.os == 'Linux'
         run: python3 scripts/check_interfaces.py --root-baseline a91052c93dd3eb0881a28e608c5b683d1f0d1899
 
@@ -141,6 +141,13 @@ jobs:
           python3 -B -m unittest discover -s scripts/linux_lab
           python3 benchmarks/m21/run.py --check --warmups 0 --rounds 1 --output _build/m21-ci
           python3 benchmarks/m21/run.py --review _build/m21-ci --check
+
+      - name: Check M21.5 scan counts and M21.6 benchmark tools on Linux
+        if: runner.os == 'Linux'
+        run: |
+          python3 -B -m unittest discover -s benchmarks/m215
+          python3 -B -m unittest discover -s benchmarks/m216
+          python3 -IB benchmarks/m215/verify.py _build/m215-ci --smoke
 
       - name: Check M21.4 pairing logic and M26.1 offline evidence
         if: runner.os == 'Linux'
