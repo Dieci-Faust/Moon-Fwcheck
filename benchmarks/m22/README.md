@@ -1,6 +1,6 @@
 # M22 属性测试 · 不可达规则隔离
 
-[首批平面三链](#复跑) · [同因缩减](#同因缩减和阳性对照) · [M22.2 用户链](#m222-用户链) · [M22.3 共享后缀](#m223-共享后缀) · [第四轮验收](../../ROADMAP.md#主仓第四轮验收细则)
+[首批平面三链](#复跑) · [同因缩减](#同因缩减和阳性对照) · [M22.2 用户链](#m222-用户链) · [M22.3 共享后缀](#m223-共享后缀) · [第四轮验收](../../docs/history/roadmap.md#主仓第四轮验收细则)
 
 从 [M18 三链样例](../../internal/verify/m18_isolation_wbtest.mbt) 出发，逐个选中 `INPUT`、`OUTPUT` 或 `FORWARD`。只修改另外两条内建链上的合法规则。选中入口的两侧路径、费用、首差与未知必须保持原样。[白盒测试](../../internal/verify/m22_isolation_wbtest.mbt) 只用 MoonBit 标准库。新增的 `core/quickcheck`、`core/debug` 导入仅对 `wbtest` 生效。
 

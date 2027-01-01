@@ -1,6 +1,6 @@
 # Moon-Fwcheck 生态边界与外部参考
 
-只有 [Moon-Fwcheck](../README.md) 参加月赛。三个下游仓库共发布了五个 Mooncakes 包，都直接依赖 `Dieci-Faust/moon_fwcheck@0.3.0`。本页说明它们各自负责的语义、验证方法与复用边界。早期设计见[路线图](../ROADMAP.md#m8b-开发进度)和 [Issue #15](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/15)。体积对照保留 M8a.1 基线。
+只有 [Moon-Fwcheck](../README.md) 参加月赛。三个下游仓库共发布了五个 Mooncakes 包，都直接依赖 `Dieci-Faust/moon_fwcheck@0.3.0`。本页说明它们各自负责的语义、验证方法与复用边界。早期设计见[路线图](history/roadmap.md#m8b-开发进度)和 [Issue #15](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/15)。体积对照保留 M8a.1 基线。
 
 ## 依赖与职责
 
@@ -12,21 +12,21 @@
 | 匹配与索引 | `Protocol`、`PortRange`、`PortSet`、`MatchSpace`、`Ipv4Trie`、`Ipv6Trie` | 规则求值顺序、跳转和默认行为。前缀覆盖不能代替规则裁决 |
 | 迁移对照 | 按需调用已发布的 `parse_iptables_v4/v6` 和 `trace_packet`，或使用固定版本的命令行 | nftables 与 Kubernetes 的语法树、策略语义及诊断归各自项目。不得依赖主仓 `internal/` |
 
-先在现有包内验证复用需求，避免为转发少数函数拆新包。共享网络类型只做向后兼容的扩展。尤其注意，给公开枚举增加变体也可能破坏穷举匹配。[当前 CI](../.github/workflows/stable_check.yml) 按 `a91052c` 的接口正文和[已登记的 M19 变更](../scripts/check_interfaces.py#L26-L44)核对根包。确有新增公开接口需求时，列明受影响的调用方、迁移方法和旧行为回归，单独评审接口与 CI 变更。
+先在现有包内验证复用需求，避免为转发少数函数拆新包。共享网络类型只做向后兼容的扩展。尤其注意，给公开枚举增加变体也可能破坏穷举匹配。[当前 CI](../.github/workflows/stable_check.yml) 按 `a91052c` 的接口正文和[已登记的 M19 和 M21.5 变更](../scripts/check_interfaces.py#L26-L44)核对根包。确有新增公开接口需求时，列明受影响的调用方、迁移方法和旧行为回归，单独评审接口与 CI 变更。
 
 早期简报中的单仓 MoonBit 源码约 100–150 KB、语言占比约 85%–90% 仅用于初估工作量。评估新项目时仍需核对独立使用场景、现有实现、许可、测试和维护成本。
 
 ### Moon-Fwcheck-Playgrounds
 
-[Playgrounds](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds) 发布 `fwcheck_policy`、`fwcheck_vscode` 和 `fwcheck_consumer`，分别演示策略回归对照、编辑器定位和 SARIF 输出。离线 VS Code 扩展单独发版。[`v0.12.0`](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/tag/v0.12.0) 可以查看和筛选 M19 报告。带固定连接状态的代表包需用生成报告的同版 CLI [回放](m19.md#回放差异)。
+[Playgrounds](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds) 发布 [`fwcheck_policy`](https://mooncakes.io/docs/Dieci-Faust/fwcheck_policy)、[`fwcheck_vscode`](https://mooncakes.io/docs/Dieci-Faust/fwcheck_vscode) 和 [`fwcheck_consumer`](https://mooncakes.io/docs/Dieci-Faust/fwcheck_consumer)，分别演示策略回归对照、编辑器定位和 SARIF 输出。离线 VS Code 扩展单独发版。[`v0.12.0`](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/tag/v0.12.0) 可以查看和筛选 M19 报告。带固定连接状态的代表包需用生成报告的同版 CLI [回放](m19.md#回放差异)。
 
 ### Moon-Nftcheck
 
-[Moon-Nftcheck](https://github.com/Dieci-Faust/Moon-Nftcheck) 自行解析 nftables 规则，按优先级追踪 IPv4 TCP 包经过的多条 `input` 基础链。同优先级的链顺序可能影响结果。[联合回放](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/tree/v0.12.0/bridges/nftcheck) 对照同一组查询在 nftables 和 iptables `INPUT` 中的路径和裁决。某条 nftables 基础链放行后，后续链仍可能丢弃该包。
+[Moon-Nftcheck](https://github.com/Dieci-Faust/Moon-Nftcheck) 的 [`moon_nftcheck@0.1.0`](https://mooncakes.io/docs/Dieci-Faust/moon_nftcheck) 自行解析 nftables 规则，按优先级追踪 IPv4 TCP 包经过的多条 `input` 基础链。同优先级的链顺序可能影响结果。[联合回放](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/tree/v0.12.0/bridges/nftcheck) 对照同一组查询在 nftables 和 iptables `INPUT` 中的路径和裁决。某条 nftables 基础链放行后，后续链仍可能丢弃该包。
 
 ### Moon-Netpol
 
-[Moon-Netpol](https://github.com/Dieci-Faust/Moon-Netpol) 按 Kubernetes `NetworkPolicy` 分别判断源 Pod 出站和目的 Pod 入站是否允许 TCP 连接。`0.2.0` 支持跨命名空间分析。[联合示例](https://github.com/Dieci-Faust/Moon-Netpol/tree/main/examples/playgrounds) 固定使用 `moon_netpol@0.1.0` 和 `fwcheck_vscode@0.1.0`，并列展示策略裁决与主机 `INPUT` 路径。两者的观察点不同，静态对照不能代替集群或 CNI 实测。
+[Moon-Netpol](https://github.com/Dieci-Faust/Moon-Netpol) 按 Kubernetes `NetworkPolicy` 分别判断源 Pod 出站和目的 Pod 入站是否允许 TCP 连接。[`moon_netpol@0.2.0`](https://mooncakes.io/docs/Dieci-Faust/moon_netpol) 支持跨命名空间分析。[联合示例](https://github.com/Dieci-Faust/Moon-Netpol/tree/main/examples/playgrounds) 固定使用 `moon_netpol@0.1.0` 和 `fwcheck_vscode@0.1.0`，并列展示策略裁决与主机 `INPUT` 路径。两者的观察点不同，静态对照不能代替集群或 CNI 实测。
 
 ### 离线流量联动
 
@@ -38,11 +38,11 @@
 
 | 要核对的结论 | 对照方法 | 证据边界 |
 |---|---|---|
-| M8b 具体包预期 | 先手写[最小用例与四包预期](../ROADMAP.md#第一轮验收)，固定预期、裁决和停止原因。用 `trace` 回放反例 | [`check_m8a.py`](../scripts/check_m8a.py) 比较两版追踪，无法单独验证范围是否完整 |
-| M8b 有限范围 | 先用独立数据模型逐点枚举[16 个组合](../ROADMAP.md#范围验证的判定规则)，预期由声明的要求直接计算。再对照 MoonBit 的分区、覆盖和反例 | [`crosscheck.py`](../scripts/crosscheck.py) 的模型只覆盖其生成子集。跨后端一致也不能排除共享实现的错误 |
+| M8b 具体包预期 | 先手写[最小用例与四包预期](history/roadmap.md#第一轮验收)，固定预期、裁决和停止原因。用 `trace` 回放反例 | [`check_m8a.py`](../scripts/check_m8a.py) 比较两版追踪，无法单独验证范围是否完整 |
+| M8b 有限范围 | 先用独立数据模型逐点枚举[16 个组合](history/roadmap.md#范围验证的判定规则)，预期由声明的要求直接计算。再对照 MoonBit 的分区、覆盖和反例 | [`crosscheck.py`](../scripts/crosscheck.py) 的模型只覆盖其生成子集。跨后端一致也不能排除共享实现的错误 |
 | 外部规则工具 | 在受控测试环境核对 [`nft --check`](https://netfilter.org/projects/nftables/manpage.html)、[`iptables-restore --test`](https://man7.org/linux/man-pages/man8/iptables-restore.8.html) 的接受情况，另用 [`iptables-translate`](https://manpages.debian.org/stable/iptables/iptables-translate.8.en.html) 观察翻译结果 | 区分输入错误、工具或权限不可用、未支持的条件与真实裁决。通过检查或成功翻译都不能证明逐包等价 |
 | [M9 三例试验](m9.md#内核试验先选三例)（拟议） | 另获授权后，在隔离环境固定内核、后端、模块和路由。逐例核对首包、改写结果、实际入口和裁决依据 | 两条链都可能默认 DROP。最终裁决相同无法证明路径正确，连接超时也不能认定 DROP |
-| [M10 独立评测](../ROADMAP.md#集成与独立验证) | 排除已见配置家族，对留出样本在获授权的隔离环境做跨环境对照 | 报告总数和可比数，保留失败、未知和超时，分开报告确定率与已确定结果的正确率 |
+| [M10 独立评测](history/roadmap.md#集成与独立验证) | 排除已见配置家族，对留出样本在获授权的隔离环境做跨环境对照 | 报告总数和可比数，保留失败、未知和超时，分开报告确定率与已确定结果的正确率 |
 
 每轮先跑正常对照，再在隔离源码副本中分别注入“未知变通过”“把 REJECT 当成 DROP”“漏掉闭区间右端点”“返回违反但丢失反例”。只有预定断言失败才记为检出。构建失败、超时和其他断言失败单独记录。恢复后重跑正常对照。
 

@@ -2,7 +2,7 @@
 
 **相同预算下能判多少包，判完同一批包又要付出多少代价？** 每侧 10,000 条稀疏命中规则时，给两侧合计 10,014 步，`global` 判完 6/16 个包，`local` 判完 16/16 个包。给足 50,000 步，两者都判完，实际用 18,030 和 10,014 步。换成全部失配的单包，两种分区完全相同，差一步执行默认策略就只能报未知。
 
-[总路线图](../../ROADMAP.md#基准与逐包对照) · [实测摘要](reference.json) · [负载与手算](workloads.py) · [测量](measure.py) · [逐包真值](oracle/main.mbt) · [报告核对](run.py)
+[总路线图](../../docs/history/roadmap.md#基准与逐包对照) · [实测摘要](reference.json) · [负载与手算](workloads.py) · [测量](measure.py) · [逐包真值](oracle/main.mbt) · [报告核对](run.py)
 
 ## 复跑
 

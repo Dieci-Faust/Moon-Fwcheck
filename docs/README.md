@@ -1,0 +1,52 @@
+# 文档与复现
+
+[首页](../README.md) · [使用手册](usage.md) · [English guide](usage.en.md) · [架构](ARCHITECTURE.md) · [技术贡献](CONTRIBUTIONS.md) · [一月新增工作](m216.md#一月新增工作)
+
+## 先选要验证的版本
+
+| 我想做什么 | 入口 | 可以核对什么 |
+|---|---|---|
+| 在 MoonBit 项目中使用稳定库 | [Mooncakes 0.3.0](https://mooncakes.io/docs/Dieci-Faust/moon_fwcheck@0.3.0) · [库调用示例](../README.md#库调用示例) | 解析、分析、单包追踪与 SARIF 报告 |
+| 下载已发布的网页和命令行 | [稳定版 v0.3.0](release.md) · [预发布版 v0.4.0](pre040.md) | 各用同标签示例和附件。范围比较、固定状态用 v0.4.0 |
+| 评审主仓 | [三分钟演示](../README.md#评委-3-分钟验收捷径) · [抽样与范围](../examples/range-demo/README.md) | 同一组策略的四个样本都不变，扩大到 256 个来源能确认 255 个裁决变化 |
+
+## 复现脚本
+
+在 [v0.4.0 源码](https://github.com/Dieci-Faust/Moon-Fwcheck/archive/refs/tags/v0.4.0.zip)或当前主仓根目录按目标选一行。稳定版源码不含 M25 检查器。Python 需 3.10+，可将 `python` 换成 `python3` 或 Windows 的 `py -3`。以下入口都不会修改防火墙。
+
+### 只需 Python，离线运行
+
+| 目标 | 命令 | 预期 |
+|---|---|---|
+| [三档证据](m25.md) | `python -IB scripts/replay_m25.py` | 另一组端口样例，96 包次，46 已判、50 未知 |
+| [单份报告](m25.md#从一份报告开始) | `python -IB scripts/check_m25.py examples/compare/eth-prefix.v4 examples/compare/exclusions.v4 examples/range-demo/ports-41.json examples/range-demo/reports/ports-41.json` | 41 步，新增放行 6、收回 2、未变 24、未知 0 |
+| 检查器回归 | `python -IB scripts/test_m25.py` | 核对分区、用户链和错误证据的拒绝行为 |
+| [历史内核记录](m10-pilot.md) | `python -IB benchmarks/m10/probe/verify_probe.py` | 两轮各 240 个查询。旧归档缺少部分退出码，会提示 `NOTE c4e0812`。本次复核看末尾 `PASS` 及退出 0，不发起新观测 |
+
+独立检查器只覆盖受限的 IPv4 TCP INPUT 小域。局部报告需显式传 `--partition local`。检查通过表示报告与输入相符，报告仍可为 `UNKNOWN`。UFW 固定状态和紧凑报告超出该检查器的支持范围。
+
+### 需要 MoonBit 工具链
+
+先按[环境说明](../agent.md#第一次运行)安装工具。Native 需要本机 C 工具链，JS 需要 Node.js。构建会写入 `_build/` 或临时目录。
+
+| 目标 | 命令 | 预期与额外依赖 |
+|---|---|---|
+| [发布包消费](../scripts/check_package.py) | `python -B scripts/check_package.py --version 0.3.0` | 允许访问 Mooncakes。在临时项目核对已发布版本及随包示例。省略版本会使用当前源码版本 |
+| [本地源码消费](../scripts/check_source.py) | `python -B scripts/check_source.py` | 依赖指向当前检出。与上一行均应得到 TCP 443、第 3 行 ACCEPT、TRACE001 |
+| [首页范围演示](../scripts/check_range_demo.py) | `python -B scripts/check_range_demo.py` | Native 和 Wasm 分别重算两种分区，SSH 样例应有 `lost` 255、`unknown` 0 |
+| [从原文重建报告](../scripts/replay_m25.py) | `python -IB scripts/replay_m25.py --rebuild` | 另建 Native 和 Wasm 程序，核对报告原始字节及检查器拒绝样例 |
+| [状态和预算](m19.md) | `python -B scripts/check_m12.py --target native --release` | 双端复核 UFW、IPv6、两种分区、报告限额和回放 |
+| [网页](../web/README.md) | `python -B scripts/build_web.py` | 浏览器打开生成的 `_build/web/index.html`。用 `python -B scripts/check_web.py` 对照 JS 与 Wasm，另需 Node.js |
+| [四端回归](../.github/workflows/stable_check.yml) | `moon check --target all --deny-warn`，再执行 `moon test --target all` 及 `moon test --target all --release` | 库覆盖 Wasm、Wasm GC、JS 和 Native。文件 CLI 只跑 Wasm 和 Native |
+
+### 专项复现与历史证据
+
+| 要查的证据 | 从哪里开始 |
+|---|---|
+| 判定与反例 | [双版比较](m8a.md) · [策略要求](m8b.md) · [入站首包](m8c.md) · [范围比较](m12.md) · [独立整数模型](m13.md) · [逐包断言如何检出总数不变的错误](VERIFICATION.md#范围变化演示复验) |
+| 分区与输出 | [用户链](m14.md) · [排除条件](m15.md) · [UDP](m16.md) · [IPv6](m16-ipv6.md) · [入口](m18.md) · [同预算分区对照](../benchmarks/m164/selection.md) · [紧凑报告与展开](../benchmarks/compact/README.md) |
+| 性能 | [词法计数](../benchmarks/m215/verification.md) · [完整命令](../benchmarks/m216/focus.md) · [进程内解析](../benchmarks/m216/short.md)。使用指定历史源码和全新输出目录，区分功能冒烟和正式计时 |
+| 外部对照 | [成熟工具与限制](baseline.md) · [历史样本复验](m10.md#一次复现) · [Ubuntu 实测范围](r7-linux.md)。历史取源需完整 Git 仓库。新增真实内核观测按[专机说明](../scripts/linux_lab/README.md)单独安排 |
+| 回归与发布 | [完整 CI 命令](../.github/workflows/stable_check.yml) · [验证与审计总览](VERIFICATION.md) · [浏览器与移动布局](../web/README.md#验证) · [附件校验](pre040.md#验证附件) · [CI 失败记录](ci-failures.md) |
+
+[当前路线](../ROADMAP.md) · [开发交接](../agent.md) · [开发日志](development-log.md) · [配套仓](ecosystem.md) · [旧路线与手算](history/roadmap.md) · [历史专项检查](history/handoffs.md#按改动选检查)

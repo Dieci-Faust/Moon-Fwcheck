@@ -92,7 +92,7 @@ WSL2/Linux 以非特权用户运行 `python3 benchmarks/baseline/probe_examples.
   两者都超出当前回环探针的模型，只做了接受性检查。
 - 环境只有 WSL2 内核 `6.18.54.1-microsoft-standard-WSL2` 与 iptables 1.8.10 的 nf_tables 后端，
   未覆盖 legacy 后端、其他内核版本或真实部署；结果也不能外推到生产配置。独立来源留出集仍按
-  [M10](m10.md#下一步) 与 [路线图](../ROADMAP.md#集成与独立验证) 的要求等待封存。
+  [M10](m10.md#下一步) 与 [路线图](history/roadmap.md#集成与独立验证) 的要求等待封存。
 
 ## 4. 与成熟工具/策略工具的横向定位对照（非基准）
 

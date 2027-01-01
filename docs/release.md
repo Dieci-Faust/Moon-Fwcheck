@@ -21,7 +21,7 @@
 
 将四个文件保存在同一目录，Linux 运行 `sha256sum -c SHA256SUMS`，macOS 运行 `shasum -a 256 -c SHA256SUMS`。PowerShell 运行 `Get-FileHash index.html,main.wasm,build.json -Algorithm SHA256`，按文件名逐项对照。确认 `build.json` 的 `version` 为 `0.3.0`，`commit` 对应 [v0.3.0 标签](https://github.com/Dieci-Faust/Moon-Fwcheck/tree/v0.3.0)。
 
-[在线工作台](https://dieci-faust.github.io/Moon-Fwcheck/)跟随通过检查的 `main` 更新。复现历史结果请保留当时的附件、规则文件与查询参数。[v0.1.0](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/tag/v0.1.0) 对应 [a91052c](https://github.com/Dieci-Faust/Moon-Fwcheck/commit/a91052c93dd3eb0881a28e608c5b683d1f0d1899)，包含单表分析和追踪。升级时请注意[输入限制](../README.md#输入约定与限制)，新版 CLI 和工作台拒绝孤立 CR 及正文超过 10,238 个 UTF-8 字节的规则行。
+[在线工作台](https://dieci-faust.github.io/Moon-Fwcheck/)跟随通过检查的 `main` 更新。复现历史结果请保留当时的附件、规则文件与查询参数。[v0.1.0](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/tag/v0.1.0) 对应 [a91052c](https://github.com/Dieci-Faust/Moon-Fwcheck/commit/a91052c93dd3eb0881a28e608c5b683d1f0d1899)，包含单表分析和追踪。升级时请注意[输入限制](usage.md#输入约定与限制)，新版 CLI 和工作台拒绝孤立 CR 及正文超过 10,238 个 UTF-8 字节的规则行。
 
 ## 一分钟验收
 

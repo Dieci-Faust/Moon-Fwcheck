@@ -45,7 +45,7 @@ moon run cmd/main -- trace examples/path/ingress.v4 --table filter --chain FORWA
 
 ## 输入与报告
 
-`trace-path FILE QUERY` 读取一份规则与一个 JSON 对象。规则文件和查询至多一个从 `-` 读取。报告仅支持 JSON，可显式指定 `--format json`。沿用[规则文件的原始字节限制](../README.md#输入约定与限制)，查询至多 1 MiB，开头可有一个计入限额的 UTF-8 BOM。拒绝重复键、未知字段、显式 `null` 及错误类型。查询不接受 `chain`、表序号、`expect` 或范围。
+`trace-path FILE QUERY` 读取一份规则与一个 JSON 对象。规则文件和查询至多一个从 `-` 读取。报告仅支持 JSON，可显式指定 `--format json`。沿用[规则文件的原始字节限制](usage.md#输入约定与限制)，查询至多 1 MiB，开头可有一个计入限额的 UTF-8 BOM。拒绝重复键、未知字段、显式 `null` 及错误类型。查询不接受 `chain`、表序号、`expect` 或范围。
 
 ```json
 {
@@ -113,7 +113,7 @@ moon run cmd/main -- trace-path examples/path/ingress.v4 examples/path/forward.j
 
 ### M8c.3 兼容与回放
 
-命令只接入 CLI。[根包接口](../pkg.generated.mbti)与 `v0.1.0` 一致，新增[内部包接口](../internal/path/pkg.generated.mbti)。[共享词法器](../lexer.mbt)已修正垂直制表符、换页符和引号内转义，见[输入约定](../README.md#输入约定与限制)。这些输入也会影响旧命令与工作台。单表追踪本身的动作和接口逻辑保持不变。历史版本的[导出清单](../benchmarks/m7/check_equivalence.py)与 [Native 探针](../benchmarks/m7/native.py)共用 `CLI_HELPERS`。后续新增依赖根包的 CLI 内部包时同步更新。
+命令只接入 CLI。[根包接口](../pkg.generated.mbti)与 `v0.1.0` 一致，新增[内部包接口](../internal/path/pkg.generated.mbti)。[共享词法器](../lexer.mbt)已修正垂直制表符、换页符和引号内转义，见[输入约定](usage.md#输入约定与限制)。这些输入也会影响旧命令与工作台。单表追踪本身的动作和接口逻辑保持不变。历史版本的[导出清单](../benchmarks/m7/check_equivalence.py)与 [Native 探针](../benchmarks/m7/native.py)共用 `CLI_HELPERS`。后续新增依赖根包的 CLI 内部包时同步更新。
 
 ### M8c.4 独立验收
 
@@ -154,6 +154,6 @@ python3 scripts/check_m8c_mutations.py
 | 工作台 JS 桥 | 1,326,925 | 1,326,717 |
 | 离线 HTML | 1,475,503 | 1,475,292 |
 
-Wasm 命令行增加 31,233 字节。共享词法变更也影响工作台产物。报告限额约束输出大小。解析后另做一次词法分析。遇到缺分隔的规则时，按此前已用步数再次追踪以提取可信步骤。序列化时仍会在内存中保留追踪与报告片段，未测峰值内存。三平台 CI 仅验证离线模型。[M9 的三例内核试验](m9.md#内核试验先选三例)尚未执行，独立样本评测留给 [M10](../ROADMAP.md#集成与独立验证)。
+Wasm 命令行增加 31,233 字节。共享词法变更也影响工作台产物。报告限额约束输出大小。解析后另做一次词法分析。遇到缺分隔的规则时，按此前已用步数再次追踪以提取可信步骤。序列化时仍会在内存中保留追踪与报告片段，未测峰值内存。三平台 CI 仅验证离线模型。[M9 的三例内核试验](m9.md#内核试验先选三例)尚未执行，独立样本评测留给 [M10](history/roadmap.md#集成与独立验证)。
 
-[语义参考与适用范围](ecosystem.md#语义依据与参考实现) · [路线图](../ROADMAP.md#m8c--给多表追踪单独的入口)
+[语义参考与适用范围](ecosystem.md#语义依据与参考实现) · [路线图](history/roadmap.md#m8c--给多表追踪单独的入口)
