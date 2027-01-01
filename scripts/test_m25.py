@@ -80,6 +80,76 @@ def eight(local=True):
     return dict(left=BEFORE, right=AFTER, query=query, report=report)
 
 
+def review(explicit=True, *, reverse=False, fuel=8, limit=10000):
+    """The two hand-calculated cells in ROADMAP.md. No producer or checker imports."""
+    before = (b"*filter\n:INPUT DROP [0:0]\n:REVIEW - [0:0]\n"
+              b"-A INPUT -j REVIEW\n-A INPUT -j ACCEPT\n"
+              b"-A REVIEW -p tcp --dport 81 -j DROP\n"
+              + (b"-A REVIEW -j RETURN\n" if explicit else b"") + b"COMMIT\n")
+    after = b"*filter\n:INPUT DROP [0:0]\n-A INPUT -j ACCEPT\nCOMMIT\n"
+    query = dict(src="192.0.2.0/32", dst="198.51.100.20", proto="tcp", inIface="eth1",
+                 sport=42000, dport=[80, 81], maxRegions=2, maxTotalSteps=fuel, maxSteps=limit)
+    region = dict(src=["192.0.2.0"] * 2, dst=[query["dst"]] * 2, sport=[42000] * 2, dport=[80, 81])
+
+    def span(line, length=2):
+        return dict(line=line, column=1, length=length)
+
+    def step(chain, line, action, kind="matched"):
+        return dict(chain=chain, span=span(line), event=dict(kind=kind, action=action))
+
+    def trace(port, verdict, *steps):
+        packet = dict(sourceIp="192.0.2.0", destinationIp=query["dst"], protocol="tcp",
+                      sourcePort=42000, destinationPort=port, inIface="eth1", outIface=None)
+        return dict(table="filter", entryChain="INPUT", packet=packet, steps=list(steps),
+                    outcome=dict(kind="ruleVerdict", verdict=verdict, message=verdict),
+                    stopChain=steps[-1]["chain"], stopSpan=steps[-1]["span"].copy())
+
+    def complete(port):
+        jump = step("INPUT", 4, dict(kind="jump", target="REVIEW"))
+        if port == 80:
+            back = (step("REVIEW", 7, dict(kind="return")) if explicit else
+                    dict(chain="REVIEW", span=span(3, 7), event=dict(kind="endOfChain")))
+            old = trace(80, "ACCEPT", jump, step("REVIEW", 6, dict(kind="drop"), "skipped"),
+                        back, step("INPUT", 5, dict(kind="accept")))
+        else:
+            old = trace(81, "DROP", jump, step("REVIEW", 6, dict(kind="drop")))
+        new = trace(port, "ACCEPT", step("INPUT", 3, dict(kind="accept")))
+        a, b = (new, old) if reverse else (old, new)
+        return dict(region=dict(region, dport=[port] * 2), left=a, right=b, reason=None,
+                    leftSteps=len(a["steps"]), rightSteps=len(b["steps"]))
+
+    def unknown(port, left, right, side, pending, kind="stepBudget"):
+        reason = dict(kind=kind, side=side, span=pending)
+        return dict(region=dict(region, dport=[port] * 2), left=None, right=None, reason=reason,
+                    leftSteps=left, rightSteps=right)
+
+    if limit in (2, 3):
+        pending = span(5) if limit == 3 else span(7) if explicit else span(3, 7)
+        first = (unknown(80, 1, limit, "right", pending, "stepLimit") if reverse else
+                 unknown(80, limit, 0, "left", pending, "stepLimit"))
+        used = limit + int(reverse)
+        last = complete(81) if fuel == 8 else unknown(81, 0, 0, "left", None)
+        assert fuel in (used, 8)
+        used += 3 if fuel == 8 else 0
+    else:
+        assert fuel in (7, 8) and limit == 10000
+        first = complete(80)
+        if fuel == 8:
+            last = complete(81)
+        elif reverse:
+            last = unknown(81, 1, 1, "right", span(6))
+        else:
+            last = unknown(81, 2, 0, "right", None)
+        used = fuel
+    budget = dict(maxRegions=2, maxSteps=limit, maxTotalSteps=fuel, stepsUsed=used, regionsUsed=2)
+    model = dict(family="ipv4", proto="tcp", table="filter", chain="INPUT", inIface="eth1")
+    report = dict(verdict="DIFFERENT" if fuel == 8 else "UNKNOWN", firstDifference=1 if fuel == 8 else None,
+                  model=model, leftUri="before.v4", rightUri="after.v4", region=region,
+                  budget=budget, cells=[first, last], diagnostics=[])
+    left, right = (after, before) if reverse else (before, after)
+    return dict(left=left, right=right, query=query, report=report)
+
+
 class PortableCheck(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -108,6 +178,136 @@ class PortableCheck(unittest.TestCase):
             self.assertEqual(proc.stdout, b"")
             self.assertTrue(proc.stderr.strip())
             self.assertNotIn(b"Traceback", proc.stderr)
+
+    def test_review_handoffs(self):
+        for explicit in (True, False):
+            for reverse in (False, True):
+                for fuel, limit in ((7, 10000), (8, 10000), (8, 2), (8, 3), (2 + int(reverse), 2)):
+                    with self.subTest(explicit=explicit, reverse=reverse, fuel=fuel, limit=limit):
+                        case = review(explicit, reverse=reverse, fuel=fuel, limit=limit)
+                        result = self.check(ok=True, options=LOCAL if reverse else (), **case)
+                        if fuel != 8:
+                            self.assertEqual(result["first"], dict(gained=None, lost=None))
+                            self.assertEqual(result["counts"]["unknown"], 1 if fuel == 7 else 2)
+                            continue
+                        direction = "lost" if reverse else "gained"
+                        self.assertEqual(result["first"][direction], dict(
+                            cell=1, steps=8 if limit == 10000 else limit + 3 + int(reverse),
+                            sourceIp="192.0.2.0", destinationPort=81,
+                            leftLine=3 if reverse else 6, rightLine=6 if reverse else 3))
+                        self.assertEqual(result["counts"]["unknown"], int(limit < 4))
+
+    def test_review_forgery(self):
+        for variant in ("target", "goto", "miss", "declaration", "skipped", "return", "tail",
+                        "resume", "repeat", "omit", "stop", "outcome", "first", "bill", "swap"):
+            with self.subTest(variant=variant):
+                case = review(variant not in ("declaration", "tail"))
+                report = case["report"]
+                first, last = report["cells"]
+                path = first["left"]["steps"]
+                if variant == "target":
+                    path[0]["event"]["action"]["target"] = "INPUT"
+                elif variant == "goto":
+                    path[0]["event"]["action"]["kind"] = "goto"
+                elif variant == "miss":
+                    path[0]["event"]["kind"] = "skipped"
+                elif variant == "declaration":
+                    path[2]["span"]["length"] = 2
+                elif variant == "skipped":
+                    path[1]["event"]["action"]["kind"] = "accept"
+                elif variant == "return":
+                    path[2]["event"] = dict(kind="endOfChain")
+                elif variant == "tail":
+                    path[2]["event"] = dict(kind="matched", action=dict(kind="return"))
+                elif variant == "resume":
+                    path[3]["chain"] = first["left"]["stopChain"] = "REVIEW"
+                elif variant == "repeat":
+                    path[3] = path[0]
+                elif variant == "omit":
+                    path.pop(2)
+                    first["leftSteps"] -= 1
+                    report["budget"]["stepsUsed"] -= 1
+                elif variant == "stop":
+                    last["left"]["stopChain"] = "INPUT"
+                elif variant == "outcome":
+                    last["left"]["outcome"] = dict(kind="defaultPolicy", verdict="DROP",
+                                                    message="default policy DROP")
+                elif variant == "first":
+                    report["firstDifference"] = 0
+                elif variant == "bill":
+                    last.update(leftSteps=1, rightSteps=2)
+                else:
+                    case["left"], case["right"] = case["right"], case["left"]
+                self.check(options=LOCAL, **case)
+
+    def test_review_interruption(self):
+        for variant in ("filled", "partial", "bill", "side", "line", "length", "kind", "resume", "tie"):
+            with self.subTest(variant=variant):
+                if variant in ("filled", "partial", "bill", "side"):
+                    case = review(fuel=7)
+                    report = case["report"]
+                    last = report["cells"][1]
+                    if variant == "filled":
+                        # Borrow an entire genuine 8-step cell and change the summary too.
+                        report["cells"][1] = review()["report"]["cells"][1]
+                        report.update(verdict="DIFFERENT", firstDifference=1)
+                        report["budget"]["stepsUsed"] = 8
+                    elif variant == "partial":
+                        last["left"] = review()["report"]["cells"][1]["left"]
+                    elif variant == "bill":
+                        last.update(leftSteps=1, rightSteps=1)
+                    else:
+                        last["reason"]["side"] = "left"
+                else:
+                    case = review(False, fuel=2 if variant == "tie" else 8,
+                                  limit=3 if variant == "resume" else 2)
+                    reason = case["report"]["cells"][0]["reason"]
+                    if variant in ("kind", "tie"):
+                        reason["kind"] = "stepBudget"
+                    elif variant == "length":
+                        reason["span"]["length"] = 2
+                    else:
+                        reason["span"]["line"] = 4 if variant == "resume" else 7
+                self.check(**case)
+
+    def test_review_grammar_without_execution(self):
+        # No grid or trace changes can mask an accidentally accepted syntax.
+        case = review()
+        case["query"]["maxRegions"] = 0
+        report = case["report"]
+        report["budget"].update(maxRegions=0, regionsUsed=0, stepsUsed=0)
+        tail = dict(region=report["region"], leftSteps=0, rightSteps=0, left=None, right=None,
+                    reason=dict(kind="regionLimit", side=None, span=None))
+        report.update(verdict="UNKNOWN", firstDifference=None, cells=[tail])
+        self.check(ok=True, **case)
+        original = case["left"]
+        decl = b":REVIEW - [0:0]"
+        names = b"".join(f":C{i} - [0:0]\n".encode() for i in range(31))
+        many = original.replace(decl, names + decl).replace(b"COMMIT", b"-A REVIEW -j DROP\n" * 28 + b"COMMIT")
+        self.check(ok=True, **dict(case, left=many))
+        self.check(**dict(case, left=many.replace(decl, b":EXTRA - [0:0]\n" + decl)))
+        self.check(**dict(case, left=many.replace(b"COMMIT", b"-A INPUT -j ACCEPT\nCOMMIT")))
+        for name in (b"INPUT", b"OUTPUT", b"FORWARD", b"LOG", b"QUEUE", b"REJECT", b"DROP",
+                     b"ACCEPT", b"RETURN", b"!", b"-A", b"A"*29):
+            with self.subTest(name=name):
+                self.check(**dict(case, left=original.replace(b"REVIEW", name)))
+        for old, new in (
+            (decl, decl + b"\n" + decl), (decl, b":REVIEW DROP [0:0]"),
+            (decl, b":REVIEW - [1:0]"), (decl, b":OTHER - [0:0]"),
+            (b"-j REVIEW", b"-j INPUT"), (b"-j REVIEW", b"-j OUTPUT"),
+            (b"-j REVIEW", b"-g REVIEW"), (b"-j REVIEW", b"--goto REVIEW"),
+            (b"-j REVIEW", b"-j RETURN"), (b"-j REVIEW", b"-j REVIEW -j ACCEPT"),
+            (b"-A REVIEW", b"-A UNKNOWN"), (b"-p tcp --dport", b"--dport"),
+            (b"COMMIT", b":LATE - [0:0]\nCOMMIT"),
+            (b"COMMIT", b"-A REVIEW -j REVIEW\nCOMMIT"),
+            (b"COMMIT", b"-A REVIEW -j INPUT\nCOMMIT"),
+            (b"COMMIT", b"-A REVIEW -j MISSING\nCOMMIT"),
+            (decl, decl + b"\n:B - [0:0]\n-A B -j REVIEW"),
+            (decl, decl + b"\n:B - [0:0]\n-A B -j REVIEW\n-A REVIEW -j B"),
+        ):
+            with self.subTest(new=new):
+                self.check(**dict(case, left=original.replace(old, new)))
+        self.check(**dict(case, right=case["right"].replace(b"COMMIT", b"-A INPUT -j BAD\nCOMMIT")))
 
     def test_partition_argument(self):
         for options in (GLOBAL, LOCAL):

@@ -42,6 +42,10 @@ def check(folder, label, expected, mode=None):
     options = [] if mode is None else ["--partition", mode]
     proc = subprocess.run([sys.executable, "-IB", "check_m25.py", *FILES, *options],
                           cwd=folder, capture_output=True, timeout=15)
+    if expected is None:
+        if proc.returncode != 2 or proc.stdout or not proc.stderr.startswith(b"M25 rejected"):
+            raise SystemExit(f"{label}: expected a clean rejection, got {proc.returncode}, {proc.stderr!r}")
+        return
     if proc.returncode or proc.stderr:
         raise SystemExit(f"{label}: checker exit {proc.returncode}, stderr={proc.stderr!r}")
     result = json.loads(proc.stdout)
@@ -60,8 +64,7 @@ def build(folder, target):
     return ["moonrun", path, "--"] if target == "wasm" else [path]
 
 
-def rebuild(folder, command, label, expected, mode="global", output=None):
-    code = {"UNKNOWN": 3, "DIFFERENT": 4, "EQUIVALENT": 0}[expected["verdict"]]
+def produce(folder, command, label, code, mode, output):
     proc = subprocess.run([*command, "compare-range", *FILES[:3], "--partition", mode],
                           cwd=folder, capture_output=True, timeout=30)
     if proc.returncode != code or proc.stderr:
@@ -72,8 +75,14 @@ def rebuild(folder, command, label, expected, mode="global", output=None):
         dest.mkdir(parents=True)
         for name in FILES:
             shutil.copyfile(folder / name, dest / name)
-    check(folder, label, expected, mode)
     return proc.stdout
+
+
+def rebuild(folder, command, label, expected, mode="global", output=None):
+    code = {"UNKNOWN": 3, "DIFFERENT": 4, "EQUIVALENT": 0}[expected["verdict"]]
+    raw = produce(folder, command, label, code, mode, output)
+    check(folder, label, expected, mode)
+    return raw
 
 
 def stage(folder, left, right, query):
@@ -261,6 +270,227 @@ def partitions():
         yield f"exclude-{excluded}", table("DROP", rule), right, request, (whole, local)
 
 
+def user_table(*rows):
+    return ("\n".join(("*filter", ":INPUT DROP [0:0]", ":REVIEW - [0:0]", *rows, "COMMIT")) + "\n").encode()
+
+
+def user_chains():
+    """Two-port hand counts, then caller bounds and fallback counterexamples."""
+    a, b, c = "192.0.2.0", "192.0.2.1", "192.0.2.2"
+    query = dict(src=a + "/32", dst="198.51.100.20", sport=42000, dport=[80, 81],
+                 proto="tcp", inIface="eth1", maxRegions=2)
+    jump, allow = "-A INPUT -j REVIEW", "-A INPUT -j ACCEPT"
+    deny = "-A REVIEW -p tcp --dport 81 -j DROP"
+    back = "-A REVIEW -j RETURN"
+    after = table("DROP", "-j ACCEPT")
+    empty = table("DROP")
+    fall = user_table(jump, allow, deny)
+    for name, before in (("explicit", user_table(jump, allow, deny, back)), ("fallthrough", fall)):
+        for fuel in range(9):
+            done = int(fuel == 8)
+            same = int(fuel >= 5)
+            first = (1, 8, a, 81, 6, 3) if done else None
+            expected = summary(fuel, 2, (done, 0, same, 2 - same - done), first)
+            request = dict(query, maxTotalSteps=fuel)
+            yield f"{name}-{fuel}", before, after, request, (expected, expected)
+            if fuel in (7, 8):
+                loss = (1, 8, a, 81, 3, 6) if done else None
+                reverse = summary(fuel, 2, (0, done, 1, 1 - done), lost=loss)
+                yield f"{name}-reverse-{fuel}", after, before, request, (reverse, reverse)
+
+        # 80 stops inside REVIEW or immediately after returning to INPUT.
+        # 81 still finishes in 2+1 steps, even with the cap set to two.
+        for limit in (2, 3):
+            request = dict(query, maxTotalSteps=8, maxSteps=limit)
+            l = summary(limit + 3, 2, (1, 0, 0, 1), (1, limit + 3, a, 81, 6, 3))
+            r = summary(limit + 4, 2, (0, 1, 0, 1), lost=(1, limit + 4, a, 81, 3, 6))
+            yield f"{name}-left-{limit}", before, after, request, (l, l)
+            yield f"{name}-right-{limit}", after, before, request, (r, r)
+        tie = summary(2, 2, (0, 0, 0, 2))
+        request = dict(query, maxTotalSteps=2, maxSteps=2)
+        yield f"{name}-tie", before, after, request, (tie, tie)
+
+    # Both sides call a chain with the same name but different instructions.
+    # 80 costs 4+2. Only at 12 does 81 also have a confirmed verdict pair.
+    other = user_table(jump, allow, deny.replace("81", "80"), back)
+    loss = (0, 6, a, 80, 5, 6)
+    gain = (1, 12, a, 81, 6, 5)
+    for fuel in (11, 12):
+        expected = (summary(11, 2, (0, 1, 0, 1), lost=loss) if fuel == 11 else
+                    summary(12, 2, (1, 1, 0, 0), gain, loss))
+        yield f"dual-{fuel}", fall, other, dict(query, maxTotalSteps=fuel), (expected, expected)
+    swap = summary(12, 2, (1, 1, 0, 0), (0, 6, a, 80, 6, 5), (1, 12, a, 81, 5, 6))
+    yield "dual-swap", other, fall, query, (swap, swap)
+
+    # A jump at the end still has a continuation: charge the INPUT policy.
+    for name, before, cost in (
+        ("empty", user_table(jump), 3),
+        ("twice", user_table(jump, jump), 5),
+        ("return-last", user_table(jump, back), 3),
+        ("hidden-cut", user_table(jump, back, deny), 3),
+        ("after-stop", user_table("-A INPUT -j DROP", jump, deny), 1),
+        ("iface-miss", user_table("-A INPUT -i eth2 -j REVIEW", deny), 2),
+        ("port-miss", user_table("-A INPUT -p tcp --dport 82 -j REVIEW", deny), 2),
+    ):
+        expected = summary(cost + 1, 1, (0, 0, 2, 0))
+        yield name, before, empty, query, (expected, expected)
+    pending = summary(2, 1, (0, 0, 0, 2))
+    yield "pending-policy", user_table(jump), empty, dict(query, maxSteps=2), (pending, pending)
+    resumed = user_table(jump, "-A INPUT -p tcp --dport 80 -j ACCEPT", back)
+    both = summary(9, 2, (0, 1, 1, 0), lost=(0, 4, a, 80, 5, 2))
+    yield "resumed-cut", resumed, empty, query, (both, both)
+    repeated = user_table(":MARK - [0:0]", jump, back, "-A INPUT -j MARK",
+                          "-A MARK -p tcp --dport 81 -j ACCEPT", jump)
+    both = summary(14, 2, (0, 1, 1, 0), lost=(1, 14, a, 81, 8, 2))
+    yield "interleaved", repeated, empty, query, (both, both)
+
+    request = dict(query, src=a + "/30", maxRegions=8)
+    caller = f"-A INPUT -s {a}/31 -j REVIEW"
+    hit = (1, 8, a, 81, 6, 3)
+    local = summary(16, 4, (1, 0, 7, 0), hit)
+    global_grid = summary(24, 6, (1, 0, 7, 0), hit)
+    for name, cond in (("clipped", f"-s {a}"), ("clipped-neg", f"! -s {b}")):
+        child = user_table(caller, allow, f"-A REVIEW {cond} -p tcp --dport 81 -j DROP")
+        yield name, child, after, request, (global_grid, local)
+        tail = summary(18, 4, (1, 0, 3, 4), hit)
+        yield name + "-tail", child, after, dict(request, maxRegions=4), (tail, local)
+    # Negated source calls retain the parent bound for scanning only.
+    hidden = user_table(f"-A INPUT ! -s {a} -j REVIEW", f"-A REVIEW -s {a} -p tcp --dport 80 -j DROP")
+    yield "negated-caller", hidden, empty, request, (
+        summary(16, 4, (0, 0, 8, 0)), summary(11, 3, (0, 0, 8, 0)))
+    # An explicit tcp terminal cannot shadow an all-protocol jump.
+    terminal = f"-A INPUT -s {a}/31 -p tcp -j DROP"
+    mixed = user_table(terminal, f"-A INPUT -s {a} -j REVIEW", deny)
+    yield "protocol-shadow", mixed, empty, request, (
+        summary(16, 6, (0, 0, 8, 0)), summary(10, 4, (0, 0, 8, 0)))
+    shadow = user_table(terminal, f"-A INPUT -s {a} -p tcp -j REVIEW", deny)
+    same = summary(6, 2, (0, 0, 8, 0))
+    yield "shadowed-call", shadow, empty, request, (same, same)
+
+    # A partial RETURN can shadow a more specific terminal inside REVIEW.
+    covered = user_table(jump, f"-A REVIEW -s {a}/31 -j RETURN",
+                         f"-A REVIEW -s {a} -p tcp --dport 81 -j ACCEPT")
+    same = summary(10, 2, (0, 0, 8, 0))
+    yield "return-shadow", covered, empty, request, (same, same)
+    # A hole inside the right chain globalizes the left side's port cut.
+    sparse = table("DROP", f"-s {a} -p tcp --dport 80 -j ACCEPT")
+    hole = user_table(jump, f"-A REVIEW ! -s {b} -j DROP")
+    globalized = summary(27, 6, (0, 1, 7, 0), lost=(0, 3, a, 80, 3, 5))
+    yield "opposite-hole", sparse, hole, request, (globalized, globalized)
+
+    # The call admits 80,81,84,85. Child port 82 must not split 82-83.
+    ports = dict(query, dport=[80, 85], maxRegions=6)
+    call = "-A INPUT -p tcp -m multiport ! --dports 82,83 -j REVIEW"
+    for neg, pos, steps, port in (("", 0, 3, 80), ("! ", 1, 8, 81)):
+        child = user_table(call, f"-A REVIEW -p tcp -m multiport {neg}--dports 80,82,85 -j ACCEPT")
+        same = summary(19, 5, (0, 2, 4, 0), lost=(pos, steps, a, port, 5, 2))
+        yield f"discrete-{port}", child, empty, ports, (same, same)
+
+    # The exclusion is interior to the incoming /30, not just the query /29.
+    wide = dict(request, src=a + "/29", maxRegions=16)
+    prefix = f"-A INPUT -s {a}/30 -j REVIEW"
+    interior = user_table(prefix, f"-A REVIEW ! -s {b} -p tcp --dport 80 -j ACCEPT")
+    same = summary(32, 8, (0, 3, 13, 0), lost=(0, 3, a, 80, 5, 2))
+    yield "child-hole", interior, empty, wide, (same, same)
+    swapped = summary(32, 8, (3, 0, 13, 0), (0, 3, a, 80, 2, 5))
+    yield "child-hole-right", empty, interior, wide, (swapped, swapped)
+    edge = user_table(prefix, f"-A REVIEW ! -s {a} -p tcp --dport 80 -j ACCEPT")
+    yield "child-edge", edge, empty, wide, (
+        summary(24, 6, (0, 3, 13, 0), lost=(2, 13, b, 80, 5, 2)),
+        summary(16, 4, (0, 3, 13, 0), lost=(1, 8, b, 80, 5, 2)))
+
+    # A third distinct call adds a full-query scan. A duplicate does not.
+    def shared(third):
+        return user_table(*(f"-A INPUT -s {ip} -j REVIEW" for ip in (a, b, third)),
+                          "-A REVIEW -s 192.0.2.5 -p tcp --dport 80 -j ACCEPT")
+    yield "third-call", shared(c), empty, wide, (
+        summary(72, 12, (0, 0, 16, 0)), summary(41, 7, (0, 0, 16, 0)))
+    same = summary(21, 3, (0, 0, 16, 0))
+    yield "duplicate-call", shared(b), empty, wide, (same, same)
+
+    # The second caller alone exposes 81.
+    second = user_table(f"-A INPUT -s {a} -j REVIEW", f"-A INPUT -s {b} -j REVIEW",
+                        f"-A REVIEW -s {b} -p tcp --dport 81 -j ACCEPT")
+    yield "second-call", second, empty, request, (
+        summary(30, 6, (0, 1, 7, 0), lost=(3, 22, b, 81, 6, 2)),
+        summary(20, 4, (0, 1, 7, 0), lost=(2, 16, b, 81, 6, 2)))
+    conditional = user_table(jump, allow, "-A REVIEW -p tcp --dport 80 -j RETURN",
+                             "-A REVIEW -j DROP")
+    both = summary(8, 2, (0, 1, 1, 0), lost=(0, 4, a, 80, 5, 2))
+    yield "conditional-return", conditional, empty, query, (both, both)
+
+
+def invalid_chains():
+    """Actual CLI results may be diagnoses, unknowns or valid out-of-profile comparisons."""
+    query = dict(src="192.0.2.0/32", dst="198.51.100.20", sport=42000, dport=[80, 81],
+                 proto="tcp", inIface="eth1", maxRegions=2, maxTotalSteps=8)
+    jump = "-A INPUT -j REVIEW"
+    for name, code, rows in (
+        ("goto", 4, ["-A INPUT -g REVIEW"]),
+        ("nested", 4, [":Z - [0:0]", jump, "-A REVIEW -j Z"]),
+        ("input-return", 4, ["-A INPUT -j RETURN"]),
+        ("missing", 3, ["-A INPUT -j BAD"]),
+        ("self", 3, [jump, "-A REVIEW -j REVIEW"]),
+        ("builtin", 3, ["-A INPUT -j INPUT"]),
+        ("duplicate", 2, [":REVIEW - [0:0]", jump]),
+        ("undeclared", 2, ["-A BAD -j ACCEPT"]),
+    ):
+        yield name, user_table(*rows), table("DROP", "-j ACCEPT"), query, code
+
+
+def compare_grids(folder, commands, output, scenarios):
+    count = different = 0
+    for label, left, right, request, expected in scenarios:
+        stage(folder, left, right, json.dumps(request).encode())
+        grids = []
+        for mode, result in zip(("global", "local"), expected, strict=True):
+            reports = [rebuild(folder, cmd, f"{target}/{mode}/{label}", result, mode, output)
+                       for target, cmd in commands.items()]
+            if reports[0] != reports[1]:
+                raise SystemExit(f"{label}/{mode}: Native and Wasm bytes differ")
+            grids.append(reports[0])
+        if grids[0] != grids[1]:
+            different += 1
+            for raw, wrong in zip(grids, ("local", "global"), strict=True):
+                (folder / FILES[3]).write_bytes(raw)
+                check(folder, f"{label}/wrong-{wrong}", None, wrong)
+        count += 1
+    print(f"PASS {count} cases x 2 partitions x 2 targets: identical across targets, "
+          f"{different} different grids rejected in both wrong modes")
+
+
+def check_negative_output(label, code, raw):
+    # A syntax rejection alone would also succeed with an empty CLI stream.
+    obj = json.loads(raw)
+    if code == 2:
+        valid = set(obj) == {"diagnostics"} and obj["diagnostics"][0]["code"] == "PARSE003"
+    else:
+        cell, = obj["cells"]
+        if code == 3:
+            valid = (obj["verdict"] == "UNKNOWN" and obj["diagnostics"]
+                     and cell["reason"]["kind"] == "unsupported" and not obj["budget"]["stepsUsed"])
+        else:
+            valid = (obj["verdict"] == "DIFFERENT" and obj["firstDifference"] == 0
+                     and not obj["diagnostics"] and cell["left"] and cell["right"])
+    if not valid:
+        raise SystemExit(f"{label}: unexpected out-of-profile CLI evidence")
+
+
+def reject_chains(folder, commands, output):
+    for name, left, right, request, code in invalid_chains():
+        stage(folder, left, right, json.dumps(request).encode())
+        reports = []
+        for target, cmd in commands.items():
+            label = f"rejected/{target}/{name}"
+            raw = produce(folder, cmd, label, code, "global", output)
+            check_negative_output(label, code, raw)
+            check(folder, label, None, "global")
+            reports.append(raw)
+        if reports[0] != reports[1]:
+            raise SystemExit(f"{name}: Native and Wasm rejection inputs differ")
+    print("PASS invalid and out-of-profile chains on Native and Wasm")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--rebuild", action="store_true", help="build and run both CLI targets")
@@ -291,16 +521,9 @@ def main():
                     raise SystemExit(f"{label}/global: Native and Wasm bytes differ")
                 count += 1
             print(f"PASS 3 CLI reports x 2 partitions and {count} boundary cases: identical across targets")
-            count = 0
-            for label, left, right, query, expected in partitions():
-                stage(folder, left, right, json.dumps(query).encode())
-                for mode, result in zip(("global", "local"), expected, strict=True):
-                    reports = [rebuild(folder, cmd, f"{target}/{mode}/{label}", result, mode, args.output)
-                               for target, cmd in commands.items()]
-                    if reports[0] != reports[1]:
-                        raise SystemExit(f"{label}/{mode}: Native and Wasm bytes differ")
-                count += 1
-            print(f"PASS {count} cases x 2 partitions x 2 targets: checked, identical across targets")
+            compare_grids(folder, commands, args.output, partitions())
+            compare_grids(folder, commands, args.output, user_chains())
+            reject_chains(folder, commands, args.output)
 
 
 if __name__ == "__main__":

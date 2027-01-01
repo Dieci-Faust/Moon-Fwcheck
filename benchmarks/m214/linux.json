@@ -1,0 +1,691 @@
+{
+  "base": "506d98343c54f8d5d1aa404cac4bbb635700e73e",
+  "patch": "c9f4e1da8f43d23b13b22419df833c9ae63a7615db352044818270acbf20c5d7",
+  "toolchain": [
+    "moon 0.1.20261218 (6ec65ea 2026-12-18)",
+    "moonc v1.0.0-rc3+59b6157b9 (2026-12-22)",
+    "moonrun 0.1.20261218 (6ec65ea 2026-12-18)"
+  ],
+  "system": {
+    "os": "Linux-7.0.0-56-generic-x86_64-with-glibc2.39",
+    "machine": "x86_64",
+    "cpu": "x86_64",
+    "logicalCPUs": 4,
+    "python": "3.12.3"
+  },
+  "hostCPU": "Intel N100",
+  "osRelease": "Ubuntu 24.04.5 LTS",
+  "compiler": "GCC 13.3.0 (Ubuntu 13.3.0-6ubuntu2~24.04.2)",
+  "moonrun": "b54c62d068a90741fbe88a433fe8f0fd00ceee80616b144bc06f83e5ba878fcf",
+  "builds": {
+    "baseline": {
+      "sourceSHA256": "905fd4c87ca8b8f0a153cc773dd116d4fb63a1216dc02244cae47bc98f2af1dd",
+      "executables": {
+        "native": "e39195eddf7eb8b8af4b05089dfbe596494ff0fffd4a57800135c13f8680a17e",
+        "wasm": "6ef42745e1b7c67625d9e7fe920241bd928ad97b42f3d9f176017342b915091a"
+      }
+    },
+    "candidate": {
+      "sourceSHA256": "82ca6be6ad6d5ff34270bf7ef981b4e276ca10c53818d32eb43c5edbdf10fc4e",
+      "executables": {
+        "native": "d09562ee8a6bd8b7222728cf3266b0c1d4e1a223fadd52aad083d0e90d68749c",
+        "wasm": "f2e23730b85ee2bbfdfa75d3d43fc26fea06fc068f3fba135bceb654f7b9f205"
+      }
+    }
+  },
+  "trials": {
+    "01": {
+      "utc": "2027-01-01T10:54:08.966281+00:00",
+      "warmups": 1,
+      "rounds": 8,
+      "balanceSlots": true,
+      "invocations": 1872,
+      "samplesSHA256": "1b17e0cdf1263da3a1e4631524a17d93bdb76a980a3b70ce079516dd14cf8987",
+      "csvSHA256": "76a6ccf35dd3c355ccbb98f7fd841b324da7855111cba7b9549f53c6ba795a58",
+      "runnerSHA256": "7bba7970fb9f3528f1a2df0f56949877a2b5735505afc7055f5863039b143314",
+      "groupMedians": {
+        "native-large": {
+          "time": {
+            "ratio": 0.7959547,
+            "higher": 0,
+            "total": 28,
+            "higherPairs": 0,
+            "maximum": 0.9414546032986888,
+            "case": [
+              "native",
+              "shared-1000",
+              "global"
+            ]
+          },
+          "peak": {
+            "ratio": 0.981025,
+            "higher": 5,
+            "total": 28,
+            "higherPairs": 43,
+            "maximum": 1.0414383363619448,
+            "case": [
+              "native",
+              "shared-10000",
+              "local"
+            ]
+          },
+          "timeByFirst": {
+            "baseline": 0.8020175,
+            "candidate": 0.7953793
+          },
+          "peakRange": [
+            12345344,
+            53370880
+          ]
+        },
+        "native-short": {
+          "time": {
+            "ratio": 0.9970705,
+            "higher": 12,
+            "total": 24,
+            "higherPairs": 92,
+            "maximum": 1.0397799731669795,
+            "case": [
+              "native",
+              "edge-ufw-limited",
+              "local"
+            ]
+          },
+          "peak": {
+            "ratio": 1.0004926,
+            "higher": 15,
+            "total": 24,
+            "higherPairs": 102,
+            "maximum": 1.0032944690965655,
+            "case": [
+              "native",
+              "edge-invalid-chain",
+              "global"
+            ]
+          },
+          "timeByFirst": {
+            "baseline": 0.9876721,
+            "candidate": 1.0117797
+          },
+          "peakRange": [
+            12345344,
+            12492800
+          ]
+        },
+        "wasm-large": {
+          "time": {
+            "ratio": 0.8487103,
+            "higher": 0,
+            "total": 28,
+            "higherPairs": 1,
+            "maximum": 0.9533138557958984,
+            "case": [
+              "wasm",
+              "shared-1000",
+              "global"
+            ]
+          },
+          "peak": {
+            "ratio": 0.9732576,
+            "higher": 7,
+            "total": 28,
+            "higherPairs": 51,
+            "maximum": 1.0581007841808725,
+            "case": [
+              "wasm",
+              "shared-1000",
+              "global"
+            ]
+          },
+          "timeByFirst": {
+            "baseline": 0.8460186,
+            "candidate": 0.8529107
+          },
+          "peakRange": [
+            36687872,
+            91541504
+          ]
+        },
+        "wasm-short": {
+          "time": {
+            "ratio": 0.9911788,
+            "higher": 4,
+            "total": 24,
+            "higherPairs": 59,
+            "maximum": 1.0049238321005367,
+            "case": [
+              "wasm",
+              "edge-invalid-lexer",
+              "local"
+            ]
+          },
+          "peak": {
+            "ratio": 0.985222,
+            "higher": 1,
+            "total": 24,
+            "higherPairs": 27,
+            "maximum": 1.002534705065215,
+            "case": [
+              "wasm",
+              "edge-quoted",
+              "global"
+            ]
+          },
+          "timeByFirst": {
+            "baseline": 0.9921615,
+            "candidate": 0.992184
+          },
+          "peakRange": [
+            26169344,
+            27443200
+          ]
+        }
+      },
+      "preflightCPUBusyFraction": 0.03258145363408527,
+      "helperControlBytes": [
+        12472320,
+        12460032,
+        12353536,
+        12464128,
+        12427264,
+        12460032,
+        12460032,
+        12492800,
+        12435456,
+        12460032,
+        12492800,
+        12488704,
+        12460032,
+        12435456,
+        12443648,
+        12460032
+      ]
+    }
+  },
+  "evidenceSHA256": {
+    "performance.tgz": "1ee5a2e4d4a196520acfaae87521fdee0cb516142a7afe612df36d7c5db09731",
+    "comparison.tgz": "271a49a6538bb4e375e679252a8ff8945c42a9b6ced9d34e34f0c32a9a1de404",
+    "kernel.tgz": "4364fb07a8de22d805d062484464182448700e5fbe94c0ebc511b2a224d4d4c7",
+    "nftbuild.tgz": "2f11f0a08432743a5f22596535fc4523de54198f675ecad936857d083d04a641",
+    "memory.tgz": "907659f4f542b735bab477594bf5f340c2416f6c0de700507233c1878c1f2b11",
+    "interfaces.tgz": "3d0336de585248045480bc82703a0285f50000e0cff375c3f25a3519087468d6",
+    "snapshot.tgz": "5f6b7230668253006e7afe8cce5301ace73ee3facd27148eae741fc53eafe998"
+  },
+  "windowsComparison": {
+    "trial": "03",
+    "calls": 1872,
+    "distinctStreams": 29,
+    "exitCounts": {
+      "4": 1152,
+      "0": 216,
+      "3": 144,
+      "2": 360
+    }
+  },
+  "nativeRssRepeat": {
+    "invocations": 936,
+    "executable": "/usr/bin/time",
+    "sampleSHA256": "6f30c593a6e2edb0ec986818233a0bbaf3f521f97be0e996b9cafdc5db85582e",
+    "controlBytes": [
+      1282048,
+      1286144,
+      1286144,
+      1286144,
+      1282048,
+      1286144,
+      1286144,
+      1286144,
+      1286144,
+      1286144,
+      1286144,
+      1286144,
+      1286144,
+      1286144,
+      1286144,
+      1286144
+    ],
+    "rows": [
+      {
+        "name": "dense-1000",
+        "grid": "global",
+        "baselineBytesMedian": 9553920.0,
+        "candidateBytesMedian": 9533440.0,
+        "pairedRatio": 0.9993531,
+        "higherPairs": 4
+      },
+      {
+        "name": "dense-1000",
+        "grid": "local",
+        "baselineBytesMedian": 9519104.0,
+        "candidateBytesMedian": 9396224.0,
+        "pairedRatio": 0.9859927,
+        "higherPairs": 0
+      },
+      {
+        "name": "dense-10000",
+        "grid": "global",
+        "baselineBytesMedian": 34326528.0,
+        "candidateBytesMedian": 31145984.0,
+        "pairedRatio": 0.9073335,
+        "higherPairs": 0
+      },
+      {
+        "name": "dense-10000",
+        "grid": "local",
+        "baselineBytesMedian": 34476032.0,
+        "candidateBytesMedian": 31311872.0,
+        "pairedRatio": 0.9079245,
+        "higherPairs": 0
+      },
+      {
+        "name": "dense-5000",
+        "grid": "global",
+        "baselineBytesMedian": 18984960.0,
+        "candidateBytesMedian": 18157568.0,
+        "pairedRatio": 0.9574527,
+        "higherPairs": 0
+      },
+      {
+        "name": "dense-5000",
+        "grid": "local",
+        "baselineBytesMedian": 19001344.0,
+        "candidateBytesMedian": 17668096.0,
+        "pairedRatio": 0.9303135,
+        "higherPairs": 0
+      },
+      {
+        "name": "edge-invalid-chain",
+        "grid": "global",
+        "baselineBytesMedian": 3547136.0,
+        "candidateBytesMedian": 3504128.0,
+        "pairedRatio": 0.9947809,
+        "higherPairs": 2
+      },
+      {
+        "name": "edge-invalid-chain",
+        "grid": "local",
+        "baselineBytesMedian": 3502080.0,
+        "candidateBytesMedian": 3506176.0,
+        "pairedRatio": 1.001771,
+        "higherPairs": 4
+      },
+      {
+        "name": "edge-invalid-header",
+        "grid": "global",
+        "baselineBytesMedian": 3540992.0,
+        "candidateBytesMedian": 3465216.0,
+        "pairedRatio": 0.9741227,
+        "higherPairs": 3
+      },
+      {
+        "name": "edge-invalid-header",
+        "grid": "local",
+        "baselineBytesMedian": 3485696.0,
+        "candidateBytesMedian": 3534848.0,
+        "pairedRatio": 0.9952267,
+        "higherPairs": 3
+      },
+      {
+        "name": "edge-invalid-lexer",
+        "grid": "global",
+        "baselineBytesMedian": 3545088.0,
+        "candidateBytesMedian": 3526656.0,
+        "pairedRatio": 0.9953689,
+        "higherPairs": 2
+      },
+      {
+        "name": "edge-invalid-lexer",
+        "grid": "local",
+        "baselineBytesMedian": 3518464.0,
+        "candidateBytesMedian": 3489792.0,
+        "pairedRatio": 0.9866456,
+        "higherPairs": 3
+      },
+      {
+        "name": "edge-invalid-separator",
+        "grid": "global",
+        "baselineBytesMedian": 3512320.0,
+        "candidateBytesMedian": 3555328.0,
+        "pairedRatio": 1.0023419,
+        "higherPairs": 4
+      },
+      {
+        "name": "edge-invalid-separator",
+        "grid": "local",
+        "baselineBytesMedian": 3520512.0,
+        "candidateBytesMedian": 3497984.0,
+        "pairedRatio": 0.9884093,
+        "higherPairs": 2
+      },
+      {
+        "name": "edge-invalid-symbol",
+        "grid": "global",
+        "baselineBytesMedian": 3440640.0,
+        "candidateBytesMedian": 3500032.0,
+        "pairedRatio": 1.0231898,
+        "higherPairs": 6
+      },
+      {
+        "name": "edge-invalid-symbol",
+        "grid": "local",
+        "baselineBytesMedian": 3479552.0,
+        "candidateBytesMedian": 3489792.0,
+        "pairedRatio": 1.0143097,
+        "higherPairs": 5
+      },
+      {
+        "name": "edge-ipv6",
+        "grid": "global",
+        "baselineBytesMedian": 3637248.0,
+        "candidateBytesMedian": 3651584.0,
+        "pairedRatio": 1.0056748,
+        "higherPairs": 5
+      },
+      {
+        "name": "edge-ipv6",
+        "grid": "local",
+        "baselineBytesMedian": 3627008.0,
+        "candidateBytesMedian": 3618816.0,
+        "pairedRatio": 0.9954827,
+        "higherPairs": 3
+      },
+      {
+        "name": "edge-quoted",
+        "grid": "global",
+        "baselineBytesMedian": 3512320.0,
+        "candidateBytesMedian": 3571712.0,
+        "pairedRatio": 1.0058029,
+        "higherPairs": 5
+      },
+      {
+        "name": "edge-quoted",
+        "grid": "local",
+        "baselineBytesMedian": 3575808.0,
+        "candidateBytesMedian": 3596288.0,
+        "pairedRatio": 0.9999812,
+        "higherPairs": 4
+      },
+      {
+        "name": "edge-ufw-established",
+        "grid": "global",
+        "baselineBytesMedian": 3467264.0,
+        "candidateBytesMedian": 3543040.0,
+        "pairedRatio": 1.009987,
+        "higherPairs": 7
+      },
+      {
+        "name": "edge-ufw-established",
+        "grid": "local",
+        "baselineBytesMedian": 3473408.0,
+        "candidateBytesMedian": 3506176.0,
+        "pairedRatio": 1.0046789,
+        "higherPairs": 5
+      },
+      {
+        "name": "edge-ufw-limited",
+        "grid": "global",
+        "baselineBytesMedian": 3506176.0,
+        "candidateBytesMedian": 3497984.0,
+        "pairedRatio": 1.0093349,
+        "higherPairs": 5
+      },
+      {
+        "name": "edge-ufw-limited",
+        "grid": "local",
+        "baselineBytesMedian": 3563520.0,
+        "candidateBytesMedian": 3518464.0,
+        "pairedRatio": 1.0,
+        "higherPairs": 3
+      },
+      {
+        "name": "edge-ufw-missing",
+        "grid": "global",
+        "baselineBytesMedian": 3526656.0,
+        "candidateBytesMedian": 3540992.0,
+        "pairedRatio": 1.0,
+        "higherPairs": 3
+      },
+      {
+        "name": "edge-ufw-missing",
+        "grid": "local",
+        "baselineBytesMedian": 3534848.0,
+        "candidateBytesMedian": 3551232.0,
+        "pairedRatio": 1.0120969,
+        "higherPairs": 5
+      },
+      {
+        "name": "edge-ufw-new",
+        "grid": "global",
+        "baselineBytesMedian": 3502080.0,
+        "candidateBytesMedian": 3500032.0,
+        "pairedRatio": 1.0030392,
+        "higherPairs": 4
+      },
+      {
+        "name": "edge-ufw-new",
+        "grid": "local",
+        "baselineBytesMedian": 3489792.0,
+        "candidateBytesMedian": 3510272.0,
+        "pairedRatio": 1.0046951,
+        "higherPairs": 6
+      },
+      {
+        "name": "edge-ufw-related",
+        "grid": "global",
+        "baselineBytesMedian": 3520512.0,
+        "candidateBytesMedian": 3500032.0,
+        "pairedRatio": 0.993016,
+        "higherPairs": 2
+      },
+      {
+        "name": "edge-ufw-related",
+        "grid": "local",
+        "baselineBytesMedian": 3536896.0,
+        "candidateBytesMedian": 3489792.0,
+        "pairedRatio": 0.9895792,
+        "higherPairs": 2
+      },
+      {
+        "name": "negated-1000",
+        "grid": "global",
+        "baselineBytesMedian": 7700480.0,
+        "candidateBytesMedian": 7458816.0,
+        "pairedRatio": 0.9677837,
+        "higherPairs": 0
+      },
+      {
+        "name": "negated-1000",
+        "grid": "local",
+        "baselineBytesMedian": 7342080.0,
+        "candidateBytesMedian": 7092224.0,
+        "pairedRatio": 0.9700182,
+        "higherPairs": 0
+      },
+      {
+        "name": "negated-10000",
+        "grid": "global",
+        "baselineBytesMedian": 36139008.0,
+        "candidateBytesMedian": 33536000.0,
+        "pairedRatio": 0.9276496,
+        "higherPairs": 0
+      },
+      {
+        "name": "negated-10000",
+        "grid": "local",
+        "baselineBytesMedian": 37316608.0,
+        "candidateBytesMedian": 33538048.0,
+        "pairedRatio": 0.8987926,
+        "higherPairs": 0
+      },
+      {
+        "name": "negated-5000",
+        "grid": "global",
+        "baselineBytesMedian": 19752960.0,
+        "candidateBytesMedian": 18606080.0,
+        "pairedRatio": 0.9399902,
+        "higherPairs": 0
+      },
+      {
+        "name": "negated-5000",
+        "grid": "local",
+        "baselineBytesMedian": 19843072.0,
+        "candidateBytesMedian": 19208192.0,
+        "pairedRatio": 0.9664543,
+        "higherPairs": 0
+      },
+      {
+        "name": "negated-limited-10000",
+        "grid": "global",
+        "baselineBytesMedian": 36810752.0,
+        "candidateBytesMedian": 33941504.0,
+        "pairedRatio": 0.9215827,
+        "higherPairs": 0
+      },
+      {
+        "name": "negated-limited-10000",
+        "grid": "local",
+        "baselineBytesMedian": 37353472.0,
+        "candidateBytesMedian": 33548288.0,
+        "pairedRatio": 0.8975264,
+        "higherPairs": 0
+      },
+      {
+        "name": "shared-1000",
+        "grid": "global",
+        "baselineBytesMedian": 9408512.0,
+        "candidateBytesMedian": 9457664.0,
+        "pairedRatio": 1.0091783,
+        "higherPairs": 8
+      },
+      {
+        "name": "shared-1000",
+        "grid": "local",
+        "baselineBytesMedian": 9375744.0,
+        "candidateBytesMedian": 8988672.0,
+        "pairedRatio": 0.9848389,
+        "higherPairs": 2
+      },
+      {
+        "name": "shared-10000",
+        "grid": "global",
+        "baselineBytesMedian": 51195904.0,
+        "candidateBytesMedian": 52127744.0,
+        "pairedRatio": 1.0177071,
+        "higherPairs": 4
+      },
+      {
+        "name": "shared-10000",
+        "grid": "local",
+        "baselineBytesMedian": 51005440.0,
+        "candidateBytesMedian": 53223424.0,
+        "pairedRatio": 1.0402781,
+        "higherPairs": 6
+      },
+      {
+        "name": "shared-5000",
+        "grid": "global",
+        "baselineBytesMedian": 29995008.0,
+        "candidateBytesMedian": 29976576.0,
+        "pairedRatio": 0.9993178,
+        "higherPairs": 3
+      },
+      {
+        "name": "shared-5000",
+        "grid": "local",
+        "baselineBytesMedian": 29982720.0,
+        "candidateBytesMedian": 29974528.0,
+        "pairedRatio": 0.9973373,
+        "higherPairs": 2
+      },
+      {
+        "name": "shared-limited-10000",
+        "grid": "global",
+        "baselineBytesMedian": 34041856.0,
+        "candidateBytesMedian": 33927168.0,
+        "pairedRatio": 0.9976527,
+        "higherPairs": 0
+      },
+      {
+        "name": "shared-limited-10000",
+        "grid": "local",
+        "baselineBytesMedian": 34025472.0,
+        "candidateBytesMedian": 33900544.0,
+        "pairedRatio": 0.9964473,
+        "higherPairs": 1
+      },
+      {
+        "name": "wildcard-1000",
+        "grid": "global",
+        "baselineBytesMedian": 6483968.0,
+        "candidateBytesMedian": 6119424.0,
+        "pairedRatio": 0.9433391,
+        "higherPairs": 0
+      },
+      {
+        "name": "wildcard-1000",
+        "grid": "local",
+        "baselineBytesMedian": 6547456.0,
+        "candidateBytesMedian": 6105088.0,
+        "pairedRatio": 0.9354849,
+        "higherPairs": 0
+      },
+      {
+        "name": "wildcard-10000",
+        "grid": "global",
+        "baselineBytesMedian": 29331456.0,
+        "candidateBytesMedian": 27863040.0,
+        "pairedRatio": 0.9506042,
+        "higherPairs": 0
+      },
+      {
+        "name": "wildcard-10000",
+        "grid": "local",
+        "baselineBytesMedian": 29341696.0,
+        "candidateBytesMedian": 27858944.0,
+        "pairedRatio": 0.9489775,
+        "higherPairs": 0
+      },
+      {
+        "name": "wildcard-5000",
+        "grid": "global",
+        "baselineBytesMedian": 16773120.0,
+        "candidateBytesMedian": 15540224.0,
+        "pairedRatio": 0.9268721,
+        "higherPairs": 0
+      },
+      {
+        "name": "wildcard-5000",
+        "grid": "local",
+        "baselineBytesMedian": 16795648.0,
+        "candidateBytesMedian": 15609856.0,
+        "pairedRatio": 0.9299037,
+        "higherPairs": 0
+      }
+    ]
+  },
+  "kernelObservation": {
+    "kernel": "7.0.0-56-generic",
+    "nftables": "1.0.9",
+    "iptables": "1.8.10 (nf_tables)",
+    "rounds": 2,
+    "observations": 188,
+    "allowed": 136,
+    "dropped": 52,
+    "iptablesOriginal": 12,
+    "nftOriginal": 88,
+    "nftWithCounters": 88,
+    "samplesPerNftFixture": [
+      0,
+      1,
+      21,
+      22,
+      23,
+      7999,
+      8000,
+      8001,
+      8002,
+      8003,
+      65535
+    ]
+  }
+}

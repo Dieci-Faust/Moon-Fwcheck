@@ -76,17 +76,22 @@ def network(text):
 
 
 IFACE = r"[A-Za-z0-9][A-Za-z0-9_.-]{0,14}"
+NAME = r"[A-Za-z][A-Za-z0-9_.-]{0,27}"
+RESERVED = {"INPUT", "FORWARD", "OUTPUT", "ACCEPT", "DROP", "RETURN", "REJECT", "LOG", "QUEUE"}
+ACTIONS = {"ACCEPT", "DROP", "RETURN"}
 RULE = re.compile(
-    rf"-A INPUT(?: -i (?P<iface>{IFACE}\+?))?"
-    r"(?:(?P<ns> !)? -s (?P<src>[0-9./]+))? -p tcp"
-    r"(?:(?P<nd> !)? --dport (?P<one>[0-9]+)"
-    r"| -m multiport(?P<nm> !)? --dports (?P<many>[0-9,]+))?"
-    r" -j (?P<action>ACCEPT|DROP)"
+    rf"-A (?P<chain>{NAME})(?: -i (?P<iface>{IFACE}\+?))?"
+    r"(?:(?P<ns> !)? -s (?P<src>[0-9./]+))?"
+    r"(?:(?P<tcp> -p tcp)(?:(?P<nd> !)? --dport (?P<one>[0-9]+)"
+    r"| -m multiport(?P<nm> !)? --dports (?P<many>[0-9,]+))?)?"
+    rf" -j (?P<action>{NAME})"
 )
 
 
 @dataclass(frozen=True)
 class Rule:
+    line: int
+    tcp: bool
     iface: str | None
     src: IPv4Network
     negate_src: bool
@@ -111,38 +116,64 @@ class Rule:
         return self.iface is None and not self.negate_src and not self.negate_ports
 
     def includes(self, other):
-        return other.src.subnet_of(self.src) and (
+        return (not self.tcp or other.tcp) and other.src.subnet_of(self.src) and (
             self.ports is None or other.ports is not None and other.ports <= self.ports
         )
 
 
 @dataclass(frozen=True)
+class Chain:
+    line: int
+    rules: list[Rule]
+
+
+@dataclass(frozen=True)
 class Policy:
     default: str
-    rules: tuple[Rule, ...]
+    chains: dict[str, Chain]
 
 
-def parse_rule(line, index):
+def parse_rule(line, index, chains):
     match = RULE.fullmatch(line)
     require(match, f"unsupported syntax on rule line {index}")
+    name, action = match["chain"], match["action"]
+    require(name in chains, f"undeclared chain on line {index}")
+    if action == "RETURN":
+        require(name != "INPUT", f"RETURN outside user chain on line {index}")
+    elif action not in ACTIONS:
+        require(name == "INPUT" and action != "INPUT" and action in chains,
+                f"expected INPUT jump to a declared user chain on line {index}")
     ports = match["one"] or match["many"]
     if ports is not None:
         parts = ports.split(",")
         require(len(parts) <= 15, f"too many ports on line {index}")
         ports = frozenset(number(unsigned(p), 0, 65535, "port") for p in parts)
         require(len(ports) == len(parts), f"duplicate port on line {index}")
-    return Rule(match["iface"], network(match["src"] or "0.0.0.0/0"),
-                bool(match["ns"]), ports, bool(match["nd"] or match["nm"]), match["action"])
+    rule = Rule(index, bool(match["tcp"]), match["iface"], network(match["src"] or "0.0.0.0/0"),
+                bool(match["ns"]), ports, bool(match["nd"] or match["nm"]), action)
+    chains[name].rules.append(rule)
 
 
 def policy(path):
     lines = read(path, 64 * 1024).removesuffix("\n").split("\n")
-    require(3 <= len(lines) <= 35 and lines[0] == "*filter" and lines[-1] == "COMMIT",
-            "expected one filter table and up to 32 rules")
+    require(len(lines) >= 3 and lines[0] == "*filter" and lines[-1] == "COMMIT",
+            "expected one filter table")
     header = re.fullmatch(r":INPUT (ACCEPT|DROP) \[0:0\]", lines[1])
     require(header, "expected INPUT declaration on line 2")
-    rules = tuple(parse_rule(line, i) for i, line in enumerate(lines[2:-1], 3))
-    return Policy(header[1], rules)
+    chains = {"INPUT": Chain(2, [])}
+    count = 0
+    for i, line in enumerate(lines[2:-1], 3):
+        if line.startswith(":"):
+            decl = re.fullmatch(rf":({NAME}) - \[0:0\]", line)
+            require(not count and decl and decl[1] not in RESERVED and decl[1] not in chains,
+                    f"invalid or misplaced user chain declaration on line {i}")
+            require(len(chains) <= 32, "more than 32 user chains")
+            chains[decl[1]] = Chain(i, [])
+        else:
+            count += 1
+            require(count <= 32, "more than 32 rules")
+            parse_rule(line, i, chains)
+    return Policy(header[1], chains)
 
 
 @dataclass(frozen=True)
@@ -183,30 +214,56 @@ def query(path):
 
 
 def selectors(q, side):
-    """Find predicates that cut the query. Never remove instructions from a trace."""
-    prior = None
-    for rule in side.rules:
-        if not rule.interface(q.iface):
-            continue
-        sources = [rule.source(addr) for addr in q.src]
-        ports = [rule.port(p) for p in q.ports]
-        if not any(sources) or not any(ports):
-            continue
-        if all(sources) and all(ports):
-            break
-        if rule.exact():
-            # Containment is on the original selectors, before query clipping.
-            if prior and prior.includes(rule):
+    """Collect cuts on finite sets of query coordinates, separately from execution."""
+    root = frozenset(q.src), frozenset(q.ports)
+    calls = {}
+
+    def scan(name, domain):
+        addresses, ports = domain
+        prior = None
+        for rule in side.chains[name].rules:
+            if not rule.interface(q.iface):
                 continue
-            prior = rule
-        yield sources, ports
+            sources = frozenset(ip for ip in addresses if rule.source(ip))
+            hits = frozenset(p for p in ports if rule.port(p))
+            if not sources or not hits:
+                continue
+            # Exact containment is tested before clipping and includes protocol.
+            if rule.exact() and prior and prior.includes(rule):
+                continue
+            whole = sources == addresses and hits == ports
+            if not whole:
+                # A child's *positive* port selector is clipped to the incoming
+                # set, even for a negated test. A constant port axis adds no cut.
+                cuts = frozenset() if hits == ports else rule.ports & ports
+                yield sources, cuts
+            if rule.action in ACTIONS:
+                if whole:
+                    break
+                if rule.exact():
+                    prior = rule
+                continue
+
+            # A jump may return, so it neither shadows nor ends this scan.
+            # Negated source calls retain the parent bound, even at one edge.
+            incoming = addresses if rule.negate_src else sources
+            domains = calls.setdefault(rule.action, [])
+            if not any(incoming <= src and hits <= dst for src, dst in domains):
+                # The third distinct uncovered call adds a full-query scan.
+                # Keep the earlier cuts. The root contains every later call.
+                domains.append(root if len(domains) == 2 else (incoming, hits))
+
+    yield from scan("INPUT", root)
+    for name, domains in calls.items():
+        for domain in domains:
+            yield from scan(name, domain)
 
 
 def runs(values, masks):
     """Maximal consecutive points with the same predicate truth vector."""
     start = 0
     for i in range(1, len(values)):
-        if any(mask[i] != mask[i - 1] for mask in masks):
+        if any((values[i] in mask) != (values[i - 1] in mask) for mask in masks):
             yield values[start], values[i - 1]
             start = i
     yield values[start], values[-1]
@@ -215,18 +272,15 @@ def runs(values, masks):
 def rows(q, sides, partition):
     """Derive both axes from the texts, never from the submitted rectangles."""
     masks = [pair for side in sides for pair in selectors(q, side)]
-    # Each source test is one CIDR or its complement. Only the latter can
-    # leave two live runs, with a hole strictly inside the query. Even one
-    # such cut on either side forces the whole local comparison to be global.
-    local = partition == "local" and not any(
-        src[0] and src[-1] and not all(src) for src, _ in masks
+    # Test for a hole *inside the call domain*, which need not reach either
+    # end of the query. One such live source set forces both sides global.
+    local = partition == "local" and all(
+        int(max(src)) - int(min(src)) + 1 == len(src) for src, _ in masks
     )
-    # At most 64 selectors and 129 source bands. Fixed dst and sport add
-    # no narrowing scans, so even 64 * (1 + 129) visits fit in 65,536.
+    # At most three scans per rule. Source boundaries come from the 64
+    # original rules, so 192 * (1 + 129) selector visits fit in 65,536.
     for band in runs(list(q.src), [s for s, _ in masks]):
-        # All source predicates are constant throughout this band.
-        index = int(band[0]) - int(q.src.network_address)
-        active = [ports for src, ports in masks if not local or src[index]]
+        active = [ports for src, ports in masks if not local or band[0] in src]
         for ports in runs(q.ports, active):
             yield band, ports
 
@@ -245,52 +299,86 @@ def grid(q, sides, partition):
         yield s, p, True
 
 
-def span(line):
-    return dict(line=line, column=1, length=6 if line == 2 else 2)
+def span(chain, line, action):
+    return dict(line=line, column=1, length=2 if action else 1 + len(chain))
+
+
+@dataclass(frozen=True)
+class Step:
+    chain: str
+    line: int
+    action: str | None
+    matched: bool
+
+    def evidence(self):
+        if self.action is None:
+            event = dict(kind="endOfChain")
+        else:
+            action = (dict(kind=self.action.lower()) if self.action in ACTIONS
+                      else dict(kind="jump", target=self.action))
+            event = dict(kind="matched" if self.matched else "skipped", action=action)
+        return dict(chain=self.chain, span=span(self.chain, self.line, self.action), event=event)
 
 
 @dataclass(frozen=True)
 class Run:
-    cost: int
-    line: int | None
+    steps: tuple[Step, ...]
     verdict: str | None
     reason: str | None = None
+    pending: dict | None = None
+
+    @property
+    def cost(self):
+        return len(self.steps)
 
 
 def walk(q, policy, addr, port, remaining):
+    """Execute only the affordable prefix. The grammar needs one return address."""
     if not remaining:
-        return Run(0, None, None, "stepBudget")
-    for used in range(len(policy.rules) + 1):
-        end = used == len(policy.rules)
-        line = 2 if end else used + 3
-        if used == min(remaining, q.max_steps):
-            kind = "stepLimit" if used == q.max_steps else "stepBudget"
-            return Run(used, line, None, kind)
-        if end:
-            return Run(used + 1, line, policy.default)
-        rule = policy.rules[used]
-        if rule.interface(q.iface) and rule.source(addr) and rule.port(port):
-            return Run(used + 1, line, rule.action)
-
-
-def trace(policy, run, packet):
+        return Run((), None, "stepBudget")
     steps = []
-    # In this grammar the executed prefix has no jumps or returns.
-    for i, rule in enumerate(policy.rules[:run.cost], 3):
-        event = dict(kind="matched" if run.line == i else "skipped",
-                     action=dict(kind=rule.action.lower()))
-        steps.append(dict(chain="INPUT", span=span(i), event=event))
-    if run.line == 2:
-        steps.append(dict(chain="INPUT", span=span(2), event=dict(kind="endOfChain")))
+    name, cursor, resume = "INPUT", 0, None
+    limit = min(remaining, q.max_steps)
+    while True:
+        chain = policy.chains[name]
+        rule = chain.rules[cursor] if cursor < len(chain.rules) else None
+        line = rule.line if rule else chain.line
+        action = rule.action if rule else None
+        if len(steps) == limit:
+            kind = "stepLimit" if limit == q.max_steps else "stepBudget"
+            return Run(tuple(steps), None, kind, span(name, line, action))
+        if rule:
+            cursor += 1
+            hit = rule.interface(q.iface) and rule.source(addr) and rule.port(port)
+            steps.append(Step(name, line, action, hit))
+            if not hit:
+                continue
+        else:
+            steps.append(Step(name, line, None, False))
+            if name == "INPUT":
+                return Run(tuple(steps), policy.default)
+        if action in ("ACCEPT", "DROP"):
+            return Run(tuple(steps), action)
+        if action is None or action == "RETURN":
+            require(resume is not None, "missing return address")
+            name, cursor, resume = "INPUT", resume, None
+        else:
+            resume = cursor
+            name, cursor = action, 0
+
+
+def trace(run, packet):
+    last = run.steps[-1]
+    if last.action is None:
         outcome = dict(kind="defaultPolicy", message=f"default policy {run.verdict}")
     else:
         outcome = dict(kind="ruleVerdict", message=run.verdict)
-    return dict(table="filter", entryChain="INPUT", packet=packet, steps=steps,
-                outcome=dict(outcome, verdict=run.verdict), stopChain="INPUT", stopSpan=span(run.line))
+    return dict(table="filter", entryChain="INPUT", packet=packet,
+                steps=[step.evidence() for step in run.steps], outcome=dict(outcome, verdict=run.verdict),
+                stopChain=last.chain, stopSpan=span(last.chain, last.line, last.action))
 
 
 def replay(q, sides, point, remaining, assigned):
-    """For this straight-line language, cost and stop identify the entire prefix."""
     if not assigned:
         return None, None
     left = walk(q, sides[0], *point, remaining)
@@ -299,7 +387,7 @@ def replay(q, sides, point, remaining, assigned):
     return left, walk(q, sides[1], *point, remaining - left.cost)
 
 
-def evidence(q, sides, point, runs):
+def evidence(q, point, runs):
     a, b = runs
     result = dict(leftSteps=a.cost if a else 0, rightSteps=b.cost if b else 0,
                   left=None, right=None, reason=None)
@@ -308,11 +396,11 @@ def evidence(q, sides, point, runs):
         return result, "unknown"
     if a.reason or b.reason:
         name, stop = ("left", a) if a.reason else ("right", b)
-        result["reason"] = dict(kind=stop.reason, side=name, span=span(stop.line) if stop.line else None)
+        result["reason"] = dict(kind=stop.reason, side=name, span=stop.pending)
         return result, "unknown"
     packet = dict(sourceIp=str(point[0]), destinationIp=q.dst, protocol="tcp",
                   sourcePort=q.sport, destinationPort=point[1], inIface=q.iface, outIface=None)
-    result.update(left=trace(sides[0], a, packet), right=trace(sides[1], b, packet))
+    result.update(left=trace(a, packet), right=trace(b, packet))
     direction = "sameVerdict" if a.verdict == b.verdict else "gained" if b.verdict == "ACCEPT" else "lost"
     return result, direction
 
@@ -334,7 +422,7 @@ def verify(q, sides, report, partition):
         # Compare even skipped instructions. Only the representative is billed.
         representative = sources[0], ports[0]
         runs = replay(q, sides, representative, q.total - used, assigned)
-        expected, direction = evidence(q, sides, representative, runs)
+        expected, direction = evidence(q, representative, runs)
         expect(cell, dict(expected, region=q.region(sources, ports)), at)
         for ip in range(int(sources[0]), int(sources[1]) + 1):
             for port in range(ports[0], ports[1] + 1):

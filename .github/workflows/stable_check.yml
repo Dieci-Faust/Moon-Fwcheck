@@ -113,10 +113,10 @@ jobs:
       - name: Check range examples, both change directions and M18 report compatibility
         run: python scripts/check_range_demo.py --export _build/range-demo-ci
 
-      - name: Test M25.1 compatibility, M25.2 partition selection and rejection cases
+      - name: Test M25.1–3 partition choice, calls, returns and forged evidence
         run: python -IB scripts/test_m25.py -v
 
-      - name: Replay M25.1 archives and verify both M25.2 grids on Native and Wasm
+      - name: Replay M25.1–3 archives, grids and user chains on Native and Wasm
         run: python -IB scripts/replay_m25.py --rebuild
 
       - name: Expand compact reports and check both 16 MiB boundaries
@@ -141,6 +141,22 @@ jobs:
           python3 -B -m unittest discover -s scripts/linux_lab
           python3 benchmarks/m21/run.py --check --warmups 0 --rounds 1 --output _build/m21-ci
           python3 benchmarks/m21/run.py --review _build/m21-ci --check
+
+      - name: Check M21.4 pairing logic and M26.1 offline evidence
+        if: runner.os == 'Linux'
+        run: |
+          python3 -B -m unittest discover -s benchmarks/m214
+          out=_build/m26-ci
+          mkdir "$out"
+          cp benchmarks/m26/*.mbt benchmarks/m26/moon.mod benchmarks/m26/moon.pkg benchmarks/m26/*.py "$out/"
+          test -s "$out/benchmark_wbtest.mbt"
+          moon -C "$out" fmt --check
+          moon -C "$out" test --target wasm --deny-warn > "$out/tests.log"
+          cat "$out/tests.log"
+          grep -Eq '^Total tests: ([5-9]|[1-9][0-9]+), passed: \1, failed: 0\.' "$out/tests.log"
+          moon -C "$out" run . --target wasm --release --deny-warn > "$out/trials.jsonl"
+          python3 -IB "$out/check.py" "$out/trials.jsonl"
+          python3 -B "$out/reject.py" "$out/trials.jsonl"
 
       - name: Verify both range grids, dense cases and report limits
         if: runner.os == 'Linux'

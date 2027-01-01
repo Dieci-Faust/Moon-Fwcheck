@@ -12,6 +12,16 @@ Moon-Fwcheck 用 **MoonBit** 离线检查 `iptables-save` 和 `ip6tables-save` �
 >
 > **Moon-Fwcheck 是唯一参赛仓库。** 下表仅作生态展示，三个下游项目均不参与评审。
 
+## 最新进展
+
+**`main` 正在准备 `v0.3.9`，尚未发布。** 从源码可试用[固定连接状态](docs/m19.md)和[单层用户链证据复核](docs/m25.md)。可下载的预发布版仍为 `v0.3.7`，稳定版和 Mooncakes 包仍为 `0.3.0`。
+
+[第六轮检查点](https://github.com/Dieci-Faust/Moon-Fwcheck/tree/checkpoint-2027-01-01-r6) 已通过三平台检查和 Pages 部署。[独立检查器](docs/m25.md) 可从两份原文、查询和报告复核全局或局部分区。在[八包样例](ROADMAP.md#两种分区的八包对照)中，同为 4 格、20 步，全局还有 4 包未知，局部已证实 4 包收回放行。
+
+[第七轮进展](ROADMAP.md#最新进展)中，[单层用户链复核](docs/m25.md)能区分显式返回与走到链尾。试试[两端口样例](ROADMAP.md#m253-专项手算与反例)，第 7 步仍未知，第 8 步确认端口 81 新增放行。[单次扫描候选](docs/m214.md)仍在隔离评估，线上工具保持原实现。
+
+[Ubuntu 专项复验](docs/r7-linux.md)在独立回环环境核对了 188 次内核裁决。单次扫描候选的大负载耗时在 Windows 和 Linux 均下降，短输入和峰值内存的变化见[分组结果](docs/r7-linux.md#m214-时间与峰值)。
+
 ## 配套生态（四仓 · 6 个 Mooncakes 包）
 
 首行提供**稳定版 `v0.3.0` 和预发布版 `v0.3.7`** 的下载入口。三个下游仓库发布的五个包都直接依赖 `Dieci-Faust/moon_fwcheck@0.3.0`。详见[生态边界](docs/ecosystem.md)。

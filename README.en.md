@@ -12,6 +12,16 @@ Moon-Fwcheck uses **MoonBit** to check `iptables-save` and `ip6tables-save` rule
 >
 > **Moon-Fwcheck is the sole competition entry.** The table is an ecosystem overview only. The three downstream projects are outside the scope of the review.
 
+## Latest progress
+
+**The `main` branch is preparing `v0.3.9`.** To try [fixed connection states](docs/m19.md) and [evidence checks for one level of user-defined chains](docs/m25.md), build from source. The latest downloadable prerelease is still `v0.3.7`. The stable release and Mooncakes package remain at `0.3.0`.
+
+The [round 6 checkpoint](https://github.com/Dieci-Faust/Moon-Fwcheck/tree/checkpoint-2027-01-01-r6) passed checks on three operating systems and deployed to Pages. The [standalone checker](docs/m25.md) verifies both global and local partitions using the original rules, query and report. In the [eight-packet example](ROADMAP.md#两种分区的八包对照), a budget of four cells and 20 steps leaves four packets unresolved globally. Local partitioning confirms that all four lost access.
+
+[Round 7](ROADMAP.md#最新进展) extends the [checker](docs/m25.md) to one level of user-defined chains. In the [two-port example](ROADMAP.md#m253-专项手算与反例), step 7 leaves port 81 unresolved. Step 8 confirms newly allowed traffic. The [single-scan candidate](docs/m214.md) remains isolated from the deployed workbench.
+
+The [Ubuntu follow-up](docs/r7-linux.md) checked 188 kernel decisions on isolated loopback interfaces. The isolated single-scan candidate ran large CLI workloads faster on both Windows and Linux. The [measurements](docs/r7-linux.md#m214-时间与峰值) also cover slower short inputs and increases in peak memory.
+
 ## Ecosystem (4 repositories · 6 Mooncakes packages)
 
 The first row links to the **stable release `v0.3.0` and prerelease `v0.3.7`**. All five packages from the three downstream repositories depend directly on `Dieci-Faust/moon_fwcheck@0.3.0`. See [project boundaries](docs/ecosystem.md) (in Chinese).

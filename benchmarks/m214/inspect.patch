@@ -1,0 +1,239 @@
+--- a/parser.mbt
++++ b/parser.mbt
+@@ -42,16 +42,38 @@
+ }
+
+ ///|
+-/// Shared parser core parameterized by address family (`is_ipv6`).
++/// Inspect one complete parse, including recovery, in a synchronous callback.
++/// The lexer buffers are read-only. Retaining either view keeps its buffer
++/// alive. The parse result belongs to this call, as in the v4/v6 entry points.
++pub fn[R] inspect_iptables(
++  input : String,
++  ipv6~ : Bool,
++  inspect~ : (ParseResult, ArrayView[Token], ArrayView[LexError]) -> R,
++) -> R {
++  let lex = lex_iptables(input)
++  let tokens = lex.tokens[:]
++  let errors = lex.errors[:]
++  inspect(parse_tokens(tokens, errors, ipv6), tokens, errors)
++}
++
++///|
+ fn parse_iptables_internal(input : String, is_ipv6 : Bool) -> ParseResult {
+-  let lex = lex_iptables(input)
++  inspect_iptables(input, ipv6=is_ipv6, inspect=(parsed, _, _) => parsed)
++}
++
++///|
++// The scanner supplies both views. Other packages can only pass source text.
++fn parse_tokens(
++  tokens : ArrayView[Token],
++  errors : ArrayView[LexError],
++  is_ipv6 : Bool,
++) -> ParseResult {
+   let diagnostics : Array[ParseDiagnostic] = []
+   let lex_error_lines : Map[Int32, Bool] = Map([])
+-  for err in lex.errors {
++  for err in errors {
+     diagnostics.push({ code: "PARSE001", message: err.message, span: err.span, })
+     lex_error_lines[err.span.line] = true
+   }
+-  let tokens = lex.tokens
+   let tables : Array[Table] = []
+   let mut current : TableBuilder? = None
+   let error_lines : Array[Int32] = lex_error_lines.keys().collect()
+--- a/internal/verify/iptables_adapter.mbt
++++ b/internal/verify/iptables_adapter.mbt
+@@ -115,7 +115,8 @@
+ /// COMMIT. A stray token after COMMIT must not inherit the preceding table.
+ fn diagnostic_tables(
+   parsed : @lib.ParseResult,
+-  lex : @lib.LexResult,
++  tokens : ArrayView[@lib.Token],
++  errors : ArrayView[@lib.LexError],
+ ) -> Map[Int32, Int32] {
+   let mut last_diagnostic = 0
+   for diag in parsed.diagnostics {
+@@ -123,7 +124,7 @@
+   }
+   let ends = Map([])
+   let mut last_line = 0
+-  for token in lex.tokens {
++  for token in tokens {
+     if token.span.line > last_diagnostic {
+       break
+     }
+@@ -133,7 +134,7 @@
+     last_line = token.span.line
+   }
+   // The parser skips directives on lexically invalid lines.
+-  for error in lex.errors {
++  for error in errors {
+     ends.remove(error.span.line)
+   }
+   let owners = Map([])
+@@ -253,6 +254,54 @@
+   invalid : Array[PolicyDiagnostic],
+   unsupported : Array[PolicyDiagnostic],
+ ) -> PreparedInput? {
++  fn reject(code : String, message : String) -> PreparedInput? {
++    invalid.push({
++      side,
++      source_uri,
++      table_index: None,
++      span: None,
++      code,
++      message,
++    })
++    None
++  }
++  if bytes.length() > 4 * 1024 * 1024 {
++    return reject("size", "policy exceeds 4 MiB")
++  }
++  let text = @utf8.decode(bytes, ignore_bom=true) catch {
++    _ => return reject("encoding", "expected a UTF-8 policy")
++  }
++  if @terminal.check_input(bytes, max_lines=20000) is Some(error) {
++    let message = match error {
++      TooManyLines => "policy exceeds 20000 lines"
++      LineTooLong => "policy line exceeds 10238 UTF-8 bytes"
++      BareCr => "policy contains a bare CR"
++      ContainsNul => "policy contains NUL"
++    }
++    return reject("input", message)
++  }
++  // Policies without address conditions still inherit the query's family.
++  @lib.inspect_iptables(text, ipv6=self.ipv6, inspect=(parsed, tokens, errors) => {
++    self.admit_parsed(
++      side, source_uri, text, invalid, unsupported, parsed, tokens, errors,
++    )
++  })
++}
++
++///|
++// Views are consumed here. PreparedInput retains the policy and source text,
++// never a token buffer, lexical error list or caller-supplied scan.
++fn ComparisonQuery::admit_parsed(
++  self : ComparisonQuery,
++  side : PolicySide,
++  source_uri : String,
++  text : String,
++  invalid : Array[PolicyDiagnostic],
++  unsupported : Array[PolicyDiagnostic],
++  parsed : @lib.ParseResult,
++  tokens : ArrayView[@lib.Token],
++  errors : ArrayView[@lib.LexError],
++) -> PreparedInput? {
+   fn issue(
+     code : String,
+     message : String,
+@@ -261,39 +310,9 @@
+   ) -> PolicyDiagnostic {
+     { side, source_uri, table_index, span, code, message, }
+   }
+-  if bytes.length() > 4 * 1024 * 1024 {
+-    invalid.push(issue("size", "policy exceeds 4 MiB", None, None))
+-    return None
+-  }
+-  let text = @utf8.decode(bytes, ignore_bom=true) catch {
+-    _ => {
+-      invalid.push(issue("encoding", "expected a UTF-8 policy", None, None))
+-      return None
+-    }
+-  }
+-  if @terminal.check_input(bytes, max_lines=20000) is Some(error) {
+-    let message = match error {
+-      TooManyLines => "policy exceeds 20000 lines"
+-      LineTooLong => "policy line exceeds 10238 UTF-8 bytes"
+-      BareCr => "policy contains a bare CR"
+-      ContainsNul => "policy contains NUL"
+-    }
+-    invalid.push(issue("input", message, None, None))
+-    return None
+-  }
+-  // Policies without address conditions still inherit the query's family.
+-  let parsed = if self.ipv6 {
+-    @lib.parse_iptables_v6(text)
+-  } else {
+-    @lib.parse_iptables_v4(text)
+-  }
+-  // The parser includes lexer diagnostics. Use the same decoded text for
+-  // token evidence since the public AST omits TableBuilder.explicit.
+-  let lex = @lib.lex_iptables(text)
+-  let tokens = lex.tokens
+   let tables = parsed.policy.tables
+   if !parsed.diagnostics.is_empty() {
+-    let indices = diagnostic_tables(parsed, lex)
++    let indices = diagnostic_tables(parsed, tokens, errors)
+     for diag in parsed.diagnostics {
+       invalid.push(
+         issue(
+--- /dev/null
++++ b/m214_test.mbt
+@@ -0,0 +1,65 @@
++///|
++test "M21.4 recovered syntax is local to a single inspection" {
++  let text = "*filter\r\n:INPUT DROP\r\nCOMMIT \"broken\r\nbad\r\nCOMMIT\r\nbad\r\n"
++  let clean = "*filter\n:INPUT ACCEPT\nCOMMIT\n"
++  let mut calls = 0
++  let (parsed, tokens, errors, nested) = @moon_fwcheck.inspect_iptables(
++    text,
++    ipv6=true,
++    inspect=(parsed, tokens, errors) => {
++      calls += 1
++      let nested = @moon_fwcheck.inspect_iptables(clean, ipv6=false, inspect=(
++        inner,
++        _,
++        inner_errors,
++      ) => (inner, inner_errors.length()))
++      (parsed, tokens, errors, nested)
++    },
++  )
++  assert_eq(calls, 1)
++  assert_eq(nested, (@moon_fwcheck.parse_iptables_v4(clean), 0))
++  assert_eq(parsed, @moon_fwcheck.parse_iptables_v6(text))
++  assert_eq(errors.length(), 1)
++  assert_eq(errors[0].span, @moon_fwcheck.SourceSpan::new(3, 8, 7))
++  let lex = @moon_fwcheck.lex_iptables(text)
++  assert_eq(tokens.to_owned(), lex.tokens)
++  assert_eq(errors.to_owned(), lex.errors)
++  // Neither the independent public lexer's arrays nor the caller's copies
++  // alias the buffers observed during this inspection.
++  lex.tokens.clear()
++  lex.errors.clear()
++  tokens.to_owned().clear()
++  errors.to_owned().clear()
++  parsed.policy.tables.clear()
++  parsed.diagnostics.clear()
++  assert_true(tokens[0].kind is TableHeader("filter"))
++  assert_eq(errors[0].span.line, 3)
++  let again = @moon_fwcheck.parse_iptables_v6(text)
++  assert_true(again.policy.is_ipv6)
++  assert_eq(again.policy.tables.length(), 1)
++  assert_eq(again.diagnostics.length(), 3)
++}
++
++///|
++test "M21.4 empty and token-less lines still report every lexical error" {
++  for text in ["", "\"🌙\r\n[broken\n*\n:\n", "-A INPUT -j ACCEPT"] {
++    for ipv6 in [false, true] {
++      let lex = @moon_fwcheck.lex_iptables(text)
++      let expected = if ipv6 {
++        @moon_fwcheck.parse_iptables_v6(text)
++      } else {
++        @moon_fwcheck.parse_iptables_v4(text)
++      }
++      let same = @moon_fwcheck.inspect_iptables(text, ipv6~, inspect=(
++        parsed,
++        tokens,
++        errors,
++      ) => {
++        parsed == expected &&
++        tokens.to_owned() == lex.tokens &&
++        errors.to_owned() == lex.errors
++      })
++      assert_true(same)
++    }
++  }
++}

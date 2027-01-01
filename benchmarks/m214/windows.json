@@ -1,0 +1,362 @@
+{
+  "base": "506d98343c54f8d5d1aa404cac4bbb635700e73e",
+  "patch": "c9f4e1da8f43d23b13b22419df833c9ae63a7615db352044818270acbf20c5d7",
+  "toolchain": [
+    "moon 0.1.20261218 (6ec65ea 2026-12-18)",
+    "moonc v1.0.0-rc3+59b6157b9 (2026-12-22)",
+    "moonrun 0.1.20261218 (6ec65ea 2026-12-18)"
+  ],
+  "system": {
+    "os": "Windows-11-10.0.22631-SP0",
+    "machine": "AMD64",
+    "cpu": "AMD64 Family 25 Model 97 Stepping 2, AuthenticAMD",
+    "logicalCPUs": 32,
+    "python": "3.12.6"
+  },
+  "moonrun": "5bac4179d426c9dcd276317d231be818efc635e7198eff7a58dbde7c3bd61971",
+  "builds": {
+    "baseline": {
+      "sourceSHA256": "905fd4c87ca8b8f0a153cc773dd116d4fb63a1216dc02244cae47bc98f2af1dd",
+      "executables": {
+        "native": "726d3620f378f6f8a5c88146f37d3f07a761ffdaed310ffe1870075afb344cba",
+        "wasm": "6ef42745e1b7c67625d9e7fe920241bd928ad97b42f3d9f176017342b915091a"
+      }
+    },
+    "candidate": {
+      "sourceSHA256": "82ca6be6ad6d5ff34270bf7ef981b4e276ca10c53818d32eb43c5edbdf10fc4e",
+      "executables": {
+        "native": "61530c46a4c89f098eaf7c6ee63d6962631a9785ede5a99fc9ceec769667e73f",
+        "wasm": "f2e23730b85ee2bbfdfa75d3d43fc26fea06fc068f3fba135bceb654f7b9f205"
+      }
+    }
+  },
+  "trials": {
+    "01": {
+      "utc": "2027-01-01T10:24:41.405441+00:00",
+      "warmups": 1,
+      "rounds": 6,
+      "balanceSlots": false,
+      "invocations": 1456,
+      "samplesSHA256": "fd6a644e7d8fb43a1d9a350d9447cabe91c08e1208779f140e7b886308bce0aa",
+      "csvSHA256": "90b855289b4402dcc107634215fef1d6799a045f09a585d65029a740d419319a",
+      "runnerSHA256": "6cb61b05db7a9c2c810c2519dc9402a4b85f2a43fcab312f47f0fc1ce1ce6c5e",
+      "loads": [
+        [
+          0.58
+        ],
+        [
+          2.19
+        ],
+        [
+          0.49
+        ],
+        [
+          0.39
+        ],
+        [
+          0.24
+        ],
+        [
+          0.54
+        ],
+        [
+          0.44
+        ]
+      ],
+      "groupMedians": {
+        "native-large": {
+          "time": {
+            "ratio": 0.8314655,
+            "higher": 0,
+            "total": 28,
+            "higherPairs": 4
+          },
+          "peak": {
+            "ratio": 0.9698567,
+            "higher": 3,
+            "total": 28,
+            "higherPairs": 19
+          },
+          "timeByFirst": {
+            "baseline": 0.8294515,
+            "candidate": 0.8336087
+          }
+        },
+        "wasm-large": {
+          "time": {
+            "ratio": 0.8822629,
+            "higher": 0,
+            "total": 28,
+            "higherPairs": 4
+          },
+          "peak": {
+            "ratio": 0.9792414,
+            "higher": 11,
+            "total": 28,
+            "higherPairs": 51
+          },
+          "timeByFirst": {
+            "baseline": 0.8770107,
+            "candidate": 0.891596
+          }
+        },
+        "native-short": {
+          "time": {
+            "ratio": 1.0216001,
+            "higher": 18,
+            "total": 24,
+            "higherPairs": 87
+          },
+          "peak": {
+            "ratio": 0.9994842,
+            "higher": 7,
+            "total": 24,
+            "higherPairs": 39
+          },
+          "timeByFirst": {
+            "baseline": 0.9520045,
+            "candidate": 1.0717784
+          }
+        },
+        "wasm-short": {
+          "time": {
+            "ratio": 0.9960875,
+            "higher": 7,
+            "total": 24,
+            "higherPairs": 62
+          },
+          "peak": {
+            "ratio": 0.9839654,
+            "higher": 0,
+            "total": 24,
+            "higherPairs": 0
+          },
+          "timeByFirst": {
+            "baseline": 1.0100181,
+            "candidate": 0.9743553
+          }
+        }
+      }
+    },
+    "02": {
+      "utc": "2027-01-01T10:29:06.123052+00:00",
+      "warmups": 1,
+      "rounds": 6,
+      "balanceSlots": false,
+      "invocations": 1456,
+      "samplesSHA256": "86eb3c2397494cc7034d62c98eb75336425ad4d1f734c07550aace1f7f37adcc",
+      "csvSHA256": "58534e726af9858b5097ea5a855f884815fd0f36d9030edbbc227af04849b3f2",
+      "runnerSHA256": "6cb61b05db7a9c2c810c2519dc9402a4b85f2a43fcab312f47f0fc1ce1ce6c5e",
+      "loads": [
+        [
+          2.36
+        ],
+        [
+          0.1
+        ],
+        [
+          0.73
+        ],
+        [
+          0.43
+        ],
+        [
+          0.49
+        ],
+        [
+          1.42
+        ],
+        [
+          0.68
+        ]
+      ],
+      "groupMedians": {
+        "native-large": {
+          "time": {
+            "ratio": 0.8068537,
+            "higher": 0,
+            "total": 28,
+            "higherPairs": 4
+          },
+          "peak": {
+            "ratio": 0.9700541,
+            "higher": 4,
+            "total": 28,
+            "higherPairs": 24
+          },
+          "timeByFirst": {
+            "baseline": 0.8130862,
+            "candidate": 0.8218277
+          }
+        },
+        "wasm-large": {
+          "time": {
+            "ratio": 0.8743491,
+            "higher": 0,
+            "total": 28,
+            "higherPairs": 5
+          },
+          "peak": {
+            "ratio": 0.9768848,
+            "higher": 9,
+            "total": 28,
+            "higherPairs": 57
+          },
+          "timeByFirst": {
+            "baseline": 0.8736878,
+            "candidate": 0.8813065
+          }
+        },
+        "native-short": {
+          "time": {
+            "ratio": 1.0284075,
+            "higher": 19,
+            "total": 24,
+            "higherPairs": 85
+          },
+          "peak": {
+            "ratio": 0.9988444,
+            "higher": 1,
+            "total": 24,
+            "higherPairs": 29
+          },
+          "timeByFirst": {
+            "baseline": 0.9827935,
+            "candidate": 1.0779965
+          }
+        },
+        "wasm-short": {
+          "time": {
+            "ratio": 0.9884337,
+            "higher": 5,
+            "total": 24,
+            "higherPairs": 57
+          },
+          "peak": {
+            "ratio": 0.9843723,
+            "higher": 0,
+            "total": 24,
+            "higherPairs": 0
+          },
+          "timeByFirst": {
+            "baseline": 0.9964348,
+            "candidate": 0.981961
+          }
+        }
+      }
+    },
+    "03": {
+      "utc": "2027-01-01T10:38:39.493494+00:00",
+      "warmups": 1,
+      "rounds": 8,
+      "balanceSlots": true,
+      "invocations": 1872,
+      "samplesSHA256": "ef9fd5ce4d42bc9d3b56863680b7f87411221cc92881d85aee44c6181da319ba",
+      "csvSHA256": "cc1c1fee018c1b675f02814062fb8f654385f470d40afb5c2c15fd13e8b4635b",
+      "runnerSHA256": "7bba7970fb9f3528f1a2df0f56949877a2b5735505afc7055f5863039b143314",
+      "loads": [
+        [
+          3.63
+        ],
+        [
+          0.29
+        ],
+        [
+          0.34
+        ],
+        [
+          0.39
+        ],
+        [
+          0.24
+        ],
+        [
+          1.46
+        ],
+        [
+          0.15
+        ],
+        [
+          0.54
+        ],
+        [
+          0.39
+        ]
+      ],
+      "groupMedians": {
+        "native-large": {
+          "time": {
+            "ratio": 0.8134885,
+            "higher": 0,
+            "total": 28,
+            "higherPairs": 5
+          },
+          "peak": {
+            "ratio": 0.9729946,
+            "higher": 3,
+            "total": 28,
+            "higherPairs": 31
+          },
+          "timeByFirst": {
+            "baseline": 0.8174033,
+            "candidate": 0.8178109
+          }
+        },
+        "wasm-large": {
+          "time": {
+            "ratio": 0.8755336,
+            "higher": 0,
+            "total": 28,
+            "higherPairs": 5
+          },
+          "peak": {
+            "ratio": 0.9769654,
+            "higher": 9,
+            "total": 28,
+            "higherPairs": 74
+          },
+          "timeByFirst": {
+            "baseline": 0.8903276,
+            "candidate": 0.8730059
+          }
+        },
+        "native-short": {
+          "time": {
+            "ratio": 0.9884558,
+            "higher": 10,
+            "total": 24,
+            "higherPairs": 93
+          },
+          "peak": {
+            "ratio": 0.9993506,
+            "higher": 3,
+            "total": 24,
+            "higherPairs": 54
+          },
+          "timeByFirst": {
+            "baseline": 0.9447814,
+            "candidate": 1.0515159
+          }
+        },
+        "wasm-short": {
+          "time": {
+            "ratio": 0.9896458,
+            "higher": 8,
+            "total": 24,
+            "higherPairs": 81
+          },
+          "peak": {
+            "ratio": 0.9843134,
+            "higher": 0,
+            "total": 24,
+            "higherPairs": 0
+          },
+          "timeByFirst": {
+            "baseline": 0.9947417,
+            "candidate": 0.9855167
+          }
+        }
+      }
+    }
+  }
+}
