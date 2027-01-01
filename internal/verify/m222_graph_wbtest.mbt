@@ -164,11 +164,15 @@ fn m222_trace(
 ///|
 // A's 8083 split projects onto B only in the global grid. If five slots
 // are available the rest is a single unassigned rectangle over B.
-fn m222_baseline(
+// M22.2 and M22.3 share this grid and charging rule, but have separate
+// hand-derived paths, actions and stop instructions.
+fn m22_check_grid(
   q : ComparisonQuery,
   use_local : Bool,
   changed : Bool,
   base : ComparisonReport,
+  path_for : (Int32, Int32, Int32) -> Array[Int32],
+  check_trace : (String, Array[Int32], @lib.Packet, @lib.TraceResult, Bool) -> Unit raise,
 ) -> Unit raise {
   let entry = q.chain
   let declaration = ["INPUT", "OUTPUT", "FORWARD"].search(entry).unwrap() + 2
@@ -205,10 +209,10 @@ fn m222_baseline(
       incomplete = true
       continue
     }
-    let path = m222_path(src, port, declaration)
+    let path = path_for(src, port, declaration)
     for s in src..<(src + 2) {
       for p in port..<(hi + 1) {
-        assert_eq(m222_path(s, p, declaration), path)
+        assert_eq(path_for(s, p, declaration), path)
       }
     }
     let cost = path.length()
@@ -247,8 +251,8 @@ fn m222_baseline(
       42000,
       port,
     ).unwrap()
-    m222_trace(entry, path, packet, l, false)
-    m222_trace(entry, path, packet, r, changed)
+    check_trace(entry, path, packet, l, false)
+    check_trace(entry, path, packet, r, changed)
     if changed && port == 8081 && first is None {
       first = Some(i)
     }
@@ -372,7 +376,7 @@ test "M22.2 generated unreachable DAG edits preserve traces and interruptions" {
           )
           let q = m222_query(entry, slots, limit, fuel)
           let base = m222_report(q, use_local, changed, [])
-          m222_baseline(q, use_local, changed, base)
+          m22_check_grid(q, use_local, changed, base, m222_path, m222_trace)
           fn replay(edits : Array[M22Edit]) -> ComparisonReport raise {
             m222_report(q, use_local, changed, edits)
           }

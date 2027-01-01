@@ -132,7 +132,7 @@ jobs:
           python3 -m unittest discover -s benchmarks/m21
           python3 -m unittest discover -s benchmarks/m212
           python3 -m unittest discover -s benchmarks/m213
-          python3 -B scripts/linux_lab/test_client.py
+          python3 -B -m unittest discover -s scripts/linux_lab
           python3 benchmarks/m21/run.py --check --warmups 0 --rounds 1 --output _build/m21-ci
           python3 benchmarks/m21/run.py --review _build/m21-ci --check
 

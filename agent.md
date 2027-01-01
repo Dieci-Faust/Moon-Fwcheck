@@ -2,6 +2,12 @@
 
 ## 接手状态
 
+**2027-01-01（UTC） · [第四轮十二人复审](docs/development-log.md#2027-01-01utc--codex--第四轮四仓复审与第五轮目标)。** 四仓回溯点 `checkpoint-2027-01-01-r4`。接手先看[第五轮目标](ROADMAP.md#2027-年第五轮目标)与[主仓验收](docs/VERIFICATION.md#第四轮离线复验)。主仓接 M25.1 小域证据独立检查，另外三仓分别接 P20、M2.6.4、M4.4。保留两批测试机原件、旧 WSL2 记录与全部既有构建。新工作仍限本地，未授权发版。
+
+- [本地复核](scripts/linux_lab/README.md#只复核本地归档)用 `python -IB scripts/linux_lab/client.py review all`。两个版本各四份压缩包通过。单项只需该仓固定来源，Docker 仅查日志。M10 六轮的同一组 240+8 项逐 ID 一致。WSL2 的三次读表状态共 1,488 次未知，例外只适用于固定原件。没有压缩包时可用 `review wsl`，其余项保留未验。31 项离线回归不依赖私有归档。
+- [M22.3](benchmarks/m22/README.md#m223-共享后缀)用 `moon test internal/verify --filter 'M22.3*' --target all --deny-warn`。四端调试和发布分别通过 4,608 次对照。52、60 步的两个同费反例均保留第 1、3 条编辑，逐条删除已验。生产 API、报告、上限、默认分区保持原样。
+- 后续可在另行安排的环境中重采带读表状态的 WSL2 记录，另存来源及摘要，保留现有两轮。图性质可继续扩展到更多合流层次与种子。M21 词法复用和 M26 都未进入生产。未连接测试机、访问真实集群或留出集，未操作远端或核对本轮 CI。
+
 **2027-01-01（UTC） · [十人复审](docs/development-log.md#2027-01-01utc--codex--第三轮四仓复审与第四轮目标)与[第四轮目标](ROADMAP.md#2027-年第四轮目标)。** 四仓源码回溯标签为 `checkpoint-2027-01-01-r3`，注册表与 Release 保持原样。主仓先做原生 Linux 证据的固定版本离线复核与 M22.3，配套三仓分别做 P19、M2.6.3、M4.3。核对各自基线和真实文件，保留原始归档，后续新任务仅限本地。主仓 M21.3 汇总恢复与 M22 同因缩减复审结果见[验收总览](docs/VERIFICATION.md#m213-词法复用与-m222-用户链)。
 
 **2027-01-01（UTC） · [原生 Linux 测试机](scripts/linux_lab/README.md)已部署并通过[两批验收](docs/development-log.md#2027-01-01utc--codex--原生-linux-测试机部署与复核)。** 普通 SSH 账户使用 `~/moon-lab/lab status` 查看，`start all` 新建四项串行任务，按 ID 取回并在本地复核。M10.2 的 240 个合成查询在原生 Linux 重建四轮均一致，Playgrounds 28 个可比查询和 5 个对照通过，Nftcheck 的 28 项工具检查符合预期。Docker 自检通过。原 WSL2 归档保留。尚无 nftables 逐包对照或 Netpol 集群验收。不要将固定测试输入当作当前未发布业务代码的验收。

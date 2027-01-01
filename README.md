@@ -447,6 +447,8 @@ python3 benchmarks/m7/check_web_mutations.py
 | [M16.5 · 源地址取反](benchmarks/m165/README.md) | `--partition local` 可按 `! -s` 排除后剩下的连续地址段筛选切点。示例中，原先未知的 1,015 个包全部判定，找到唯一一处放行改为丢弃的变化 |
 | [M18 · 内置链入口](docs/m18.md) | `compare-range` 在 `INPUT`、`OUTPUT`、`FORWARD` 中选一个入口，按给定的入接口和出接口复核最终动作。调用方提供到达 `filter` 时的包，工具不推导路由 |
 | [M19 · 固定连接状态](docs/m19.md) | `compare-range` 和 `trace` 共用调用方显式提供的单个 `ctstate`。支持正向 `-m conntrack --ctstate` 列表匹配，保留缺失状态时的未知结果 |
+| [原生 Linux 与 WSL2 离线对照](scripts/linux_lab/README.md#只复核本地归档) | 完整检出运行 `python -IB scripts/linux_lab/client.py review wsl`。另有两批本地原生包时用 `review m10` 对照六轮的同一组 240 个查询和 8 个校准。裁决、停止行和命中集合一致，旧 WSL2 读表状态未知 |
+| [M22.3 · 共享后缀](benchmarks/m22/README.md#m223-共享后缀) | 三种无环用户链拓扑各自对照不可达变换。用 `moon test internal/verify --filter 'M22.3*'` 重放 4,608 次对照及两种费用相同的缩减反例 |
 
 **继续阅读**　[学习笔记](docs/security-learning-notes.md)用一个 SSH 反例解释为什么四个包都通过，范围验证仍会失败。主仓进度与配套项目分工见[路线图](ROADMAP.md)和[生态边界](docs/ecosystem.md)。
 

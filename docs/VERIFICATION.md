@@ -1,6 +1,6 @@
 # 验证与审计总览
 
-> 一页速览。统计口径和适用边界见下表。当前正式版为 [`v0.3.0`](release.md)，最新 `main` 状态见 [Actions](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/workflows/stable_check.yml?query=branch%3Amain)。最新本地复验见 [M21.3 与 M22.2](#m213-词法复用与-m222-用户链)，外部基线对应 2026-12-26 的 `c33e4ce`。其余行除特别注明外对应 `518ee12` 及其后的文档提交。再次修改代码后需重新测量。
+> 一页速览。统计口径和适用边界见下表。当前正式版为 [`v0.3.0`](release.md)，最新 `main` 状态见 [Actions](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/workflows/stable_check.yml?query=branch%3Amain)。最新本地复验见 [Linux 归档与 M22.3](#第四轮离线复验)，外部基线对应 2026-12-26 的 `c33e4ce`。其余行除特别注明外对应 `518ee12` 及其后的文档提交。再次修改代码后需重新测量。
 >
 > 相关材料：[架构与关键不变式](ARCHITECTURE.md) · [技术贡献与攻关](CONTRIBUTIONS.md) · [README](../README.md) · [English README](../README.en.md)
 
@@ -8,6 +8,7 @@
 
 | 评审关注点 | 已记录结果 | 口径与边界 | 原始证据 |
 |---|---|---|---|
+| [第四轮离线复验](#第四轮离线复验) | 两批八份原生包通过，六轮 M10 逐 ID 相符。M22.3 三种可达图各 1,536 次对照 | 同组 240 个查询与 8 个校准，历史 WSL2 读表状态未知。图与缩减只覆盖列出的变换 | [固定来源](../scripts/linux_lab/pinned.py)、[逐项口径](m10-pilot.md#六轮离线对照)、[手算与缩减](../benchmarks/m22/README.md#m223-共享后缀) |
 | [M21.3 词法复用与 M22.2 用户链](#m213-词法复用与-m222-用户链) | 两侧共四次词法扫描减至两次，1,820 次逐包归属一致。1,728 次无环图隔离对照通过 | 临时跨包函数仅在候选副本，保留短输入退化及工作集上升。固定可达图和种子 | [配对实测](../benchmarks/m213/medians.csv)、[归档](../benchmarks/m213/archive.json)、[图性质](../internal/verify/m222_graph_wbtest.mbt) |
 | [M21.2 阶段成本与 M22 链隔离](#m212-阶段成本与-m22-链隔离) | 万条取反同给 8,020 步，两种分区判完 36/64、64/64。三链 2,688 次隔离对照通过 | 本机串行，时间不作门槛。固定种子与合法平面三链，同因缩减使用合成故障 | [阶段数据](../benchmarks/m212/medians.csv)、[计量和核对](../benchmarks/m212/README.md)、[重放](../benchmarks/m22/README.md) |
 | [M21.1 完整进程与 M23 首批样本](#m211-完整进程与-m23-首批样本) | 每侧万条稀疏规则、共享 10,014 步，全局判定 6/16，局部判定 16/16。三个独立小域共 4,384 个点 | Windows 上 Native、Wasm 各跑两种分区。含预算中断、全失配、回退及报告超限。时间与工作集限于本机 | [复跑与分组](../benchmarks/m21/README.md)、[实测摘要](../benchmarks/m21/reference.json)、[独立真值](../benchmarks/m21/oracle/main.mbt) |
@@ -50,6 +51,48 @@
 - **性能优化有证据也有边界**：双轴候选索引在源端口互斥等长链上把候选访问降为 0，带来约 40× Native 提速；同时如实记录双轴唯一目的地址在 1,000 条时的退化，以及混合预算回退的额外成本。
 - **外部内核基线**：用无特权 WSL2 命名空间对 4 份示例、13 个查询做真实内核对照，裁决、outcome kind、终止行与 `trace` 输出 13/13 一致；7 份示例文件的 `iptables-restore --test`（v6 用 `ip6tables-restore --test`）接受性与 `analyze` 的解析诊断 7/7 一致。[外部基线](baseline.md) §4 另记录 Batfish 0.36.0 抽测（11 个 IPv4 查询按动作 8 一致、按裁决+停止行 7/11；ai-order 的 multiport 行未建模；dual-stack.v6 不可比）与 iptables-translate/nft 的定位实测，非功能/性能基准。
 - **明确未验证范围**：三例真实内核试验（M9）尚未执行；真实路由、连接跟踪、服务监听和外部报告的大样本原始批次不在已复现结论内。见 [M9](m9.md) 与 [M10 评测](../ROADMAP.md#集成与独立验证)。
+
+## 第四轮离线复验
+
+2027-01-01（UTC），Windows 本地，基线 `a58669292459fe0774f3916fcc6ab2c805fa4b87`，与注释标签 `checkpoint-2027-01-01-r3` 解引用一致。MoonBit 0.1.20261218、MSVC x64、Python 3.12.6。基线用 Git 归档到新目录，仅覆盖本轮源码与文档，未带入原构建或工作区缓存。运行命令如下。无原生包时可把 `review all` 换为 `review wsl`，仅核验已入库证据。独立副本可用 [--root 与 --projects](../scripts/linux_lab/README.md#只复核本地归档) 指明原件副本与本机提交所在位置。
+
+```sh
+python -B -m unittest discover -s scripts/linux_lab
+python -IB scripts/linux_lab/client.py review all
+moon check --target all --deny-warn
+moon test --deny-warn
+moon test --target all --deny-warn
+moon test --target all --release --deny-warn
+moon test internal/verify --filter 'M22*' --target all --deny-warn
+moon test internal/verify --filter 'M22*' --target all --release --deny-warn
+moon info
+moon fmt
+```
+
+### 本机原始归档
+
+归档均在 `_build/linux-lab/<ID>/`，没有随仓分发。原目录的 8 份压缩包、同目录校验文件与所有展开件相符。另在仅复制压缩包和校验文件的目录复验。表中为 SHA-256 前 12 位，完整值和两份清单摘要固定在 [HISTORY](../scripts/linux_lab/pinned.py)。两批清单的 39 项中只有运行器 `lab.py` 不同，旧运行器未随包交付。通过本机三个固定提交和当前运行器重新生成第二版清单，摘要相同。
+
+| 任务 | 06:25:10 UTC 的 ID 和摘要 | 06:27:28 UTC 的 ID 和摘要 | 每批复核结果 |
+|---|---|---|---|
+| 主仓 | `20270101T062510Z-fwcheck-5a2ea816` · `c69602c8bd6b` | `20270101T062728Z-fwcheck-b3908d28` · `ffdeb3f3ce9b` | 每批两轮 240+8 项和 12 项拒绝自检通过 |
+| Playgrounds | `20270101T062510Z-playgrounds-7e6c6d97` · `3ac84391a723` | `20270101T062728Z-playgrounds-f287b57a` · `f7fa4c120d8b` | 0.3.0 Wasm 与 JS 均核对 28/36 个公开查询和 5 个对照，其余 8 个排除 |
+| Nftcheck | `20270101T062510Z-nftcheck-f1cdebdf` · `54417600a631` | `20270101T062728Z-nftcheck-6762b0cd` · `501690c9d663` | 恢复 28 份输入和诊断分类，工具接受 20、拒绝 8。无发包证据 |
+| Docker | `20270101T062510Z-docker-e275c379` · `decd6cbae414` | `20270101T062728Z-docker-d5ebc0a5` · `9f9e25dcf4c4` | 日志记录只有回环接口，容器及镜像已清理。未重新运行 Docker |
+
+[六轮 M10](m10-pilot.md#六轮离线对照) 所有校准与查询的有序结论 SHA-256 为 `bc64c8f8a11e2ebf09fd11bab13f34038380f58bce558acca739a679087ce849`。四轮原生的 2,976 次读表退出码为 0，两轮 WSL2 缺少 1,488 次读表状态，按固定旧摘要接受。未新增样本，不能由命中集合断言跳转次序。
+
+**复审与负例。** 31 项离线单测包含模拟取回、失败包和部分记录保留、重复下载、两种清单、错 ID、重打包、越界、脚本与库摘要错误，以及更新轮摘要后的混批、重排、读表缺失、计数与逐 ID 差异。另建三个隔离工作树放入运行即报错的脚本，逐任务只提供对应 Git 来源，均报告差异并用固定源码通过。独立复审重算全部八份摘要及六轮结果，发现跨秒入队与不可能包长的边界，修复后重验。校验文件没有签名，未来新 ID 仍需在可信来源保存摘要。
+
+### 后端与范围
+
+| Windows 本地 | Wasm | Wasm GC | JS | Native |
+|---|---:|---:|---:|---:|
+| 全量调试 | 653 | 597 | 608 | 642 |
+| 全量发布 | 653 | 597 | 608 | 642 |
+| M22 调试、发布各自 | 15 | 15 | 15 | 15 |
+
+每端每模式 [M22.3](../benchmarks/m22/README.md#m223-共享后缀) 新增 5 项，288 个手算基线与 4,608 次变体对照。种子 22 的两例同费故障都由四条缩到两条，单条删除下局部最小。52 步截在格 2 右侧第 23 或 11 行，60 步时该格右侧第 7 步分别为显式与隐式返回。独立 Wasm 变异副本检出只看首差和错误的 goto 替换。生产逻辑、默认分区、预算、报告和公开接口未变。没有部署、重新采集、访问留出集、运行 M9 三例或核验远端 CI。后续优先增加带完整读表状态的 WSL2 对照与更多无环图。
 
 ## M21.3 词法复用与 M22.2 用户链
 

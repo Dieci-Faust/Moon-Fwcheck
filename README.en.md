@@ -447,6 +447,8 @@ python3 benchmarks/m7/check_web_mutations.py
 | [M16.5 · Negated source addresses](benchmarks/m165/README.md) | When `! -s` leaves one contiguous source range, `--partition local` can use it to filter cuts. In the example, it resolves all 1,015 previously unknown packets and finds the one that changed from ACCEPT to DROP. |
 | [M18 · Built-in entry selection](docs/m18.md) | `compare-range` checks one of `INPUT`, `OUTPUT` or `FORWARD` with the supplied interface names. Supply the packet as it reaches `filter`. The tool does not infer routing. |
 | [M19 · Fixed connection state](docs/m19.md) | `compare-range` and `trace` match a caller-supplied state against a positive `-m conntrack --ctstate` list. A missing required state leaves the result unknown. |
+| [Offline Linux and WSL2 review](scripts/linux_lab/README.md#只复核本地归档) | In a full checkout run `python -IB scripts/linux_lab/client.py review wsl`. With both local native archives, use `review m10` to compare the same 240 queries and 8 controls across six rounds. Verdicts, stopping lines and rule hit sets agreed. Historical WSL2 table-read exit codes remain unknown. |
+| [M22.3 · Shared suffixes](benchmarks/m22/README.md#m223-共享后缀) | Run `moon test internal/verify --filter 'M22.3*'` to run 4,608 comparisons of unreachable edits across three acyclic chain topologies and replay two equal-cost shrinking counterexamples. |
 
 **Further reading**　The [learning notes (Chinese)](docs/security-learning-notes.md) show why four passing packet checks can still miss an SSH regression. See the [roadmap](ROADMAP.md) and [ecosystem notes](docs/ecosystem.md) for project scope and dependencies.
 

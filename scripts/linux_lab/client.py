@@ -1,8 +1,7 @@
-"""Install the pinned Linux probes, or fetch one completed run over SSH."""
+"""Review local Linux lab archives, or install/fetch over SSH."""
 
 import argparse
 import base64
-import hashlib
 import io
 import json
 from pathlib import Path
@@ -12,52 +11,18 @@ import subprocess
 import sys
 import tarfile
 import tempfile
-from zipfile import ZIP_DEFLATED, ZipFile
+import zlib
+from zipfile import ZIP_DEFLATED, BadZipFile, ZipFile
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
-CASES = "bridges/minimal-consumer/cases/"
-PROBE = "benchmarks/m10/probe/"
-# Use committed sources, never working trees, credentials or earlier observations from the server.
-SOURCES = {
-    "fwcheck": (ROOT, "edc4929a51e2c5f88b28d604b37c9fb2abff3743", [
-        "benchmarks/probe_evidence.py", "benchmarks/m10/pilot.json",
-        "benchmarks/m10/observations.json", PROBE + "probe.py", PROBE + "verify_probe.py",
-    ]),
-    "playgrounds": (ROOT.parent / "Moon-Fwcheck-playgrounds",
-                    "0d9341fd2029d4b822ca149dc87d8d41e8e94869", [
-        "scripts/probe_kernel.py", "scripts/kernel_cases.py", "scripts/check_kernel.py",
-        "scripts/check_cases.py", "scripts/check_consumer.py", CASES + "catalog.json",
-        CASES + "fixtures/", "bridges/policy/fixtures/access/before.v4",
-        "bridges/policy/fixtures/access/after.v4",
-    ]),
-    "nftcheck": (ROOT.parent / "Moon-Ntwcheck",
-                 "93f2d96a88e1390951c3a6df82bae71cd0a964b3", [
-        "scripts/check_linux.py", "fixtures/input.nft", "fixtures/after.v4",
-        "fixtures/official.json",
-    ]),
-}
-
-
-def sha(data):
-    return hashlib.sha256(data).hexdigest()
-
-
-def sources():
-    files = {name: (HERE / name).read_bytes().replace(b"\r\n", b"\n")
-             for name in ("lab.py", "docker_smoke.py")}
-    for project, (repo, revision, paths) in SOURCES.items():
-        raw = subprocess.check_output(["git", "-C", str(repo), "-c", "core.autocrlf=false",
-                                       "-c", "core.eol=lf", "archive",
-                                       "--format=zip", revision, "--", *paths])
-        with ZipFile(io.BytesIO(raw)) as archive:
-            for item in archive.infolist():
-                if not item.is_dir():
-                    files[project + "/" + item.filename] = archive.read(item)
-    meta = {"commits": {name: cfg[1] for name, cfg in SOURCES.items()},
-            "files": {path: sha(data) for path, data in files.items()}}
-    files["manifest.json"] = json.dumps(meta, sort_keys=True, indent=2).encode() + b"\n"
-    return files
+if __package__:
+    from . import evidence, m10, pinned
+else:
+    sys.path.insert(0, str(HERE))  # Also support python -IB client.py.
+    import evidence
+    import m10
+    import pinned
 
 
 def ssh(host, command, data=b""):
@@ -71,8 +36,8 @@ def ssh(host, command, data=b""):
 
 
 def install(host):
-    files = sources()
-    version = sha(files["manifest.json"])
+    files = pinned.installation()
+    version = pinned.sha(files["manifest.json"])
     stream = io.BytesIO()
     with ZipFile(stream, "w", ZIP_DEFLATED) as archive:
         for name, data in files.items():
@@ -86,108 +51,170 @@ def install(host):
     print(f"Installed {version} ({len(files)} files). Run: ssh {host} ~/moon-lab/lab status")
 
 
-OUTPUTS = {"fwcheck": {"environment.json", "round1.jsonl", "round2.jsonl"},
-           "playgrounds": {"observations.json"}, "docker": set(), "nftcheck": set()}
-
-
-def unpack(data, folder, run, task):
-    required = {"job.json", "run.log"}
-    allowed = required | {"manifest.json"} | OUTPUTS[task]
-    with tarfile.open(fileobj=io.BytesIO(data), mode="r:gz") as tar:
-        for member in tar:
-            if member.name not in allowed or not member.isfile() or not 0 <= member.size <= 8 << 20:
-                raise ValueError("unexpected archive entry")
-            allowed.remove(member.name)
-            (folder / member.name).write_bytes(tar.extractfile(member).read())
-    if allowed & required:
-        raise ValueError("missing job or log")
-    job = json.loads((folder / "job.json").read_bytes())
-    if job["id"] != run or job["task"] != task or job["state"] not in ("passed", "failed"):
-        raise ValueError("wrong run, task or status")
-    if job["state"] == "passed":
-        if allowed:
-            raise ValueError("incomplete result")
-        raw = (folder / "manifest.json").read_bytes()
-        if sha(raw) != job["version"]:
-            raise ValueError("wrong manifest")
-        manifest = json.loads(raw)
-        local = json.loads(sources()["manifest.json"])
-        if task != "docker" and manifest["commits"][task] != local["commits"][task]:
-            raise ValueError("different probe revision")
-        for name, digest in local["files"].items():
-            if name.startswith(task + "/") or (task == "docker" and name == "docker_smoke.py"):
-                if manifest["files"].get(name) != digest:
-                    raise ValueError(f"different source: {name}")
-    return job
-
-
 def fetch(host, run):
-    match = re.fullmatch(r"[0-9]{8}T[0-9]{6}Z-([a-z]+)-[a-f0-9]{8}", run)
-    if not match or match[1] not in OUTPUTS:
-        raise ValueError("expected a run ID from lab status")
+    evidence.task_of(run)
     raw = ssh(host, "~/moon-lab/lab fetch " + run)
     digest, _, data = raw.partition(b"\n")
-    if digest != sha(data).encode():
+    if digest != pinned.sha(data).encode():
         raise ValueError("archive digest mismatch")
     root = ROOT / "_build" / "linux-lab"
-    root.mkdir(parents=True, exist_ok=True)
-    dest = root / run
-    with tempfile.TemporaryDirectory(dir=root) as tmp:
-        folder = Path(tmp) / "new"
-        folder.mkdir()
-        job = unpack(data, folder, run, match[1])
-        (folder / "result.tar.gz").write_bytes(data)
-        (folder / "SHA256SUMS").write_text(f"{sha(data)}  result.tar.gz\n", encoding="ascii")
-        if not dest.exists():
-            folder.rename(dest)
-        elif any((dest / p.name).read_bytes() != p.read_bytes() for p in folder.iterdir()):
-            raise FileExistsError(f"preserving a different local result: {dest}")
-    print(dest, sha(data), job["state"], flush=True)
+    job, files = evidence.save(root, run, data)
+    print(root / run, digest.decode(), job["state"], flush=True)
+    verify(job, files)
+
+
+def nftcheck(folder, job, lines):
+    # Import only the verified local copy. Never call main(), isolate() or run().
+    checks = runpy.run_path(str(folder / "scripts/check_linux.py"))
+    header = f"Linux {job['kernel']}, Python {job['python']}, isolated user + net"
+    if not lines or lines[0] != header:
+        raise ValueError("wrong nftcheck environment")
+    index, target, accepted, count = 1, None, 0, 0
+    for row, data in checks["cases"]():
+        if row["target"] != target:
+            target = row["target"]
+            if not lines[index].startswith(target + ": ") or (
+                    target == "iptables" and "(nf_tables)" not in lines[index]):
+                raise ValueError("wrong tool or backend")
+            index += 1
+        item = json.loads(lines[index], object_pairs_hook=evidence.unique)
+        index += 1
+        if (type(item["exit"]) is not int or not 0 <= item["exit"] <= 255
+                or not isinstance(item["detail"], str)):
+            raise ValueError("invalid tool diagnostic")
+        label = checks["classify"](row, item["exit"], item["detail"])
+        if (item["id"] != row["id"] or pinned.sha(data) != item["sha256"]
+                or not label == item["expected"] == item["actual"] == row["tool"]):
+            raise ValueError(f"unexpected result: {row['id']}")
+        accepted += label == "accept"
+        count += 1
+    if lines[index:] != ["PASS: 28 check-only inputs, no packet tests"] or (count, accepted) != (28, 20):
+        raise ValueError("incomplete nftcheck log")
+    print("PASS 28 check-only inputs (20 accepted, 8 rejected), no packet tests")
+
+
+def playgrounds(folder, job, lines, data):
+    obs = json.loads(data, object_pairs_hook=evidence.unique)
+    if (any(obs["environment"][key] != job[key] for key in ("kernel", "python"))
+            or lines != ["measured " + row["id"] for row in obs["records"]]):
+        raise ValueError("observations do not match job log")
+    (folder / "observations.json").write_bytes(data)
+    bootstrap = (
+        "import runpy,sys; sys.path.insert(0, 'scripts'); "
+        "runpy.run_path('scripts/check_kernel.py', run_name='__main__')"
+    )
+    subprocess.run([sys.executable, "-IBS", "-c", bootstrap, "observations.json"],
+                   cwd=folder, check=True, timeout=300)
+
+
+def fwcheck(folder, files, historical=False):
+    probe = folder / pinned.PROBE
+    pinned.materialize(probe, {k: files[k] for k in evidence.OUTPUTS["fwcheck"]})
+    return m10.verify(probe, historical=historical, log=files.get("run.log"))
+
+
+def verify(job, files, projects=None):
     if job["state"] != "passed":
-        raise SystemExit("job failed, see run.log")
-    verify(dest, job["task"])
+        raise ValueError("job failed, see preserved run.log")
+    task = job["task"]
+    lines = files["run.log"].decode("utf-8").splitlines()[1:]
+    if task == "docker":
+        if (len(lines) != 3
+                or lines[2] != "PASS Docker offline container: only lo, container and image removed"):
+            raise ValueError("missing Docker self-check or cleanup result")
+        # Docker packages can include distro suffixes. Compose may prefix the version with v.
+        version = r"v?[0-9]+\.[0-9]+\.[0-9]+(?:[-+~][a-zA-Z0-9]+(?:[.+~-][a-zA-Z0-9]+)*)?"
+        if (not re.fullmatch("Docker " + version, lines[0])
+                or not re.fullmatch("Compose " + version, lines[1])):
+            raise ValueError("invalid Docker or Compose version")
+        print("PASS Docker offline self-check log")
+        return
+    with tempfile.TemporaryDirectory() as tmp:
+        folder = Path(tmp)
+        manifest = json.loads(files["manifest.json"])
+        pinned.prepare(folder, task, manifest, projects)
+        if task == "fwcheck":
+            result = fwcheck(folder, files)
+            if (result.kernel, result.python) != (job["kernel"], job["python"]):
+                raise ValueError("M10 environment does not match job")
+            return result
+        if task == "playgrounds":
+            playgrounds(folder, job, lines, files["observations.json"])
+        elif task == "nftcheck":
+            nftcheck(folder, job, lines)
+        else:
+            raise ValueError("unknown task")
 
 
-def verify(dest, task):
-    if task == "fwcheck":
-        # Only run the verifier from the local pinned commit. Never execute downloaded files.
-        files = sources()
-        with tempfile.TemporaryDirectory(dir=dest.parent) as tmp:
-            for name, content in files.items():
-                if name.startswith("fwcheck/"):
-                    path = Path(tmp) / name
-                    path.parent.mkdir(parents=True, exist_ok=True)
-                    path.write_bytes(content)
-            probe = Path(tmp) / "fwcheck" / PROBE
-            for name in ("environment.json", "round1.jsonl", "round2.jsonl"):
-                (probe / name).write_bytes((dest / name).read_bytes())
-            subprocess.run([sys.executable, "-IB", str(probe / "verify_probe.py")], check=True)
-    elif task == "playgrounds":
-        repo = SOURCES[task][0]
-        subprocess.run([sys.executable, "-B", "scripts/check_kernel.py",
-                        str(dest / "observations.json")], cwd=repo, check=True)
-    elif task == "nftcheck":
-        checks = runpy.run_path(str(SOURCES[task][0] / "scripts/check_linux.py"))
-        lines = (dest / "run.log").read_text(encoding="utf-8").splitlines()
-        records = [json.loads(line) for line in lines if line.startswith("{")]
-        for (row, data), item in zip(checks["cases"](), records, strict=True):
-            label = checks["classify"](row, item["exit"], item["detail"])
-            if (item["id"] != row["id"] or sha(data) != item["sha256"]
-                    or not label == item["expected"] == item["actual"] == row["tool"]):
-                raise ValueError(f"unexpected result: {row['id']}")
-        print(f"PASS {len(records)} check-only inputs")
-    elif "PASS Docker offline container:" not in (dest / "run.log").read_text(encoding="utf-8"):
-        raise ValueError("missing Docker self-check result")
+def wsl(projects):
+    probe = ROOT / pinned.PROBE
+    for path in (probe, probe.parent, probe.parent.parent):
+        evidence.no_links(path)
+    files = {name: evidence.read(probe / name) for name in evidence.OUTPUTS["fwcheck"]}
+    with tempfile.TemporaryDirectory() as tmp:
+        folder = Path(tmp)
+        pinned.prepare(folder, "fwcheck", projects=projects)
+        return fwcheck(folder, files, historical=True)
 
 
-if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description=__doc__)
+ERRORS = (OSError, ValueError, KeyError, TypeError, IndexError, AttributeError, RecursionError,
+          subprocess.SubprocessError, tarfile.TarError, BadZipFile, zlib.error)
+
+
+def review(target, root, projects=None):
+    if target not in ("all", "m10", "wsl"):
+        job, files = evidence.load(root, target)
+        result = verify(job, files, projects)
+        print("PASS", target, job["version"], flush=True)
+        return result
+
+    batches, incomplete = [], []
+    for runs in pinned.HISTORY.values():
+        for run in runs:
+            if target == "wsl" or (target == "m10" and evidence.task_of(run) != "fwcheck"):
+                continue
+            try:
+                result = review(run, root, projects)
+                if result is not None:
+                    batches.append(result)
+            except ERRORS as error:
+                print("UNVERIFIED", run, error, file=sys.stderr)
+                incomplete.append(run)
+    try:
+        historical = wsl(projects)
+        print("PASS WSL2 historical digest only for missing read statuses")
+        if len(batches) == 2:
+            m10.compare(*batches, historical)
+    except ERRORS as error:
+        print("UNVERIFIED WSL2/M10", error, file=sys.stderr)
+        incomplete.append("WSL2/M10")
+    if incomplete:
+        raise ValueError("unverified: " + ", ".join(incomplete))
+
+
+def main(argv):
+    parser = argparse.ArgumentParser(description=__doc__,
+                                     epilog="Offline: client.py review {ID,all,m10,wsl} --help")
+    if argv[:1] == ["review"]:
+        parser.add_argument("target", help="run ID, all, m10 or wsl")
+        parser.add_argument("--root", type=Path, default=ROOT / "_build/linux-lab",
+                            help="directory containing the original run directories")
+        parser.add_argument("--projects", type=Path, help="parent of local Git repositories")
+        args = parser.parse_args(argv[1:])
+        return review(args.target, args.root, args.projects)
     parser.add_argument("host", help="SSH alias")
     sub = parser.add_subparsers(required=True, dest="action")
     sub.add_parser("install")
     sub.add_parser("fetch").add_argument("run")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     if args.action == "install":
         install(args.host)
     else:
         fetch(args.host, args.run)
+
+
+if __name__ == "__main__":
+    try:
+        main(sys.argv[1:])
+    except ERRORS as exc:
+        raise SystemExit(f"Lab verification failed: {exc}") from None
