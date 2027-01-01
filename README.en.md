@@ -143,6 +143,8 @@ This example covers `203.0.113.0/24` on source port 42000 to `198.51.100.20` on 
 
 **How can four unchanged samples miss an SSH rule change?** In a separate example, the only [sampled address](examples/range-demo/reports/sampled.json) in `192.0.2.0/24` keeps access. The [full range report](examples/range-demo/reports/ssh.json) shows that the other 255 sources lose it. The [walkthrough](examples/range-demo/README.md) also shows how two budgets can reveal the same first difference while only one uncovers changes in both directions.
 
+**Check the three port reports offline.** From the source root, run `python -IB scripts/replay_m25.py` with Python 3.10+. The [standalone checker](scripts/check_m25.py) reads both original policies, the query and the raw report. Across three budgets it checks the same 32 combinations three times, confirming 46 decisions and preserving 50 unknowns. See [M25.1](docs/m25.md) for the restricted IPv4 TCP INPUT grammar and single-report command.
+
 The [IPv6 SSH example](docs/m16-ipv6.md#回放-ipv6-ssh-变化) restricts SSH to `2001:db8::/64`. Run this to check two adjacent `/64` networks. Expect exit **4**. In `cells[3]`, the TCP packet from `2001:db8:0:1::` to port 22 changes from ACCEPT at line 6 to the default DROP at line 3. HTTPS stays allowed on both networks.
 
 ```sh

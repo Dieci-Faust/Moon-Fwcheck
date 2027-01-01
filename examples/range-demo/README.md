@@ -46,6 +46,19 @@ moon run cmd/main -- compare-range examples/compare/eth-prefix.v4 examples/compa
 | .2–.3 | 仍丢弃 | **收回放行**（格 5） | 仍丢弃 | 仍丢弃 |
 | .4–.7 | 仍丢弃 | 仍放行 | 仍丢弃 | **新增放行**（格 11） |
 
+### 独立检查三档证据
+
+只需 Python 3.10+。在仓库根目录运行第一条可核对 07–09，第二条只核对 09。
+
+```sh
+python -IB scripts/replay_m25.py
+python -IB scripts/check_m25.py examples/compare/eth-prefix.v4 examples/compare/exclusions.v4 examples/range-demo/ports-41.json examples/range-demo/reports/ports-41.json
+```
+
+[检查器](../../scripts/check_m25.py)只读取四份文件，不依赖 MoonBit、预期清单或 CLI。它逐包核对有序分区和两侧证据。新增放行首次确认在格 3、累计第 13 步，收回放行在格 5、第 20 步。格 5 的 `.3:22` 也经过核对，报告代表仍是 `.2:22`。未知包次依次为 26、24、0。检查通过退出 0，报告本身仍可为 `UNKNOWN`。
+
+在已导出的 `ports-41/` 目录，另带一份 `check_m25.py`，可执行 `python -IB check_m25.py before.v4 after.v4 query.json report.json`。只接受 [M25.1 指定的语法、标签和全局网格](../../docs/m25.md)。这里的两种分区恰好相同。其余 SSH 和 IPv6 演示不在该子集内。
+
 ### 回放两个方向
 
 每组的两条命令使用同一个包，对照格子的 `left` 和 `right`。格 3 的代表包在旧版第 2 行默认丢弃，新版第 3 行放行。格 5 的代表包在旧版第 3 行放行，新版第 2 行默认丢弃。四次 `trace` 均应退出 0。

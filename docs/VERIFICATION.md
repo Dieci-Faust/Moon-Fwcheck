@@ -1,6 +1,6 @@
 # 验证与审计总览
 
-> 一页速览。统计口径和适用边界见下表。当前正式版为 [`v0.3.0`](release.md)，最新 `main` 状态见 [Actions](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/workflows/stable_check.yml?query=branch%3Amain)。最新本地复验见 [Linux 归档与 M22.3](#第四轮离线复验)，外部基线对应 2026-12-26 的 `c33e4ce`。其余行除特别注明外对应 `518ee12` 及其后的文档提交。再次修改代码后需重新测量。
+> 一页速览。统计口径和适用边界见下表。当前正式版为 [`v0.3.0`](release.md)，最新 `main` 状态见 [Actions](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/workflows/stable_check.yml?query=branch%3Amain)。最新本地复验见 [M25.1 小域证据](#m251-小域证据复验)，外部基线对应 2026-12-26 的 `c33e4ce`。其余行除特别注明外对应 `518ee12` 及其后的文档提交。再次修改代码后需重新测量。
 >
 > 相关材料：[架构与关键不变式](ARCHITECTURE.md) · [技术贡献与攻关](CONTRIBUTIONS.md) · [README](../README.md) · [English README](../README.en.md)
 
@@ -8,6 +8,7 @@
 
 | 评审关注点 | 已记录结果 | 口径与边界 | 原始证据 |
 |---|---|---|---|
+| [M25.1 小域证据](#m251-小域证据复验) | 07–09 逐点核对 96 次，已判 46、未知 50。12 个正例和 79 个拒绝例通过 | 独立 Python 进程，单链 IPv4 TCP INPUT，全局网格。相同 32 个包，三种预算 | [用法与预期](m25.md)、[单文件检查器](../scripts/check_m25.py)、[三份原件](../examples/range-demo/README.md#独立检查三档证据) |
 | [第四轮离线复验](#第四轮离线复验) | 两批八份原生包通过，六轮 M10 逐 ID 相符。M22.3 三种可达图各 1,536 次对照 | 同组 240 个查询与 8 个校准，历史 WSL2 读表状态未知。图与缩减只覆盖列出的变换 | [固定来源](../scripts/linux_lab/pinned.py)、[逐项口径](m10-pilot.md#六轮离线对照)、[手算与缩减](../benchmarks/m22/README.md#m223-共享后缀) |
 | [M21.3 词法复用与 M22.2 用户链](#m213-词法复用与-m222-用户链) | 两侧共四次词法扫描减至两次，1,820 次逐包归属一致。1,728 次无环图隔离对照通过 | 临时跨包函数仅在候选副本，保留短输入退化及工作集上升。固定可达图和种子 | [配对实测](../benchmarks/m213/medians.csv)、[归档](../benchmarks/m213/archive.json)、[图性质](../internal/verify/m222_graph_wbtest.mbt) |
 | [M21.2 阶段成本与 M22 链隔离](#m212-阶段成本与-m22-链隔离) | 万条取反同给 8,020 步，两种分区判完 36/64、64/64。三链 2,688 次隔离对照通过 | 本机串行，时间不作门槛。固定种子与合法平面三链，同因缩减使用合成故障 | [阶段数据](../benchmarks/m212/medians.csv)、[计量和核对](../benchmarks/m212/README.md)、[重放](../benchmarks/m22/README.md) |
@@ -51,6 +52,50 @@
 - **性能优化有证据也有边界**：双轴候选索引在源端口互斥等长链上把候选访问降为 0，带来约 40× Native 提速；同时如实记录双轴唯一目的地址在 1,000 条时的退化，以及混合预算回退的额外成本。
 - **外部内核基线**：用无特权 WSL2 命名空间对 4 份示例、13 个查询做真实内核对照，裁决、outcome kind、终止行与 `trace` 输出 13/13 一致；7 份示例文件的 `iptables-restore --test`（v6 用 `ip6tables-restore --test`）接受性与 `analyze` 的解析诊断 7/7 一致。[外部基线](baseline.md) §4 另记录 Batfish 0.36.0 抽测（11 个 IPv4 查询按动作 8 一致、按裁决+停止行 7/11；ai-order 的 multiport 行未建模；dual-stack.v6 不可比）与 iptables-translate/nft 的定位实测，非功能/性能基准。
 - **明确未验证范围**：三例真实内核试验（M9）尚未执行；真实路由、连接跟踪、服务监听和外部报告的大样本原始批次不在已复现结论内。见 [M9](m9.md) 与 [M10 评测](../ROADMAP.md#集成与独立验证)。
+
+## M25.1 小域证据复验
+
+**提交前复验。** [三平台工作流](../.github/workflows/stable_check.yml)在范围示例导出后分两步执行下方黑盒测试和 `--rebuild`，任一步非零即失败。Windows 新克隆复验了两步及下列四端测试、导出、接口和格式检查，结果与本节记录一致。黑盒、归档和重建使用同一批已见输入，分别记录检查次数。
+
+2027-01-01（UTC），Windows 本地，MoonBit 0.1.20261218、MSVC x64、Python 3.12.6。基线 `bedaaf376e31b25938e2f1f6be2b49e9dc437f0a` 与注释标签 `checkpoint-2027-01-01-r4` 解引用一致。[主线 Actions](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/53106575454) 是交接提供的第四轮通过记录。本轮从基线 Git 归档新建目录，叠加本轮脚本，未带入旧构建。
+
+```sh
+python -IB scripts/replay_m25.py
+python -IB scripts/test_m25.py -v
+python -IB scripts/replay_m25.py --rebuild
+python -B scripts/check_range_demo.py --export _build/portable
+moon check --target all --deny-warn
+moon test --deny-warn
+moon test --target all --deny-warn
+moon test --target all --release --deny-warn
+moon info
+moon fmt
+python -IB scripts/check_interfaces.py
+python -IB scripts/check_interfaces.py --root-baseline a91052c93dd3eb0881a28e608c5b683d1f0d1899
+```
+
+前两条只需 Python。导出须用新路径。接口脚本需要本地 Git 历史，归档副本运行时指定原仓的 `GIT_DIR` 和副本的 `GIT_WORK_TREE`，只读参照提交和路径清单。
+
+**外部复算。** [三档手算](m25.md#三档结果怎么读)和[复跑脚本](../scripts/replay_m25.py)给出独立预期。检查进程只能从命令行取得四个输入路径，不导入生产包、基准、期望清单或 CLI。按来源优先的全局网格，三档各 12 格、32 个点，逐包复核步骤前缀和费用。
+
+| Playgrounds | 已判 | 未知 | 新增 / 收回 / 未变 | 首差 | 首次确认新增 / 收回 |
+|---|---:|---:|---|---|---|
+| 07 | 6 | 26 | 0 / 0 / 6 | 无 | 无 / 无 |
+| 08 | 8 | 24 | 2 / 0 / 6 | 3 | 格 3 第 13 步 / 无 |
+| 09 | 32 | 0 | 6 / 2 / 24 | 3 | 格 3 第 13 步 / 格 5 第 20 步 |
+
+Native 和 Wasm 发布版各以 `global`、`local` 重建三份原始报告，退出码 3、4、4，stderr 为空。12 份原始流分别先经独立进程核验，再与归档逐字节对照。各端另跑 21 组手算边界，含 0、3、4、5 个格名额，0–6 步共享预算，单侧上限、平手、网卡失配、首条遮蔽、默认放行、端口 0 和 65535、首差索引 0 与[两端口反例](../ROADMAP.md#贯穿测试与证据复核的两端口反例)。复测既有导出，27 项文件摘要一致。再从每档目录仅复制两份规则、查询、报告，加入单文件脚本，[仓外命令](m25.md#从一份报告开始)三次通过。以上重放均不增加独立包数。
+
+**拒绝与复审。** [12 组黑盒测试](../scripts/test_m25.py)共 91 份不同输入，12 个正例通过，79 个负例均退出 2，stdout 为空，stderr 有原因。覆盖等体积的重叠和漏格、未启动尾部移界、整格假等价、方向与费用一起交换、同格换代表、来源标签、停止行与下一步位置、预算透支、零格收费、重复键、负零、截断、深嵌套、规则和文件上限。独立复审另用种子 25 的 128 组小域和三档单侧上限 × 九档共享预算，真实 Native CLI 生成的 155 份报告均通过（117 UNKNOWN、35 DIFFERENT、3 EQUIVALENT），11 次篡改均被拒绝。这批为临时抽查，常驻回归纳入平手、待执行行和转义重复键等反例。
+
+| Windows 本地 | Wasm | Wasm GC | JS | Native |
+|---|---:|---:|---:|---:|
+| 全量调试 | 653 | 597 | 608 | 642 |
+| 全量发布 | 653 | 597 | 608 | 642 |
+
+全端检查、默认测试 653 项和格式通过。8 份 `.mbti` 正文与基线一致，RC3 只在副本更新 `cmd/main`、`cmd/web`、`internal/compare`、`internal/path` 的生成横幅。根接口仍为 `a91052c` 加 M19。CLI 仅支持 Native 与 Wasm，四后端计数指 MoonBit 测试。
+
+**限制。** 仅验[受限子集](m25.md#可接受的输入)的内部一致性。固定 URI 不证明文件身份，通用局部分区、链返回与外部网络均未验。下一步应选择同一输入下两种分区给出不同格号和费用的例子，分别独立核对。未重跑其他平台或远端 CI。
 
 ## 第四轮离线复验
 

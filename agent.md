@@ -2,6 +2,20 @@
 
 ## 接手状态
 
+**2027-01-01（UTC） · [第五轮四仓提交前验收](docs/development-log.md#2027-01-01utc--codex--第五轮四仓提交前验收)。** 主仓三平台 CI 已加入 [M25.1 黑盒测试和双端重建](.github/workflows/stable_check.yml)，Nftcheck 已加入 M4.4 双端测试、手算报告对照与根包排除检查。四仓本地复验通过。配套仓提交见[总路线图](ROADMAP.md#2027-年第五轮目标)。第五轮源码回溯标签为 `checkpoint-2027-01-01-r5`，推送后以各仓同一 SHA 的作业、主仓 Pages 和标签指向为准。未升级已发布包。
+
+下一轮优先复核两种分区确实不同的单链输入。新任务先更新总路线图，再分仓指派。保留旧工作流记录、试验副本和原始证据。
+
+**2027-01-01（UTC） · [第五轮四仓接手与十二人复审](docs/development-log.md#2027-01-01utc--codex--第五轮四仓接手与十二人复审)。** 四个开发会话均已交付本地候选，未提交。四仓本地 main 仍在 `checkpoint-2027-01-01-r4`，第四轮 41 项成功记录仅适用于该基线。主仓三份原始报告已重新核对，配套仓 P20、M2.6.4、M4.4 的本地产物与交接相符。保留工作树和全部原件。
+
+**接下来**先核对主仓三个新脚本与 [M25 手册](docs/m25.md)等四仓共 14 个未跟踪文件。现有 CI 尚未直接运行 M25.1 和 Nftcheck 的独立 M4.4 模块。建议先补这两处验证，再按授权进行提交与远端验收。新一轮先更新[总路线图](ROADMAP.md)，再安排分工。未启动第六轮或新增实机试验。
+
+**2027-01-01（UTC） · [第五轮 M25.1 本地验收通过](docs/VERIFICATION.md#m251-小域证据复验)。** 接手先看[使用说明与语法](docs/m25.md)和[本轮日志](docs/development-log.md#2027-01-01utc--codex--m251-独立小域证据检查器)。本地 `main` 与注释标签 `checkpoint-2027-01-01-r4` 仍指向 `bedaaf376e31b25938e2f1f6be2b49e9dc437f0a`。[已通过的 Actions](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/53106575454) 对应第四轮。第五轮是工作区候选，保留新增的三个脚本和 `docs/m25.md`，未暂存、提交或发布。
+
+- **只用 Python 3.10+** 运行 `python -IB scripts/replay_m25.py`。07–09 各 32 个组合，累计已判 46、未知 50。格 3 在第 13 步首次新增放行，格 5 在第 20 步首次收回。检查器可和四份原件单独带走，固定标签为 `before.v4`、`after.v4`。标签不能证明原文身份。
+- **净副本复验** 用 `python -IB scripts/test_m25.py -v` 和 `python -IB scripts/replay_m25.py --rebuild`。12 个正例、79 个拒绝例通过。Native、Wasm 双分区共 12 份输出与固定报告逐字节相同，每端另验 21 组。四端调试与发布通过，接口正文不变。保留原构建、原始证据与旧验收，生产 API、预算、分区和格式不变。
+- **下一步** 先在单链上选取真正不同的局部网格，明确独立复核分区所需的外部参数，再考虑用户链与返回。M25.1 限定 IPv4 TCP INPUT、全局网格、单侧最多 32 条和 4,096 个组合。未合入词法优化。其他三仓仍按[第五轮分工](ROADMAP.md#2027-年第五轮目标)自行验收。远程与真实网络操作需另行安排。
+
 **2027-01-01（UTC） · [第四轮十二人复审](docs/development-log.md#2027-01-01utc--codex--第四轮四仓复审与第五轮目标)。** 四仓回溯点 `checkpoint-2027-01-01-r4`。接手先看[第五轮目标](ROADMAP.md#2027-年第五轮目标)与[主仓验收](docs/VERIFICATION.md#第四轮离线复验)。主仓接 M25.1 小域证据独立检查，另外三仓分别接 P20、M2.6.4、M4.4。保留两批测试机原件、旧 WSL2 记录与全部既有构建。新工作仍限本地，未授权发版。
 
 - [本地复核](scripts/linux_lab/README.md#只复核本地归档)用 `python -IB scripts/linux_lab/client.py review all`。两个版本各四份压缩包通过。单项只需该仓固定来源，Docker 仅查日志。M10 六轮的同一组 240+8 项逐 ID 一致。WSL2 的三次读表状态共 1,488 次未知，例外只适用于固定原件。没有压缩包时可用 `review wsl`，其余项保留未验。31 项离线回归不依赖私有归档。
@@ -346,6 +360,7 @@ moon test
 
 | 范围 | 从仓库根目录执行 |
 |---|---|
+| M25.1 小域证据 | `python -IB scripts/test_m25.py -v`、`python -IB scripts/replay_m25.py --rebuild`。只复核固定报告可省略 `--rebuild`。单份四文件入口见[示例](docs/m25.md#从一份报告开始)，不能把未知补成已判 |
 | M19 固定连接状态 | `moon test --target all --filter 'M19*'`、`python scripts/check_m12.py --target native --release` 和[接口、回放与旧输出复验](docs/VERIFICATION.md#m19-固定连接状态复验)。`scripts/check_m10.py` 依赖 Git 已跟踪全部规则样例 |
 | 可选步骤去重 #25 | `moon test --target all --filter 'Compact #25*'`，`python -m unittest discover -s benchmarks/compact`、`python benchmarks/compact/run.py --check`、`python benchmarks/compact/boundary.py`。性能复测单独保存新文件。该阶段仅内部 `render_comparison` 增加可选参数，后续 M19 的根包增量见上行 |
 | 范围变化演示 #26 | `moon test internal/verify --filter 'Range demo #26*'` 共 2 项。`python scripts/check_range_demo.py` 重放两种分区、Native 和 Wasm 的原始报告，另测 M9 要求与 IPv6 大数。按[导出说明](examples/range-demo/README.md#复验与导出)核对示例包。运行 `python scripts/check_m10.py` 前确认 Git 已登记候选规则路径 |
