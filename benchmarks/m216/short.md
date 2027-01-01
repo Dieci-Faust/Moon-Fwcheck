@@ -4,7 +4,7 @@
 
 ## 复跑
 
-在含第七轮提交 [7502020](https://github.com/Dieci-Faust/Moon-Fwcheck/commit/7502020a718ad2aa67239d0321726203fa510e0e) 的完整 Git 工作树中执行。使用 Python 3.10+、MoonBit、moonrun、本机 C 工具链和空闲机器。每次使用新目录。
+在含第七轮提交 [7502020](https://github.com/Dieci-Faust/Moon-Fwcheck/commit/7502020a718ad2aa67239d0321726203fa510e0e) 的完整 Git 工作树中执行。使用 Python 3.10+、MoonBit、moonrun、本机 C 工具链和空闲机器。每次使用新目录。要复跑原报告中的候选，请在[升版前提交 85d12d7](https://github.com/Dieci-Faust/Moon-Fwcheck/commit/85d12d785b3a4c9cba544c4ad84b0f8d381bfdcd) 的独立工作树运行。
 
 ```sh
 python -IB -m unittest discover -s benchmarks/m216 -p test_short.py

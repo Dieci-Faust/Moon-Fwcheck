@@ -2,6 +2,12 @@
 
 ## 接手状态
 
+**2027-01-01（UTC） · 主仓 v0.4.0 预发布交付。** 按用户授权，仅提交、推送主仓并发布 GitHub 预发布版，显式关闭 Latest。稳定版和 Mooncakes 仍用 `0.3.0`。见[本版验收](docs/pre040.md)、[最新进展](ROADMAP.md#最新进展)和[开发日志](docs/development-log.md)。下方“未推送”“待授权”与旧版本说明保留各轮当时情况。
+
+**交付核对。** 第八、九轮原始验收树单独保存在 [85d12d7](https://github.com/Dieci-Faust/Moon-Fwcheck/commit/85d12d785b3a4c9cba544c4ad84b0f8d381bfdcd)。升版后四端调试及发布、公开接口、范围对照、独立检查器与复建验证通过。[月赛提交验收](#月赛提交验收)以最终主线的精确 SHA 为准。最终提交、Actions、Pages、标签解引用和四件附件的下载复核记录随交付回复和本机 `_build/pre040-20270101/handoff.md` 提供。此版本不改变默认分区或计费方式。保留原始性能证据及所有试验目录。
+
+**2027-01-01（UTC） · v0.4.0 基线复建。** [M21.6 复建工具](benchmarks/m216/rebuild_r8.py)现接受第九轮 [85d12d7](https://github.com/Dieci-Faust/Moon-Fwcheck/commit/85d12d785b3a4c9cba544c4ad84b0f8d381bfdcd) 和仅更改版本的发布源码。两侧复建的第八轮 64 件 CLI 文件逐件一致。M21.6 共 14 项离线测试通过。实际复跑参见[操作说明](benchmarks/m216/focus.md#操作)，本机专项证据在 `_build/pre040-20270101/rebuild/`。
+
 **2027-01-01（UTC） · 第九轮 M21.6 本地验收通过。** 先读[总路线图](ROADMAP.md#第九轮-m216-生产性能与月赛复验)、[一月贡献和两类性能证据](docs/m216.md)、[本次开发日志](docs/development-log.md#2027-01-01utc--codex--第九轮生产优化与月赛复验)。主仓保留三份生产文件的变更，64 件生产源码指纹为 `b7c5e79f3fcde8dd3d338835b2dc386c3bd0e464fab417f28fe2a87c6be4e058`。Windows 与 Ubuntu 四端调试及发布均通过，覆盖率 95.87%，11 位独立审查完成。第八轮基线可从第九轮[精确复建](benchmarks/m216/focus.md#操作)。短命令仍有波动。两条工具线已整合，下方“另验”属于专项交接时点。
 
 **下一步以交付为主。** 保持第八、九轮工作树和全部证据。本机总交接在 `_build/r9-20270101/handoff.md`，实测的离线网页为 `_build/r9-20270101/demo/index.html`。最近线上主仓仍是第七轮 [7502020](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/53131813866)。本轮未提交、推送或发布。若获授权，完整纳入两轮新增文件，推送后按[月赛提交验收](#月赛提交验收)核对精确 SHA 三平台和 Pages。只有主仓参赛。

@@ -14,7 +14,7 @@ Moon-Fwcheck 用 **MoonBit** 离线检查 `iptables-save` 和 `ip6tables-save` �
 
 ## 最新进展
 
-**`main` 正在准备 `v0.3.9`，尚未发布。** 从源码可试用[固定连接状态](docs/m19.md)和[单层用户链证据复核](docs/m25.md)。可下载的预发布版仍为 `v0.3.7`，稳定版和 Mooncakes 包仍为 `0.3.0`。
+**[v0.4.0 预发布版](docs/pre040.md)** 提供[固定连接状态比较](docs/m19.md)和优化后的 Wasm CLI。同标签源码包含[单层用户链证据检查器](docs/m25.md)，可用 Python 离线复算。稳定版和 Mooncakes 包仍为 `0.3.0`。
 
 [第九轮实测](docs/m216.md)覆盖六个较大输入和四个短例。与第八轮相比，完整命令在大负载下的耗时中位降幅为 Windows Native 13.99%、Wasm 7.51%，Ubuntu Native 8.37%、Wasm 9.63%。短例仍受启动顺序影响。
 
@@ -28,11 +28,11 @@ Moon-Fwcheck 用 **MoonBit** 离线检查 `iptables-save` 和 `ip6tables-save` �
 
 ## 配套生态（四仓 · 6 个 Mooncakes 包）
 
-首行提供**稳定版 `v0.3.0` 和预发布版 `v0.3.7`** 的下载入口。三个下游仓库发布的五个包都直接依赖 `Dieci-Faust/moon_fwcheck@0.3.0`。详见[生态边界](docs/ecosystem.md)。
+首行提供**稳定版 `v0.3.0` 和预发布版 `v0.4.0`** 的下载入口。三个下游仓库发布的五个包都直接依赖 `Dieci-Faust/moon_fwcheck@0.3.0`。详见[生态边界](docs/ecosystem.md)。
 
 | 角色 | 仓库 | Mooncakes 包 / 发行版 | 说明 |
 |---|---|---|---|
-| **核心主仓** | **Moon-Fwcheck**（本仓） | [`moon_fwcheck@0.3.0`](https://mooncakes.io/docs/Dieci-Faust/moon_fwcheck) · [`v0.3.0` 稳定版](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/tag/v0.3.0) · [`v0.3.7` 预发布版](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/tag/v0.3.7) | 双栈分析内核无第三方运行时依赖。提供 Wasm CLI、离线网页工作台和外部基线对照。`v0.3.7` 的 CLI 支持范围等价验证 |
+| **核心主仓** | **Moon-Fwcheck**（本仓） | [`moon_fwcheck@0.3.0`](https://mooncakes.io/docs/Dieci-Faust/moon_fwcheck) · [`v0.3.0` 稳定版](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/tag/v0.3.0) · [`v0.4.0` 预发布版](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/tag/v0.4.0) | 双栈分析内核无第三方运行时依赖。提供 Wasm CLI、离线网页工作台和外部基线对照。`v0.4.0` 的 CLI 支持范围等价验证 |
 | **IDE 与社区包集成** | [Moon-Fwcheck-Playgrounds](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds) | [`fwcheck_policy`](https://mooncakes.io/docs/Dieci-Faust/fwcheck_policy) · [`fwcheck_vscode`](https://mooncakes.io/docs/Dieci-Faust/fwcheck_vscode) · [`fwcheck_consumer`](https://mooncakes.io/docs/Dieci-Faust/fwcheck_consumer) · [`v0.12.0`](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/tag/v0.12.0) | 离线 VS Code 扩展可查看范围反例、筛选 M19 固定连接状态报告。示例集成 `mooncap`、`ipset`、`jsonschema` 和 SARIF |
 | **nftables 分析** | [Moon-Nftcheck](https://github.com/Dieci-Faust/Moon-Nftcheck) | [`moon_nftcheck@0.1.0`](https://mooncakes.io/docs/Dieci-Faust/moon_nftcheck) | 按优先级追踪 IPv4 TCP 包经过的多条 `input` 基础链，标出同优先级下的顺序不确定性，与 iptables `INPUT` 逐包对照 |
 | **Kubernetes 策略分析** | [Moon-Netpol](https://github.com/Dieci-Faust/Moon-Netpol) | [`moon_netpol@0.2.0`](https://mooncakes.io/docs/Dieci-Faust/moon_netpol) | 按 `NetworkPolicy` 检查 TCP 连接的源 Pod 出站和目的 Pod 入站策略，支持跨命名空间。与主机 `INPUT` 对照的示例固定使用 `0.1.0` |
@@ -54,7 +54,7 @@ Moon-Fwcheck 用 **MoonBit** 离线检查 `iptables-save` 和 `ip6tables-save` �
 | 在浏览器里检查规则 | [在线工作台](https://dieci-faust.github.io/Moon-Fwcheck/)跟随通过检查的 `main` 更新。点「保存离线版」下载当前单文件 HTML |
 | 在 VS Code 里检查规则 | [Moon-Fwcheck-Playgrounds](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds) 提供 [VSIX 安装指南和示例](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds#第一次用先装-vs-code-扩展)。可按 IP 和端口搜索规则、对照关联行、批量追踪 JSON 查询 |
 | 运行当前命令行 | 从[源码](#用命令行分析规则)运行 `analyze`、`trace`、`compare`、[`compare-range`](#比较指定范围内的最终裁决)、`verify` 和 `trace-path`。自动化可参考[固定工具提交的工作流](examples/github-actions/firewall-check.yml) |
-| 试用预发布版 `v0.3.7` | 从 [GitHub 预发布页](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/tag/v0.3.7)下载 `main.wasm` 和同标签源码，试用 [IPv6 SSH 对比](docs/m16-ipv6.md)、[三条内置链](docs/m18.md)和[紧凑报告](benchmarks/compact/README.md) |
+| 试用预发布版 `v0.4.0` | 从 [GitHub 预发布页](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/tag/v0.4.0)下载 `main.wasm` 和同标签源码，试用 [IPv6 SSH 对比](docs/m16-ipv6.md)、[三条内置链](docs/m18.md)和[紧凑报告](benchmarks/compact/README.md) |
 | 复现正式版 `v0.3.0` | 下载 [index.html](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/download/v0.3.0/index.html) 或 [main.wasm](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/download/v0.3.0/main.wasm)，按[发布说明](docs/release.md)校验附件 |
 | 在 MoonBit 中调用 | `moon add Dieci-Faust/moon_fwcheck@0.3.0` · [Mooncakes 文档](https://mooncakes.io/docs/Dieci-Faust/moon_fwcheck) · [库调用示例](#库调用示例) |
 
@@ -149,7 +149,7 @@ moon run cmd/main -- compare examples/ai-order.v4 examples/compare/after.v4 exam
 
 用 `compare-range` 检查两版规则在[指定范围](examples/compare/range.json)内是否有任何包的最终动作不同。两版从单张 `filter` 表的同一条内置链进入，比较一个 TCP 或 UDP 范围，支持无环用户链。在查询 JSON 中用 [`chain`](docs/m18.md) 选择 `INPUT`（默认）、`OUTPUT` 或 `FORWARD`。默认 IPv4，加 [`--family ipv6`](docs/m16-ipv6.md) 可让查询与两份规则都使用 IPv6。回放差异包时给两次 `trace` 传入相同的 `--family`。
 
-以下命令从源码运行。使用预发布版 `v0.3.7` 时，将校验过的 `main.wasm` 放在同标签源码根目录，把 `moon run cmd/main --` 换成 `moonrun main.wasm --`。正式版 `v0.3.0` 未包含此命令。
+以下命令从源码运行。使用预发布版 `v0.4.0` 时，将校验过的 `main.wasm` 放在同标签源码根目录，把 `moon run cmd/main --` 换成 `moonrun main.wasm --`。正式版 `v0.3.0` 未包含此命令。
 
 ```sh
 moon run cmd/main -- compare-range examples/ai-order.v4 examples/compare/after.v4 examples/compare/range.json
@@ -159,7 +159,7 @@ moon run cmd/main -- compare-range examples/ai-order.v4 examples/compare/after.v
 
 **四包都相同，为什么仍有 255 个来源失去放行？** [SSH 收窄示例](examples/range-demo/README.md)改查 `192.0.2.0/24`，其中唯一被抽到的地址 `.10` 恰好保留放行。对照[四包结果](examples/range-demo/reports/sampled.json)与[全段结果](examples/range-demo/reports/ssh.json)，再看[相同首差下的双向变化](examples/range-demo/README.md#同一个首差两个变化方向)，了解剩余未知区域如何影响统计。
 
-**只拿到两份原文、查询和报告，能核对吗？** 在源码根目录运行 `python -IB scripts/replay_m25.py`，用 Python 3.10+ 独立核对上面双向变化的三档报告。32 个组合各检查三次，已判 46、未知 50。单份报告可以只带[检查脚本](scripts/check_m25.py)和四份文件离线复算。原四文件命令默认检查全局网格，局部网格请显式加 `--partition local`。报告不记录分区选项。见 [M25.2 八包对照与受限语法](docs/m25.md)。
+**只拿到两份原文、查询和报告，能核对吗？** 在源码根目录运行 `python -IB scripts/replay_m25.py`，用 Python 3.10+ 独立核对上面双向变化的三档报告。32 个组合各检查三次，已判 46、未知 50。单份报告可以只带[检查脚本](scripts/check_m25.py)和四份文件离线复算。原四文件命令默认检查全局网格，局部网格请显式加 `--partition local`。报告不记录分区选项。见 [M25.3 单层用户链与受限语法](docs/m25.md)。
 
 [IPv6 SSH 示例](docs/m16-ipv6.md#回放-ipv6-ssh-变化)将放行来源收窄到 `2001:db8::/64`。检查相邻两个 `/64`，预期退出 **4**。`cells[3]` 显示 `2001:db8:0:1::` 的 TCP 22 从旧版第 6 行放行改为新版第 3 行默认丢弃。两个网段的 HTTPS 均保持放行。
 
@@ -167,7 +167,7 @@ moon run cmd/main -- compare-range examples/ai-order.v4 examples/compare/after.v
 moon run cmd/main -- compare-range examples/dual-stack.v6 examples/compare/ssh-limited.v6 examples/compare/ssh-ipv6.json --family ipv6
 ```
 
-**固定连接状态（仅源码版）。** 在查询中用 `"ctstate": "RELATED"` 固定两版规则共用的状态。[UFW 样例](docs/m19.md)里，`NEW` 仍丢弃，`ESTABLISHED` 仍放行，只有 `RELATED` 从放行改为丢弃。省略所需状态时返回 `UNKNOWN`。回放时给两次 `trace` 都传 `--ctstate RELATED`。
+**固定连接状态（`v0.4.0`）。** 在查询中用 `"ctstate": "RELATED"` 固定两版规则共用的状态。[UFW 样例](docs/m19.md)里，`NEW` 仍丢弃，`ESTABLISHED` 仍放行，只有 `RELATED` 从放行改为丢弃。省略所需状态时返回 `UNKNOWN`。回放时给两次 `trace` 都传 `--ctstate RELATED`。
 
 ```sh
 moon run cmd/main -- compare-range examples/compare/ufw-before.v4 examples/compare/ufw-after.v4 examples/compare/ufw-related.json
@@ -177,7 +177,7 @@ moon run cmd/main -- compare-range examples/compare/ufw-before.v4 examples/compa
 
 **长路径报告。** 当许多格反复经过相同规则时，可加 [`--format compact-json`](benchmarks/compact/README.md)。它保留当前分区、全部步骤和未判定区域。四轴长路径例从 16 MiB 降到约 2.90 MiB，短路径也可能变大。两种格式各自按含末尾换行的 16 MiB 限制写出。只支持内联步骤的工具请用默认 JSON 或先展开。
 
-**固定连接状态。** Playgrounds `v0.12.0` 可查看和筛选含 `ctstate` 的普通或紧凑报告。扩展无法复算带状态的代表包。请用生成报告的同版 CLI，将 `model.ctstate` 原值传给 `--ctstate`，[分别回放两侧路径](docs/m19.md#回放差异)。生成此类报告需要当前源码，预发布版 `v0.3.7` 尚不支持。
+**在 VS Code 中复核。** Playgrounds `v0.12.0` 可查看和筛选含 `ctstate` 的普通或紧凑报告。扩展无法复算带状态的代表包。请用生成报告的同版 CLI，将 `model.ctstate` 原值传给 `--ctstate`，[分别回放两侧路径](docs/m19.md#回放差异)。预发布版 `v0.3.7` 尚不支持这个参数。
 
 [DNS 示例](docs/m16.md)用同一对规则分别检查 [UDP](examples/compare/dns-udp.json) 和 [TCP](examples/compare/dns-tcp.json)。查询中填 `"proto": "udp"` 时，`192.0.2.2` 和 `192.0.2.3` 的目的端口 53 新增放行。只把协议改为 `"tcp"`，两版在该范围内等价。回放时将 `model.proto` 传给两次 `trace` 的 `--proto`。
 
@@ -244,14 +244,14 @@ moon run cmd/main --target native -- analyze examples/dual-stack.v4
 | `trace FILE` | 同时输出静态诊断和一条追踪。必须提供 `--src IP --dst IP --proto PROTO`。 |
 | `trace-path FILE QUERY` | 自 `v0.3.0` 提供。读取一个[路径查询](examples/path/forward.json)，仅输出 JSON。两份输入至多一个用 `-`。两张表共享查询里的 `maxSteps`，不接受 `--family`、`--fail-on` 等单表参数。 |
 | `compare LEFT RIGHT PACKETS` | 对两份规则使用同一份[有序查询](examples/compare/packets.json)。输出两侧诊断、追踪、变化分类和首次不同位置。 |
-| `compare-range LEFT RIGHT RANGE` | 源码及预发布版 `v0.3.7` 提供。读取[一个范围对象](examples/compare/range.json)，只输出 JSON。逐区列出双侧追踪或未判定原因。 |
+| `compare-range LEFT RIGHT RANGE` | 源码及预发布版 `v0.4.0` 提供。读取[一个范围对象](examples/compare/range.json)，只输出 JSON。逐区列出双侧追踪或未判定原因。 |
 | `verify FILE REQUIREMENTS` | 核对一份规则与一组[预期](examples/verify/requirements.json)，只输出 JSON。默认 `--mode packets`，可改为 `--mode ranges`。用 `--table-index` 指定原文件内从 0 开始的表序号。 |
 | `--family` | 默认 `ipv4`。IPv6 规则需显式选择 `ipv6`，不会根据扩展名推断。 |
 | `--format` | `analyze`、`trace` 默认 `text`，也可选 `json` 或 `sarif`。`compare` 默认 `json`，也可选 `sarif`。`compare-range` 默认 `json`，也可选 `compact-json`。报告写入 stdout，参数和读写错误写入 stderr。 |
 | `--sport`、`--dport` | TCP 和 UDP 都必须提供两个十进制端口，范围 0–65535。其他协议省略端口。协议可用名称或数字，不能用通配符。 |
 | `--table`、`--chain` | 追踪默认从 `filter` 表的 `INPUT` 链开始。 |
 | `--in-iface`、`--out-iface` | 可选的实际接口名。命中依赖未知接口的规则时可能无法继续裁决。 |
-| `--ctstate` | 仅源码版 `trace` 使用，给出 `NEW`、`ESTABLISHED` 或 `RELATED` 之一。`compare-range` 在[查询 JSON](docs/m19.md) 中用 `ctstate` 指定。 |
+| `--ctstate` | `v0.4.0` 的 `trace` 可指定 `NEW`、`ESTABLISHED` 或 `RELATED` 之一。`compare-range` 在[查询 JSON](docs/m19.md) 中用 `ctstate` 指定。 |
 | `--max-steps` | 默认 10000，CLI 接受 1–100000。每次判断一条规则或到达链尾都算一步。 |
 | `--fail-on` | 默认 `none`，可设 `error`、`warning` 或 `info`，达到该级别或更严重就返回 1。 |
 
@@ -259,7 +259,7 @@ moon run cmd/main --target native -- analyze examples/dual-stack.v4
 
 用 `--format json` 追踪时，先读 `traces[0].outcome`。其中 `kind` 区分规则裁决、默认策略和未裁决原因，`verdict` 给出确定裁决。要找出包停在哪里，查看 `traces[0]` 下的 `stopChain` 和 `stopSpan`，再沿 `steps` 回放经过的规则。
 
-例如 [Docker 双网桥](examples/docker-bridges.v4#L12)的第 12 行需要连接状态。下面的查询只指定了两个接口，返回 `uncertainMatch`，没有 `verdict`。源码版可追加 [`--ctstate ESTABLISHED`](docs/m19.md) 验证该状态下第 12 行的放行。
+例如 [Docker 双网桥](examples/docker-bridges.v4#L12)的第 12 行需要连接状态。下面的查询只指定了两个接口，返回 `uncertainMatch`，没有 `verdict`。在 `v0.4.0` 中可追加 [`--ctstate ESTABLISHED`](docs/m19.md) 验证该状态下第 12 行的放行。
 
 ```sh
 moon run cmd/main -- trace examples/docker-bridges.v4 --chain FORWARD --in-iface eth0 --out-iface br-app --src 203.0.113.9 --dst 198.51.100.20 --proto tcp --sport 42000 --dport 8080 --format json

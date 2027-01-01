@@ -1,5 +1,7 @@
 # Moon-Fwcheck v0.3.0 发布和验收
 
+试用固定连接状态和新版范围分析，请看 [v0.4.0 预发布版验收](pre040.md)。下文保留稳定版的下载入口与验收步骤。
+
 [GitHub 正式版](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/tag/v0.3.0) · [源码与示例](https://github.com/Dieci-Faust/Moon-Fwcheck/tree/v0.3.0) · [Mooncakes 库](https://mooncakes.io/docs/Dieci-Faust/moon_fwcheck@0.3.0) · [与 v0.2.0 的差异](https://github.com/Dieci-Faust/Moon-Fwcheck/compare/v0.2.0...v0.3.0)
 
 `v0.3.0` 在命令行新增 [`trace-path`](m8c.md)，可以沿给定路由追踪一个入站首包的目的改写和过滤结果。工作台增加[双版诊断提示](../web/README.md#验收双版诊断)。根包导入路径和公开接口保持兼容。

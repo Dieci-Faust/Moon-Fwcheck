@@ -2,6 +2,10 @@
 
 ## 最新进展
 
+### 主仓 v0.4.0 预发布
+
+**2027-01-01 UTC** · [预发布验收说明](docs/pre040.md)覆盖固定连接状态、独立证据检查、生产扫描和长轨迹优化。第八、九轮的[原始提交](https://github.com/Dieci-Faust/Moon-Fwcheck/commit/85d12d785b3a4c9cba544c4ad84b0f8d381bfdcd)单独保留。按最终提交构建四件附件，核对三平台、Pages 和下载件。仅主仓发布 GitHub 预发布版，Latest 和 Mooncakes 保持 `0.3.0`。以下记录按各轮验收时点保留。
+
 ### 第九轮 M21.6 生产性能与月赛复验
 
 **2027-01-01 UTC**

@@ -14,7 +14,7 @@ Moon-Fwcheck uses **MoonBit** to check `iptables-save` and `ip6tables-save` rule
 
 ## Latest progress
 
-**The `main` branch is preparing `v0.3.9`.** To try [fixed connection states](docs/m19.md) and [evidence checks for one level of user-defined chains](docs/m25.md), build from source. The latest downloadable prerelease is still `v0.3.7`. The stable release and Mooncakes package remain at `0.3.0`.
+**[Prerelease v0.4.0](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/tag/v0.4.0)** includes an optimized Wasm CLI with [fixed connection states](docs/m19.md). The matching source archive includes a [standalone Python checker](docs/m25.md) for reports with one level of user-defined chains. The stable release and Mooncakes package remain at `0.3.0`.
 
 [Round 9](docs/m216.md) covers six larger inputs and four short cases. Relative to round 8, median paired end-to-end time on the larger inputs fell by 13.99% on Native and 7.51% on Wasm on Windows, and by 8.37% and 9.63% on Ubuntu. Short runs remain sensitive to launch order.
 
@@ -28,11 +28,11 @@ The [round 7 Ubuntu check](docs/r7-linux.md) recorded 12 kernel decisions for Mo
 
 ## Ecosystem (4 repositories · 6 Mooncakes packages)
 
-The first row links to the **stable release `v0.3.0` and prerelease `v0.3.7`**. All five packages from the three downstream repositories depend directly on `Dieci-Faust/moon_fwcheck@0.3.0`. See [project boundaries](docs/ecosystem.md) (in Chinese).
+The first row links to the **stable release `v0.3.0` and prerelease `v0.4.0`**. All five packages from the three downstream repositories depend directly on `Dieci-Faust/moon_fwcheck@0.3.0`. See [project boundaries](docs/ecosystem.md) (in Chinese).
 
 | Role | Repository | Mooncakes packages / releases | What it does |
 |---|---|---|---|
-| **Core** | **Moon-Fwcheck** (this repository) | [`moon_fwcheck@0.3.0`](https://mooncakes.io/docs/Dieci-Faust/moon_fwcheck) · [Stable `v0.3.0`](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/tag/v0.3.0) · [Prerelease `v0.3.7`](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/tag/v0.3.7) | Dual-stack analysis with no third-party runtime dependencies, a Wasm CLI, an offline web workbench and comparisons with external tools. The `v0.3.7` CLI checks equivalence over packet ranges. |
+| **Core** | **Moon-Fwcheck** (this repository) | [`moon_fwcheck@0.3.0`](https://mooncakes.io/docs/Dieci-Faust/moon_fwcheck) · [Stable `v0.3.0`](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/tag/v0.3.0) · [Prerelease `v0.4.0`](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/tag/v0.4.0) | Dual-stack analysis with no third-party runtime dependencies, a Wasm CLI, an offline web workbench and comparisons with external tools. The `v0.4.0` CLI checks equivalence over packet ranges. |
 | **IDE and community packages** | [Moon-Fwcheck-Playgrounds](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds) | [`fwcheck_policy`](https://mooncakes.io/docs/Dieci-Faust/fwcheck_policy) · [`fwcheck_vscode`](https://mooncakes.io/docs/Dieci-Faust/fwcheck_vscode) · [`fwcheck_consumer`](https://mooncakes.io/docs/Dieci-Faust/fwcheck_consumer) · [`v0.12.0`](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/tag/v0.12.0) | The offline VS Code extension displays range counterexamples and filters M19 reports with a fixed connection state. Examples integrate `mooncap`, `ipset`, `jsonschema` and SARIF. |
 | **nftables analysis** | [Moon-Nftcheck](https://github.com/Dieci-Faust/Moon-Nftcheck) | [`moon_nftcheck@0.1.0`](https://mooncakes.io/docs/Dieci-Faust/moon_nftcheck) | Traces IPv4 TCP packets through multiple `input` base chains in priority order, flags ambiguous ordering on ties and compares verdicts with iptables `INPUT`. |
 | **Kubernetes policies** | [Moon-Netpol](https://github.com/Dieci-Faust/Moon-Netpol) | [`moon_netpol@0.2.0`](https://mooncakes.io/docs/Dieci-Faust/moon_netpol) | Checks `NetworkPolicy` egress at the source pod and ingress at the destination pod for TCP traffic, including across namespaces. The host `INPUT` comparison example pins `0.1.0`. |
@@ -54,7 +54,7 @@ Select packet 3 to see external SSH change from `ACCEPT` to `DROP`. For a separa
 | Check rules in your browser | The [online workbench](https://dieci-faust.github.io/Moon-Fwcheck/) follows tested builds of `main`. Click 「保存离线版」 to save a single HTML file |
 | Check rules in VS Code | [Moon-Fwcheck-Playgrounds](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds) has a [VSIX installation guide and examples](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds#第一次用先装-vs-code-扩展) in Chinese. Search rules by IP and port, compare related lines, and trace packets from a JSON file in batches |
 | Run the current CLI | [Run from source](#analyze-rules-from-the-command-line) for `analyze`, `trace`, `compare`, [`compare-range`](#compare-final-verdicts-over-a-range), `verify`, and `trace-path`. See the [workflow with a pinned CLI revision](examples/github-actions/firewall-check.yml) |
-| Try prerelease `v0.3.7` | Download `main.wasm` and the matching source archive from the [GitHub prerelease](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/tag/v0.3.7). Try the [IPv6 SSH example](docs/m16-ipv6.md), [three built-in chains](docs/m18.md) and [compact reports](benchmarks/compact/README.md) |
+| Try prerelease `v0.4.0` | Download `main.wasm` and the matching source archive from the [GitHub prerelease](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/tag/v0.4.0). Try the [IPv6 SSH example](docs/m16-ipv6.md), [three built-in chains](docs/m18.md) and [compact reports](benchmarks/compact/README.md) |
 | Reproduce release `v0.3.0` | Download [index.html](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/download/v0.3.0/index.html) or [main.wasm](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/download/v0.3.0/main.wasm) and follow the [artifact verification instructions](docs/release.md) |
 | Call from MoonBit | `moon add Dieci-Faust/moon_fwcheck@0.3.0` · [Mooncakes docs](https://mooncakes.io/docs/Dieci-Faust/moon_fwcheck) · [Library example](#library-usage-example) |
 
@@ -149,7 +149,7 @@ The query array accepts one leading UTF-8 BOM. The CLI reads at most one of the 
 
 Use `compare-range` to check whether the two policies give different final verdicts for any packet in [one range](examples/compare/range.json). Both policies use the same entry in a single `filter` table for TCP or UDP, including calls to user-defined chains without cycles. Set [`chain`](docs/m18.md) in the query JSON to `INPUT` (default), `OUTPUT` or `FORWARD`. IPv4 is the default. Use [`--family ipv6`](docs/m16-ipv6.md) for an IPv6 range and two IPv6 policies. Pass the same `--family` to both `trace` calls when replaying a difference.
 
-The examples below run from source. For prerelease `v0.3.7`, put the verified `main.wasm` in the matching source root and replace `moon run cmd/main --` with `moonrun main.wasm --`. The `v0.3.0` release predates this command.
+The examples below run from source. For prerelease `v0.4.0`, put the verified `main.wasm` in the matching source root and replace `moon run cmd/main --` with `moonrun main.wasm --`. The `v0.3.0` release predates this command.
 
 ```sh
 moon run cmd/main -- compare-range examples/ai-order.v4 examples/compare/after.v4 examples/compare/range.json
@@ -159,7 +159,7 @@ This example covers `203.0.113.0/24` on source port 42000 to `198.51.100.20` on 
 
 **How can four unchanged samples miss an SSH rule change?** In a separate example, the only [sampled address](examples/range-demo/reports/sampled.json) in `192.0.2.0/24` keeps access. The [full range report](examples/range-demo/reports/ssh.json) shows that the other 255 sources lose it. The [walkthrough](examples/range-demo/README.md) also shows how two budgets can reveal the same first difference while only one uncovers changes in both directions.
 
-**Check the three port reports offline.** From the source root, run `python -IB scripts/replay_m25.py` with Python 3.10+. The [standalone checker](scripts/check_m25.py) reads both original policies, the query and the raw report. Across three budgets it checks the same 32 combinations three times, confirming 46 decisions and preserving 50 unknowns. The four-file command defaults to the global grid. Supply `--partition local` for a local comparison. Reports omit the partition setting. See [M25.2](docs/m25.md) for the eight-packet example, single-report commands and restricted IPv4 TCP INPUT grammar.
+**Check the three port reports offline.** From the source root, run `python -IB scripts/replay_m25.py` with Python 3.10+. The [standalone checker](scripts/check_m25.py) reads both original policies, the query and the raw report. Across three budgets it checks the same 32 combinations three times, confirming 46 decisions and preserving 50 unknowns. The four-file command defaults to the global grid. Supply `--partition local` for a local comparison. Reports omit the partition setting. See [M25.3](docs/m25.md) for the eight-packet example, single-report commands and restricted IPv4 TCP INPUT grammar.
 
 The [IPv6 SSH example](docs/m16-ipv6.md#回放-ipv6-ssh-变化) restricts SSH to `2001:db8::/64`. Run this to check two adjacent `/64` networks. Expect exit **4**. In `cells[3]`, the TCP packet from `2001:db8:0:1::` to port 22 changes from ACCEPT at line 6 to the default DROP at line 3. HTTPS stays allowed on both networks.
 
@@ -167,7 +167,7 @@ The [IPv6 SSH example](docs/m16-ipv6.md#回放-ipv6-ssh-变化) restricts SSH to
 moon run cmd/main -- compare-range examples/dual-stack.v6 examples/compare/ssh-limited.v6 examples/compare/ssh-ipv6.json --family ipv6
 ```
 
-**Fixed connection state (source build only).** Set `"ctstate": "RELATED"` in the query to use the same state for both policies. In the [UFW example](docs/m19.md), both policies drop `NEW` and accept `ESTABLISHED`. Only `RELATED` changes from accept to drop. Omitting a required state gives `UNKNOWN`. Pass `--ctstate RELATED` to both `trace` commands when replaying the difference.
+**Fixed connection state (`v0.4.0`).** Set `"ctstate": "RELATED"` in the query to use the same state for both policies. In the [UFW example](docs/m19.md), both policies drop `NEW` and accept `ESTABLISHED`. Only `RELATED` changes from accept to drop. Omitting a required state gives `UNKNOWN`. Pass `--ctstate RELATED` to both `trace` commands when replaying the difference.
 
 ```sh
 moon run cmd/main -- compare-range examples/compare/ufw-before.v4 examples/compare/ufw-after.v4 examples/compare/ufw-related.json
@@ -177,7 +177,7 @@ moon run cmd/main -- compare-range examples/compare/ufw-before.v4 examples/compa
 
 **Long traces.** When many cells visit the same rules, try [`--format compact-json`](benchmarks/compact/README.md). It preserves the selected partition, every step and all unresolved regions. One four-axis example shrank from 16 MiB to about 2.90 MiB. Short traces can grow. Each format has its own 16 MiB check including the final newline. For readers that require inline steps, use the default JSON or expand the compact report first.
 
-**Fixed connection state.** Playgrounds `v0.12.0` can display and filter both inline and compact reports containing `ctstate`. The extension cannot recompute a trace for a packet with a fixed state. Use the same CLI build that generated the report and pass `model.ctstate` unchanged to `--ctstate` to [replay both traces](docs/m19.md#回放差异). Generating these reports requires the current source. Prerelease `v0.3.7` predates this feature.
+**Review in VS Code.** Playgrounds `v0.12.0` can display and filter both inline and compact reports containing `ctstate`. The extension cannot recompute a trace for a packet with a fixed state. Use the same CLI build that generated the report and pass `model.ctstate` unchanged to `--ctstate` to [replay both traces](docs/m19.md#回放差异). Prerelease `v0.3.7` predates this feature.
 
 The [DNS example](docs/m16.md) checks the same policies for [UDP](examples/compare/dns-udp.json) and [TCP](examples/compare/dns-tcp.json). With `"proto": "udp"`, two sources, `192.0.2.2` and `192.0.2.3`, gain access to destination port 53 in the model. Changing only the protocol to `"tcp"` gives equivalent results over this range. Pass `model.proto` as `--proto` to both `trace` runs when replaying a difference.
 
@@ -244,14 +244,14 @@ The first `--` after `moonrun` passes the remaining arguments to the program. Wa
 | `trace FILE` | Emit static diagnostics plus one trace. Requires `--src IP --dst IP --proto PROTO`. |
 | `trace-path FILE QUERY` | Available since `v0.3.0`. Reads a [path query](examples/path/forward.json) and outputs JSON only. At most one of the two inputs may be `-`. Both tables share the query's `maxSteps`; single-table options such as `--family` and `--fail-on` are not accepted. |
 | `compare LEFT RIGHT PACKETS` | Use the same [ordered queries](examples/compare/packets.json) against both policies. Outputs diagnostics, traces, change classification, and the first difference position for both sides. |
-| `compare-range LEFT RIGHT RANGE` | Run from source or prerelease `v0.3.7` with [one range object](examples/compare/range.json). JSON only. Each region includes both traces or a reason for the unknown result. |
+| `compare-range LEFT RIGHT RANGE` | Run from source or prerelease `v0.4.0` with [one range object](examples/compare/range.json). JSON only. Each region includes both traces or a reason for the unknown result. |
 | `verify FILE REQUIREMENTS` | Check one policy against a set of [expectations](examples/verify/requirements.json); outputs JSON only. Defaults to `--mode packets`; use `--mode ranges` for ranges. Use `--table-index` for the zero-based table index in the source file. |
 | `--family` | Defaults to `ipv4`. IPv6 rules require an explicit `ipv6`; the extension is never inferred. |
 | `--format` | `analyze` and `trace` default to `text` and also accept `json` or `sarif`. `compare` and `compare-range` default to `json`. `compare` also accepts `sarif` and `compare-range` accepts `compact-json`. Reports go to stdout. Argument and I/O errors go to stderr. |
 | `--sport`, `--dport` | TCP and UDP require both decimal ports, 0–65535. Other protocols omit ports. Protocols accept names or numbers, never wildcards. |
 | `--table`, `--chain` | Tracing defaults to the `INPUT` chain of the `filter` table. |
 | `--in-iface`, `--out-iface` | Optional concrete interface names. A matching rule that depends on an unknown interface may prevent a final decision. |
-| `--ctstate` | Source build only. Pass one of `NEW`, `ESTABLISHED` or `RELATED` to `trace`. For `compare-range`, set `ctstate` in the [JSON query](docs/m19.md). |
+| `--ctstate` | In `v0.4.0`, pass one of `NEW`, `ESTABLISHED` or `RELATED` to `trace`. For `compare-range`, set `ctstate` in the [JSON query](docs/m19.md). |
 | `--max-steps` | Default 10000; the CLI accepts 1–100000. Every rule check or chain-end arrival counts as one step. |
 | `--fail-on` | Default `none`; can be `error`, `warning`, or `info`. Returns 1 at or above the selected severity. |
 
@@ -259,7 +259,7 @@ The first `--` after `moonrun` passes the remaining arguments to the program. Wa
 
 With `--format json`, inspect `traces[0].outcome` first. `kind` distinguishes rule verdicts, default policies, and undecided reasons, while `verdict` gives a definite verdict. To see where the packet stopped, read `stopChain` and `stopSpan` under `traces[0]`, then replay the visited rules along `steps`.
 
-Line 12 of the [Docker dual-bridge sample](examples/docker-bridges.v4#L12) needs connection state. The following query specifies both interfaces and leaves the state unknown, so it returns `uncertainMatch` with no `verdict`. With the source build, append [`--ctstate ESTABLISHED`](docs/m19.md) to see the packet accepted on line 12.
+Line 12 of the [Docker dual-bridge sample](examples/docker-bridges.v4#L12) needs connection state. The following query specifies both interfaces and leaves the state unknown, so it returns `uncertainMatch` with no `verdict`. With `v0.4.0`, append [`--ctstate ESTABLISHED`](docs/m19.md) to see the packet accepted on line 12.
 
 ```sh
 moon run cmd/main -- trace examples/docker-bridges.v4 --chain FORWARD --in-iface eth0 --out-iface br-app --src 203.0.113.9 --dst 198.51.100.20 --proto tcp --sport 42000 --dport 8080 --format json

@@ -6,6 +6,8 @@
 
 在主仓根目录执行，需要 Python 3.10+、MoonBit、moonrun 和 C 工具链。Windows 先按[首次运行](../../agent.md#第一次运行)启用 MSVC。若没有第八轮源码副本，使用[复建脚本](rebuild_r8.py)和[三文件逆向差异](r8.json)在新目录中生成。脚本按行从下往上还原 21 处差异，先核对第九轮源码指纹 `b7c5e79f3fcde8dd3d338835b2dc386c3bd0e464fab417f28fe2a87c6be4e058`，再核对第八轮指纹。只写独立目录，不修改输入。以后若源码有变化，应在本次验收的版本下复建。保留每次运行的整个目录，包括未通过的记录。
 
+从 `v0.4.0` 运行时，脚本只对完整指纹 `b98f8198c2f882856091267ee7c106240d2f4ceba1711cde568de891b7375d09` 在内存中还原两处版本号，随后仍核对上述两轮指纹。下面的 `--candidate .` 测量当前源码。要精确复跑报告中的候选，请在[升版前提交 85d12d7](https://github.com/Dieci-Faust/Moon-Fwcheck/commit/85d12d785b3a4c9cba544c4ad84b0f8d381bfdcd) 的独立工作树执行。
+
 ```powershell
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true

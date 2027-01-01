@@ -1,4 +1,4 @@
-"""Recreate the uncommitted round 8 CLI in a new directory from the round 9 files."""
+"""Recreate the round 8 CLI in a new directory from round 9 or v0.4.0."""
 
 import argparse
 import json
@@ -11,12 +11,20 @@ from m212 import stage
 from m216.focus import R8
 
 R9_SHA256 = "b7c5e79f3fcde8dd3d338835b2dc386c3bd0e464fab417f28fe2a87c6be4e058"
+V040_SHA256 = "b98f8198c2f882856091267ee7c106240d2f4ceba1711cde568de891b7375d09"
 
 
 def reconstruct(current, edits):
-    if len(current) != R8.file_count or stage.fingerprint(current) != R9_SHA256:
-        raise ValueError("expected the final M21.6 CLI sources")
     result = current.copy()
+    fingerprint = stage.fingerprint(result)
+    if fingerprint == V040_SHA256:
+        # Undo only this release's version bump before applying the round 9 edits.
+        for name, anchor in (("moon.mod", b'version = "0.4.0"'),
+                             ("moon_fwcheck.mbt", b'"moon-fwcheck 0.4.0"')):
+            result[name] = result[name].replace(anchor, anchor.replace(b"0.4.0", b"0.3.9"), 1)
+        fingerprint = stage.fingerprint(result)
+    if len(result) != R8.file_count or fingerprint != R9_SHA256:
+        raise ValueError("expected the final M21.6 CLI sources or v0.4.0")
     for name, replacements in edits.items():
         # Half-open line intervals in the LF-normalized round 9 file.
         # Applying from the bottom keeps the original offsets valid.

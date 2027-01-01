@@ -1,6 +1,6 @@
 # M16.2 · IPv6 范围比较
 
-**运行 `compare-range LEFT RIGHT RANGE --family ipv6` 可比较两版 IPv6 规则。** 省略 `--family` 时采用 IPv4。每次选择一个地址族和一个 TCP 或 UDP 范围，两侧默认从 `filter/INPUT` 进入，也可[指定另一个内置入口](m18.md)。可用[预发布版 v0.3.7](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/tag/v0.3.7)复现下方示例。旧版 `v0.3.5` 的 `compare-range` 仅接受 IPv4。
+**运行 `compare-range LEFT RIGHT RANGE --family ipv6` 可比较两版 IPv6 规则。** 省略 `--family` 时采用 IPv4。每次选择一个地址族和一个 TCP 或 UDP 范围，两侧默认从 `filter/INPUT` 进入，也可[指定另一个内置入口](m18.md)。可用[预发布版 v0.4.0](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/tag/v0.4.0)复现下方示例。旧版 `v0.3.5` 的 `compare-range` 仅接受 IPv4。
 
 ## 回放 IPv6 SSH 变化
 
