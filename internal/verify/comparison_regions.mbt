@@ -19,7 +19,8 @@ pub struct ComparisonCell {
 }
 
 ///|
-/// Admission has checked both complete inputs, including unreachable rules.
+/// Admission has checked both complete inputs. Unsupported conditions on
+/// chains unreachable from the query entry do not block evaluation.
 /// Select the algorithm per side. A jump covering the entire domain can
 /// still return. Only the original flat subset may stop at any full hit.
 fn comparison_cuts(

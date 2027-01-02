@@ -390,9 +390,9 @@ test "M26.4 unmatched positive providers keep their own weights" {
 }
 
 ///|
-// Two identical sides with g keys cost g^2 lookups and 3g visits.
-// 29^2+3*29 exactly fits 16*58, 30 keys run out on band visits,
-// and 33 keys run out even before completing the lookups.
+// Two identical sides with g keys cost 2g lookups and 3g visits.
+// Lookup no longer depends on first-appearance order, so 33 scattered
+// groups still fit the pooled 16n budget.
 test "M26.4 IPv6 grouping pools lookup and source band work" {
   let q = comparison_query(
     "2001:db8::/125",
@@ -415,17 +415,16 @@ test "M26.4 IPv6 grouping pools lookup and source band work" {
       ignore(
         m263_pair(q, a, a).trace_adaptive_regions(on_group=() => grouped = true),
       )
-      assert_eq(grouped, i <= 29)
+      assert_true(grouped)
       ignore(m264_check(q, a, a, false))
     }
   }
 }
 
 ///|
-// 17 distinct selectors first cost 136 comparisons. Repeating key 17
-// k times costs 17k, leaving 85-k after reserving three bands. Compare
-// each ordering with M26.3 on that same input, since traces can change.
-test "M26.4 a late hot key uses the last lookup or misses by one" {
+// Lookup cost is independent of whether the hot key appears first or last.
+// Compare each ordering with M26.3 on that same input, since traces can change.
+test "M26.4 a late hot key still groups with the same reports" {
   let q = comparison_query(
     "192.0.2.0/29",
     "198.51.100.1",
@@ -445,19 +444,15 @@ test "M26.4 a late hot key uses the last lookup or misses by one" {
     }
     let a = m263_policy(left.to_string())
     let right = StringBuilder()
-    for i in 1..<=86 {
+    for _ in 1..<=86 {
       right.write_string(line(17))
-      if i >= 85 {
-        let b = m263_policy(right.to_string())
-        let mut grouped = false
-        ignore(
-          m263_pair(q, a, b).trace_adaptive_regions(on_group=() => {
-            grouped = true
-          }),
-        )
-        assert_eq(grouped, !late || i == 85)
-        ignore(m264_check(q, a, b, false))
-      }
     }
+    let b = m263_policy(right.to_string())
+    let mut grouped = false
+    ignore(
+      m263_pair(q, a, b).trace_adaptive_regions(on_group=() => grouped = true),
+    )
+    assert_true(grouped)
+    ignore(m264_check(q, a, b, false))
   }
 }

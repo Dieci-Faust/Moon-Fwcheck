@@ -123,9 +123,6 @@ test "M18.3 preflight separates missing, inapplicable and nonmatching interface 
       ("OUTPUT", "-A OUTPUT -o wan+ -j ACCEPT", 5, "outIface"),
       ("OUTPUT", "-A OUTPUT -i lan0 -j ACCEPT", 5, "direction"),
       ("INPUT", "-A INPUT -o + -j ACCEPT", 5, "direction"),
-      ("INPUT", "-A OUTPUT -i lan+ -j ACCEPT", 5, "direction"),
-      ("INPUT", "-A OUTPUT ! -o wan+ -j DROP", 5, "negated"),
-      ("OUTPUT", ":X -\n-A INPUT -j X\n-A X -o wan+ -j DROP", 7, "direction"),
       (
         "OUTPUT", ":X -\n-A FORWARD -j X\n-A OUTPUT -g X\n-A X -o + -j DROP", 8,
         "outIface",
@@ -152,6 +149,18 @@ test "M18.3 preflight separates missing, inapplicable and nonmatching interface 
         },
       }),
     )
+  }
+  // Interface problems on an unselected hook cannot force this query UNKNOWN.
+  for
+    (entry, body) in [
+      ("INPUT", "-A OUTPUT -i lan+ -j ACCEPT"),
+      ("INPUT", "-A OUTPUT ! -o wan+ -j DROP"),
+      ("OUTPUT", ":X -\n-A INPUT -j X\n-A X -o wan+ -j DROP"),
+    ] {
+    let q = { ..base, chain: entry, }
+    let data = @utf8.encode(m11_text(body))
+    let r = m18_isolation_report(q, plain, data, true)
+    assert_eq(r.verdict, Equivalent)
   }
   // A full-tuple mismatch on just one interface must not hide the next cut.
   let rules = @utf8.encode(

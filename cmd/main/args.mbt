@@ -44,6 +44,7 @@ const DefaultRangePartition : String = "global"
 priv enum RangePartition {
   Global
   Local
+  Adaptive
 }
 
 ///|
@@ -198,7 +199,7 @@ fn command() -> @argparse.Command {
           ),
           OptionArg(
             "partition",
-            about="global or local. Local cuts can improve coverage on correlated rules. Cell indices, budget usage and report sizes can change.",
+            about="global, local or adaptive. Local and adaptive cuts can improve coverage on correlated rules. Cell indices, budget usage and report sizes can change.",
             default_values=[DefaultRangePartition],
           ),
         ],
@@ -355,7 +356,8 @@ fn parse_args(argv : ArrayView[String]) -> Request raise CliError {
     let partition : RangePartition = match m.values["partition"][0] {
       "global" => Global
       "local" => Local
-      _ => raise Invalid("--partition must be global or local")
+      "adaptive" => Adaptive
+      _ => raise Invalid("--partition must be global, local or adaptive")
     }
     return CompareRange(left, right, range, ipv6, partition, compact)
   }

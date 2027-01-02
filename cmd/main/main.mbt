@@ -455,6 +455,8 @@ fn evaluate_range_comparison(
     let result = match partition {
       Global => query.compare_bytes(left, right, left_uri~, right_uri~)
       Local => query.compare_local_bytes(left, right, left_uri~, right_uri~)
+      Adaptive =>
+        query.compare_adaptive_bytes(left, right, left_uri~, right_uri~)
     }
     // Finish the entire bounded document before touching stdout. Reserve LF.
     let text = @verify.render_comparison(
