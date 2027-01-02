@@ -135,7 +135,7 @@ test "M14 preflight inspects both complete policies even with no fuel" {
     m11_text(":Y -\n-A INPUT -j Y\n-A Y -j RETURN\n-A Y -j LOG\n-A Y -g Y"),
   )
   guard m11_preflight(left, other=right) is UnsupportedPolicies(ds) else {
-    fail("unreachable rules and a cycle")
+    fail("statically reachable rules and a cycle")
   }
   assert_eq(ds.length(), 3)
   for

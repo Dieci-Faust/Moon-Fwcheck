@@ -4,6 +4,12 @@
 
 记录日期、接手者、任务、改动理由、实际检查及结果、未验证项与下一步。提交和 Actions 只引用已核实的版本。最终提交自己的 SHA 和运行链接随交付回复提供，避免为回填自身 SHA 反复产生新提交。
 
+## 2027-01-02（UTC） · Cursor Grok · 对齐 M12.1 可达范围并更正预检失败消息
+
+在 [PR #28](https://github.com/Dieci-Faust/Moon-Fwcheck/pull/28) 的只读审查后，只落实两项已接受的非阻断意见。 [M12.1](m12.md#如何读取结果) 的「输入有效、存在未支持条件」补上一句：未支持准入只作用于从查询入口静态可达的链，不可达链不能单独迫使结果变成 `Unknown`，与 [M14](m14.md#支持范围) 一致。`internal/verify/m14_admission_wbtest.mbt` 中「M14 preflight inspects both complete policies even with no fuel」的失败消息由 `unreachable rules and a cycle` 改为 `statically reachable rules and a cycle`，因为终止规则之后的调用仍算静态可达。断言未改，行为未改。未落实其余审查意见，未新增测试。
+
+本机 `moon info && moon fmt` 后接口无变化。`moon check --target all --deny-warn` 通过。`moon test --target all` 通过：Wasm 708、Wasm GC 639、JS 662、Native 685。`python3 -B scripts/check_m10.py` 通过。未合并 main，未改旧分支。提交 SHA 和三平台 Actions 随交付回复提供。
+
 ## 2027-01-02（UTC） · Cursor Grok · 从 main 重做剩余验收项
 
 从 `ea5d03b` 新开分支，不改旧分支。按查询入口和静态可达性缩小范围预检。不可达链上的未支持条件和循环不再让本次查询变成未知；语法错误、可达未支持项，以及循环报告被截断时，仍保持原来的失败或未知。补了多层跳转仍算可达的回归。M26.4 分组查找改为每个提供者一次，并以 `--partition adaptive` 接入生产。独立检查器扩展到首页 SSH、UDP、IPv6 小域和多层 `goto`。新示例已登记进 M10 清单，并避开重复摘要。范围 API 增加类型化停止位置、可复用策略对和批量查询。公开 M10 回放复跑得到 14 计划、12 可比、9 已判、误放 0、误拒 0；这是已见公开家族，不是外部留出。未编造外部采用。
