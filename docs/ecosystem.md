@@ -1,6 +1,6 @@
 # Moon-Fwcheck 生态边界与外部参考
 
-只有 [Moon-Fwcheck](../README.md) 参加月赛。三个配套仓的五个 Mooncakes 包都由团队维护。0.3.0 的下游版本与本轮迁移分别记录。本页说明它们各自负责的语义、验证方法与复用边界。早期设计见[路线图](history/roadmap.md#m8b-开发进度)和 [Issue #15](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/15)。体积对照保留 M8a.1 基线。
+只有 [Moon-Fwcheck](../README.md) 参加月赛。三个配套仓的五个 Mooncakes 包都由团队维护。五包均通过公共注册表安装，直接依赖 `Dieci-Faust/moon_fwcheck@0.5.0`。这些是团队复用案例，外部采用仍待验证。本页说明它们各自负责的语义、验证方法与复用边界。早期设计见[路线图](history/roadmap.md#m8b-开发进度)和 [Issue #15](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/15)。体积对照保留 M8a.1 基线。
 
 ## 依赖与职责
 
@@ -18,9 +18,9 @@
 
 ### Moon-Fwcheck-Playgrounds
 
-[Playgrounds](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds) 发布 [`fwcheck_policy`](https://mooncakes.io/docs/Dieci-Faust/fwcheck_policy)、[`fwcheck_vscode`](https://mooncakes.io/docs/Dieci-Faust/fwcheck_vscode) 和 [`fwcheck_consumer`](https://mooncakes.io/docs/Dieci-Faust/fwcheck_consumer)，分别演示策略回归对照、编辑器定位和 SARIF 输出。离线 VS Code 扩展单独发版。[`v0.12.0`](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/tag/v0.12.0) 可以查看和筛选 M19 报告。带固定连接状态的代表包需用生成报告的同版 CLI [回放](m19.md#回放差异)。
+[Playgrounds](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds) 发布 [`fwcheck_policy@0.2.0`](https://mooncakes.io/docs/Dieci-Faust/fwcheck_policy@0.2.0)、[`fwcheck_vscode@0.2.0`](https://mooncakes.io/docs/Dieci-Faust/fwcheck_vscode@0.2.0) 和 [`fwcheck_consumer@0.2.0`](https://mooncakes.io/docs/Dieci-Faust/fwcheck_consumer@0.2.0)，分别演示策略回归对照、编辑器定位和 SARIF 输出。[VS Code 扩展 0.13.0](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/tag/v0.13.0) 支持在受信任的 Windows 本机窗口直接比较范围，另需[指定的运行器和 Wasm](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/blob/v0.13.0/vscode-extension/README.md#直接比较范围)。查看已有报告无需安装 CLI。旧版 [`v0.12.0`](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/tag/v0.12.0) 可以查看和筛选 M19 报告。带固定连接状态的代表包需用生成报告的同版 CLI [回放](m19.md#回放差异)。
 
-**第十五轮本地试验。** Playgrounds 开发版扩展可直接选择已保存的两份规则，另有只读 MCP 标准输入输出原型。两者都在受信任的 Windows 本机用固定摘要的 Wasm CLI 比较范围。与[工作台](../web/README.md#比较自己的规则)共用 8443 端口案例，核对收回、未知和两侧停行。网页另按所选上线要求审核。MCP 返回摘要，导入扩展仍需完整 CLI 报告。未随 v0.12.0 发布，未验证第三方客户端或外部采用。
+**第十五轮本地试验。** 当时的开发版扩展可直接选择已保存的两份规则，另有只读 MCP 标准输入输出原型。两者都在受信任的 Windows 本机用固定摘要的 Wasm CLI 比较范围。与[工作台](../web/README.md#比较自己的规则)共用 8443 端口案例，核对收回、未知和两侧停行。网页另按所选上线要求审核。MCP 返回摘要，导入扩展仍需完整 CLI 报告。未随 v0.12.0 发布，未验证第三方客户端或外部采用。
 
 **P23 开发试验。** [Playgrounds 迁移审核](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/tree/4ba172b5741f13449956902fb6688811342d4189/bridges/migration) 用 [5467c55 的公开范围子包](m12.md#独立调用)自比获取 iptables INPUT 各段的已判动作，再与 [d1db814 的 nftables 单链切点](https://github.com/Dieci-Faust/Moon-Nftcheck/blob/d1db8146421a8c51d69653f9a03a4aea8e5b61dc/docs/m46.md)求交。固定 IPv4 TCP 两端地址和源端口，只比较目的端口 0–65535。旧侧缺少命中位置，未判的端口保留未知。此试验绑定两份开发源码，属于团队复用，未随稳定包发布，无法证明第三方采用或实际连通性。
 
@@ -30,15 +30,19 @@
 
 **第十四轮迁移前检查。** 在隔离工作区让五个已发布下游改用本地候选库。Wasm 发布构建均通过，原样测试 265/267 通过。配套仓固定源码的对应结果为 343/345。两组均在 `fwcheck_policy` 与 `fwcheck_consumer` 断言库版本为 0.3.0 时失败。仅在临时副本同步这两项期望后通过。正式迁移须一起更新依赖和版本断言，在无工作区覆盖的空项目复查实际安装来源。当时未改下游依赖。
 
-**R15.5 发行候选。** 主仓 0.5.0，三个 Playgrounds 包和 Moon-Nftcheck 各 0.2.0，Moon-Netpol 0.3.0。五包源码同步升级主包依赖，修正两处版本断言。仅在隔离索引中用本地 ZIP 联调，五包在 Wasm 和 JS 各通过 345 项。P23 单独复验旧包与候选，nftables 侧仍取固定提交。扩展 0.13.0 及只读 MCP 的直接比较固定 Windows 运行器和本地 Wasm，未随主包发布。先验主包正式安装，再逐个检查下游。
+**R15.5 发行前演练。** 主仓 0.5.0，三个 Playgrounds 包和 Moon-Nftcheck 各 0.2.0，Moon-Netpol 0.3.0。五包源码同步升级主包依赖，修正两处版本断言。仅在隔离索引中用本地 ZIP 联调，五包在 Wasm 和 JS 各通过 345 项。P23 单独复验旧包与候选，nftables 侧仍取固定提交。扩展 0.13.0 及只读 MCP 的直接比较固定 Windows 运行器和本地 Wasm，未随主包发布。
 
 ### Moon-Nftcheck
 
-[Moon-Nftcheck](https://github.com/Dieci-Faust/Moon-Nftcheck) 的 [`moon_nftcheck@0.1.0`](https://mooncakes.io/docs/Dieci-Faust/moon_nftcheck) 自行解析 nftables 规则，按优先级追踪 IPv4 TCP 包经过的多条 `input` 基础链。同优先级的链顺序可能影响结果。[联合回放](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/tree/v0.12.0/bridges/nftcheck) 对照同一组查询在 nftables 和 iptables `INPUT` 中的路径和裁决。某条 nftables 基础链放行后，后续链仍可能丢弃该包。
+[Moon-Nftcheck](https://github.com/Dieci-Faust/Moon-Nftcheck) 的 [`moon_nftcheck@0.2.0`](https://mooncakes.io/docs/Dieci-Faust/moon_nftcheck@0.2.0) 支持目的端口区间、集合和单链切点，自行解析 nftables 规则，按优先级追踪 IPv4 TCP 包经过的多条 `input` 基础链。同优先级的链顺序可能影响结果。[联合回放](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/tree/v0.12.0/bridges/nftcheck) 对照同一组查询在 nftables 和 iptables `INPUT` 中的路径和裁决。某条 nftables 基础链放行后，后续链仍可能丢弃该包。
 
 ### Moon-Netpol
 
-[Moon-Netpol](https://github.com/Dieci-Faust/Moon-Netpol) 按 Kubernetes `NetworkPolicy` 分别判断源 Pod 出站和目的 Pod 入站是否允许 TCP 连接。[`moon_netpol@0.2.0`](https://mooncakes.io/docs/Dieci-Faust/moon_netpol) 支持跨命名空间分析。[联合示例](https://github.com/Dieci-Faust/Moon-Netpol/tree/main/examples/playgrounds) 固定使用 `moon_netpol@0.1.0` 和 `fwcheck_vscode@0.1.0`，并列展示策略裁决与主机 `INPUT` 路径。两者的观察点不同，静态对照不能代替集群或 CNI 实测。
+[Moon-Netpol](https://github.com/Dieci-Faust/Moon-Netpol) 按 Kubernetes `NetworkPolicy` 分别判断源 Pod 出站和目的 Pod 入站是否允许 TCP 连接。[`moon_netpol@0.3.0`](https://mooncakes.io/docs/Dieci-Faust/moon_netpol@0.3.0) 支持跨命名空间分析、比较两份策略快照和定位指定连接。[联合示例](https://github.com/Dieci-Faust/Moon-Netpol/tree/main/examples/playgrounds) 固定使用 `moon_netpol@0.1.0` 和 `fwcheck_vscode@0.1.0`，并列展示策略裁决与主机 `INPUT` 路径。两者的观察点不同，静态对照不能代替集群或 CNI 实测。
+
+### 配套版本实装
+
+在五个无工作区覆盖的独立模块中分别添加上面的精确版本。核对 `moon tree --json` 的来源、主包依赖和注册表 ZIP 摘要，逐文件比对后运行 Wasm、JS。三个 [Playgrounds 示例](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/blob/v0.13.0/docs/mooncakes.md)复现策略回归、SARIF 停行和默认丢弃。[Netpol](https://github.com/Dieci-Faust/Moon-Netpol/tree/42ad863727ae06871f72afa28a00ce4d348b6429)复验单空间、跨空间和双版比较。[Nftcheck](https://github.com/Dieci-Faust/Moon-Nftcheck/tree/30e387c1b5d58d29f70d38e0fdfe591e88954017)复验端口切点、区间和集合。P23 仍固定历史输入和 nftables 版本。
 
 ### 离线流量联动
 

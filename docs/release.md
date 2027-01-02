@@ -16,6 +16,8 @@ python -B scripts/build_release.py v0.5.0
 python -B scripts/check_release_provenance.py _build/release/v0.5.0 --commit RELEASE_SHA --version 0.5.0
 ```
 
+**发行验收结果。** [700dadb](https://github.com/Dieci-Faust/Moon-Fwcheck/commit/700dadb76e188c0504072afac06d4c74605f14c5) 通过[三平台与 Pages](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/53281108473)。从 Mooncakes 安装的 596 个文件与发行 ZIP 逐字节一致。Wasm 和 JS 均复现 TCP 443 第 3 行放行和 SSH 收回数 255、128、0。四个公开附件下载后逐字节相符。下游版本及安装证据见[配套版本实装](ecosystem.md#配套版本实装)。
+
 ## 历史版本 v0.3.0
 
 以下命令、附件和验收结果仅对应 v0.3.0。另见 [v0.4.0 预发布验收](pre040.md)。

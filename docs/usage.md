@@ -315,4 +315,4 @@ CLI 每份规则最多 4 MiB、20,000 行，拒绝空输入。CLI 和工作台�
 
 [![网页工作台回放第 4 包，再用 Playgrounds v0.12.0 在 VS Code 中复核。两版在第 6 行分歧，旧版第 6 行放行，新版第 8 行按管理网段放行。](images/ssh-replay.gif)](https://dieci-faust.github.io/Moon-Fwcheck/#demo)
 
-**VS Code 复核（可选）**　下列 v0.12.0 扩展示例内置 `moon_fwcheck@0.3.0`，无需安装 MoonBit 或从 Mooncakes 下载依赖。解压 [Playgrounds v0.12.0 试用包](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/download/v0.12.0/Moon-Fwcheck-Playgrounds-0.12.0.zip)，[安装 VSIX](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/blob/0d9341fd2029d4b822ca149dc87d8d41e8e94869/docs/replay.md#在-vs-code-中复核)。点盾牌 →「打开回放报告」→ `moon-fwcheck-replay/replay.json`，展开第 4 条，点「停止位置」对照两版源码。
+**VS Code 复核（可选）**　上图录制于 v0.12.0。复现时用 v0.13.0，扩展内置基于 `moon_fwcheck@0.5.0` 的分析器。查看本例无需安装 MoonBit 或从 Mooncakes 下载依赖。解压 [Playgrounds v0.13.0 试用包](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/download/v0.13.0/Moon-Fwcheck-Playgrounds-0.13.0.zip)，[安装 VSIX](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/blob/v0.13.0/docs/replay.md#在-vs-code-中复核)。点盾牌 →「打开回放报告」→ `moon-fwcheck-replay/replay.json`，展开第 4 条，点「停止位置」对照两版源码。

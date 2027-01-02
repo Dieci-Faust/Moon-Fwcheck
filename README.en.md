@@ -8,7 +8,7 @@ Moon-Fwcheck uses **MoonBit** to check `iptables-save` and `ip6tables-save` rule
 
 ## Quick start
 
-Install the [Mooncakes package 0.5.0](https://mooncakes.io/docs/Dieci-Faust/moon_fwcheck@0.5.0) in your MoonBit module, then try the [library example](#library-usage-example).
+Install the [stable Mooncakes package 0.5.0](https://mooncakes.io/docs/Dieci-Faust/moon_fwcheck@0.5.0) in your MoonBit module, then try the [library example](#library-usage-example).
 
 ```sh
 moon add Dieci-Faust/moon_fwcheck@0.5.0
@@ -75,7 +75,7 @@ let report = @moon_fwcheck.render_report(
 - **Thorough testing.** Wasm tests covered [**95.88%** of code lines](docs/VERIFICATION.md#总览表). We also checked sample results against [the Linux kernel](docs/m10-pilot.md) and [introduced bugs](docs/VERIFICATION.md#m116-复验) to see if the tests caught them.
 - **Already in use.** Our team uses Moon-Fwcheck in [**5 packages across 3 companion repositories**](docs/ecosystem.md). Only the core repository enters the contest.
 
-[VS Code extension](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/tree/main/vscode-extension) · [nftables rule checker](https://github.com/Dieci-Faust/Moon-Nftcheck) · [Kubernetes network policies](https://github.com/Dieci-Faust/Moon-Netpol)
+[VS Code extension 0.13.0](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/tag/v0.13.0) · [nftables rule checker](https://github.com/Dieci-Faust/Moon-Nftcheck) · [Kubernetes network policies](https://github.com/Dieci-Faust/Moon-Netpol)
 
 Development uses AI assistance. See the [January results](docs/m216.md) for independent checks.
 

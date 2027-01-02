@@ -4,6 +4,12 @@
 
 记录日期、接手者、任务、改动理由、实际检查及结果、未验证项与下一步。提交和 Actions 只引用已核实的版本。最终提交自己的 SHA 和运行链接随交付回复提供，避免为回填自身 SHA 反复产生新提交。
 
+## 2027-01-02（UTC） · Codex 总负责人 · 0.5.0 正式发行与生态验收
+
+[700dadb](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/53281108473) 三平台和 Pages 通过。本人从同一提交复建、发布并下载比对四个附件。GitHub Latest 与 Mooncakes 同为 0.5.0。空项目的TCP 443 示例和强类型查询在两端通过。独立复核发行说明、归档、安装来源和接收流程，未扩展生产语义。
+
+[Playgrounds #46](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/actions/runs/53282967318) 发现 Git 检出打包缺八份接口。Windows 克隆复现后仅为公开接口调整忽略规则并纳入跟踪，原验包清单保留。[修复提交](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/actions/runs/53283557240) 23 项全绿。[Netpol 三平台](https://github.com/Dieci-Faust/Moon-Netpol/actions/runs/53282976079)、[比较](https://github.com/Dieci-Faust/Moon-Netpol/actions/runs/53282976123)和 [Nftcheck 三平台](https://github.com/Dieci-Faust/Moon-Nftcheck/actions/runs/53282983780)均通过。五包从公开索引安装，核对每个成员和双端示例。扩展从同次 CI 的接收件制作，匿名下载重验，MCP 保留本地实验。本轮没有新增内核观测或外部采用证据。指纹及最后文档提交另见本机 `_build/release050-20270102/handoff.md`。
+
 ## 2027-01-02（UTC） · Codex 总负责人 · 0.5.0 发行说明
 
 第十三轮至 R15.5 已推送 [241a292](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/53277937964)，三平台及 Pages 通过。按本次授权先更新路线，保持生产代码冻结。为让归档里的 README 给出本版命令，同步中英文入口、下载说明、范围调用和 Packet 升级注意事项。保留旧版复现步骤。

@@ -2,6 +2,12 @@
 
 按日期倒序记录。每次写明提交、失败步骤、影响、排查依据和修复验证。月赛交付前按 [agent.md](../agent.md) 核对最终提交。
 
+## 2027-01-02 · Playgrounds 三个包在 Git 检出中缺少接口
+
+[0319829 的运行 #46](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/actions/runs/53282967318) 中，policy、minimal-consumer 和 vscode 在三平台打包时共九项失败，接收复核跳过。Windows 本地 Git 克隆复现。尽管 `moon info` 已生成八份接口，仓库忽略规则仍让打包程序排除了它们。没有 Git 元数据的源码副本不受该规则影响，所以此前的本地验收未能发现问题。
+
+[77f13c4](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/commit/77f13c496d1deb22704f5896ce41583cb8acb4dd) 只为三包的八个路径设置例外并纳入跟踪。验包清单没有放宽。Windows 从新克隆和提交归档分别打包，三份 ZIP 各自逐字节相同，依次含 29、39、37 个文件。[运行 #47](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/actions/runs/53283557240) 23 项全绿后才上传正式包。
+
 ## 2027-01-02 · Playgrounds 新增规则未登记
 
 配套仓 [8d9a3f9 的运行 #44](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/actions/runs/53240304394)中，三个平台的 minimal-consumer 在 `Check whole-family exclusions with synthetic metadata` 失败，后续工件复验跳过。新增两份 P23 规则改变了公开路径清单。用固定 M10 文件和合成元数据在本机复现，未接触独立样本。

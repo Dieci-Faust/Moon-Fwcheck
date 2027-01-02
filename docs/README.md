@@ -6,8 +6,8 @@
 
 | 我想做什么 | 入口 | 可以核对什么 |
 |---|---|---|
-| 在 MoonBit 项目中使用本版库 | [Mooncakes 0.5.0](https://mooncakes.io/docs/Dieci-Faust/moon_fwcheck@0.5.0) · [库调用示例](../README.md#库调用示例) | 解析、分析、单包追踪与 SARIF 报告 |
-| 下载网页和命令行 | [v0.5.0](release.md) · [预发布版 v0.4.0](pre040.md) | 各用同标签示例和附件。v0.5.0 可在网页里比较自己的规则 |
+| 在 MoonBit 项目中使用稳定库 | [Mooncakes 0.5.0](https://mooncakes.io/docs/Dieci-Faust/moon_fwcheck@0.5.0) · [库调用示例](../README.md#库调用示例) | 解析、分析、单包追踪与 SARIF 报告 |
+| 下载网页和命令行 | [稳定版 v0.5.0](release.md) · [预发布版 v0.4.0](pre040.md) | 各用同标签示例和附件。v0.5.0 可在网页里比较自己的规则 |
 | 评审主仓 | [三分钟演示](../README.md#评委-3-分钟验收捷径) · [抽样与范围](../examples/range-demo/README.md) | 同一组策略的四个样本都不变，扩大到 256 个来源能确认 255 个裁决变化 |
 | 复核 0.5.0 | [MoonBit 范围查询](m12.md#独立调用) · [用自己的规则](../web/README.md#比较自己的规则) · [UFW 证据](m25.md#复算-ufw-固定状态) | 原生查询与自定义范围来自第十三轮。`v0.4.1-pre` 的子包只接受查询文件，网页范围比较只提供内置示例 |
 

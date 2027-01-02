@@ -8,7 +8,7 @@ Moon-Fwcheck 用 **MoonBit** 离线检查 `iptables-save` 和 `ip6tables-save` �
 
 ## 快速开始
 
-在你的 MoonBit 模块目录安装 [Mooncakes 0.5.0](https://mooncakes.io/docs/Dieci-Faust/moon_fwcheck@0.5.0)，再看[库调用示例](#库调用示例)。
+在你的 MoonBit 模块目录安装 [Mooncakes 稳定版 0.5.0](https://mooncakes.io/docs/Dieci-Faust/moon_fwcheck@0.5.0)，再看[库调用示例](#库调用示例)。
 
 ```sh
 moon add Dieci-Faust/moon_fwcheck@0.5.0
@@ -75,7 +75,7 @@ let report = @moon_fwcheck.render_report(
 - **测得够严**　Wasm 测试覆盖 [**95.88%** 的代码行](docs/VERIFICATION.md#总览表)，用[真实 Linux 内核](docs/m10-pilot.md)抽查结果，还[故意改错代码](docs/VERIFICATION.md#m116-复验)检验测试能否发现错误。
 - **已有复用**　团队在 [3 个配套仓库的 **5 个包**](docs/ecosystem.md)中使用了 Moon-Fwcheck，仅主仓参赛。
 
-[VS Code 扩展](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/tree/main/vscode-extension) · [nftables 规则检查](https://github.com/Dieci-Faust/Moon-Nftcheck) · [Kubernetes 网络策略](https://github.com/Dieci-Faust/Moon-Netpol)
+[VS Code 扩展 0.13.0](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/tag/v0.13.0) · [nftables 规则检查](https://github.com/Dieci-Faust/Moon-Nftcheck) · [Kubernetes 网络策略](https://github.com/Dieci-Faust/Moon-Netpol)
 
 开发使用 AI 辅助。关键结果经过独立对照，详见[一月贡献与实测](docs/m216.md)。
 

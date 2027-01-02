@@ -2,11 +2,11 @@
 
 ## 最新进展
 
-**2027-01-02 UTC · 0.5.0 联合发行。** 仅主仓参赛。第十三轮至 R15.5 的 [241a292](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/53277937964) 已通过三平台和 Pages。[线上工作台](https://dieci-faust.github.io/Moon-Fwcheck/#range)支持比较自己的规则。保留 [0.3.0](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/tag/v0.3.0) 和 [0.4.0 预发布](docs/pre040.md)的复现记录。
+**2027-01-02 UTC · [0.5.0 正式版](docs/release.md)已发布。** 仅主仓参赛。发行提交 [700dadb](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/53281108473) 已通过三平台和 Pages。[线上工作台](https://dieci-faust.github.io/Moon-Fwcheck/#range)支持比较自己的规则。保留 [0.3.0](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/tag/v0.3.0) 和 [0.4.0 预发布](docs/pre040.md)的复现记录。
 
 ## 第十五轮补充 · R15.5 联合发行准备
 
-**发行顺序已确认。** 冻结功能，暂停第十六轮。0.6.0 留作比赛收官目标。独立留出候选不变。
+**联合发行已完成。** [五包实装](docs/ecosystem.md#配套版本实装)及[扩展 0.13.0](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/tag/v0.13.0)已复验。第十六轮尚未启动。0.6.0 留作比赛收官目标。独立留出候选不变。
 
 1. Windows 与 Ubuntu 复验四目标、旧调用、原生范围查询、CLI、单文件工作台及独立复算。另列隔离内核专项的来源和实测范围。交叉审查版本、依赖、打包和证据。
 2. 按[发行说明](docs/release.md)核对主仓提交的三平台和 Pages，从同一提交构建 Mooncakes 0.5.0 和 GitHub v0.5.0。空目录实装后验证旧调用、强类型范围比较和 SSH 案例。

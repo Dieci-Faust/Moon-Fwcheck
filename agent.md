@@ -2,6 +2,10 @@
 
 ## 接手状态
 
+**2027-01-02 UTC · 联合发行已完成。** 推荐 [Mooncakes 0.5.0](https://mooncakes.io/docs/Dieci-Faust/moon_fwcheck@0.5.0) 和 [GitHub Latest v0.5.0](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/tag/v0.5.0)。标签指向 `700dadb76e188c0504072afac06d4c74605f14c5`，[Actions #114](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/53281108473) 四项通过，部署 9021912952。[五包实装](docs/ecosystem.md#配套版本实装)和 [VS Code 0.13.0](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/tag/v0.13.0) 公开下载已核实。0.6.0 为收官目标，未开启第十六轮。授权已执行，后续发行另行确认。
+
+### 发行前各阶段记录
+
 **2027-01-02 UTC · 0.5.0 联合发行。** [241a292](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/53277937964) 已通过 Windows、macOS、Ubuntu 和 Pages，部署 9021571715。已获依次发布授权。本版[安装和下载说明](docs/release.md)随包分发，推荐版本以实际发版和空项目验收为准。按[发行顺序](ROADMAP.md#第十五轮补充--r155-联合发行准备)复核标签、四附件、五个团队包及扩展。精确提交和结果见本机 `_build/release050-20270102/handoff.md`。以下为此前各阶段记录。
 
 **2027-01-02 UTC · [R15.5 联合发行准备](ROADMAP.md#第十五轮补充--r155-联合发行准备)。** 四仓远端与本地起点一致，已核对上轮 39 + 33 份文件。冻结新增功能，暂停第十六轮。0.5.0 候选在 Windows 和 Ubuntu 四目标通过。五个下游使用本地 ZIP 联调。核对[兼容性](docs/m19.md#兼容性)、[新实测](docs/m10-pilot.md#发行候选复验)和本机 `_build/r155-20270102/handoff.md`。推荐安装仍为 0.3.0。提交推送、标签和发布均待当次授权。
@@ -52,7 +56,7 @@
 ## 下一位 AI 从这里开始
 
 1. 先核对 `git status --short --branch`、`git log -1 --oneline` 和独立会话进度。主仓是唯一参赛仓。配套仓见[生态职责](docs/ecosystem.md)。保留原始资料、历史测试证据和构建产物。
-2. 先核对本机 `_build/release050-20270102/handoff.md` 和 `_build/r155-20270102/push/handoff.md`。Playgrounds 可按整包摘要复验，重新打包后重新核对。正式交付时还要核对已推送提交、安装来源和两处版本断言。暂缓 M26.4 生产接入。旧计量与标签分别见 `_build/r12-20270102/handoff.md`、`_build/push-20270102-pre041/handoff.md`。
+2. 先核对本机 `_build/release050-20270102/handoff.md` 和 `_build/r155-20270102/push/handoff.md`。Playgrounds 复验必须核对注册表整包和解包指纹。Git 检出与源码归档分别验包。暂缓 M26.4 生产接入。旧计量与标签分别见 `_build/r12-20270102/handoff.md`、`_build/push-20270102-pre041/handoff.md`。
 3. 每轮先更新[总路线图](ROADMAP.md)，再划分互不覆盖的任务。完成后至少 10 位独立子智能体交叉审查，并行至多 16 位。长任务优先另开独立会话。
 4. 常规复现仅使用离线样例。通过 `ssh home` 使用 Ubuntu 专机做新增内核观测须另行明确安排，见[实验室说明](scripts/linux_lab/README.md)。保留回放和新观测的区别。
 5. 按当次授权交付。完整轮次获准推送后，先核对精确 SHA 的三平台与 Pages，再按授权打回溯标签并核对解引用。若仅推主线则不打标签。默认不发 Release 或 Mooncakes、不操作 Issue。推荐安装版本只在正式发布、独立安装与示例通过后更新。
