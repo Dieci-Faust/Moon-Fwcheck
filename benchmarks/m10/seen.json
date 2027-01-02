@@ -11,6 +11,8 @@
       "sha256LF": {
         "examples/ai-order.v4": "44897b9b590df5f2d187f0057fa91aa1000a01a31fa5d88c8fdc9e203e347538",
         "examples/compare/after.v4": "a921d8867aa66ca01b526feb550a8b7dfbbfb642e77e1ee7f2276dcb7f4bf27d",
+        "examples/m25-subsets/ssh/after.v4": "4e5aea550b58e97187a767ed21d4e1664fb9f99c30ff6881f0bc8e137f52fb0a",
+        "examples/m25-subsets/ssh/before.v4": "a692b86468ca0aeb1c36dafdfab2b96731ae48d3ec5ab34a284f503ce220b30f",
         "examples/range-demo/candidate.v4": "bcfce866a693a3295f368a70a43eff8656e1b393cdd72047ea69947dcbe1c280"
       }
     },
@@ -26,6 +28,8 @@
         "examples/compare/ssh-limited.v6": "ad80025401d12e9f838317e6e6c7f0f4f5c19a58cd70e0048302ecbc7a7a66f6",
         "examples/dual-stack.v4": "78b042ae0b90438a0269643bef568eaaa2fedc1474423af3be61ddc965e973b6",
         "examples/dual-stack.v6": "714cc34a8180ad22bdb51617af0e40c8bc9178468c7522ca5bdfadb73aaff191",
+        "examples/m25-subsets/ipv6/after.v4": "d2bfcce6b164ff26187ec3adca132c5c58b16f26b9e71f9c20e5988a9141a9b6",
+        "examples/m25-subsets/ipv6/before.v4": "5488286867936be3fcc72c9840a318fd1e16498655f65ce4f8f055249dcaf83e",
         "web/samples/leading-zero.v4": "3c40efe5725b2dd1b3e7ed1484f3ae3be0e8c63f8b5931b6512b66b9fc04abaf"
       }
     },
@@ -37,6 +41,8 @@
       "sha256LF": {
         "examples/compare/dns-before.v4": "b85f8958595e0e48f8f126153545a5e8e69cbbb57a74ac01546174f2df52c0de",
         "examples/compare/dns-after.v4": "4e5d84dbfca8ec22f862233571c3ee85d0887804ab9641bfdde8d5c3bd0dabc8",
+        "examples/m25-subsets/udp/after.v4": "43a799b98ff905ad959de7234bdbf3e6a52d487001208542a88e030a84b34f7e",
+        "examples/m25-subsets/udp/before.v4": "195ff35aff3cd80b685193fcfedcea700828c2150fc1b5fca9839c1abee59bfe",
         "examples/compare/forward-before.v6": "a10d9ad6a84c7ea7b58b8f50d67f700372b95252ba0533b7258c111ec028c14b",
         "examples/compare/forward-after.v6": "e7937ad99fdadecaedfc1dfbe21b59b9605e34b8f26b87327e933c81c875c618"
       }
@@ -104,6 +110,16 @@
       "handling": "Synthetic shared policy template. Includes every argument and line-ending variant.",
       "sha256LF": {
         "examples/tokenization-cases.json": "56ee15c8db53b5a08f93bf7af37fb82185c14d05fc415c22558d2ccbb2c7ed6b"
+      }
+    },
+    {
+      "family": "m25-nested-goto",
+      "source": "docs/m25.md, examples/m25-subsets/multi",
+      "license": "Apache-2.0 (repository files)",
+      "handling": "Handwritten multi-layer goto pair used by the independent M25 checker.",
+      "sha256LF": {
+        "examples/m25-subsets/multi/after.v4": "50310897124e3519a0306811cb9a274b3a4c172f22d930d1dcc73b69105084c6",
+        "examples/m25-subsets/multi/before.v4": "3d0c21ade03d4319cacfe9d2de173c28d057fb22913669c97a77a0de667acaea"
       }
     }
   ]

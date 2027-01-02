@@ -129,7 +129,7 @@ moon run cmd/main -- compare-range examples/compare/ufw-before.v4 examples/compa
 
 [DNS 示例](m16.md)用同一对规则分别检查 [UDP](../examples/compare/dns-udp.json) 和 [TCP](../examples/compare/dns-tcp.json)。查询中填 `"proto": "udp"` 时，`192.0.2.2` 和 `192.0.2.3` 的目的端口 53 新增放行。只把协议改为 `"tcp"`，两版在该范围内等价。回放时将 `model.proto` 传给两次 `trace` 的 `--proto`。
 
-[多层规则示例](m14.md)只改了 SSH 分组里第 5 行的源地址。报告显示 `192.0.2.1` 从放行变为丢弃，`192.0.2.2` 从丢弃变为放行。查看各格的 `steps`、`stopChain` 和 `stopSpan` 可以沿路径找到决定结果的规则。循环引用会留下诊断，整段范围标为未知。
+[多层规则示例](m14.md)只改了 SSH 分组里第 5 行的源地址。报告显示 `192.0.2.1` 从放行变为丢弃，`192.0.2.2` 从丢弃变为放行。查看各格的 `steps`、`stopChain` 和 `stopSpan` 可以沿路径找到决定结果的规则。所选入口能静态到达的循环会留下诊断，整段范围标为未知。
 
 在[转发示例](../examples/compare/forward.json)中，`"chain": "FORWARD"`、`"inIface": "lan0"` 和 `"outIface": "wan0"` 固定两侧入口和网卡。新版把 UDP 53 的出接口条件改成 `wan1`。以下命令退出 **4**，`cells[1]` 显示旧版第 7 行放行，新版按第 4 行默认丢弃。用 `model.chain` 和两张网卡[回放首个差异](m18.md#回放转发差异)。
 

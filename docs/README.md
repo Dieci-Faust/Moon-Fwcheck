@@ -25,7 +25,7 @@
 | 检查器回归 | `python -IB scripts/test_m25.py` | 核对分区、用户链和错误证据的拒绝行为 |
 | [历史内核记录](m10-pilot.md) | `python -IB benchmarks/m10/probe/verify_probe.py` | 两轮各 240 个查询。旧归档缺少部分退出码，会提示 `NOTE c4e0812`。本次复核看末尾 `PASS` 及退出 0，不发起新观测 |
 
-独立检查器只覆盖受限的 IPv4 TCP INPUT 小域。局部报告需显式传 `--partition local`。检查通过表示报告与输入相符，报告仍可为 `UNKNOWN`。紧凑报告超出该检查器的支持范围。v0.4.0 标签中的检查器不支持 UFW 固定状态。
+独立检查器覆盖受限小域，包括首页 SSH、UDP、IPv6 子集和多层调用。局部报告需显式传 `--partition local`。IPv6 另加 `--family ipv6`。检查通过表示报告与输入相符，报告仍可为 `UNKNOWN`。紧凑报告超出该检查器的支持范围。v0.4.0 标签中的检查器不支持 UFW 固定状态。
 
 ### 需要 MoonBit 工具链
 
@@ -57,7 +57,7 @@
 | 判定与反例 | [双版比较](m8a.md) · [策略要求](m8b.md) · [入站首包](m8c.md) · [范围比较](m12.md) · [独立整数模型](m13.md) · [逐包断言如何检出总数不变的错误](VERIFICATION.md#范围变化演示复验) |
 | 分区与输出 | [用户链](m14.md) · [排除条件](m15.md) · [UDP](m16.md) · [IPv6](m16-ipv6.md) · [入口](m18.md) · [同预算分区对照](../benchmarks/m164/selection.md) · [紧凑报告与展开](../benchmarks/compact/README.md) |
 | 性能 | [词法计数](../benchmarks/m215/verification.md) · [完整命令](../benchmarks/m216/focus.md) · [进程内解析](../benchmarks/m216/short.md)。使用指定历史源码和全新输出目录，区分功能冒烟和正式计时 |
-| 外部对照 | [成熟工具与限制](baseline.md) · [历史样本复验](m10.md#一次复现) · [Ubuntu 实测范围](r7-linux.md)。历史取源需完整 Git 仓库。新增真实内核观测按[专机说明](../scripts/linux_lab/README.md)单独安排 |
+| 外部对照 | [成熟工具与限制](baseline.md) · [历史样本复验](m10.md#一次复现) · [留出状态](holdout.md) · [外部接入](integration.md) · [Ubuntu 实测范围](r7-linux.md)。历史取源需完整 Git 仓库。新增真实内核观测按[专机说明](../scripts/linux_lab/README.md)单独安排 |
 | 回归与发布 | [完整 CI 命令](../.github/workflows/stable_check.yml) · [验证与审计总览](VERIFICATION.md) · [浏览器与移动布局](../web/README.md#验证) · [附件校验](release.md) · [CI 失败记录](ci-failures.md) |
 
 [当前路线](../ROADMAP.md) · [开发交接](../agent.md) · [开发日志](development-log.md) · [配套仓](ecosystem.md) · [旧路线与手算](history/roadmap.md) · [历史专项检查](history/handoffs.md#按改动选检查)

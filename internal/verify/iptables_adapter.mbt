@@ -215,7 +215,7 @@ fn ComparisonQuery::unsupported_rule(
   }
   if !rule.state_clauses.is_empty() {
     // A known state cannot discharge another extension or an unknown list
-    // member. Check the entire file, even outside this entry's call graph.
+    // member. Only chains statically reachable from this query are inspected.
     if rule.ctstate_selector() is None {
       return Some(("state", "unsupported state condition or additional match"))
     }
@@ -419,8 +419,17 @@ fn ComparisonQuery::adapt_input(
   })
   for other in table.chains {
     let entries = callers.get(other.name).unwrap_or([])
-    // Inspect even unreachable rules. Like trace_packet, resolve a declared
-    // user chain before considering target extensions such as MARK.
+    // Syntax is still checked for the whole file. Unsupported conditions
+    // only affect this query when the chain is statically reachable from
+    // the selected entry, including jumps after an earlier terminator.
+    // Unreachable chains keep the conservative whole-file parse, but they
+    // cannot force the query itself to UNKNOWN.
+    let reachable = other.name == self.chain || entries.contains(self.chain)
+    if !reachable {
+      continue
+    }
+    // Like trace_packet, resolve a declared user chain before considering
+    // target extensions such as MARK.
     for rule in other.rules {
       if self.unsupported_rule(rule, entries) is Some((code, message)) {
         unsupported.push(issue(code, message, Some(index), Some(rule.span)))
@@ -449,14 +458,28 @@ fn ComparisonQuery::adapt_input(
       }
     }
   }
-  // Conservatively reject all cycles, even those behind disjoint selectors.
-  // The topology pass also checks disconnected components without recursion.
+  // Reject cycles that the selected entry can statically reach, even when
+  // a selector would make the back edge miss for this query. A cycle in a
+  // disconnected component cannot affect the query. If cycle reporting
+  // was truncated, keep the conservative UNKNOWN fallback: an omitted
+  // edge might still be reachable.
   if has_users {
+    let mut truncated = None
     for d in @lib.analyze_table_topology(table) {
-      // Keep the topology pass's truncation notice after the last cycle.
-      if d.code == "FW004" || d.code == "FW008" {
-        unsupported.push(issue("chain", d.message, Some(index), Some(d.span)))
+      if d.code == "FW008" {
+        truncated = Some(d)
+        continue
       }
+      if d.code == "FW004" {
+        let reachable = d.chain == self.chain ||
+          callers.get(d.chain).unwrap_or([]).contains(self.chain)
+        if reachable {
+          unsupported.push(issue("chain", d.message, Some(index), Some(d.span)))
+        }
+      }
+    }
+    if truncated is Some(d) {
+      unsupported.push(issue("chain", d.message, Some(index), Some(d.span)))
     }
   }
   guard unsupported.length() == before else { return None }

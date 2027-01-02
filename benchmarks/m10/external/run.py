@@ -22,7 +22,7 @@ from check_m12 import LIMITS, check_evidence, check_span
 from cli_runner import build
 from m164.run import source_id
 
-PUBLIC = "dbebefc9edb55fcce84d1a2d2bc5a17f36bc889efda8add2c13e8d63e762c887"
+PUBLIC = "e3798054b20fbc3315384816531db339ecba56e34cfbf564a1c9ba8ef3615849"
 VERDICTS = ("ACCEPT", "DROP")
 FAILURES = ("timeout", "error")
 

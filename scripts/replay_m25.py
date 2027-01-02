@@ -522,8 +522,6 @@ def invalid_chains():
                  proto="tcp", inIface="eth1", maxRegions=2, maxTotalSteps=8)
     jump = "-A INPUT -j REVIEW"
     for name, code, rows in (
-        ("goto", 4, ["-A INPUT -g REVIEW"]),
-        ("nested", 4, [":Z - [0:0]", jump, "-A REVIEW -j Z"]),
         ("input-return", 4, ["-A INPUT -j RETURN"]),
         ("missing", 3, ["-A INPUT -j BAD"]),
         ("self", 3, [jump, "-A REVIEW -j REVIEW"]),

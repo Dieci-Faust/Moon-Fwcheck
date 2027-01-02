@@ -9,7 +9,7 @@ import json
 import re
 import sys
 from dataclasses import dataclass
-from ipaddress import IPv4Address, IPv4Network
+from ipaddress import IPv4Address, IPv4Network, IPv6Address, IPv6Network
 from itertools import product
 from pathlib import Path
 
@@ -67,12 +67,21 @@ def number(value, low, high, name):
     return value
 
 
-def network(text):
-    require(type(text) is str, "expected IPv4 address or CIDR")
-    net = IPv4Network(text, strict=True)
+def network(text, ipv6=False):
+    require(type(text) is str, "expected an address or CIDR")
+    family = IPv6Network if ipv6 else IPv4Network
+    net = family(text, strict=True)
     canonical = str(net) if "/" in text else str(net.network_address)
-    require(text == canonical, "noncanonical IPv4 address or CIDR")
+    require(text == canonical, "noncanonical address or CIDR")
     return net
+
+
+def addr_text(addr):
+    if isinstance(addr, IPv6Address):
+        value = int(addr)
+        groups = [(value >> shift) & 0xFFFF for shift in range(112, -1, -16)]
+        return ":".join(format(group, "x") for group in groups)
+    return str(addr)
 
 
 IFACE = r"[A-Za-z0-9][A-Za-z0-9_.-]{0,14}"
@@ -82,33 +91,37 @@ ACTIONS = {"ACCEPT", "DROP", "RETURN"}
 STATES = {"NEW", "ESTABLISHED", "RELATED"}
 RULE = re.compile(
     rf"-A (?P<chain>{NAME})(?: -i (?P<iface>{IFACE}\+?))?"
-    r"(?:(?P<ns> !)? -s (?P<src>[0-9./]+))?"
-    r"(?:(?P<tcp> -p tcp)(?:(?P<nd> !)? --dport (?P<lo>[0-9]+)(?::(?P<hi>[0-9]+))?"
+    r"(?:(?P<ns> !)? -s (?P<src>[0-9A-Fa-f:.]+(?:/[0-9]+)?))?"
+    r"(?: -p (?P<proto>tcp|udp)(?: -m (?P<mod>tcp|udp))?"
+    r"(?:(?P<nd> !)? --dport (?P<lo>[0-9]+)(?::(?P<hi>[0-9]+))?"
     r"| -m multiport(?P<nm> !)? --dports (?P<many>[0-9,]+))?)?"
     r"(?: -m conntrack --ctstate (?P<states>[A-Za-z,]+))?"
-    rf" -j (?P<action>{NAME})"
+    rf" (?P<jump>-j|-g) (?P<action>{NAME})"
 )
 
 
 @dataclass(frozen=True)
 class Rule:
     line: int
-    tcp: bool
+    proto: str | None
     iface: str | None
-    src: IPv4Network
+    src: IPv4Network | IPv6Network
     negate_src: bool
     ports: range | frozenset[int]
     negate_ports: bool
     states: frozenset[str] | None
     action: str
+    goto: bool
 
     def fixed_match(self, q):
+        if self.proto is not None and self.proto != q.proto:
+            return False
         if self.states is not None and q.ctstate not in self.states:
             return False
         if self.iface is None:
             return True
         if self.iface.endswith("+"):
-            return q.iface.startswith(self.iface[:-1])
+            return q.iface is not None and q.iface.startswith(self.iface[:-1])
         return q.iface == self.iface
 
     def source(self, addr):
@@ -122,7 +135,7 @@ class Rule:
                 and not self.negate_src and not self.negate_ports)
 
     def includes(self, other):
-        if (self.tcp and not other.tcp) or not other.src.subnet_of(self.src):
+        if (self.proto and self.proto != other.proto) or not other.src.subnet_of(self.src):
             return False
         if isinstance(self.ports, range) and isinstance(other.ports, range):
             return other.ports[0] in self.ports and other.ports[-1] in self.ports
@@ -142,16 +155,20 @@ class Policy:
     chains: dict[str, Chain]
 
 
-def parse_rule(line, index, chains):
+def parse_rule(line, index, chains, ipv6=False):
     match = RULE.fullmatch(line)
     require(match, f"unsupported syntax on rule line {index}")
     name, action = match["chain"], match["action"]
     require(name in chains, f"undeclared chain on line {index}")
+    if match["mod"] is not None:
+        require(match["mod"] == match["proto"], f"protocol module mismatch on line {index}")
     if action == "RETURN":
-        require(name != "INPUT", f"RETURN outside user chain on line {index}")
+        require(name not in {"INPUT", "FORWARD", "OUTPUT"},
+                f"RETURN outside user chain on line {index}")
+        require(match["jump"] == "-j", f"RETURN must use -j on line {index}")
     elif action not in ACTIONS:
-        require(name == "INPUT" and action != "INPUT" and action in chains,
-                f"expected INPUT jump to a declared user chain on line {index}")
+        require(action != name and action in chains and action not in {"INPUT", "FORWARD", "OUTPUT"},
+                f"expected a jump to a declared user chain on line {index}")
     ports = range(65536)
     if match["lo"] is not None:
         lo = number(unsigned(match["lo"]), 0, 65535, "port")
@@ -166,39 +183,79 @@ def parse_rule(line, index, chains):
     if match["states"] is not None:
         states = frozenset(match["states"].upper().split(","))
         require(states <= STATES, f"invalid or unsupported state list on line {index}")
-    rule = Rule(index, bool(match["tcp"]), match["iface"], network(match["src"] or "0.0.0.0/0"),
-                bool(match["ns"]), ports, bool(match["nd"] or match["nm"]), states, action)
+    default_src = "::/0" if ipv6 else "0.0.0.0/0"
+    rule = Rule(index, match["proto"], match["iface"],
+                network(match["src"] or default_src, ipv6=ipv6),
+                bool(match["ns"]), ports, bool(match["nd"] or match["nm"]), states, action,
+                match["jump"] == "-g")
     chains[name].rules.append(rule)
 
 
-def policy(path):
-    lines = read(path, 64 * 1024).removesuffix("\n").split("\n")
+def policy(path, ipv6=False):
+    raw = read(path, 64 * 1024).removesuffix("\n").split("\n")
     # Check original fields before normalising a possibly repetitive state list.
-    require(all(len(line.encode("utf-8")) <= 10238 for line in lines),
+    require(all(len(line.encode("utf-8")) <= 10238 for line in raw),
             "policy line exceeds 10238 UTF-8 bytes")
-    require(len(lines) >= 3 and lines[0] == "*filter" and lines[-1] == "COMMIT",
+    lines = [(i, line) for i, line in enumerate(raw, 1) if line and not line.startswith("#")]
+    require(len(lines) >= 3 and lines[0][1] == "*filter" and lines[-1][1] == "COMMIT",
             "expected one filter table")
-    header = re.fullmatch(r":INPUT (ACCEPT|DROP)(?: \[0:0\])?", lines[1])
-    require(header, "expected INPUT declaration on line 2")
-    chains = {"INPUT": Chain(2, [])}
+    chains = {}
+    defaults = {}
     count = 0
-    for i, line in enumerate(lines[2:-1], 3):
+    started_rules = False
+    for i, line in lines[1:-1]:
         if line.startswith(":"):
-            decl = re.fullmatch(rf":({NAME}) - \[0:0\]", line)
-            require(not count and decl and decl[1] not in RESERVED and decl[1] not in chains,
-                    f"invalid or misplaced user chain declaration on line {i}")
-            require(len(chains) <= 32, "more than 32 user chains")
-            chains[decl[1]] = Chain(i, [])
+            builtin = re.fullmatch(r":(INPUT|FORWARD|OUTPUT) (ACCEPT|DROP)(?: \[0:0\])?", line)
+            user = re.fullmatch(rf":({NAME}) -(?: \[0:0\])?", line)
+            require(not started_rules, f"invalid or misplaced chain declaration on line {i}")
+            if builtin:
+                require(builtin[1] not in chains, f"duplicate chain declaration on line {i}")
+                chains[builtin[1]] = Chain(i, [])
+                defaults[builtin[1]] = builtin[2]
+            else:
+                require(user and user[1] not in RESERVED and user[1] not in chains,
+                        f"invalid or misplaced user chain declaration on line {i}")
+                users = sum(1 for name in chains if name not in {"INPUT", "FORWARD", "OUTPUT"})
+                require(users < 32, "more than 32 user chains")
+                chains[user[1]] = Chain(i, [])
         else:
+            started_rules = True
             count += 1
             require(count <= 32, "more than 32 rules")
-            parse_rule(line, i, chains)
-    return Policy(header[1], chains)
+            parse_rule(line, i, chains, ipv6=ipv6)
+    require("INPUT" in defaults, "expected INPUT declaration")
+    parsed = Policy(defaults["INPUT"], chains)
+    pending = ["INPUT"]
+    seen = set()
+    while pending:
+        name = pending.pop()
+        if name in seen:
+            continue
+        seen.add(name)
+        for rule in parsed.chains[name].rules:
+            if rule.action not in ACTIONS and rule.action != "RETURN":
+                require(rule.action not in seen or rule.action in pending,
+                        "cyclic user chain calls are outside this checker")
+                pending.append(rule.action)
+    # A back edge is a call into the current DFS stack. Recheck with colors.
+    color = {name: 0 for name in parsed.chains}
+    def visit(name):
+        color[name] = 1
+        for rule in parsed.chains[name].rules:
+            target = rule.action
+            if target in ACTIONS or target == "RETURN" or target not in parsed.chains:
+                continue
+            require(color[target] != 1, "cyclic user chain calls are outside this checker")
+            if color[target] == 0:
+                visit(target)
+        color[name] = 2
+    visit("INPUT")
+    return parsed
 
 
 @dataclass(frozen=True)
 class Query:
-    src: IPv4Network
+    src: IPv4Network | IPv6Network
     dst: str
     sport: int
     ports: range
@@ -207,42 +264,55 @@ class Query:
     max_steps: int
     total: int
     regions: int
+    proto: str
+    family: str
 
     def region(self, sources, ports):
-        return dict(src=list(map(str, sources)), dst=[self.dst, self.dst],
+        return dict(src=[addr_text(sources[0]), addr_text(sources[1])],
+                    dst=[addr_text(IPv6Address(self.dst) if self.family == "ipv6" else IPv4Address(self.dst))] * 2,
                     sport=[self.sport, self.sport], dport=list(ports))
 
 
-def query(path):
+def query(path, ipv6=False):
     data = document(path, 16 * 1024)
     required = {"src", "dst", "sport", "dport", "proto"}
     optional = {"inIface", "ctstate", "chain", "maxSteps", "maxTotalSteps", "maxRegions"}
     require(required <= data.keys() <= required | optional, "missing or unsupported query field")
-    require(data["proto"] == "tcp" and data.get("chain", "INPUT") == "INPUT",
-            "expected tcp and INPUT")
+    require(data["proto"] in {"tcp", "udp"} and data.get("chain", "INPUT") == "INPUT",
+            "expected tcp or udp and INPUT")
     iface = data.get("inIface")
     if "inIface" in data:
         require(type(iface) is str and re.fullmatch(IFACE, iface), "invalid inIface")
     state = data.get("ctstate")
     if "ctstate" in data:
         require(type(state) is str and state in STATES, "invalid ctstate")
-    src, dst = network(data["src"]), data["dst"]
-    require(type(dst) is str and str(IPv4Address(dst)) == dst, "expected a fixed IPv4 destination")
+    src, dst = network(data["src"], ipv6=ipv6), data["dst"]
+    address = IPv6Address if ipv6 else IPv4Address
+    require(type(dst) is str and str(address(dst)) == dst, "expected a fixed destination")
     dport = data["dport"]
+    if type(dport) is int:
+        dport = [dport, dport]
     require(type(dport) is list and len(dport) == 2, "expected a dport pair")
     lo, hi = (number(p, 0, 65535, "dport") for p in dport)
     require(lo <= hi and src.num_addresses * (hi - lo + 1) <= 4096, "invalid or oversized domain")
     return Query(src, dst, number(data["sport"], 0, 65535, "sport"), range(lo, hi + 1), iface, state,
                  number(data.get("maxSteps", 10000), 1, 100000, "maxSteps"),
                  number(data.get("maxTotalSteps", 50000), 0, 50000, "maxTotalSteps"),
-                 number(data.get("maxRegions", 256), 0, 256, "maxRegions"))
+                 number(data.get("maxRegions", 256), 0, 256, "maxRegions"),
+                 data["proto"], "ipv6" if ipv6 else "ipv4")
 
 
 def missing_states(q, sides):
     """Static calls include jumps after a verdict and ignore all packet filters."""
     for policy, side, uri in zip(sides, ("left", "right"), ("before.v4", "after.v4"), strict=True):
         reachable = {"INPUT"}
-        reachable.update(r.action for r in policy.chains["INPUT"].rules if r.action not in ACTIONS)
+        pending = ["INPUT"]
+        while pending:
+            name = pending.pop()
+            for rule in policy.chains[name].rules:
+                if rule.action not in ACTIONS and rule.action not in reachable:
+                    reachable.add(rule.action)
+                    pending.append(rule.action)
         # Report order follows chain declarations, then each chain's rule order.
         for name, chain in policy.chains.items():
             if name not in reachable:
@@ -298,9 +368,17 @@ def selectors(q, side):
                 domains.append(root if len(domains) == 2 else (incoming, hits))
 
     yield from scan("INPUT", root)
-    for name, domains in calls.items():
-        for domain in domains:
-            yield from scan(name, domain)
+    seen = {"INPUT"}
+    progressed = True
+    while progressed:
+        progressed = False
+        for name, domains in list(calls.items()):
+            if name in seen:
+                continue
+            seen.add(name)
+            progressed = True
+            for domain in domains:
+                yield from scan(name, domain)
 
 
 def runs(values, masks):
@@ -353,13 +431,16 @@ class Step:
     line: int
     action: str | None
     matched: bool
+    goto: bool = False
 
     def evidence(self):
         if self.action is None:
             event = dict(kind="endOfChain")
         else:
-            action = (dict(kind=self.action.lower()) if self.action in ACTIONS
-                      else dict(kind="jump", target=self.action))
+            if self.action in ACTIONS:
+                action = dict(kind=self.action.lower())
+            else:
+                action = dict(kind="goto" if self.goto else "jump", target=self.action)
             event = dict(kind="matched" if self.matched else "skipped", action=action)
         return dict(chain=self.chain, span=span(self.chain, self.line, self.action), event=event)
 
@@ -377,13 +458,14 @@ class Run:
 
 
 def walk(q, policy, addr, port, remaining):
-    """Execute only the affordable prefix. The grammar needs one return address."""
+    """Execute only the affordable prefix, including nested jumps and goto."""
     if not remaining:
         return Run((), None, "stepBudget")
     steps = []
-    name, cursor, resume = "INPUT", 0, None
+    frames = [["INPUT", 0]]
     limit = min(remaining, q.max_steps)
     while True:
+        name, cursor = frames[-1]
         chain = policy.chains[name]
         rule = chain.rules[cursor] if cursor < len(chain.rules) else None
         line = rule.line if rule else chain.line
@@ -392,9 +474,9 @@ def walk(q, policy, addr, port, remaining):
             kind = "stepLimit" if limit == q.max_steps else "stepBudget"
             return Run(tuple(steps), None, kind, span(name, line, action))
         if rule:
-            cursor += 1
+            frames[-1][1] = cursor + 1
             hit = rule.fixed_match(q) and rule.source(addr) and rule.port(port)
-            steps.append(Step(name, line, action, hit))
+            steps.append(Step(name, line, action, hit, bool(rule.goto)))
             if not hit:
                 continue
         else:
@@ -404,11 +486,13 @@ def walk(q, policy, addr, port, remaining):
         if action in ("ACCEPT", "DROP"):
             return Run(tuple(steps), action)
         if action is None or action == "RETURN":
-            require(resume is not None, "missing return address")
-            name, cursor, resume = "INPUT", resume, None
+            frames.pop()
+            if not frames:
+                return Run(tuple(steps), policy.default)
+        elif rule.goto:
+            frames[-1] = [action, 0]
         else:
-            resume = cursor
-            name, cursor = action, 0
+            frames.append([action, 0])
 
 
 def trace(run, packet):
@@ -442,7 +526,8 @@ def evidence(q, point, runs):
         name, stop = ("left", a) if a.reason else ("right", b)
         result["reason"] = dict(kind=stop.reason, side=name, span=stop.pending)
         return result, "unknown"
-    packet = dict(sourceIp=str(point[0]), destinationIp=q.dst, protocol="tcp",
+    packet = dict(sourceIp=addr_text(point[0]), destinationIp=addr_text(
+                      IPv6Address(q.dst) if q.family == "ipv6" else IPv4Address(q.dst)), protocol=q.proto,
                   sourcePort=q.sport, destinationPort=point[1], inIface=q.iface, outIface=None)
     if q.ctstate is not None:
         packet["ctstate"] = q.ctstate
@@ -452,7 +537,7 @@ def evidence(q, point, runs):
 
 
 def verify(q, sides, report, partition):
-    model = dict(family="ipv4", proto="tcp", table="filter", chain="INPUT")
+    model = dict(family=q.family, proto=q.proto, table="filter", chain="INPUT")
     if q.iface is not None:
         model["inIface"] = q.iface
     if q.ctstate is not None:
@@ -478,7 +563,7 @@ def verify(q, sides, report, partition):
     cells = report.pop("cells", None)
     boxes = list(grid(q, sides, partition))
     require(type(cells) is list and len(cells) == len(boxes), "cells: wrong type or count")
-    unclaimed = set(product(q.src, q.ports))
+    unclaimed = {(addr, port) for addr in q.src for port in q.ports}
     used = allocated = 0
     difference = None
     for i, (sources, ports, assigned) in enumerate(boxes):
@@ -491,21 +576,26 @@ def verify(q, sides, report, partition):
         runs = replay(q, sides, representative, q.total - used, assigned)
         expected, direction = evidence(q, representative, runs)
         expect(cell, dict(expected, region=q.region(sources, ports)), at)
-        for ip in range(int(sources[0]), int(sources[1]) + 1):
+        start, end = sources
+        addr = start
+        while True:
             for port in range(ports[0], ports[1] + 1):
-                point = IPv4Address(ip), port
+                point = addr, port
                 require(point in unclaimed, f"{at}: duplicate or outside query")
                 unclaimed.remove(point)
                 if point != representative:
                     other = replay(q, sides, point, q.total - used, assigned)
                     require(other == runs, f"{at}: nonuniform evidence")
                 counts[direction] += 1
+            if addr == end:
+                break
+            addr += 1
         allocated += int(assigned)
         used += expected["leftSteps"] + expected["rightSteps"]
         if direction in first and first[direction] is None:
             if difference is None:
                 difference = i
-            first[direction] = dict(cell=i, steps=used, sourceIp=str(sources[0]), destinationPort=ports[0],
+            first[direction] = dict(cell=i, steps=used, sourceIp=addr_text(sources[0]), destinationPort=ports[0],
                                     leftLine=expected["left"]["stopSpan"]["line"],
                                     rightLine=expected["right"]["stopSpan"]["line"])
     require(not unclaimed, "query has uncovered points")
@@ -520,15 +610,18 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("--partition", choices=("global", "local"), action="append",
                         help="expected CLI partition, at most once (default: global)")
+    parser.add_argument("--family", choices=("ipv4", "ipv6"), default="ipv4",
+                        help="address family of the rules and query")
     for name in ("left", "right", "query", "report"):
         parser.add_argument(name, type=Path)
     args = parser.parse_args()
     if args.partition and len(args.partition) != 1:
         parser.error("--partition may be specified only once")
     partition = args.partition[0] if args.partition else "global"
+    ipv6 = args.family == "ipv6"
     try:
-        sides = policy(args.left), policy(args.right)
-        result = verify(query(args.query), sides, document(args.report, 4 * 1024**2), partition)
+        sides = policy(args.left, ipv6=ipv6), policy(args.right, ipv6=ipv6)
+        result = verify(query(args.query, ipv6=ipv6), sides, document(args.report, 4 * 1024**2), partition)
     except (OSError, ValueError, RecursionError) as exc:
         print(f"M25 rejected ({partition}): {exc}", file=sys.stderr)
         return 2

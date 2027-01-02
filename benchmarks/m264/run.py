@@ -15,14 +15,15 @@ from m263.run import diff, digest, experiment, invoke, write
 
 def variants(original):
     fragment = experiment.project(original)
-    adaptive = dict(fragment)
+    path = "internal/verify/comparison_adaptive.mbt"
     entry = "cmd/main/main.mbt"
     hook = b"Local => query.compare_fragment_bytes("
-    path = "internal/verify/adaptive.mbt"
-    if path in original or adaptive[entry].count(hook) != 1:
-        raise ValueError("unexpected local dispatch or pre-existing adaptive source")
-    adaptive[entry] = adaptive[entry].replace(hook, b"Local => query.compare_adaptive_bytes(")
-    adaptive[path] = (HERE / "adaptive.mbt").read_bytes().replace(b"\r\n", b"\n")
+    if path not in original or fragment[entry].count(hook) != 1:
+        raise ValueError("expected production adaptive sources and fragment dispatch")
+    adaptive = dict(fragment)
+    adaptive[entry] = fragment[entry].replace(
+        hook, b"Local => query.compare_adaptive_bytes("
+    )
     return dict(baseline=original, fragment=fragment, adaptive=adaptive)
 
 
@@ -49,12 +50,14 @@ def build(out, targets):
 def whitebox(folder, targets):
     old = previous.whitebox(folder)
     source = HERE / "adaptive_wbtest.mbt"
+    production = Path("internal/verify/m264_production_wbtest.mbt")
     count = source.read_text(encoding="utf-8").count('test "M26.4 ')
+    count += (folder / production).read_text(encoding="utf-8").count('test "M26.4 ')
     if count < 14:
         raise ValueError("missing adaptive tests")
     package = Path("internal/verify")
     (folder / package / source.name).write_bytes(source.read_bytes())
-    subprocess.run(["moon", "fmt", str(package / "adaptive.mbt"), str(package / source.name),
+    subprocess.run(["moon", "fmt", str(package / "comparison_adaptive.mbt"), str(package / source.name),
                     "--check"], cwd=folder, check=True)
     for target in targets:
         previous.test(folder, target, old)

@@ -350,7 +350,7 @@ class PortableCheck(unittest.TestCase):
                 self.check(**dict(case, left=case["left"].replace(b"8440:8442", bad)))
         for old, bad in ((b"--dport", b"-m multiport --dports"), (b"-p tcp ", b""),
                          (b"DROP", b"DROP [0:1]"), (b"DROP", b"ACCEPT [0:0] [0:0]"),
-                         (b"DROP", b"DROP "), (b"DROP", b"DROP\n:SVC -")):
+                         (b"DROP", b"DROP "), (b"DROP", b"DROP\n:SVC ACCEPT")):
             self.check(**dict(case, left=case["left"].replace(old, bad)))
         report["diagnostics"].clear()
         cell["reason"]["kind"] = "regionLimit"
@@ -608,18 +608,23 @@ class PortableCheck(unittest.TestCase):
             (decl, decl + b"\n" + decl), (decl, b":REVIEW DROP [0:0]"),
             (decl, b":REVIEW - [1:0]"), (decl, b":OTHER - [0:0]"),
             (b"-j REVIEW", b"-j INPUT"), (b"-j REVIEW", b"-j OUTPUT"),
-            (b"-j REVIEW", b"-g REVIEW"), (b"-j REVIEW", b"--goto REVIEW"),
+            (b"-j REVIEW", b"--goto REVIEW"),
             (b"-j REVIEW", b"-j RETURN"), (b"-j REVIEW", b"-j REVIEW -j ACCEPT"),
             (b"-A REVIEW", b"-A UNKNOWN"), (b"-p tcp --dport", b"--dport"),
             (b"COMMIT", b":LATE - [0:0]\nCOMMIT"),
             (b"COMMIT", b"-A REVIEW -j REVIEW\nCOMMIT"),
             (b"COMMIT", b"-A REVIEW -j INPUT\nCOMMIT"),
             (b"COMMIT", b"-A REVIEW -j MISSING\nCOMMIT"),
-            (decl, decl + b"\n:B - [0:0]\n-A B -j REVIEW"),
             (decl, decl + b"\n:B - [0:0]\n-A B -j REVIEW\n-A REVIEW -j B"),
         ):
             with self.subTest(new=new):
                 self.check(**dict(case, left=original.replace(old, new)))
+        for old, new in (
+            (b"-j REVIEW", b"-g REVIEW"),
+            (decl, decl + b"\n:B - [0:0]\n-A B -j REVIEW"),
+        ):
+            with self.subTest(new=new):
+                self.check(ok=True, **dict(case, left=original.replace(old, new)))
         self.check(**dict(case, right=case["right"].replace(b"COMMIT", b"-A INPUT -j BAD\nCOMMIT")))
 
     def test_partition_argument(self):
@@ -967,6 +972,26 @@ class PortableCheck(unittest.TestCase):
             for i in (3, 7, 11):
                 report["cells"][i]["region"]["dport"][1] = end
             self.check(ok=end == 532, query=query, report=report)
+
+
+    def test_expanded_subsets(self):
+        root = Path(__file__).resolve().parents[1] / "examples" / "m25-subsets"
+        cases = (
+            ("ssh", (), "lost", 255),
+            ("udp", (), "gained", 2),
+            ("ipv6", ("--family", "ipv6"), "lost", 2),
+            ("multi", (), "lost", 1),
+        )
+        for name, options, direction, count in cases:
+            folder = root / name
+            proc = subprocess.run(
+                [sys.executable, "-IB", str(SCRIPTS / "check_m25.py"),
+                 str(folder / "before.v4"), str(folder / "after.v4"),
+                 str(folder / "query.json"), str(folder / "report.json"), *options],
+                capture_output=True, timeout=15)
+            self.assertEqual(proc.returncode, 0, (name, proc.stderr[:400]))
+            result = json.loads(proc.stdout)
+            self.assertEqual(result["counts"][direction], count, name)
 
 
 if __name__ == "__main__":

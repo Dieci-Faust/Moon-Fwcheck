@@ -84,10 +84,13 @@ test "M14 duplicate, reserved and undeclared chains retain parser errors" {
 }
 
 ///|
-test "M14 cycle rejection includes unreachable and disjoint calls" {
+test "M14 cycle rejection includes reachable disjoint calls" {
+  // An unreachable self-loop cannot affect the selected INPUT query.
+  guard prepare_sample(m11_text(":X -\n-A X -j X"), empty_input) is Ready(_) else {
+    fail("unreachable cycle must not poison the query")
+  }
   for
     (body, line) in [
-      (":X -\n-A X -j X", 6),
       (":X -\n:Y -\n-A INPUT -j X\n-A X -g Y\n-A Y -j X", 9),
       (
         ":X -\n:Y -\n-A INPUT -j X\n-A X -p tcp --dport 22 -j Y\n-A Y -p tcp --dport 80 -g X",
@@ -109,12 +112,14 @@ test "M14 cycle diagnostics disclose truncation" {
   for i in 0..<257 {
     body.write_string(":C\{i} -\n-A C\{i} -j C\{i}\n")
   }
+  // Unreachable self-loops are omitted, but a truncated cycle report
+  // still keeps the conservative UNKNOWN fallback.
   guard prepare_sample(empty_input, m11_text(body.to_string()))
     is UnsupportedPolicies(ds) else {
-    fail("cycles must not be admitted")
+    fail("truncated cycle reports must not be admitted")
   }
-  assert_eq(ds.length(), 257)
-  let notice = ds[256]
+  assert_eq(ds.length(), 1)
+  let notice = ds[0]
   assert_eq((notice.side, notice.code), (Right, "chain"))
   assert_true(notice.message.contains("cycle reporting limit"))
   assert_eq(notice.span.map(s => s.line), Some(518))
@@ -130,7 +135,7 @@ test "M14 preflight inspects both complete policies even with no fuel" {
     m11_text(":Y -\n-A INPUT -j Y\n-A Y -j RETURN\n-A Y -j LOG\n-A Y -g Y"),
   )
   guard m11_preflight(left, other=right) is UnsupportedPolicies(ds) else {
-    fail("unreachable rules and a cycle")
+    fail("statically reachable rules and a cycle")
   }
   assert_eq(ds.length(), 3)
   for

@@ -116,6 +116,10 @@ jobs:
       - name: Check the independent MoonBit range reviewer against both CLI grids
         run: python -B scripts/check_range_api.py
 
+      - name: Compare production adaptive reports on Native and Wasm
+        if: runner.os == 'Linux'
+        run: python3 -B scripts/check_adaptive.py
+
       - name: Check the Native range reviewer
         if: runner.os == 'Linux'
         run: python3 -B scripts/check_range_api.py --target native

@@ -129,7 +129,7 @@ moon run cmd/main -- compare-range examples/compare/ufw-before.v4 examples/compa
 
 The [DNS example](m16.md) checks the same policies for [UDP](../examples/compare/dns-udp.json) and [TCP](../examples/compare/dns-tcp.json). With `"proto": "udp"`, two sources, `192.0.2.2` and `192.0.2.3`, gain access to destination port 53 in the model. Changing only the protocol to `"tcp"` gives equivalent results over this range. Pass `model.proto` as `--proto` to both `trace` runs when replaying a difference.
 
-In the [user-defined chain example](m14.md), changing the SSH source address on line 5 blocks `192.0.2.1` and admits `192.0.2.2`. Each completed cell shows both paths in `steps` and the deciding chain and location in `stopChain` and `stopSpan`. A cycle anywhere in either policy leaves the entire range unknown with a diagnostic.
+In the [user-defined chain example](m14.md), changing the SSH source address on line 5 blocks `192.0.2.1` and admits `192.0.2.2`. Each completed cell shows both paths in `steps` and the deciding chain and location in `stopChain` and `stopSpan`. A cycle reachable from the selected entry leaves the entire range unknown with a diagnostic.
 
 The [forwarding example](../examples/compare/forward.json) sets `"chain": "FORWARD"`, `"inIface": "lan0"` and `"outIface": "wan0"`. The new policy changes the UDP 53 output interface condition to `wan1`. The command exits **4**. In `cells[1]`, the old policy accepts on line 7 and the new policy drops by default on line 4. [Replay both traces](m18.md#回放转发差异) with `model.chain` and both interface names.
 

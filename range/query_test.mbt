@@ -34,6 +34,16 @@ fn check_report(actual : @range.Report, expected : @range.Report) -> Unit raise 
       (Unsupported(ds), Unsupported(es)) => check_diagnostics(ds, es)
       _ => fail("different outcome at cell \{i}")
     }
+    assert_eq(
+      (
+        a.left_stop.map(s => (s.chain, s.span)),
+        a.right_stop.map(s => (s.chain, s.span)),
+      ),
+      (
+        b.left_stop.map(s => (s.chain, s.span)),
+        b.right_stop.map(s => (s.chain, s.span)),
+      ),
+    )
   }
 }
 

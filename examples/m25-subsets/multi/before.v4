@@ -1,0 +1,9 @@
+*filter
+:INPUT DROP [0:0]
+:A -
+:B -
+-A INPUT -p tcp --dport 22 -j A
+-A A -g B
+-A B -s 192.0.2.1/32 -j ACCEPT
+-A B -j DROP
+COMMIT
