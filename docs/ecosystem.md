@@ -20,6 +20,8 @@
 
 [Playgrounds](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds) 发布 [`fwcheck_policy`](https://mooncakes.io/docs/Dieci-Faust/fwcheck_policy)、[`fwcheck_vscode`](https://mooncakes.io/docs/Dieci-Faust/fwcheck_vscode) 和 [`fwcheck_consumer`](https://mooncakes.io/docs/Dieci-Faust/fwcheck_consumer)，分别演示策略回归对照、编辑器定位和 SARIF 输出。离线 VS Code 扩展单独发版。[`v0.12.0`](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/tag/v0.12.0) 可以查看和筛选 M19 报告。带固定连接状态的代表包需用生成报告的同版 CLI [回放](m19.md#回放差异)。
 
+**P23 开发试验。** [Playgrounds 迁移审核](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/tree/4ba172b5741f13449956902fb6688811342d4189/bridges/migration) 用 [5467c55 的公开范围子包](m12.md#独立调用)自比获取 iptables INPUT 各段的已判动作，再与 [d1db814 的 nftables 单链切点](https://github.com/Dieci-Faust/Moon-Nftcheck/blob/d1db8146421a8c51d69653f9a03a4aea8e5b61dc/docs/m46.md)求交。固定 IPv4 TCP 两端地址和源端口，只比较目的端口 0–65535。旧侧缺少命中位置，未判的端口保留未知。此试验绑定两份开发源码，属于团队复用，未随稳定包发布，无法证明第三方采用或实际连通性。
+
 ### Moon-Nftcheck
 
 [Moon-Nftcheck](https://github.com/Dieci-Faust/Moon-Nftcheck) 的 [`moon_nftcheck@0.1.0`](https://mooncakes.io/docs/Dieci-Faust/moon_nftcheck) 自行解析 nftables 规则，按优先级追踪 IPv4 TCP 包经过的多条 `input` 基础链。同优先级的链顺序可能影响结果。[联合回放](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/tree/v0.12.0/bridges/nftcheck) 对照同一组查询在 nftables 和 iptables `INPUT` 中的路径和裁决。某条 nftables 基础链放行后，后续链仍可能丢弃该包。

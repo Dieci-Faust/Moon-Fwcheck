@@ -2,6 +2,12 @@
 
 按日期倒序记录。每次写明提交、失败步骤、影响、排查依据和修复验证。月赛交付前按 [agent.md](../agent.md) 核对最终提交。
 
+## 2027-01-02 · Playgrounds 新增规则未登记
+
+配套仓 [8d9a3f9 的运行 #44](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/actions/runs/53240304394)中，三个平台的 minimal-consumer 在 `Check whole-family exclusions with synthetic metadata` 失败，后续工件复验跳过。新增两份 P23 规则改变了公开路径清单。用固定 M10 文件和合成元数据在本机复现，未接触独立样本。
+
+[4ba172b](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/commit/4ba172b5741f13449956902fb6688811342d4189) 保留旧清单，登记两份文件及 33 份内联、生成和拒绝测试用到的规则，更新指纹并补测改名副本。本机 28 项筛选测试通过，Wasm 和 JS 各复核 20 份 P23 报告。三平台筛选及工件复验见[运行 #45](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/actions/runs/53241064891)。完整 P23 审核仍由本机执行。
+
 ## 2026-12-24 · M9 独立接入仓库的预期阻断
 
 外审修正后，私有演示仓库可信提交 `9fbb8a4` 使用固定 RC3 和相同候选重跑。[运行 51582822546](https://github.com/Dieci-Faust/Moon-Fwcheck-M9-demo/actions/runs/51582822546) 仅 `Verify packets and ranges` 步骤按预期失败。两批退出 `0/4`，门禁 `blocked/1`，上传成功。下载并核对工件摘要后重放，反例追踪完整一致。[运行 51583033479](https://github.com/Dieci-Faust/Moon-Fwcheck-M9-demo/actions/runs/51583033479) 验证修复版，退出 `0/0`，门禁 `passed/0`。两次使用同一份受审要求及相同的 Wasm。

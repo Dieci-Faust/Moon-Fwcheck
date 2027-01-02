@@ -1,6 +1,6 @@
 # 验证与审计总览
 
-> 当前正式版为 [`v0.3.0`](release.md)，最新 `main` 状态见 [Actions](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/workflows/stable_check.yml?query=branch%3Amain)。第十轮本地验收见表首。性能数据沿用[第九轮双平台复验](m216.md)、[第八轮生产扫描](m215.md)和[第七轮汇总](#第七轮本地整合)。外部基线对应 2026-12-26 的 `c33e4ce`。其余行除特别注明外对应 `518ee12` 及其后的文档提交。再次修改代码后需重新测量。
+> 当前正式版为 [`v0.3.0`](release.md)，最新 `main` 状态见 [Actions](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/workflows/stable_check.yml?query=branch%3Amain)。第十一、十二轮隔离试验见表首。生产性能数据沿用[第九轮双平台复验](m216.md)、[第八轮生产扫描](m215.md)和[第七轮汇总](#第七轮本地整合)。外部基线对应 2026-12-26 的 `c33e4ce`。其余行除特别注明外对应 `518ee12` 及其后的文档提交。再次修改代码后需重新测量。
 >
 > [按任务选择复现命令](README.md#复现脚本) · [预发布版验收](pre040.md) · [架构与关键不变式](ARCHITECTURE.md) · [技术贡献与攻关](CONTRIBUTIONS.md) · [README](../README.md) · [English README](../README.en.md)
 
@@ -8,7 +8,9 @@
 
 | 评审关注点 | 已记录结果 | 口径与边界 | 原始证据 |
 |---|---|---|---|
-| [第十轮开发源码](../ROADMAP.md#第十轮计划) | Windows 调试与发布各通过 Wasm 680、Wasm GC 620、JS 634、Native 666 项。Wasm 行覆盖 7,096/7,404。独立调用方 13 例在两种分区、两种 CLI 后端均通过 | 本地源码绑定。工作台的 5 份报告与 Wasm CLI 对照，断网 Chromium 通过。无托管 CI 或真人首用数据 | [审核程序](../scripts/check_range_api.py) · [工作台](../scripts/test_web.cjs) · [算法边界与退化](CONTRIBUTIONS.md) |
+| [M26.4 自适应分区](../benchmarks/m264/README.md) | Windows Native、Wasm 各核对 200 份报告。两个候选在 63 组中逐字节一致。每端轮换三版、8 组负载 | 仅隔离构建。共享切点与重复条件可省资源，33 组分散条件仍回退 | [边界与计费](../benchmarks/m264/adaptive_wbtest.mbt) · [逐次数据](../benchmarks/m264/windows.json) |
+| [M26.3 隔离试验](../benchmarks/m263/README.md) | Windows Native、Wasm 复算四轴 11 档预算、双栈 32 组对照和 4 组自比。主例在第 136 步确认收回，192 步判完 | 单机合成输入。长链耗时与峰值回退，未接入生产 | [逐点复算](../benchmarks/m263/oracle.py) · [逐对数据](../benchmarks/m263/windows.json) |
+| [第十轮开发源码](../ROADMAP.md#第十轮计划) | Windows 调试与发布各通过 Wasm 680、Wasm GC 620、JS 634、Native 666 项。Wasm 行覆盖 7,096/7,404。独立调用方 13 例在两种分区、两种 CLI 后端均通过 | 本地源码绑定。工作台的 5 份报告与 Wasm CLI 对照，断网 Chromium 通过。[该轮 CI](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/53227028906) 已通过，缺少真人首用数据 | [审核程序](../scripts/check_range_api.py) · [工作台](../scripts/test_web.cjs) · [算法边界与退化](CONTRIBUTIONS.md) |
 | [M25.4 固定状态](m25.md#复算-ufw-固定状态) | Native 与 Wasm 各 233 组有效证据、16 组拒绝用例。RELATED 在 5 步未知，6 步确认两个组合收回放行 | IPv4 TCP INPUT 小域。调用方给定状态，不推演状态转换 | [六份报告](../examples/range-demo/state/) · [双端复建](../scripts/replay_m25.py) |
 | [M10.3 公开窗口](m10.md) | 14 个计划包，12 个可比，9 个已判且与两轮历史计数一致。3 个未知，2 个无观测 | 5 个已见家族，仅回放。计数不能证明完整路径顺序 | [登记项](../benchmarks/m10/external/public.json) · [对照与反例](../benchmarks/m10/external/test_run.py) |
 | [M21.6 共享链和长轨迹](m216.md) | Windows 与 Ubuntu 调试及发布各通过 Wasm 672、Wasm GC 615、JS 626、Native 661 项。Wasm 行覆盖率 **7,005/7,307 = 95.87%** | 两平台各 720 次完整命令，48 组大负载耗时中位比均下降。普通解析另取第七轮基线。短命令没有稳定提速 | [计量与覆盖范围](m216.md#完整命令对照) · [复跑](../benchmarks/m216/focus.md) · [边界测试](../internal/verify/m216_wbtest.mbt) |

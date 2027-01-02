@@ -1,6 +1,8 @@
 # Moon-Fwcheck
 
-[简体中文](README.md) · [Review](#three-minute-review) · [Demo](https://dieci-faust.github.io/Moon-Fwcheck/#demo) · [Guide](docs/usage.en.md) · [Reproduce](docs/README.md)
+[![Three-platform CI](https://img.shields.io/github/actions/workflow/status/Dieci-Faust/Moon-Fwcheck/stable_check.yml?branch=main&label=CI%20%C2%B7%203%20OS)](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/workflows/stable_check.yml?query=branch%3Amain) [![Mooncakes 0.3.0](https://img.shields.io/badge/Mooncakes-0.3.0-5765e3)](https://mooncakes.io/docs/Dieci-Faust/moon_fwcheck@0.3.0) [![Line coverage ≥95%](https://img.shields.io/badge/coverage-%E2%89%A595%25-brightgreen)](scripts/check_coverage.py)
+
+[简体中文](README.md) · [Review](#three-minute-review) · [Range demo](https://dieci-faust.github.io/Moon-Fwcheck/#range) · [Guide](docs/usage.en.md) · [Reproduce](docs/README.md)
 
 Moon-Fwcheck uses **MoonBit** to check `iptables-save` and `ip6tables-save` rules offline. Find conflicts, trace packets and compare policy revisions. Rules stay local. The tool sends no packets and leaves your firewall unchanged.
 
@@ -18,12 +20,14 @@ moon add Dieci-Faust/moon_fwcheck@0.3.0
 
 **How can four unchanged samples miss 255 sources losing SSH access?** Compare [line 8 before](examples/compare/after.v4#L8) and [after](examples/range-demo/candidate.v4#L8). The allowed source range shrinks from `192.0.2.0/24` to `192.0.2.10/32`. The only sample from that subnet happens to keep access.
 
+[![The four samples match, but 255 source addresses lose SSH access across the full range. Open the live demo.](docs/images/range-ssh.png)](https://dieci-faust.github.io/Moon-Fwcheck/#range)
+
 | Check | Results for the same policies |
 |---|---|
 | [Sampled packets](examples/range-demo/reports/sampled.json) | All four packets keep the same paths and verdicts |
 | [Full range](examples/range-demo/reports/ssh.json) | Only `.10` keeps access. The two ranges `.0–.9` and `.11–.255` change from accept to drop, totaling 10 + 245 = 255 sources |
 
-[Run the comparison](examples/range-demo/README.md#抽样范围和要求) · [Build the range demo from development source](web/README.md#从源码构建). The result applies to the given policies and query. It does not establish connection counts or actual service reachability.
+[Open these rules](https://dieci-faust.github.io/Moon-Fwcheck/#range) in the Chinese workbench. Select sample `.10`, then range `.11–.255` to trace a representative packet. Try 「预算与未知」 for a budget example. [Reproduce](examples/range-demo/README.md#抽样范围和要求) · [Build from development source](web/README.md#从源码构建). The result applies to this query and these policies. It does not establish connection counts or service reachability.
 
 [Explore another example in the browser](https://dieci-faust.github.io/Moon-Fwcheck/#demo). Select packet 4 and follow 「首次不同」 and 「最终裁决」. Both sides accept it, at lines 6 and 8 respectively. Packet 3 changes from accept to drop.
 
@@ -66,6 +70,13 @@ let report = @moon_fwcheck.render_report(
 
 ## Development milestones (Roadmap)
 
-Only the core repository enters the contest. [January contributions](docs/m216.md) include independent evidence checks, line-by-line parsing and shared-chain optimizations. Development uses AI assistance, independent comparisons and [fault injection](docs/VERIFICATION.md#范围变化演示复验).
+- **Wider coverage.** In [one test](benchmarks/m164/selection.md#同机对照), the checker resolved **13.5 times as many** combinations in the same 768 steps (13,824 vs. 1,024).
+- **Faster checks.** [Native Ubuntu tests with 1,000 to 10,000 rules](docs/m215.md#完整命令的性能) showed a median time reduction of **37%**. The workbench runs offline from [one HTML file](web/README.md).
+- **Thorough testing.** Wasm tests covered [**95.84%** of code lines](docs/VERIFICATION.md#总览表). We also checked sample results against [the Linux kernel](docs/m10-pilot.md) and [introduced bugs](docs/VERIFICATION.md#m116-复验) to see if the tests caught them.
+- **Already in use.** Our team uses Moon-Fwcheck in [**5 packages across 3 companion repositories**](docs/ecosystem.md). Only the core repository enters the contest.
+
+[VS Code extension](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/tree/main/vscode-extension) · [nftables rule checker](https://github.com/Dieci-Faust/Moon-Nftcheck) · [Kubernetes network policies](https://github.com/Dieci-Faust/Moon-Netpol)
+
+Development uses AI assistance. See the [January results](docs/m216.md) for independent checks.
 
 [CI](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/workflows/stable_check.yml?query=branch%3Amain) · [Technical contributions](docs/CONTRIBUTIONS.md) · [Roadmap](ROADMAP.md) · [Development log](docs/development-log.md) · [Apache-2.0](LICENSE)

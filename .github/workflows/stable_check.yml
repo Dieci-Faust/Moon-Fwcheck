@@ -173,6 +173,13 @@ jobs:
           python3 -IB "$out/check.py" "$out/trials.jsonl"
           python3 -B "$out/reject.py" "$out/trials.jsonl"
 
+      - name: Check the isolated fragment and adaptive partitions against packet oracles
+        if: runner.os == 'Linux'
+        run: |
+          python3 -B -m unittest benchmarks.m263.test_oracle benchmarks.m263.test_measure
+          python3 -B -m unittest benchmarks.m264.test_cases benchmarks.m264.test_sampling
+          python3 -IB benchmarks/m264/run.py _build/m264-ci
+
       - name: Verify both range grids, dense cases and report limits
         if: runner.os == 'Linux'
         run: |

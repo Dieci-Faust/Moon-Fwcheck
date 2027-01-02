@@ -36,6 +36,8 @@
 | [发布包消费](../scripts/check_package.py) | `python -B scripts/check_package.py --version 0.3.0` | 允许访问 Mooncakes。在临时项目核对已发布版本及随包示例。省略版本会使用当前源码版本 |
 | [本地源码消费](../scripts/check_source.py) | `python -B scripts/check_source.py` | 依赖指向当前检出。与上一行均应得到 TCP 443、第 3 行 ACCEPT、TRACE001 |
 | [开发源码的范围审核](m12.md#独立调用) | `python -B scripts/check_range_api.py`，另加 `--target native` 复跑 Native | 独立模块对照 CLI，两种分区均在 13 步要求复核、20 步确认收回 |
+| [开发源码的四轴隔离试验](../benchmarks/m263/README.md) | `python -IB benchmarks/m263/run.py _build/m263-trial`，输出目录须不存在 | Wasm 对照生产与候选。候选第 136 步确认差异，192 步判完 4,096 个组合 |
+| [开发源码的自适应分区试验](../benchmarks/m264/README.md) | `python -IB benchmarks/m264/run.py _build/m264-trial`，输出目录须不存在 | Wasm 核对三版和 8 组负载。另加 `--target both --rounds 12` 测 Native、Wasm 耗时与峰值 |
 | [首页范围演示](../scripts/check_range_demo.py) | `python -B scripts/check_range_demo.py` | Native 和 Wasm 分别重算两种分区，SSH 样例应有 `lost` 255、`unknown` 0 |
 | [从原文重建报告](../scripts/replay_m25.py) | `python -IB scripts/replay_m25.py --rebuild` | 另建 Native 和 Wasm 程序，核对报告原始字节及检查器拒绝样例 |
 | [状态和预算](m19.md) | `python -B scripts/check_m12.py --target native --release` | 双端复核 UFW、IPv6、两种分区、报告限额和回放 |
