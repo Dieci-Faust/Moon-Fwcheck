@@ -56,11 +56,17 @@ function validReply(data, input) {
     return list(t.steps, step);
   };
   if (input.operation === "compare") return validComparison(data, input, diagnostic, trace);
+  if (input.operation === "range") return validRange(data, input, trace);
   return tables.every(table) && list(report.parseDiagnostics, diagnostic) &&
     list(report.diagnostics, diagnostic) && list(report.traces, trace) &&
     report.traces.length === (input.packet ? 1 : 0);
 }
 function requestFailed(operation, message) {
+  if (operation === "范围比较") {
+    $("rangeOutput").replaceChildren();
+    $("rangeState").textContent = message + " 点击上方示例重试。";
+    return;
+  }
   if (operation === "导出") return toast("导出失败：" + message);
   if (operation === "对比") {
     compareFailed = true;
@@ -398,5 +404,7 @@ for (const button of $("exports").children)
 // The comparison can copy the single editor before its first visit. Only
 // defer the worker, never its source. Later hash changes cannot reset edits.
 const startInDemo = location.hash === "#demo";
-load(examples[0][0], samples[examples[0][0]], examples[0], startInDemo);
+const startInRange = location.hash === "#range";
+load(examples[0][0], samples[examples[0][0]], examples[0], startInDemo || startInRange);
 if (startInDemo) compareDemo(true);
+if (startInRange) openRange();

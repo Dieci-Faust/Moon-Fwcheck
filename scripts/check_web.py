@@ -2,10 +2,13 @@
 
 import json
 import subprocess
+import tempfile
 from difflib import unified_diff
+from pathlib import Path
 from types import SimpleNamespace
 
-from build_web import build_bridge
+from build_web import build_bridge, range_examples
+from check_range_demo import count_changes
 from check_m8a import batch_cases, check_batch
 from cli_runner import ROOT, build
 from tokenization_cases import check_trace, eol_name, fixture, render
@@ -131,6 +134,41 @@ def compare(name, expected, actual):
         raise ValueError(f"{name}\n{''.join(diff)[:3000]}")
 
 
+def range_cases():
+    inputs = range_examples()
+    ssh = inputs["ssh"]
+    yield "sampled", dict(operation="compare", family="ipv4", packets=ssh["packets"],
+                          left=dict(rules=ssh["left"], sourceUri="before.v4"),
+                          right=dict(rules=ssh["right"], sourceUri="after.v4")), 0
+    yield "ssh", dict(operation="range", left=ssh["left"], right=ssh["right"], query=ssh["query"]), 4
+    ports = inputs["ports"]
+    for n, query in ports["queries"].items():
+        yield f"ports-{n}", dict(operation="range", left=ports["left"], right=ports["right"],
+                                  query=query), 3 if n == "12" else 4
+
+
+def check_range(command, name, request, status, result):
+    batch = name == "sampled"
+    with tempfile.TemporaryDirectory(prefix="fw-web-") as directory:
+        root = Path(directory)
+        for side, dest in (("left", "before.v4"), ("right", "after.v4")):
+            rules = request[side]["rules"] if batch else request[side]
+            (root / dest).write_bytes(rules.encode())
+        (root / "query.json").write_bytes(request["packets" if batch else "query"].encode())
+        proc = subprocess.run([*command, "compare" if batch else "compare-range",
+                               "before.v4", "after.v4", "query.json"],
+                              cwd=root, capture_output=True, timeout=30)
+    if proc.returncode != status or proc.stderr or "error" in result:
+        raise ValueError(f"{name}: Wasm exit {proc.returncode}, {proc.stderr[:180]!r}, JS {result.get('error')}")
+    expected = json.loads(proc.stdout)
+    compare(name, expected, result["report"])
+    if not batch:
+        for cell, entry in zip(expected["cells"], result["regions"], strict=True):
+            counts, _ = count_changes({"model": expected["model"], "cells": [cell]})
+            (kind, size), = [(k, int(n)) for k, n in counts.items() if int(n)]
+            compare(name, dict(kind="same" if kind == "sameVerdict" else kind, size=size), entry)
+
+
 def main():
     command = build(SimpleNamespace(target="wasm", release=True))
     bridge = build_bridge()
@@ -156,6 +194,8 @@ def main():
     batches = list(batch_cases())
     requests = [request for _, request, _ in tests]
     requests.extend(request | dict(format=fmt) for _, request, _, _ in batches for fmt in ("json", "sarif"))
+    ranges = list(range_cases())
+    requests.extend(request for _, request, _ in ranges)
     output = subprocess.check_output(
         ["node", "--input-type=module", "-e", NODE, str(bridge)],
         cwd=ROOT, input=json.dumps(requests).encode(), timeout=60)
@@ -190,6 +230,9 @@ def main():
                 raise ValueError(f"{label} {fmt}: {response['error']}")
             compare(f"{label} {fmt}", report, response["report"])
     print(f"PASS JS bridge vs Wasm CLI: {2 * len(batches)} comparison reports with source URIs")
+    for label, request, status in ranges:
+        check_range(command, label, request, status, next(comparisons))
+    print(f"PASS range demo: {len(ranges)} JS vs Wasm reports and per-region counts")
 
 
 if __name__ == "__main__":

@@ -5,9 +5,6 @@ killed only when its own grouping assertion fails. A missing dependency, a
 browser that cannot start, another assertion or a timeout is an error.
 """
 
-import base64
-import hashlib
-import json
 import os
 import re
 import subprocess
@@ -17,7 +14,6 @@ from collections import Counter
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-WEB = ROOT / "web"
 sys.path.insert(0, str(ROOT / "scripts"))
 import build_web  # noqa: E402
 
@@ -106,25 +102,6 @@ MUTATIONS = [
 ]
 
 
-def render_html(worker, samples, examples, results_js):
-    read = lambda name: (WEB / name).read_text(encoding="utf-8")
-    bundle = "\n".join([
-        '"use strict";',
-        "const workerSource = " + json.dumps(worker) + ";",
-        "const samples = " + json.dumps(samples) + ";",
-        "const examples = " + json.dumps(examples) + ";",
-        read("graph.js"), read("ui.js"), read("editor.js"),
-        results_js, read("trace.js"), read("compare.js"), read("app.js"),
-    ]).replace("</script", r"<\/script")
-    digest = base64.b64encode(hashlib.sha256(bundle.encode()).digest()).decode()
-    return (
-        read("index.template.html")
-        .replace("__SCRIPT_HASH__", digest)
-        .replace("/* STYLES */", read("style.css"))
-        .replace("/* BUNDLE */", bundle)
-    )
-
-
 def witness_line(source, section, statement):
     """Return the 1-based line of the assertion that must reject a mutant."""
     lines = [line.strip() for line in source.splitlines()]
@@ -145,7 +122,7 @@ def classify(code, output, expected_line=None):
     failures = [i for i, line in enumerate(lines) if line.startswith("AssertionError [ERR_ASSERTION]")]
     if code == 0 and not failures and all(
         any(line.startswith(done) for line in lines)
-        for done in ("PASS FW008 grouping", "PASS offline Chromium", "PASS static project subpath")
+        for done in ("PASS FW008 grouping", "PASS range demo", "PASS offline Chromium", "PASS static project subpath")
     ):
         return "pass", ""
     if code == 1 and len(failures) == 1:
@@ -175,14 +152,8 @@ def test(page, env, expected_line=None):
 
 def main():
     samples, examples = build_web.load_samples()
-    bridge = build_web.build_bridge().read_text(encoding="utf-8")
-    bridge, n = re.subn(
-        r"(?m)^export\s*\{\s*([\w$]+)(?:\s+as\s+run)?\s*\}\s*;?\s*$",
-        r"const runBridge = \1;", bridge,
-    )
-    assert n == 1
-    worker = bridge + "\n" + (WEB / "worker.js").read_text(encoding="utf-8")
-    clean_results = (WEB / "results.js").read_text(encoding="utf-8")
+    worker = build_web.build_worker()
+    clean_results = build_web.read("results.js")
     env = dict(os.environ)
     if os.name == "nt":
         env.setdefault("NODE_PATH", str(Path(os.environ.get("TEMP", "")) / "fwcheck-pw" / "node_modules"))
@@ -200,7 +171,7 @@ def main():
         page = Path(tmp) / "index.html"
 
         def write(results_js):
-            page.write_text(render_html(worker, samples, examples, results_js),
+            page.write_text(build_web.render_html(worker, samples, examples, results_js),
                             encoding="utf-8", newline="\n")
 
         write(clean_results)

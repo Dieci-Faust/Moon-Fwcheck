@@ -258,6 +258,8 @@ The CLI limits each text, JSON, or SARIF report to 16 MiB of UTF-8. If it exceed
 
 ## Public API
 
+The development checkout adds [a range comparison subpackage](../range/pkg.generated.mbti) and [a standalone policy reviewer](../examples/range-review/main.mbt). Both are newer than the 0.3.0 package and v0.4.0 tag. Run `python -B scripts/check_range_api.py` at the checkout root. Pass the original policy bytes and CLI query bytes to `@range.compare`. A confirmed change may coexist with unknown cells. Check `report.complete()` before ruling out further changes.
+
 | Task | Recommended entry points | What you get |
 |---|---|---|
 | Read a policy | `parse_iptables_v4`, `parse_iptables_v6` | Tables, chains, execution order, and parse diagnostics. Use `lex_iptables` for all tokens. The v0.4.0 source adds [`parse_iptables_with_markers`](m215.md#公开接口) for sparse markers. This function is unavailable in the 0.3.0 package |

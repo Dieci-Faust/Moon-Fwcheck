@@ -2,18 +2,21 @@
 
 ## 接手状态
 
-**2027-01-01 UTC · 主仓入口整理。** 先看 [AGENTS.md](AGENTS.md)、[最新开发日志](docs/development-log.md)和[第十轮计划](ROADMAP.md#第十轮计划)。[首页](README.md)给出稳定安装、三分钟验收和可执行的库示例。[文档与复现](docs/README.md)统一按任务找脚本。旧轮次的待办、环境和版本只代表当时状态，见[历次交接](docs/history/handoffs.md)和[历史路线](docs/history/roadmap.md)。
+**2027-01-02 UTC · 第十轮主仓交付。** 先看 [AGENTS.md](AGENTS.md)、[最新开发日志](docs/development-log.md)和[路线与下一步](ROADMAP.md#第十轮计划)。[首页](README.md)保留稳定安装和三分钟验收。[文档与复现](docs/README.md)按任务找脚本。旧轮次见[历次交接](docs/history/handoffs.md)和[历史路线](docs/history/roadmap.md)。
 
 | 要核对的对象 | 当前依据 |
 |---|---|
 | 推荐安装 | [Mooncakes 0.3.0](https://mooncakes.io/docs/Dieci-Faust/moon_fwcheck@0.3.0) 和 [GitHub 稳定版 v0.3.0](docs/release.md)。下游五个包仍依赖这个版本 |
 | 评委复核 | [v0.4.0 预发布](docs/pre040.md) · [f79632bed1d18ec5b3da72a9da2bb6a1a4ccf5d2](https://github.com/Dieci-Faust/Moon-Fwcheck/commit/f79632bed1d18ec5b3da72a9da2bb6a1a4ccf5d2) · [Actions #109 四项通过](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/53144585918)。Pages 部署 9005811943，非 Latest。发布交接在本机 `_build/pre040-20270101/handoff.md` |
-| 本次整理 | 获准仅推送主仓 `main`。稳定包与本地源码的独立调用、三档离线复算、双端对照和四端测试通过。10 位独立审查者已复核。上行 CI 只对应预发布提交。本次提交的 SHA、Actions 与 Pages 见交付回复和本机 `_build/docs-20270101/push/handoff.md` |
+| 上一轮主线 | [8d7b0eb](https://github.com/Dieci-Faust/Moon-Fwcheck/commit/8d7b0ebff1860d7b28755e23044fd6e354b280be) 的 [Actions #110](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/53151806114) 四项通过，Pages 9006589279。见本机 `_build/docs-20270101/push/handoff.md`。该结果仅覆盖整理后的基线 |
+| 开发源码 | [审核子包与独立调用方](docs/m12.md#独立调用)、[工作台范围演示](web/README.md#评委-3-分钟验收捷径)、[固定状态独立复算](docs/m25.md#复算-ufw-固定状态)均在标签之后新增。模块版本仍为 0.4.0，不能只凭版本号识别这些能力 |
+| 本轮验收 | 10 位独立审查者已复核，修正后在 Windows 通过四后端调试与发布、两种分区的 Native/Wasm 对照和断网浏览器测试。总记录见本机 `_build/r10-20270102/handoff.md`。本次只授权推送主仓 `main`，精确 SHA、三平台及 Pages 结果见交付回复与本机 `_build/r10-20270102/push/handoff.md` |
+| 结论边界 | [公开回放](docs/m10.md)仍用已见家族。维护者另行保管独立留出集，开发侧不接触样本或预期，封存和盲测须由保管方另行确认。真实外部采用仍待验证。[双段补集](benchmarks/m26/README.md#m262-双段来源补集)只做了离线模拟，未改生产分区 |
 
 ## 下一位 AI 从这里开始
 
 1. 先核对 `git status --short --branch`、`git log -1 --oneline` 和独立会话进度。主仓是唯一参赛仓。配套仓见[生态职责](docs/ecosystem.md)。保留原始资料、历史测试证据和构建产物。
-2. 当前先确认陌生读者能分清稳定包、预发布 CLI 和源码，并能复现首页结论。后续先验证公共范围 API 的独立调用需求，再推进工作台、外部对照、技术说明和独立检查器。尚未指派这些开发任务。
+2. 下一阶段优先取得独立接入反馈。盲测前固定待评版本、预算和失败处理方式，由保管方在仓外核实来源和封存状态。开发侧只使用获准披露的汇总，不将留出材料带入开发或持续集成。
 3. 每轮先更新[总路线图](ROADMAP.md)，再划分互不覆盖的任务。完成后至少 10 位独立子智能体交叉审查，并行至多 16 位。长任务优先另开独立会话。
 4. 常规复现仅使用离线样例。通过 `ssh home` 使用 Ubuntu 专机做新增内核观测须另行明确安排，见[实验室说明](scripts/linux_lab/README.md)。保留回放和新观测的区别。
 5. 按当次授权交付。完整轮次获准推送后，先核对精确 SHA 的三平台与 Pages，再按授权打回溯标签并核对解引用。若仅推主线则不打标签。默认不发 Release 或 Mooncakes、不操作 Issue。推荐安装版本只在正式发布、独立安装与示例通过后更新。

@@ -2,6 +2,7 @@ import {
   "Dieci-Faust/moon_fwcheck" @lib,
   "Dieci-Faust/moon_fwcheck/internal/compare",
   "Dieci-Faust/moon_fwcheck/internal/terminal",
+  "Dieci-Faust/moon_fwcheck/internal/verify",
   "moonbitlang/core/encoding/utf8",
   "moonbitlang/core/json",
 }

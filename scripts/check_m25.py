@@ -79,11 +79,13 @@ IFACE = r"[A-Za-z0-9][A-Za-z0-9_.-]{0,14}"
 NAME = r"[A-Za-z][A-Za-z0-9_.-]{0,27}"
 RESERVED = {"INPUT", "FORWARD", "OUTPUT", "ACCEPT", "DROP", "RETURN", "REJECT", "LOG", "QUEUE"}
 ACTIONS = {"ACCEPT", "DROP", "RETURN"}
+STATES = {"NEW", "ESTABLISHED", "RELATED"}
 RULE = re.compile(
     rf"-A (?P<chain>{NAME})(?: -i (?P<iface>{IFACE}\+?))?"
     r"(?:(?P<ns> !)? -s (?P<src>[0-9./]+))?"
     r"(?:(?P<tcp> -p tcp)(?:(?P<nd> !)? --dport (?P<one>[0-9]+)"
     r"| -m multiport(?P<nm> !)? --dports (?P<many>[0-9,]+))?)?"
+    r"(?: -m conntrack --ctstate (?P<states>[A-Za-z,]+))?"
     rf" -j (?P<action>{NAME})"
 )
 
@@ -97,14 +99,17 @@ class Rule:
     negate_src: bool
     ports: frozenset[int] | None
     negate_ports: bool
+    states: frozenset[str] | None
     action: str
 
-    def interface(self, name):
+    def fixed_match(self, q):
+        if self.states is not None and q.ctstate not in self.states:
+            return False
         if self.iface is None:
             return True
         if self.iface.endswith("+"):
-            return name.startswith(self.iface[:-1])
-        return name == self.iface
+            return q.iface.startswith(self.iface[:-1])
+        return q.iface == self.iface
 
     def source(self, addr):
         return (addr in self.src) != self.negate_src
@@ -113,7 +118,8 @@ class Rule:
         return self.ports is None or (port in self.ports) != self.negate_ports
 
     def exact(self):
-        return self.iface is None and not self.negate_src and not self.negate_ports
+        return (self.iface is None and self.states is None
+                and not self.negate_src and not self.negate_ports)
 
     def includes(self, other):
         return (not self.tcp or other.tcp) and other.src.subnet_of(self.src) and (
@@ -149,13 +155,20 @@ def parse_rule(line, index, chains):
         require(len(parts) <= 15, f"too many ports on line {index}")
         ports = frozenset(number(unsigned(p), 0, 65535, "port") for p in parts)
         require(len(ports) == len(parts), f"duplicate port on line {index}")
+    states = None
+    if match["states"] is not None:
+        states = frozenset(match["states"].upper().split(","))
+        require(states <= STATES, f"invalid or unsupported state list on line {index}")
     rule = Rule(index, bool(match["tcp"]), match["iface"], network(match["src"] or "0.0.0.0/0"),
-                bool(match["ns"]), ports, bool(match["nd"] or match["nm"]), action)
+                bool(match["ns"]), ports, bool(match["nd"] or match["nm"]), states, action)
     chains[name].rules.append(rule)
 
 
 def policy(path):
     lines = read(path, 64 * 1024).removesuffix("\n").split("\n")
+    # Check original fields before normalising a possibly repetitive state list.
+    require(all(len(line.encode("utf-8")) <= 10238 for line in lines),
+            "policy line exceeds 10238 UTF-8 bytes")
     require(len(lines) >= 3 and lines[0] == "*filter" and lines[-1] == "COMMIT",
             "expected one filter table")
     header = re.fullmatch(r":INPUT (ACCEPT|DROP) \[0:0\]", lines[1])
@@ -182,7 +195,8 @@ class Query:
     dst: str
     sport: int
     ports: range
-    iface: str
+    iface: str | None
+    ctstate: str | None
     max_steps: int
     total: int
     regions: int
@@ -194,23 +208,44 @@ class Query:
 
 def query(path):
     data = document(path, 16 * 1024)
-    required = {"src", "dst", "sport", "dport", "proto", "inIface"}
-    optional = {"chain", "maxSteps", "maxTotalSteps", "maxRegions"}
+    required = {"src", "dst", "sport", "dport", "proto"}
+    optional = {"inIface", "ctstate", "chain", "maxSteps", "maxTotalSteps", "maxRegions"}
     require(required <= data.keys() <= required | optional, "missing or unsupported query field")
     require(data["proto"] == "tcp" and data.get("chain", "INPUT") == "INPUT",
             "expected tcp and INPUT")
-    iface = data["inIface"]
-    require(type(iface) is str and re.fullmatch(IFACE, iface), "invalid inIface")
+    iface = data.get("inIface")
+    if "inIface" in data:
+        require(type(iface) is str and re.fullmatch(IFACE, iface), "invalid inIface")
+    state = data.get("ctstate")
+    if "ctstate" in data:
+        require(type(state) is str and state in STATES, "invalid ctstate")
     src, dst = network(data["src"]), data["dst"]
     require(type(dst) is str and str(IPv4Address(dst)) == dst, "expected a fixed IPv4 destination")
     dport = data["dport"]
     require(type(dport) is list and len(dport) == 2, "expected a dport pair")
     lo, hi = (number(p, 0, 65535, "dport") for p in dport)
     require(lo <= hi and src.num_addresses * (hi - lo + 1) <= 4096, "invalid or oversized domain")
-    return Query(src, dst, number(data["sport"], 0, 65535, "sport"), range(lo, hi + 1), iface,
+    return Query(src, dst, number(data["sport"], 0, 65535, "sport"), range(lo, hi + 1), iface, state,
                  number(data.get("maxSteps", 10000), 1, 100000, "maxSteps"),
                  number(data.get("maxTotalSteps", 50000), 0, 50000, "maxTotalSteps"),
                  number(data.get("maxRegions", 256), 0, 256, "maxRegions"))
+
+
+def missing_states(q, sides):
+    """Static calls include jumps after a verdict and ignore all packet filters."""
+    for policy, side, uri in zip(sides, ("left", "right"), ("before.v4", "after.v4"), strict=True):
+        reachable = {"INPUT"}
+        reachable.update(r.action for r in policy.chains["INPUT"].rules if r.action not in ACTIONS)
+        # Report order follows chain declarations, then each chain's rule order.
+        for name, chain in policy.chains.items():
+            if name not in reachable:
+                continue
+            for rule in chain.rules:
+                require(q.iface is not None or rule.iface is None,
+                        f"{side} line {rule.line}: missing inIface outside M25 scope")
+                if rule.states is not None and q.ctstate is None:
+                    yield dict(side=side, sourceUri=uri, tableIndex=0, span=span(name, rule.line, rule.action),
+                               code="state", message="supply ctstate for conntrack state conditions")
 
 
 def selectors(q, side):
@@ -222,7 +257,7 @@ def selectors(q, side):
         addresses, ports = domain
         prior = None
         for rule in side.chains[name].rules:
-            if not rule.interface(q.iface):
+            if not rule.fixed_match(q):
                 continue
             sources = frozenset(ip for ip in addresses if rule.source(ip))
             hits = frozenset(p for p in ports if rule.port(p))
@@ -349,7 +384,7 @@ def walk(q, policy, addr, port, remaining):
             return Run(tuple(steps), None, kind, span(name, line, action))
         if rule:
             cursor += 1
-            hit = rule.interface(q.iface) and rule.source(addr) and rule.port(port)
+            hit = rule.fixed_match(q) and rule.source(addr) and rule.port(port)
             steps.append(Step(name, line, action, hit))
             if not hit:
                 continue
@@ -400,17 +435,40 @@ def evidence(q, point, runs):
         return result, "unknown"
     packet = dict(sourceIp=str(point[0]), destinationIp=q.dst, protocol="tcp",
                   sourcePort=q.sport, destinationPort=point[1], inIface=q.iface, outIface=None)
+    if q.ctstate is not None:
+        packet["ctstate"] = q.ctstate
     result.update(left=trace(a, packet), right=trace(b, packet))
     direction = "sameVerdict" if a.verdict == b.verdict else "gained" if b.verdict == "ACCEPT" else "lost"
     return result, direction
 
 
 def verify(q, sides, report, partition):
+    model = dict(family="ipv4", proto="tcp", table="filter", chain="INPUT")
+    if q.iface is not None:
+        model["inIface"] = q.iface
+    if q.ctstate is not None:
+        model["ctstate"] = q.ctstate
+    whole = q.region((q.src.network_address, q.src.broadcast_address), (q.ports[0], q.ports[-1]))
+    diagnostics = list(missing_states(q, sides))
+    header = dict(model=model, region=whole, leftUri="before.v4", rightUri="after.v4",
+                  diagnostics=diagnostics)
+    limits = dict(maxSteps=q.max_steps, maxTotalSteps=q.total, maxRegions=q.regions)
+    counts = dict(gained=0, lost=0, sameVerdict=0, unknown=0)
+    first = dict(gained=None, lost=None)
+    if diagnostics:
+        # Missing state precedes even a zero region or step allowance.
+        cell = dict(region=whole, leftSteps=0, rightSteps=0, left=None, right=None,
+                    reason=dict(kind="unsupported", side=None, span=None))
+        budget = dict(limits, stepsUsed=0, regionsUsed=0)
+        expect(report, dict(header, verdict="UNKNOWN", firstDifference=None, budget=budget,
+                            cells=[cell]), "report")
+        counts["unknown"] = q.src.num_addresses * len(q.ports)
+        return dict(verdict="UNKNOWN", firstDifference=None, counts=counts, first=first,
+                    stepsUsed=0, regionsUsed=0, unsupported="state")
+
     cells = report.pop("cells", None)
     boxes = list(grid(q, sides, partition))
     require(type(cells) is list and len(cells) == len(boxes), "cells: wrong type or count")
-    counts = dict(gained=0, lost=0, sameVerdict=0, unknown=0)
-    first = dict(gained=None, lost=None)
     unclaimed = set(product(q.src, q.ports))
     used = allocated = 0
     difference = None
@@ -443,12 +501,8 @@ def verify(q, sides, report, partition):
                                     rightLine=expected["right"]["stopSpan"]["line"])
     require(not unclaimed, "query has uncovered points")
     verdict = "DIFFERENT" if difference is not None else "UNKNOWN" if counts["unknown"] else "EQUIVALENT"
-    budget = dict(maxSteps=q.max_steps, maxTotalSteps=q.total, maxRegions=q.regions,
-                  stepsUsed=used, regionsUsed=allocated)
-    model = dict(family="ipv4", proto="tcp", table="filter", chain="INPUT", inIface=q.iface)
-    whole = q.region((q.src.network_address, q.src.broadcast_address), (q.ports[0], q.ports[-1]))
-    expect(report, dict(verdict=verdict, firstDifference=difference, model=model, region=whole,
-                        leftUri="before.v4", rightUri="after.v4", budget=budget, diagnostics=[]), "report")
+    budget = dict(limits, stepsUsed=used, regionsUsed=allocated)
+    expect(report, dict(header, verdict=verdict, firstDifference=difference, budget=budget), "report")
     return dict(verdict=verdict, firstDifference=difference, counts=counts, first=first,
                 stepsUsed=used, regionsUsed=allocated)
 

@@ -23,7 +23,7 @@ moon add Dieci-Faust/moon_fwcheck@0.3.0
 | [抽样比较](examples/range-demo/reports/sampled.json) | 4 个包的路径和裁决全部相同 |
 | [范围比较](examples/range-demo/reports/ssh.json) | 仅 `.10` 保持放行。`.0–.9` 和 `.11–.255` 变为丢弃，共 10 + 245 = 255 个来源 |
 
-[复跑这组对照](examples/range-demo/README.md#抽样范围和要求)。结论限于给定规则和查询，不能推断实际连接数或服务可达性。
+[复跑这组对照](examples/range-demo/README.md#抽样范围和要求) · [从开发源码构建范围演示](web/README.md#从源码构建)。结论限于给定规则和查询，不能推断实际连接数或服务可达性。
 
 [打开浏览器看另一组规则的路径](https://dieci-faust.github.io/Moon-Fwcheck/#demo)。选第 4 包，点「首次不同」和「最终裁决」，两侧均放行，命中行从 6 变到 8。换第 3 包看放行变为丢弃。
 
@@ -62,7 +62,7 @@ let report = @moon_fwcheck.render_report(
 )
 ```
 
-[公开接口](docs/usage.md#公开接口) · [输入限制](docs/usage.md#输入约定与限制) · [退出码](docs/usage.md#如何读追踪结果)
+[公开接口](docs/usage.md#公开接口) · [范围审核示例（仅开发源码）](docs/m12.md#独立调用) · [输入限制](docs/usage.md#输入约定与限制) · [退出码](docs/usage.md#如何读追踪结果)
 
 ## 开发里程碑（Roadmap）
 

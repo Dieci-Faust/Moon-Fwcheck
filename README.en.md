@@ -23,7 +23,7 @@ moon add Dieci-Faust/moon_fwcheck@0.3.0
 | [Sampled packets](examples/range-demo/reports/sampled.json) | All four packets keep the same paths and verdicts |
 | [Full range](examples/range-demo/reports/ssh.json) | Only `.10` keeps access. The two ranges `.0–.9` and `.11–.255` change from accept to drop, totaling 10 + 245 = 255 sources |
 
-[Run the comparison](examples/range-demo/README.md#抽样范围和要求). The result applies to the given policies and query. It does not establish connection counts or actual service reachability.
+[Run the comparison](examples/range-demo/README.md#抽样范围和要求) · [Build the range demo from development source](web/README.md#从源码构建). The result applies to the given policies and query. It does not establish connection counts or actual service reachability.
 
 [Explore another example in the browser](https://dieci-faust.github.io/Moon-Fwcheck/#demo). Select packet 4 and follow 「首次不同」 and 「最终裁决」. Both sides accept it, at lines 6 and 8 respectively. Packet 3 changes from accept to drop.
 
@@ -62,7 +62,7 @@ let report = @moon_fwcheck.render_report(
 )
 ```
 
-[Public API](docs/usage.en.md#public-api) · [Input limits](docs/usage.en.md#input-conventions-and-limits) · [Exit codes](docs/usage.en.md#how-to-read-trace-results)
+[Public API](docs/usage.en.md#public-api) · [Range reviewer (development source)](examples/range-review/main.mbt) · [Input limits](docs/usage.en.md#input-conventions-and-limits) · [Exit codes](docs/usage.en.md#how-to-read-trace-results)
 
 ## Development milestones (Roadmap)
 

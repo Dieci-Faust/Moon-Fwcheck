@@ -892,6 +892,109 @@ async function checkDemo(page) {
   console.log("PASS guided SSH demo: direct entry, source lines, drafts, narrow toolbar, help links and normal reset");
 }
 
+async function checkRange(page) {
+  const click = selector => page.locator(selector).click();
+  const state = () => page.textContent("#rangeState");
+  const actions = () => page.locator(".range-path strong").allTextContents();
+  const budget = async n => {
+    await click('#rangeBudget button[value="' + n + '"]');
+    await page.waitForSelector(".range-ports");
+  };
+  await page.waitForSelector(".range-ssh");
+  assert.equal(await page.evaluate(() => document.activeElement.id), "rangeSSH");
+  assert.match(await state(), /255 .*DIFFERENT/);
+  assert.deepEqual(await page.locator(".range-samples span").allTextContents(), Array(4).fill("相同"));
+  assert.deepEqual(await page.locator(".range-ssh span").allTextContents(), ["收回放行 10","动作未变 1","收回放行 245"]);
+  assert.deepEqual(await actions(), ["ACCEPT","DROP"]);
+  await click(".range-samples button:last-child");
+  assert.deepEqual(await actions(), ["ACCEPT","ACCEPT"]);
+  await click(".range-ssh button:last-child");
+  assert.match(await page.textContent(".range-path b"), /192\.0\.2\.11:42000/);
+  assert.deepEqual(await page.locator(".range-path h3 span").allTextContents(), ["规则命中 · L8","默认策略 · L3"]);
+  // Neither a damaged sample nor a damaged unselected range may expose a
+  // clickable path. Let both workers return real data before changing it.
+  for (const target of ["sample-stop", "range-stop", "range-end", "range-skip", "range-chain"]) {
+    await page.evaluate(target => {
+      const Native = window.Worker;
+      window.Worker = function(url) {
+        const worker = new Native(url);
+        worker.addEventListener("message", ({data}) => {
+          const sample = target === "sample-stop";
+          if (Boolean(data.report.packets) !== sample) return;
+          window.Worker = Native;
+          const t = sample ? data.report.packets[2].right : data.report.cells.at(-1).right;
+          if (target.endsWith("-stop")) t.stopSpan.line = 8;
+          if (target === "range-end") t.steps.at(-1).event.action = {kind:12};
+          if (target === "range-skip") t.steps[0].event.kind = "matched";
+          if (target === "range-chain") t.steps[0].chain = "OTHER";
+        });
+        return worker;
+      };
+    }, target);
+    await click("#rangeSSH");
+    await page.waitForFunction(() => document.getElementById("rangeState").textContent.includes("重试"));
+    assert.equal(await page.textContent("#rangeOutput"), "", target);
+    await click("#rangeSSH");
+    await page.waitForSelector(".range-ssh");
+    assert.match(await state(), /255 .*DIFFERENT/);
+  }
+  await click("#rangePorts");
+  await page.waitForSelector(".range-ports");
+  assert.match(await state(), /26 .*UNKNOWN/);
+  assert.match(await page.textContent(".range-path"), /新版未完成.*旧版消耗 2 步/);
+  assert.deepEqual(await actions(), []);
+  await budget(13);
+  assert.match(await state(), /24 .*DIFFERENT/);
+  assert.match(await page.textContent(".range-ports [aria-pressed=true]"), /首差.*24.*新增放行 2/);
+  assert.deepEqual(await actions(), ["DROP","ACCEPT"]);
+  await click(".range-ports button:nth-child(6)");
+  assert.deepEqual(await actions(), []);
+  await budget(41);
+  assert.match(await state(), /32 .*全部判定.*DIFFERENT/);
+  await click(".range-ports button:nth-child(6)");
+  assert.deepEqual(await actions(), ["ACCEPT","DROP"]);
+  assert.match(await page.textContent(".range-path b"), /192\.0\.2\.2:42000.*:22/);
+  // Mutate a non-selected region from a real worker. The previous verdict
+  // must disappear and retry must use the original engine.
+  await page.evaluate(() => {
+    const Native = window.Worker;
+    window.Worker = function(url) {
+      window.Worker = Native;
+      const worker = new Native(url);
+      worker.addEventListener("message", ({data}) => { data.regions.at(-1).size++; });
+      return worker;
+    };
+  });
+  await click('#rangeBudget button[value="13"]');
+  await page.waitForFunction(() => document.getElementById("rangeState").textContent.includes("重试"));
+  assert.equal(await page.textContent("#rangeOutput"), "");
+  await budget(13);
+  assert.match(await state(), /24 .*DIFFERENT/);
+  for (const width of [680,390,320]) {
+    await page.setViewportSize({width,height:620});
+    assert(await page.evaluate(() => {
+      const d = document.querySelector("#rangeDemo");
+      return d.scrollWidth <= d.clientWidth && document.body.scrollWidth <= innerWidth;
+    }), "range panel overflow at " + width);
+  }
+  // Switch jobs before the first worker replies, then close and retry.
+  await page.evaluate(() => {
+    document.querySelector("#rangeSSH").click();
+    document.querySelector("#rangePorts").click();
+  });
+  await page.waitForSelector(".range-ports");
+  assert.match(await state(), /26 .*UNKNOWN/);
+  await page.keyboard.press("Escape");
+  await page.waitForSelector("#state.ready");
+  assert.equal(await page.evaluate(() => document.activeElement.id), "tryRange");
+  await page.fill("#rules","# untouched range draft");
+  await click("#tryRange");
+  await page.waitForSelector(".range-ssh");
+  await click("#rangeDemo [data-close]");
+  assert.equal(await page.inputValue("#rules"), "# untouched range draft");
+  console.log("PASS range demo: four samples, 255 changes, 12/13/41 steps, path evidence, mobile and drafts");
+}
+
 async function checkComparison(page, download) {
   const click = selector => page.locator(selector).click();
   const text = selector => page.locator(selector).textContent();
@@ -1337,6 +1440,8 @@ async function test() {
     await checkComparison(page, download);
     await page.goto(pathToFileURL(portable).href + "#demo");
     await checkDemo(page);
+    await page.goto(pathToFileURL(workbench).href + "#range");
+    await checkRange(page);
     await page.setViewportSize({width:1280,height:820});
     assert.deepEqual(errors,[]);
     assert.deepEqual(requests,[]);

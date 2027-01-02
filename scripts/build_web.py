@@ -80,8 +80,20 @@ def load_samples():
     return samples, examples
 
 
-def main():
-    samples, examples = load_samples()
+def range_examples():
+    # Only inputs ship in the page. The worker computes both reports locally.
+    def example(name):
+        return read_sample(ROOT / "examples" / name)
+
+    return {
+        "ssh": dict(left=example("compare/after.v4"), right=example("range-demo/candidate.v4"),
+                    query=example("range-demo/ssh.json"), packets=example("compare/packets.json")),
+        "ports": dict(left=example("compare/eth-prefix.v4"), right=example("compare/exclusions.v4"),
+                      queries={str(n): example(f"range-demo/ports-{n}.json") for n in (12, 13, 41)}),
+    }
+
+
+def build_worker():
     bridge = build_bridge().read_text(encoding="utf-8")
     # Bind the generated ESM entry point inside a self-contained classic worker.
     bridge, n = re.subn(
@@ -90,20 +102,30 @@ def main():
     )
     if n != 1:
         raise SystemExit("Unexpected MoonBit export. Expected one named export 'run'.")
-    worker = bridge + "\n" + read("worker.js")
+    return bridge + "\n" + read("worker.js")
+
+
+def render_html(worker, samples, examples, results_js):
+    """The mutation runner changes only results.js in this same bundle."""
     bundle = "\n".join([
         '"use strict";',
         "const workerSource = " + json.dumps(worker) + ";",
         "const samples = " + json.dumps(samples) + ";",
         "const examples = " + json.dumps(examples) + ";",
+        "const rangeExamples = " + json.dumps(range_examples()) + ";",
         read("graph.js"), read("ui.js"), read("editor.js"),
-        read("results.js"), read("trace.js"), read("compare.js"), read("app.js"),
+        results_js, read("trace.js"), read("compare.js"), read("range.js"), read("app.js"),
     ]).replace("</script", r"<\/script")
     digest = base64.b64encode(hashlib.sha256(bundle.encode()).digest()).decode()
-    html = (read("index.template.html")
+    return (read("index.template.html")
             .replace("__SCRIPT_HASH__", digest)
             .replace("/* STYLES */", read("style.css"))
             .replace("/* BUNDLE */", bundle))
+
+
+def main():
+    samples, examples = load_samples()
+    html = render_html(build_worker(), samples, examples, read("results.js"))
     output = ROOT / "_build" / "web" / "index.html"
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(html, encoding="utf-8", newline="\n")

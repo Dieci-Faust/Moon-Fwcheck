@@ -3,6 +3,8 @@
 import subprocess
 import tempfile
 import unittest
+from contextlib import redirect_stdout
+from io import StringIO
 from pathlib import Path
 from unittest import mock
 
@@ -12,6 +14,7 @@ import check_web_mutations as runner
 PASS = (
     "PASS keyboard navigation\n"
     "PASS FW008 grouping: fold\n"
+    "PASS range demo: SSH\n"
     "PASS offline Chromium: 10 scenarios\n"
     "PASS static project subpath: one HTML GET\n"
 )
@@ -82,6 +85,26 @@ class WebSampleTest(unittest.TestCase):
 
 
 class WebMutationVerdictTest(unittest.TestCase):
+    def test_control_and_mutant_share_the_workbench(self):
+        web = runner.build_web
+        case = runner.MUTATIONS[0]
+        clean = web.read("results.js")
+        results = [clean, clean.replace(case[1], case[2])]
+        worker = "// stub worker"
+
+        def check_page(path, env, expected_line=None):
+            html = path.read_text(encoding="utf-8")
+            self.assertIn("const rangeExamples = ", html)
+            self.assertIn(web.read("range.js"), html)
+            self.assertEqual(html, web.render_html(worker, *web.load_samples(), results.pop(0)))
+            return ("pass" if expected_line is None else "killed"), ""
+
+        with mock.patch.object(web, "build_worker", return_value=worker), \
+                mock.patch.object(runner, "MUTATIONS", [case]), \
+                mock.patch.object(runner, "test", side_effect=check_page), redirect_stdout(StringIO()):
+            runner.main()
+        self.assertFalse(results)
+
     def test_clean_run(self):
         self.assertEqual(runner.classify(0, PASS), ("pass", ""))
         # A mutant that passes the whole test survived.
@@ -112,6 +135,7 @@ class WebMutationVerdictTest(unittest.TestCase):
             ("crash", 134, failure(348)),
             ("failure with exit 0", 0, PASS + failure(348)),
             ("incomplete run", 0, "PASS keyboard navigation\n"),
+            ("range demo skipped", 0, PASS.replace("PASS range demo: SSH\n", "")),
             ("empty", 0, ""),
         ]:
             with self.subTest(name):

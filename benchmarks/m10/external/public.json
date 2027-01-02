@@ -1,0 +1,42 @@
+{
+  "scope": "public-regression",
+  "seenSha256LF": "103d9fc9585f5db5b398b01ddda0a7352917a1b7d2bfffbd4d8c5a64d4decc4b",
+  "pilotSha256LF": "89e967c1822711e414ac2055f12266a9e4e72e5830e40f131ef43529f2c6ed5f",
+  "environmentSha256LF": "4ff7acecb00f10ccddd217ae9bd29816c68ee7a3d65e6d0f0a67b528ac1fb610",
+  "observationsSha256LF": "43e55260ce6c2c3d8d94285dc9a9b80d5904685f595f73f95d340142a79e1d67",
+  "timeoutSeconds": 10,
+  "windows": [
+    {
+      "variant": "pilot01-p09-v4",
+      "query": {"src":"192.0.2.54","dst":"198.51.100.78","proto":"tcp","sport":35007,"dport":[15342,15347]},
+      "cases": [null,0,1,2,3,null],
+      "expected": ["insufficient","DROP","ACCEPT","ACCEPT","DROP","insufficient"]
+    },
+    {
+      "variant": "pilot01-p03-v4",
+      "query": {"src":"192.0.2.95","dst":"198.51.100.48","proto":"udp","sport":35000,"dport":[15004,15005]},
+      "cases": [0,1],
+      "expected": ["ACCEPT","DROP"]
+    },
+    {
+      "variant": "pilot01-p06-v6",
+      "query": {"src":"2001:db8:1::9","dst":"2001:db8:2::11","proto":"tcp","sport":[32749,32750],"dport":12030},
+      "cases": [0,1],
+      "expected": ["DROP","ACCEPT"]
+    },
+    {
+      "variant": "pilot01-p04-v6",
+      "query": {"src":"2001:db8:1::13","dst":"2001:db8:2::2a","proto":"udp","sport":36700,"dport":[16299,16300]},
+      "cases": [6,0],
+      "expected": ["DROP","ACCEPT"],
+      "unknown": ["unsupported","unsupported"]
+    },
+    {
+      "variant": "pilot01-p07-v4",
+      "query": {"src":"192.0.2.32","dst":"198.51.100.46","proto":"tcp","sport":33021,"dport":[13108,13109],"maxRegions":1},
+      "cases": [8,10],
+      "expected": ["DROP","ACCEPT"],
+      "unknown": [null,"regionLimit"]
+    }
+  ]
+}

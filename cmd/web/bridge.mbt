@@ -54,6 +54,9 @@ fn evaluate(request : String) -> String raise RequestError {
     _ => raise Invalid("请检查 JSON 请求中的字段和数据类型")
   }
   if input is { "operation": operation, .. } {
+    if operation is String("range") {
+      return range_request(input)
+    }
     guard operation is String("compare") else { raise Invalid("未知操作") }
     return compare_request(input)
   }
@@ -124,6 +127,12 @@ fn parse_rules(
 
 ///|
 fn checked_rules(raw : String) -> String raise RequestError {
+  ignore(checked_rule_bytes(raw))
+  raw.strip_prefix("\u{FEFF}").unwrap_or(raw[:]).to_owned()
+}
+
+///|
+fn checked_rule_bytes(raw : String) -> Bytes raise RequestError {
   let bytes = @utf8.encode(raw)
   guard bytes.length() <= 256 * 1024 else {
     raise Invalid("规则文件不能超过 256 KiB")
@@ -137,7 +146,7 @@ fn checked_rules(raw : String) -> String raise RequestError {
         "规则中含有单独的 CR，请改用 LF 或 CRLF 换行",
       )
     Some(ContainsNul) => raise Invalid("规则中不能包含 NUL 字符")
-    None => raw.strip_prefix("\u{FEFF}").unwrap_or(raw[:]).to_owned()
+    None => bytes
   }
 }
 

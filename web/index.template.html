@@ -22,6 +22,7 @@
       <span class="subbrand">防火墙分析工作台</span>
       <button id="mode" aria-controls="single comparison"><i data-icon="layers"></i><span>双版对比</span></button>
       <button id="tryDemo" class="primary" aria-label="3 分钟演示" aria-controls="comparison" title="对照第 4 包的 SSH 放行路径"><i data-icon="run"></i><span><span class="duration">3 分钟</span>演示</span></button>
+      <button id="tryRange" aria-haspopup="dialog" aria-controls="rangeDemo" title="比较四个样本和整个 SSH 来源网段">范围比较</button>
       <div class="spacer"></div>
       <span class="offline"><i data-icon="shield"></i>仅在本地运行</span>
       <button id="saveApp" class="quiet" aria-label="保存离线版" title="保存不含当前规则的离线工作台"><i data-icon="download"></i><span>保存离线版</span></button>
@@ -175,11 +176,31 @@
     </section>
     <p class="compare-note">只比较所选 filter 表中这些包的实际步骤。未提供的连接状态仍然未知。完整诊断与两侧路径可导出。</p>
   </main>
+  <dialog id="rangeDemo" aria-labelledby="rangeTitle">
+    <header>
+      <h2 id="rangeTitle"><i data-icon="layers"></i>范围比较</h2>
+      <button class="icon" data-close aria-label="关闭范围比较"><i data-icon="close"></i></button>
+    </header>
+    <article>
+      <div id="rangeCases" role="group" aria-label="选择演示">
+        <button id="rangeSSH" aria-pressed="true">抽样与全网段</button>
+        <button id="rangePorts" aria-pressed="false">预算与未知</button>
+      </div>
+      <div id="rangeBudget" role="group" aria-label="总步数预算" hidden>
+        <span>共享预算</span>
+        <button value="12">12 步</button><button value="13">13 步</button><button value="41">41 步</button>
+      </div>
+      <div id="rangeState" role="status"></div>
+      <div id="rangeOutput"></div>
+      <small>内置示例 · IPv4 TCP · filter / INPUT · 全局分区。仅比较给定查询的动作，不能推断实际连接数或服务可达性。</small>
+    </article>
+  </dialog>
   <dialog id="guide" aria-labelledby="guideTitle">
     <header><h2 id="guideTitle"><i data-icon="help"></i>使用说明</h2><button class="icon" aria-label="关闭" data-close><i data-icon="close"></i></button></header>
     <article>
       <button id="guideDemo" class="primary"><i data-icon="run"></i>3 分钟演示</button>
       <p>用第 4 包对照管理网 SSH。两版都放行，命中的规则也一样吗？</p>
+      <p>在顶栏打开「范围比较」，对照四个样本与整个来源网段。切换「预算与未知」，看同一组端口在不同步数下的结论。</p>
       <nav aria-label="在线资料">
         <p>在线资料 · 需联网，在新标签页打开</p>
         <a href="https://github.com/Dieci-Faust/Moon-Fwcheck" target="_blank" rel="noopener noreferrer">GitHub 主仓<i data-icon="link"></i></a>

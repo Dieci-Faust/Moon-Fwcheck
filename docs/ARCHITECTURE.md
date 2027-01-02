@@ -16,6 +16,8 @@ flowchart TD
   CLI["cmd/main (CLI)"] --> parse
   WEB["cmd/web (JS/Wasm 桥接)"] --> parse
   LIB["外部 MoonBit 调用方"] --> parse
+  LIB --> RANGE["range：范围比较子包"]
+  RANGE --> VER
   subgraph ROOT["根包 Dieci-Faust/moon_fwcheck"]
     parse["lexer + parser：文本 → PolicyFile"] --> policy["PolicyFile / Table / Chain / Rule"]
     policy --> analyze["analyze_policy：规则冲突、拓扑、跨链暴露"]
@@ -32,9 +34,11 @@ flowchart TD
   CLI --> CMP
   CLI --> VER
   CLI --> PATH
+  WEB --> CMP
+  WEB --> VER
 ```
 
-`internal/compare`、`internal/verify`、`internal/path` 使用根包公开接口和 `internal/terminal`，其中 `verify`、`path` 复用 `internal/compare`；不反向进入根包私有实现。工作台桥接复用根包和 `internal/compare`。
+`internal/compare`、`internal/verify`、`internal/path` 使用根包公开接口和 `internal/terminal`。其中 `verify`、`path` 复用 `internal/compare`。工作台桥接与[开发版范围子包](m12.md#独立调用)都使用现有验证器。根包不依赖两者。
 
 ## 模块职责
 

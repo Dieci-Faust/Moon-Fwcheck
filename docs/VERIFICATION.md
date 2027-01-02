@@ -1,6 +1,6 @@
 # 验证与审计总览
 
-> 一页速览。统计口径和适用边界见下表。当前正式版为 [`v0.3.0`](release.md)，最新 `main` 状态见 [Actions](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/workflows/stable_check.yml?query=branch%3Amain)。最新本地复验见[第九轮双平台复验](m216.md)、[第八轮生产扫描](m215.md)、[第七轮汇总](#第七轮本地整合)和 [M25.3 单层用户链](#m253-单层用户链复验)，外部基线对应 2026-12-26 的 `c33e4ce`。其余行除特别注明外对应 `518ee12` 及其后的文档提交。再次修改代码后需重新测量。
+> 当前正式版为 [`v0.3.0`](release.md)，最新 `main` 状态见 [Actions](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/workflows/stable_check.yml?query=branch%3Amain)。第十轮本地验收见表首。性能数据沿用[第九轮双平台复验](m216.md)、[第八轮生产扫描](m215.md)和[第七轮汇总](#第七轮本地整合)。外部基线对应 2026-12-26 的 `c33e4ce`。其余行除特别注明外对应 `518ee12` 及其后的文档提交。再次修改代码后需重新测量。
 >
 > [按任务选择复现命令](README.md#复现脚本) · [预发布版验收](pre040.md) · [架构与关键不变式](ARCHITECTURE.md) · [技术贡献与攻关](CONTRIBUTIONS.md) · [README](../README.md) · [English README](../README.en.md)
 
@@ -8,6 +8,9 @@
 
 | 评审关注点 | 已记录结果 | 口径与边界 | 原始证据 |
 |---|---|---|---|
+| [第十轮开发源码](../ROADMAP.md#第十轮计划) | Windows 调试与发布各通过 Wasm 680、Wasm GC 620、JS 634、Native 666 项。Wasm 行覆盖 7,096/7,404。独立调用方 13 例在两种分区、两种 CLI 后端均通过 | 本地源码绑定。工作台的 5 份报告与 Wasm CLI 对照，断网 Chromium 通过。无托管 CI 或真人首用数据 | [审核程序](../scripts/check_range_api.py) · [工作台](../scripts/test_web.cjs) · [算法边界与退化](CONTRIBUTIONS.md) |
+| [M25.4 固定状态](m25.md#复算-ufw-固定状态) | Native 与 Wasm 各 233 组有效证据、16 组拒绝用例。RELATED 在 5 步未知，6 步确认两个组合收回放行 | IPv4 TCP INPUT 小域。调用方给定状态，不推演状态转换 | [六份报告](../examples/range-demo/state/) · [双端复建](../scripts/replay_m25.py) |
+| [M10.3 公开窗口](m10.md) | 14 个计划包，12 个可比，9 个已判且与两轮历史计数一致。3 个未知，2 个无观测 | 5 个已见家族，仅回放。计数不能证明完整路径顺序 | [登记项](../benchmarks/m10/external/public.json) · [对照与反例](../benchmarks/m10/external/test_run.py) |
 | [M21.6 共享链和长轨迹](m216.md) | Windows 与 Ubuntu 调试及发布各通过 Wasm 672、Wasm GC 615、JS 626、Native 661 项。Wasm 行覆盖率 **7,005/7,307 = 95.87%** | 两平台各 720 次完整命令，48 组大负载耗时中位比均下降。普通解析另取第七轮基线。短命令没有稳定提速 | [计量与覆盖范围](m216.md#完整命令对照) · [复跑](../benchmarks/m216/focus.md) · [边界测试](../internal/verify/m216_wbtest.mbt) |
 | [M21.5 逐行解析和准入](m215.md) | 双侧均通过字节预检时词法入口 4→2，拒绝侧 0 次。固定根接口仅在 M19 之外多一条声明 | 新旧 CLI 按分区和输入比对原始字节，计量与插桩分开。历史 M21.2–3 另取固定双扫描源码 | [逐侧验证](../benchmarks/m215/verification.md) · [性能复验](../benchmarks/m215/performance.md) · [接口回归](../parser_markers_test.mbt) |
 | [M25.3 单层用户链](#m253-单层用户链复验) | 7 步未知，8 步确认 81 新增。双端 201 对正例四文件一致，8 对范围外输入均拒绝 | 23 组黑盒，43 次通过、170 次按预期拒绝。仅 INPUT 普通跳入一层，含显式与链尾返回 | [手算](history/roadmap.md#m253-专项手算与反例)、[用法](m25.md)、[MoonBit 回归](../internal/verify/m25_chains_wbtest.mbt) |

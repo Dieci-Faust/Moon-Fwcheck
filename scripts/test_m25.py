@@ -30,6 +30,23 @@ BEFORE = (b"*filter\n:INPUT DROP [0:0]\n"
 AFTER = b"*filter\n:INPUT DROP [0:0]\nCOMMIT\n"
 
 
+def ufw(name="related"):
+    compare = EXAMPLES / "compare"
+    state = DEMO / "state"
+    query = compare / "ufw-related.json" if name == "related" else state / f"{name}.json"
+    return dict(left=(compare / "ufw-before.v4").read_bytes().replace(b"\r\n", b"\n"),
+                right=(compare / "ufw-after.v4").read_bytes().replace(b"\r\n", b"\n"),
+                query=json.loads(query.read_bytes()),
+                report=json.loads((state / f"{name}-report.json").read_bytes()))
+
+
+def change_claim(obj, path, value):
+    *keys, field = path.split(".")
+    for key in keys:
+        obj = obj[int(key) if isinstance(obj, list) else key]
+    obj[int(field) if isinstance(obj, list) else field] = value
+
+
 def eight(local=True):
     """Handwritten grid and four possible paths, independent of both programs."""
     query = dict(src="192.0.2.0/30", dst="198.51.100.20", proto="tcp", inIface="eth1",
@@ -178,6 +195,142 @@ class PortableCheck(unittest.TestCase):
             self.assertEqual(proc.stdout, b"")
             self.assertTrue(proc.stderr.strip())
             self.assertNotIn(b"Traceback", proc.stderr)
+
+    def test_ufw_archives(self):
+        for name, verdict, steps in (
+            ("new", "EQUIVALENT", 8), ("established", "EQUIVALENT", 4),
+            ("related", "DIFFERENT", 6), ("missing", "UNKNOWN", 0),
+            ("related-5", "UNKNOWN", 5), ("related-6", "DIFFERENT", 6),
+        ):
+            for options in (GLOBAL, LOCAL):
+                with self.subTest(name=name, options=options):
+                    result = self.check(ok=True, options=options, **ufw(name))
+                    self.assertEqual(result["verdict"], verdict)
+                    self.assertEqual(result["stepsUsed"], steps)
+                    self.assertEqual(result["regionsUsed"], int(name != "missing"))
+                    self.assertEqual(result.get("unsupported"), "state" if name == "missing" else None)
+                    self.assertEqual(result["counts"], dict(gained=0, lost=2 * (verdict == "DIFFERENT"),
+                                     sameVerdict=2 * (verdict == "EQUIVALENT"), unknown=2 * (verdict == "UNKNOWN")))
+                    if verdict == "DIFFERENT":
+                        self.assertEqual(result["first"]["lost"], dict(cell=0, steps=6, sourceIp="192.0.2.10",
+                                         destinationPort=80, leftLine=5, rightLine=2))
+
+    def test_ufw_binding(self):
+        for name, path, value in (
+            ("related", "model.ctstate", "NEW"),
+            ("related", "model.inIface", None),
+            ("related", "cells.0.left.packet.inIface", "eth1"),
+            ("related", "cells.0.left.packet.ctstate", None),
+            ("related", "cells.0.right.packet.ctstate", "ESTABLISHED"),
+            ("related", "cells.0.right.steps.1.event.kind", "matched"),
+            ("related", "cells.0.right.steps.2.span.length", 2),
+            ("related", "cells.0.left.stopChain", "INPUT"),
+            ("related-5", "model.ctstate", "ESTABLISHED"),
+            ("related-5", "cells.0.reason.span.line", 3),
+            ("related-5", "cells.0.reason.kind", "unsupported"),
+            ("related-5", "cells.0.left", ufw()["report"]["cells"][0]["left"]),
+            ("missing", "model.ctstate", None),
+            ("missing", "budget.regionsUsed", 1),
+            ("missing", "cells.0.reason.kind", "regionLimit"),
+            ("missing", "cells.0.rightSteps", False),
+            ("missing", "cells.0.region.dport.1", 80),
+            ("missing", "diagnostics", []),
+            ("missing", "diagnostics.0.side", "right"),
+            ("missing", "diagnostics.1.sourceUri", "before.v4"),
+            ("missing", "diagnostics.0.code", "interface"),
+            ("missing", "diagnostics.1.span.line", 4),
+            ("missing", "diagnostics.0.message", "unsupported state condition or additional match"),
+        ):
+            with self.subTest(name=name, path=path):
+                case = ufw(name)
+                change_claim(case["report"], path, value)
+                self.check(options=LOCAL, **case)
+        for side in ("left", "right"):
+            case = ufw()
+            del case["report"]["cells"][0][side]["packet"]["ctstate"]
+            self.check(**case)
+        case = ufw("related-5")
+        case["report"]["cells"][0].update(leftSteps=3, rightSteps=2)
+        self.check(**case)
+        # False proof with the correct state everywhere but another state's path.
+        case = ufw("established")
+        case["query"]["ctstate"] = case["report"]["model"]["ctstate"] = "RELATED"
+        for side in ("left", "right"):
+            case["report"]["cells"][0][side]["packet"]["ctstate"] = "RELATED"
+        self.check(**case)
+        self.check(**dict(ufw("related-5"), report=ufw("related-6")["report"]))
+        self.check(**dict(ufw("missing"), query=ufw()["query"]))
+        self.check(**dict(ufw(), query=ufw("missing")["query"]))
+
+    def test_state_input(self):
+        for value in ("", "related", "NEW ", "NEW,RELATED", "INVALID", None, ["NEW"], {}, 1, True):
+            with self.subTest(value=value):
+                case = ufw()
+                # Keep even the forged model and packets consistent with the bad input.
+                case["query"]["ctstate"] = case["report"]["model"]["ctstate"] = value
+                for side in ("left", "right"):
+                    case["report"]["cells"][0][side]["packet"]["ctstate"] = value
+                self.check(**case)
+        case = ufw()
+        raw = json.dumps(case["query"]).encode()
+        self.check(**dict(case, query=raw.replace(b"{", b'{"ctstate":"RELATED",', 1)))
+        self.check(**dict(case, query=dict(case["query"], inIface=None)))
+        # With no allocated cells, only parsing and preflight can reject these.
+        report = case["report"]
+        case["query"]["maxRegions"] = 0
+        report["budget"].update(maxRegions=0, regionsUsed=0, stepsUsed=0)
+        report.update(verdict="UNKNOWN", firstDifference=None, cells=[dict(
+            region=report["region"], leftSteps=0, rightSteps=0, left=None, right=None,
+            reason=dict(kind="regionLimit", side=None, span=None))])
+        self.check(ok=True, **case)
+        condition = b"-m conntrack --ctstate ESTABLISHED"
+        for bad in (b"--ctstate NEW", b"-m state --state NEW", b"-m conntrack ! --ctstate NEW",
+                    b"-m conntrack --ctstate ! NEW", condition + b",", condition + b",,NEW",
+                    condition + b",INVALID", condition + b" --ctstate RELATED",
+                    b"-m conntrack " + condition, condition + b" -m mark --mark 1",
+                    b"-i eth+ " + condition):
+            with self.subTest(condition=bad):
+                self.check(**dict(case, right=case["right"].replace(condition, bad)))
+
+    def test_state_line_limit_before_deduplication(self):
+        # Equivalent state membership cannot excuse an overlong physical line.
+        case = ufw()
+        for option, repeats, size in ((b" -s 192.0.2.10", 2538, 10238), (b" -p tcp", 2540, 10239)):
+            left = case["left"].replace(b" -m conntrack", option + b" -m conntrack")
+            left = left.replace(b"ESTABLISHED", b"NEW," * repeats + b"ESTABLISHED")
+            self.assertEqual(len(left.splitlines()[4]), size)
+            for eol, mode in ((b"\n", GLOBAL), (b"\r\n", LOCAL)):
+                self.check(ok=size == 10238, options=mode, **dict(case, left=left.replace(b"\n", eol)))
+
+    def test_state_static_calls(self):
+        # A disconnected chain is inspected for syntax but does not need a state.
+        case = ufw("missing")
+        case["left"] = case["left"].replace(b"-A INPUT -j ufw-before-input\n", b"")
+        case["report"]["diagnostics"].pop(0)
+        self.check(ok=True, **case)
+        self.check(**dict(case, left=case["left"].replace(b"RELATED", b"INVALID")))
+        # A jump behind an unconditional verdict is still a static edge.
+        case["right"] = case["right"].replace(b"-A INPUT", b"-A INPUT -j ACCEPT\n-A INPUT")
+        case["report"]["diagnostics"][0]["span"]["line"] = 6
+        self.check(ok=True, options=LOCAL, **case)
+        case["report"]["diagnostics"].clear()
+        self.check(**case)
+
+    def test_state_grids(self):
+        for local in (False, True):
+            case = eight(local)
+            case["left"] = BEFORE.replace(b"-j DROP", b"-m conntrack --ctstate new,RELATED -j DROP")
+            case["query"]["ctstate"] = case["report"]["model"]["ctstate"] = "NEW"
+            for cell in case["report"]["cells"]:
+                for side in ("left", "right"):
+                    cell[side]["packet"]["ctstate"] = "NEW"
+            options = LOCAL if local else GLOBAL
+            self.check(ok=True, options=options, **case)
+            self.check(options=GLOBAL if local else LOCAL, **case)
+            self.check(options=options, **dict(case, left=case["left"].replace(b"new,", b"")))
+            # An otherwise identical trace from a different fixed packet must fail.
+            case["report"]["cells"][-1]["right"]["packet"]["ctstate"] = "RELATED"
+            self.check(options=options, **case)
 
     def test_review_handoffs(self):
         for explicit in (True, False):
@@ -531,11 +684,7 @@ class PortableCheck(unittest.TestCase):
         ):
             with self.subTest(path=path):
                 report = json.loads(fixture(steps)[1])
-                obj = report
-                *keys, field = path.split(".")
-                for key in keys:
-                    obj = obj[int(key) if isinstance(obj, list) else key]
-                obj[int(field) if isinstance(obj, list) else field] = value
+                change_claim(report, path, value)
                 self.check(steps, report=report)
 
     def test_budget(self):

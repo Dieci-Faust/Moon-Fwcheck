@@ -12,6 +12,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 DEMO = ROOT / "examples/range-demo"
+COMPARE = ROOT / "examples/compare"
 FILES = ("before.v4", "after.v4", "query.json", "report.json")
 GAIN = (3, 13, "192.0.2.0", 24, 2, 3)
 LOSS = (5, 20, "192.0.2.2", 22, 3, 2)
@@ -35,6 +36,17 @@ ARCHIVE = {
     12: summary(12, 12, (0, 0, 6, 26)),
     13: summary(13, 12, (2, 0, 6, 24), GAIN),
     41: summary(41, 12, (6, 2, 24, 0), GAIN, LOSS),
+}
+
+
+UFW_LOSS = (0, 6, "192.0.2.10", 80, 5, 2)
+UFW = {
+    "new": summary(8, 1, (0, 0, 2, 0)),
+    "established": summary(4, 1, (0, 0, 2, 0)),
+    "related": summary(6, 1, (0, 2, 0, 0), lost=UFW_LOSS),
+    "missing": dict(summary(0, 0, (0, 0, 0, 2)), unsupported="state"),
+    "related-5": summary(5, 1, (0, 0, 0, 2)),
+    "related-6": summary(6, 1, (0, 2, 0, 0), lost=UFW_LOSS),
 }
 
 
@@ -64,10 +76,11 @@ def build(folder, target):
     return ["moonrun", path, "--"] if target == "wasm" else [path]
 
 
-def produce(folder, command, label, code, mode, output):
+def produce(folder, command, label, code, mode, output, error=None):
     proc = subprocess.run([*command, "compare-range", *FILES[:3], "--partition", mode],
                           cwd=folder, capture_output=True, timeout=30)
-    if proc.returncode != code or proc.stderr:
+    expected_errors = [] if error is None else [error]
+    if proc.returncode != code or proc.stderr.splitlines() != expected_errors or (error and proc.stdout):
         raise SystemExit(f"{label}: CLI exit {proc.returncode}, stderr={proc.stderr!r}")
     (folder / FILES[3]).write_bytes(proc.stdout)
     if output is not None:
@@ -75,6 +88,8 @@ def produce(folder, command, label, code, mode, output):
         dest.mkdir(parents=True)
         for name in FILES:
             shutil.copyfile(folder / name, dest / name)
+        if proc.stderr:
+            (dest / "stderr.txt").write_bytes(proc.stderr)
     return proc.stdout
 
 
@@ -112,6 +127,36 @@ def examples(folder, commands, output):
                 if rebuild(folder, command, label, expected, mode, output) != raw:
                     raise SystemExit(f"{label}: CLI bytes changed")
     print(f"PASS archives: {decided + unknown} memberships, {decided} decided, {unknown} unknown")
+
+
+def ufw_examples(folder, commands, output):
+    left = (COMPARE / "ufw-before.v4").read_bytes()
+    right = (COMPARE / "ufw-after.v4").read_bytes()
+    original = COMPARE / "ufw-related.json"
+    base = json.loads(original.read_bytes())
+    if base.pop("ctstate") != "RELATED":
+        raise SystemExit("ufw-related.json: expected RELATED")
+    for name, expected in UFW.items():
+        path = original if name == "related" else DEMO / "state" / f"{name}.json"
+        query = path.read_bytes()
+        state, _, fuel = name.partition("-")
+        request = base.copy()
+        if state != "missing":
+            request["ctstate"] = state.upper()
+        if fuel:
+            request["maxTotalSteps"] = int(fuel)
+        if json.loads(query) != request:
+            raise SystemExit(f"{path}: unexpected changes from ufw-related.json")
+        stage(folder, left, right, query)
+        raw = (DEMO / "state" / f"{name}-report.json").read_bytes()
+        for mode in ("global", "local"):
+            label = f"{mode}/ufw-{name}"
+            (folder / FILES[3]).write_bytes(raw)
+            check(folder, label, expected, mode)
+            for target, cmd in commands.items():
+                if rebuild(folder, cmd, f"{target}/{label}", expected, mode, output) != raw:
+                    raise SystemExit(f"{target}/{label}: CLI bytes changed")
+    print(f"PASS {len(UFW)} UFW archives x 2 partitions: NEW, ESTABLISHED, RELATED, missing, 5/6 steps")
 
 
 def table(default, *rules):
@@ -420,6 +465,57 @@ def user_chains():
     yield "conditional-return", conditional, empty, query, (both, both)
 
 
+def state_cases():
+    """The same state can enable a call, suppress a cut, or stop a chain."""
+    a = "192.0.2.0"
+    query = dict(src=a + "/30", dst="198.51.100.20", sport=42000, dport=[80, 81],
+                 proto="tcp", inIface="eth1", ctstate="RELATED")
+    match = "-m conntrack --ctstate"
+    call = f"-A INPUT -i eth+ -s {a}/31 {match} established,RELATED -j REVIEW"
+    deny = f"-A REVIEW -s {a} -p tcp --dport 81 {match} RELATED -j DROP"
+    before = user_table(call, "-A INPUT -j ACCEPT", deny)
+    # Only .0:81 differs. The skipped NEW exclusion on the right must
+    # neither split .0-.1 nor force the global port grid.
+    after = table("DROP", f"! -s 192.0.2.1 {match} NEW -j DROP", "-j ACCEPT")
+    first = (1, 10, a, 81, 6, 4)
+    yield "state-call", before, after, query, (
+        summary(30, 6, (1, 0, 7, 0), first), summary(20, 4, (1, 0, 7, 0), first))
+    allow = table("DROP", "-j ACCEPT")
+    missed = summary(3, 1, (0, 0, 8, 0))
+    for name, request in (("jump", dict(query, ctstate="NEW")), ("iface", dict(query, inIface="wan0"))):
+        yield f"state-miss-{name}", before, allow, request, (missed, missed)
+
+    # Even a matching state test is not an exact five-tuple for shadow pruning.
+    shadow = table("DROP", f"-s {a}/31 {match} RELATED -j ACCEPT", f"-s {a} -p tcp --dport 80 -j DROP")
+    loss = (0, 2, a, 80, 3, 2)
+    empty = table("DROP")
+    yield "state-shadow", shadow, empty, query, (
+        summary(16, 6, (0, 4, 4, 0), lost=loss), summary(10, 4, (0, 4, 4, 0), lost=loss))
+    back = user_table("-A INPUT -j REVIEW", f"-A REVIEW {match} NEW,RELATED -j RETURN", deny)
+    returned = summary(4, 1, (0, 0, 8, 0))
+    yield "state-return", back, empty, query, (returned, returned)
+
+    request = dict(query)
+    del request["ctstate"]
+    unused = summary(2, 1, (0, 0, 8, 0))
+    yield "state-unused", user_table(deny), empty, request, (unused, unused)
+    # Diagnostics follow declaration order, not interleaved source lines.
+    hidden = user_table("-A INPUT -j DROP", deny, "-A INPUT -i wan0 -j REVIEW",
+                        f"-A INPUT {match} ESTABLISHED -j DROP")
+    missing = dict(summary(0, 0, (0, 0, 0, 8)), unsupported="state")
+    yield "state-static", empty, hidden, dict(request, maxRegions=0, maxTotalSteps=0), (missing, missing)
+    limited = summary(0, 0, (0, 0, 0, 8))
+    yield "state-zero", empty, hidden, dict(query, maxRegions=0), (limited, limited)
+
+    left = (COMPARE / "ufw-before.v4").read_bytes()
+    right = (COMPARE / "ufw-after.v4").read_bytes()
+    original = json.loads((COMPARE / "ufw-related.json").read_bytes())
+    reverse = summary(6, 1, (2, 0, 0, 0), gained=(0, 6, original["src"], 80, 2, 5))
+    yield "state-reverse", right, left, original, (reverse, reverse)
+    capped = summary(5, 1, (0, 0, 0, 2))
+    yield "state-tie", left, right, dict(original, maxSteps=3, maxTotalSteps=5), (capped, capped)
+
+
 def invalid_chains():
     """Actual CLI results may be diagnoses, unknowns or valid out-of-profile comparisons."""
     query = dict(src="192.0.2.0/32", dst="198.51.100.20", sport=42000, dport=[80, 81],
@@ -459,11 +555,11 @@ def compare_grids(folder, commands, output, scenarios):
           f"{different} different grids rejected in both wrong modes")
 
 
-def check_negative_output(label, code, raw):
+def check_negative_output(label, code, raw, parse_code="PARSE003"):
     # A syntax rejection alone would also succeed with an empty CLI stream.
     obj = json.loads(raw)
     if code == 2:
-        valid = set(obj) == {"diagnostics"} and obj["diagnostics"][0]["code"] == "PARSE003"
+        valid = set(obj) == {"diagnostics"} and obj["diagnostics"][0]["code"] == parse_code
     else:
         cell, = obj["cells"]
         if code == 3:
@@ -491,6 +587,38 @@ def reject_chains(folder, commands, output):
     print("PASS invalid and out-of-profile chains on Native and Wasm")
 
 
+def reject_states(folder, commands, output):
+    left = (COMPARE / "ufw-before.v4").read_bytes()
+    right = (COMPARE / "ufw-after.v4").read_bytes()
+    query = (COMPARE / "ufw-related.json").read_bytes()
+    error = b"moon-fwcheck: ctstate must be NEW, ESTABLISHED or RELATED"
+    for name, before, request, code, stderr in (
+        ("bad-query", left, query.replace(b"RELATED", b"related"), 2, error),
+        ("empty-member", left.replace(b",RELATED", b","), query, 2, None),
+        ("invalid-member", left.replace(b",RELATED", b",INVALID"), query, 3, None),
+        ("negated", left.replace(b"--ctstate", b"! --ctstate"), query, 3, None),
+    ):
+        stage(folder, before, right, request)
+        for mode in ("global", "local"):
+            reports = []
+            for target, cmd in commands.items():
+                label = f"rejected/{target}/{mode}/state-{name}"
+                raw = produce(folder, cmd, label, code, mode, output, stderr)
+                if stderr is None:
+                    check_negative_output(label, code, raw, "PARSE004")
+                    diagnostic, = json.loads(raw)["diagnostics"]
+                    expected = ("left", "before.v4", 0, 5, "PARSE004" if code == 2 else "state")
+                    actual = (diagnostic["side"], diagnostic["sourceUri"], diagnostic["tableIndex"],
+                              diagnostic["span"]["line"], diagnostic["code"])
+                    if actual != expected:
+                        raise SystemExit(f"{label}: unexpected state diagnostic {actual!r}")
+                check(folder, label, None, mode)
+                reports.append(raw)
+            if reports[0] != reports[1]:
+                raise SystemExit(f"{name}/{mode}: Native and Wasm rejection inputs differ")
+    print("PASS invalid queries, malformed rules and unsupported state selectors on both targets and partitions")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--rebuild", action="store_true", help="build and run both CLI targets")
@@ -511,6 +639,7 @@ def main():
         shutil.copyfile(ROOT / "scripts/check_m25.py", folder / "check_m25.py")
         commands = {t: build(root / "build", t) for t in ("native", "wasm")} if args.rebuild else {}
         examples(folder, commands, args.output)
+        ufw_examples(folder, commands, args.output)
         if commands:
             count = 0
             for label, left, right, query, expected in boundaries():
@@ -523,7 +652,9 @@ def main():
             print(f"PASS 3 CLI reports x 2 partitions and {count} boundary cases: identical across targets")
             compare_grids(folder, commands, args.output, partitions())
             compare_grids(folder, commands, args.output, user_chains())
+            compare_grids(folder, commands, args.output, state_cases())
             reject_chains(folder, commands, args.output)
+            reject_states(folder, commands, args.output)
 
 
 if __name__ == "__main__":

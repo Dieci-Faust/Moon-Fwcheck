@@ -9,6 +9,7 @@
 | 在 MoonBit 项目中使用稳定库 | [Mooncakes 0.3.0](https://mooncakes.io/docs/Dieci-Faust/moon_fwcheck@0.3.0) · [库调用示例](../README.md#库调用示例) | 解析、分析、单包追踪与 SARIF 报告 |
 | 下载已发布的网页和命令行 | [稳定版 v0.3.0](release.md) · [预发布版 v0.4.0](pre040.md) | 各用同标签示例和附件。范围比较、固定状态用 v0.4.0 |
 | 评审主仓 | [三分钟演示](../README.md#评委-3-分钟验收捷径) · [抽样与范围](../examples/range-demo/README.md) | 同一组策略的四个样本都不变，扩大到 256 个来源能确认 255 个裁决变化 |
+| 复核第十轮开发源码 | [范围审核](m12.md#独立调用) · [工作台](../web/README.md#从源码构建) · [UFW 证据](m25.md#复算-ufw-固定状态) | 新子包、网页范围演示和固定状态独立复算仅在开发源码提供，未随 v0.4.0 发布 |
 
 ## 复现脚本
 
@@ -19,11 +20,12 @@
 | 目标 | 命令 | 预期 |
 |---|---|---|
 | [三档证据](m25.md) | `python -IB scripts/replay_m25.py` | 另一组端口样例，96 包次，46 已判、50 未知 |
+| [开发源码的固定状态](m25.md#复算-ufw-固定状态) | 同上，另核对六份 UFW 报告 | RELATED 只给 5 步仍未知，6 步确认收回两包。缺状态时整域未支持 |
 | [单份报告](m25.md#从一份报告开始) | `python -IB scripts/check_m25.py examples/compare/eth-prefix.v4 examples/compare/exclusions.v4 examples/range-demo/ports-41.json examples/range-demo/reports/ports-41.json` | 41 步，新增放行 6、收回 2、未变 24、未知 0 |
 | 检查器回归 | `python -IB scripts/test_m25.py` | 核对分区、用户链和错误证据的拒绝行为 |
 | [历史内核记录](m10-pilot.md) | `python -IB benchmarks/m10/probe/verify_probe.py` | 两轮各 240 个查询。旧归档缺少部分退出码，会提示 `NOTE c4e0812`。本次复核看末尾 `PASS` 及退出 0，不发起新观测 |
 
-独立检查器只覆盖受限的 IPv4 TCP INPUT 小域。局部报告需显式传 `--partition local`。检查通过表示报告与输入相符，报告仍可为 `UNKNOWN`。UFW 固定状态和紧凑报告超出该检查器的支持范围。
+独立检查器只覆盖受限的 IPv4 TCP INPUT 小域。局部报告需显式传 `--partition local`。检查通过表示报告与输入相符，报告仍可为 `UNKNOWN`。紧凑报告超出该检查器的支持范围。v0.4.0 标签中的检查器不支持 UFW 固定状态。
 
 ### 需要 MoonBit 工具链
 
@@ -33,10 +35,12 @@
 |---|---|---|
 | [发布包消费](../scripts/check_package.py) | `python -B scripts/check_package.py --version 0.3.0` | 允许访问 Mooncakes。在临时项目核对已发布版本及随包示例。省略版本会使用当前源码版本 |
 | [本地源码消费](../scripts/check_source.py) | `python -B scripts/check_source.py` | 依赖指向当前检出。与上一行均应得到 TCP 443、第 3 行 ACCEPT、TRACE001 |
+| [开发源码的范围审核](m12.md#独立调用) | `python -B scripts/check_range_api.py`，另加 `--target native` 复跑 Native | 独立模块对照 CLI，两种分区均在 13 步要求复核、20 步确认收回 |
 | [首页范围演示](../scripts/check_range_demo.py) | `python -B scripts/check_range_demo.py` | Native 和 Wasm 分别重算两种分区，SSH 样例应有 `lost` 255、`unknown` 0 |
 | [从原文重建报告](../scripts/replay_m25.py) | `python -IB scripts/replay_m25.py --rebuild` | 另建 Native 和 Wasm 程序，核对报告原始字节及检查器拒绝样例 |
 | [状态和预算](m19.md) | `python -B scripts/check_m12.py --target native --release` | 双端复核 UFW、IPv6、两种分区、报告限额和回放 |
-| [网页](../web/README.md) | `python -B scripts/build_web.py` | 浏览器打开生成的 `_build/web/index.html`。用 `python -B scripts/check_web.py` 对照 JS 与 Wasm，另需 Node.js |
+| [网页](../web/README.md) | `python -B scripts/build_web.py` | 打开 `_build/web/index.html`，开发源码可在地址末尾加 `#range`。用 `python -B scripts/check_web.py` 对照 JS 与 Wasm，另需 Node.js |
+| [开发源码的公开评测演练](m10.md) | `python -IB benchmarks/m10/external/test_run.py` | 固定公开样例并复核历史计数。未使用新内核观测或外部留出集 |
 | [四端回归](../.github/workflows/stable_check.yml) | `moon check --target all --deny-warn`，再执行 `moon test --target all` 及 `moon test --target all --release` | 库覆盖 Wasm、Wasm GC、JS 和 Native。文件 CLI 只跑 Wasm 和 Native |
 
 ### 专项复现与历史证据

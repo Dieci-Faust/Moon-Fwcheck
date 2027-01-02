@@ -1,0 +1,71 @@
+// Generated file, DON'T EDIT IT
+package "Dieci-Faust/moon_fwcheck/range"
+
+import {
+  "Dieci-Faust/moon_fwcheck",
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub fn compare(Bytes, Bytes, Bytes, ipv6? : Bool, partition? : Partition) -> Result[Report, Failure]
+
+// Errors
+
+// Types and methods
+pub struct Cell {
+  src : @moon_fwcheck.IpRange
+  dst : @moon_fwcheck.IpRange
+  sport : @moon_fwcheck.PortRange
+  dport : @moon_fwcheck.PortRange
+  outcome : Outcome
+}
+
+pub struct Diagnostic {
+  side : Side
+  code : String
+  span : @moon_fwcheck.SourceSpan?
+  message : String
+}
+
+pub enum Failure {
+  InvalidQuery(String)
+  InvalidPolicies(ReadOnlyArray[Diagnostic])
+  Inconsistent(String)
+}
+
+pub enum Outcome {
+  Compared(@moon_fwcheck.Packet, @moon_fwcheck.TraceVerdict, @moon_fwcheck.TraceVerdict)
+  StepLimit(Side, @moon_fwcheck.SourceSpan)
+  StepBudget(Side, @moon_fwcheck.SourceSpan?)
+  RegionLimit
+  Unsupported(ReadOnlyArray[Diagnostic])
+}
+
+pub(all) enum Partition {
+  Global
+  Local
+}
+
+pub struct Report {
+  verdict : Verdict
+  steps_used : Int32
+  cells : ReadOnlyArray[Cell]
+}
+pub fn Report::complete(Self) -> Bool
+
+#derive(Eq, @debug.Debug)
+pub enum Side {
+  Left
+  Right
+}
+
+#derive(Eq, @debug.Debug)
+pub enum Verdict {
+  Equivalent
+  Different(Int32)
+  Unknown
+}
+
+// Type aliases
+
+// Traits
