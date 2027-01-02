@@ -36,6 +36,69 @@ test "M26.4 production local groups scattered conditions and stays conservative"
 }
 
 ///|
+fn m264_prod_policy(rules : String) -> Bytes {
+  @utf8.encode("*filter\n:INPUT DROP [0:0]\n" + rules + "\nCOMMIT\n")
+}
+
+///|
+test "M26.4 production adaptive covers shared cuts, IPv4 grouping and fallbacks" {
+  let q = comparison_query(
+    "192.0.2.0/29",
+    "198.51.100.0/30",
+    (10, 12),
+    (80, 87),
+    256,
+    50000,
+    16,
+  )
+  let left = m264_prod_policy(
+    "-A INPUT ! -s 192.0.2.2/31 -p tcp -m multiport --dports 81:82,85:86 -j ACCEPT",
+  )
+  let right = m264_prod_policy(
+    "-A INPUT ! -s 192.0.2.4/31 -p tcp -m multiport --dports 79:80,83:84,87:90 -j DROP",
+  )
+  guard q.preflight(left, right, left_uri="a", right_uri="b") is Ready(pair) else {
+    fail("complementary exclusions must admit")
+  }
+  let mut shared = false
+  ignore(pair.trace_adaptive_regions(on_choice=c => shared = c))
+  assert_true(shared)
+  let grouped_left = m264_prod_policy(
+    "-A INPUT ! -s 192.0.2.2 -p tcp --dport 81 -j ACCEPT\n-A INPUT ! -s 192.0.2.2 -p tcp --dport 81 -j ACCEPT\n-A INPUT ! -s 192.0.2.4 -p tcp --dport 83 -j DROP",
+  )
+  guard q.compare_adaptive_bytes(
+      grouped_left,
+      grouped_left,
+      left_uri="a",
+      right_uri="b",
+    )
+    is Ok(grouped) else {
+    fail("IPv4 grouping must admit")
+  }
+  assert_eq(grouped.verdict, Equivalent)
+  let fallback = m264_prod_policy(
+    "-A INPUT ! -s 192.0.2.2/31 ! -d 198.51.100.1 -p tcp --dport 81 -j ACCEPT",
+  )
+  guard q.compare_adaptive_bytes(
+      fallback,
+      fallback,
+      left_uri="a",
+      right_uri="b",
+    )
+    is Ok(report) else {
+    fail("destination exclusion must still admit")
+  }
+  assert_eq(report.verdict, Equivalent)
+  let edge = m264_prod_policy(
+    "-A INPUT ! -s 192.0.2.0/31 -p tcp --dport 81 -j ACCEPT",
+  )
+  guard q.preflight(edge, edge, left_uri="a", right_uri="b") is Ready(edge_pair) else {
+    fail("edge exclusion must admit")
+  }
+  assert_true(edge_pair.trace_adaptive_regions(scan_limit=1).length() > 0)
+}
+
+///|
 test "M26.4 production local keeps the four-axis witness budgets" {
   let q = comparison_query(
     "192.0.2.0/29",

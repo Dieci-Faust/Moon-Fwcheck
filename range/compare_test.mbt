@@ -159,4 +159,6 @@ test "a reusable pair batches independent queries" {
   check_report(first, pair.compare(ssh).unwrap())
   assert_true(first.verdict is Different(0))
   assert_true(second.complete())
+  let adaptive = pair.compare(ssh, partition=Adaptive).unwrap()
+  assert_true(adaptive.verdict is Different(0))
 }
