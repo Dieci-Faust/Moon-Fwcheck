@@ -196,14 +196,20 @@ test "M18.2 unselected rules cannot add cuts or consume the selected budget" {
         }
       }
     }
-    // Admission still checks actions in all hooks, even with no fuel.
-    let bad = @utf8.encode(
+    // An unsupported action on an unselected hook cannot affect this query.
+    let extra = @utf8.encode(
       header + "\n" + rule + "-A \{other} -j LOG\nCOMMIT\n",
     )
     let q = { ..base, max_total_steps: 0, }
-    guard q.preflight(a, bad, left_uri="a", right_uri="b")
+    guard q.preflight(a, extra, left_uri="a", right_uri="b") is Ready(_) else {
+      fail("unselected LOG must not force UNKNOWN")
+    }
+    let reachable = @utf8.encode(
+      header + "\n" + rule + "-A \{entry} -j LOG\nCOMMIT\n",
+    )
+    guard q.preflight(a, reachable, left_uri="a", right_uri="b")
       is UnsupportedPolicies(ds) else {
-      fail("unsupported action in an unselected chain was not reported")
+      fail("unsupported action on the selected entry was not reported")
     }
     assert_eq(ds.length(), 1)
     assert_eq(
@@ -308,23 +314,27 @@ test "M18.3 disconnecting a helper from OUTPUT cannot require its egress on INPU
       let r = m18_isolation_report(base, a, other, use_local)
       assert_eq((r.verdict, r.steps_used), (Different(0), 2))
     }
-    // Missing packet context is entry-specific. Forbidden selectors and
-    // actions still fail preflight everywhere, even with no static caller.
-    for
-      (rule, code) in [
-        ("! -o wan0 -j DROP", "interface"),
-        ("-o wan0 -j LOG", "action"),
-      ] {
-      let bad = @utf8.encode(text.replace(old="-o wan0 -j DROP", new=rule))
-      guard base.preflight(bad, other, left_uri="a", right_uri="b")
-        is UnsupportedPolicies([d]) else {
-        fail("unchecked user chain")
+    // Missing packet context is entry-specific. An unreachable helper
+    // with a forbidden selector or action cannot force this INPUT query
+    // to UNKNOWN. The same rule on a reachable chain still does.
+    for rule in ["! -o wan0 -j DROP", "-o wan0 -j LOG"] {
+      let isolated = @utf8.encode(text.replace(old="-o wan0 -j DROP", new=rule))
+      guard base.preflight(isolated, other, left_uri="a", right_uri="b")
+        is Ready(_) else {
+        fail("unreachable helper must not force UNKNOWN")
       }
-      assert_eq(
-        (d.side, d.code, d.span.map(s => s.line)),
-        (Left, code, Some(7)),
-      )
     }
+    let reachable = @utf8.encode(
+      prefix + "-A INPUT -j X\n-A OUTPUT -j ACCEPT\n-A X -j LOG\nCOMMIT",
+    )
+    guard base.preflight(reachable, other, left_uri="a", right_uri="b")
+      is UnsupportedPolicies([d]) else {
+      fail("reachable LOG must stay UNKNOWN")
+    }
+    assert_eq(
+      (d.side, d.code, d.span.map(s => s.line)),
+      (Left, "action", Some(8)),
+    )
   }
 }
 

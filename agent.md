@@ -2,6 +2,8 @@
 
 ## 接手状态
 
+**2027-01-02 UTC · 剩余验收开发分支，未合并 main。** 预检按查询入口和静态可达性缩小，保留语法全文件检查和截断循环的保守未知。`--partition adaptive` 接入已修复顺序相关查找的 M26.4 算法；`--partition local` 仍是原局部切点。M25 现可复算首页 SSH、UDP、IPv6 子集和多层 `goto`。范围子包提供停止位置、`PolicyPair` 和批量查询。公开回放在本机得到 12/14 可比、9/12 可判、误放 0、误拒 0，但这不是外部留出。团队外采用仍无真实项目。推荐安装仍为 0.5.0。
+
 **2027-01-02 UTC · 联合发行已完成。** 推荐 [Mooncakes 0.5.0](https://mooncakes.io/docs/Dieci-Faust/moon_fwcheck@0.5.0) 和 [GitHub Latest v0.5.0](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/tag/v0.5.0)。标签指向 `700dadb76e188c0504072afac06d4c74605f14c5`，[Actions #114](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/53281108473) 四项通过，部署 9021912952。[五包实装](docs/ecosystem.md#配套版本实装)和 [VS Code 0.13.0](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/tag/v0.13.0) 公开下载已核实。0.6.0 为收官目标，未开启第十六轮。授权已执行，后续发行另行确认。
 
 ### 发行前各阶段记录

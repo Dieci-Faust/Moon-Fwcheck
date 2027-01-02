@@ -250,7 +250,7 @@ fn local_partition(
 ///|
 // Record by cut index: the same rule can be reached with different bounds.
 // An unsupported projection on either side keeps the original global grid.
-fn PreparedComparison::trace_local_regions(
+fn PreparedComparison::trace_legacy_local_regions(
   self : PreparedComparison,
   scan_limit~ : Int32 = LocalScanLimit,
 ) -> Array[ComparisonCell] raise VerifyError {
@@ -278,6 +278,28 @@ fn PreparedComparison::trace_local_regions(
       }
     },
   )
+}
+
+///|
+fn PreparedComparison::trace_local_regions(
+  self : PreparedComparison,
+  scan_limit~ : Int32 = LocalScanLimit,
+) -> Array[ComparisonCell] raise VerifyError {
+  self.trace_legacy_local_regions(scan_limit~)
+}
+
+///|
+/// Historical local cuts from before the adaptive production grid.
+pub fn ComparisonQuery::compare_legacy_local_bytes(
+  self : ComparisonQuery,
+  left : Bytes,
+  right : Bytes,
+  left_uri~ : String,
+  right_uri~ : String,
+) -> Result[ComparisonReport, ReadOnlyArray[PolicyDiagnostic]] raise VerifyError {
+  self.compare_with(left, right, left_uri~, right_uri~, pair => {
+    pair.trace_legacy_local_regions()
+  })
 }
 
 ///|

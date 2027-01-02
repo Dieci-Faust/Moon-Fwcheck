@@ -47,6 +47,10 @@ test "compare-range uses one range file and at most one stream" {
     parse_args(["compare-range", "old", "new", "q", "--partition", "global"])
     is CompareRange("old", "new", "q", false, Global, false),
   )
+  assert_true(
+    parse_args(["compare-range", "old", "new", "q", "--partition", "adaptive"])
+    is CompareRange("old", "new", "q", false, Adaptive, false),
+  )
   for
     args in [
       ["compare-range", "a", "b"],

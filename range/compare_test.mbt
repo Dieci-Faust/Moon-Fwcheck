@@ -120,3 +120,43 @@ test "query transport and family match compare-range" {
     report.cells[0].outcome is Compared(p, Accept, Drop) && p.proto is Udp,
   )
 }
+
+///|
+test "completed cells expose typed stop positions" {
+  let report = @range.compare(previous, proposed, query).unwrap()
+  let cell = report.cells[0]
+  assert_true(cell.outcome is Compared(_, Drop, Accept))
+  guard cell.left_stop is Some(left) && cell.right_stop is Some(right) else {
+    fail("missing stop positions")
+  }
+  assert_eq((left.chain, right.chain), ("INPUT", "INPUT"))
+  assert_eq(
+    (left.span.map(s => s.line), right.span.map(s => s.line)),
+    (Some(2), Some(3)),
+  )
+}
+
+///|
+test "a reusable pair batches independent queries" {
+  let pair = @range.PolicyPair::new(previous, proposed)
+  let ssh = @range.Query::new(
+    src="192.0.2.0/31",
+    dst="198.51.100.2",
+    sport=@fw.PortRange::single(1000).unwrap(),
+    dport=@fw.PortRange::single(22).unwrap(),
+  ).unwrap()
+  let other = @range.Query::new(
+    src="192.0.2.0/31",
+    dst="198.51.100.2",
+    sport=@fw.PortRange::single(1000).unwrap(),
+    dport=@fw.PortRange::single(80).unwrap(),
+  ).unwrap()
+  let batch = pair.compare_batch([ssh, other])
+  assert_eq(batch.length(), 2)
+  guard batch[0] is Ok(first) && batch[1] is Ok(second) else {
+    fail("batch comparison failed")
+  }
+  check_report(first, pair.compare(ssh).unwrap())
+  assert_true(first.verdict is Different(0))
+  assert_true(second.complete())
+}

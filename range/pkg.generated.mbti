@@ -20,6 +20,8 @@ pub struct Cell {
   sport : @moon_fwcheck.PortRange
   dport : @moon_fwcheck.PortRange
   outcome : Outcome
+  left_stop : Stop?
+  right_stop : Stop?
 }
 
 pub(all) enum Chain {
@@ -58,7 +60,16 @@ pub enum Outcome {
 pub(all) enum Partition {
   Global
   Local
+  Adaptive
 }
+
+pub struct PolicyPair {
+  before : Bytes
+  after : Bytes
+}
+pub fn PolicyPair::compare(Self, Query, partition? : Partition) -> Result[Report, Failure]
+pub fn PolicyPair::compare_batch(Self, Array[Query], partition? : Partition) -> Array[Result[Report, Failure]]
+pub fn PolicyPair::new(Bytes, Bytes) -> Self
 
 type Query
 pub fn Query::new(src~ : String, dst~ : String, sport~ : @moon_fwcheck.PortRange, dport~ : @moon_fwcheck.PortRange, ipv6? : Bool, proto? : Transport, chain? : Chain, in_iface? : String, out_iface? : String, ctstate? : CtState, max_regions? : Int32, max_total_steps? : Int32, max_steps? : Int32) -> Result[Self, Failure]
@@ -74,6 +85,11 @@ pub fn Report::complete(Self) -> Bool
 pub enum Side {
   Left
   Right
+}
+
+pub struct Stop {
+  chain : String
+  span : @moon_fwcheck.SourceSpan?
 }
 
 pub(all) enum Transport {

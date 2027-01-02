@@ -25,7 +25,7 @@
 | 检查器回归 | `python -IB scripts/test_m25.py` | 核对分区、用户链和错误证据的拒绝行为 |
 | [历史内核记录](m10-pilot.md) | `python -IB benchmarks/m10/probe/verify_probe.py` | 两轮各 240 个查询。旧归档缺少部分退出码，会提示 `NOTE c4e0812`。本次复核看末尾 `PASS` 及退出 0，不发起新观测 |
 
-独立检查器只覆盖受限的 IPv4 TCP INPUT 小域。局部报告需显式传 `--partition local`。检查通过表示报告与输入相符，报告仍可为 `UNKNOWN`。紧凑报告超出该检查器的支持范围。v0.4.0 标签中的检查器不支持 UFW 固定状态。
+独立检查器覆盖受限小域，包括首页 SSH、UDP、IPv6 子集和多层调用。局部报告需显式传 `--partition local`。IPv6 另加 `--family ipv6`。检查通过表示报告与输入相符，报告仍可为 `UNKNOWN`。紧凑报告超出该检查器的支持范围。v0.4.0 标签中的检查器不支持 UFW 固定状态。
 
 ### 需要 MoonBit 工具链
 

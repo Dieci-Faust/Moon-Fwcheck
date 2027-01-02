@@ -99,9 +99,22 @@ fn shared_port_cuts(
 }
 
 ///|
+fn ip_range_key(range : @lib.IpRange) -> String {
+  match range {
+    V4(v) => "4:\{v.start}:\{v.end}"
+    V6(v) => "6:\{v.start.hi}:\{v.start.lo}:\{v.end.hi}:\{v.end.lo}"
+  }
+}
+
+///|
+fn group_key(negative : Bool, space : @lib.MatchSpace) -> String {
+  "\{negative}|\{ip_range_key(space.src_ip)}|\{space.dst_port.to_string()}"
+}
+
+///|
 // An almost-shared grid still needs local cuts. Compress repeated
-// providers, never repeated instructions. Pool the old 16 comparisons
-// per provider across the input, including visits to groups in each band.
+// providers, never repeated instructions. Pool one lookup per provider
+// across the input, including visits to groups in each band.
 priv struct WeightedCut {
   space : @lib.MatchSpace
   negative : Bool
@@ -121,8 +134,10 @@ fn grouped_port_grid(
     return None
   }
   let groups : Array[WeightedCut] = []
-  // At most 65,536 original providers. Inserting g distinct keys costs
-  // at least g*(g-1)/2 comparisons, so the table cannot exceed 1,448.
+  // Lookup cost is one charged visit per provider, independent of the
+  // first-appearance order. The previous linear scan made a late hot key
+  // exhaust the budget on scattered groups.
+  let index : Map[String, Int] = Map([])
   let mut work = 16 * cuts.length()
   let sports = @lib.PortSet::from_range(r.sport)
   let mut cursor = 0
@@ -138,25 +153,20 @@ fn grouped_port_grid(
       }
       cursor += 1
     }
-    let mut found = false
-    for g in groups {
-      if work == 0 {
-        return None
-      }
-      work -= 1
-      if g.negative == negative &&
-        g.space.src_ip == m.src_ip &&
-        g.space.dst_port == m.dst_port {
-        g.weight += 1
-        found = true
-        break
-      }
+    if work == 0 {
+      return None
     }
-    if !found {
-      if negative && split_source(r.src, m.src_ip) is None {
-        return None
+    work -= 1
+    let key = group_key(negative, m)
+    match index.get(key) {
+      Some(slot) => groups[slot].weight += 1
+      None => {
+        if negative && split_source(r.src, m.src_ip) is None {
+          return None
+        }
+        index[key] = groups.length()
+        groups.push({ space: m, negative, weight: 1, })
       }
-      groups.push({ space: m, negative, weight: 1, })
     }
   }
   if groups.length() == cuts.length() {

@@ -32,7 +32,7 @@ test "M19 strict single state for JSON, direct requests and concrete packets" {
 }
 
 ///|
-test "M19 missing state follows static callers while unsupported extensions reject either whole policy" {
+test "M19 missing state follows static callers while unsupported extensions stay on reachable chains" {
   let q = m18_isolation_query()
   let plain = @utf8.encode(empty_input)
   let selector = "-m conntrack --ctstate NEW"
@@ -80,11 +80,17 @@ test "M19 missing state follows static callers while unsupported extensions reje
     let b = @utf8.encode(m11_text("-A OUTPUT \{condition} -j ACCEPT"))
     let r = m18_isolation_report(fixed, a, b, false)
     assert_eq((r.verdict, r.steps_used), (Unknown, 0))
-    guard r.cells[0].evidence is Unsupported([l, r]) else {
-      fail("expected both unsupported selectors")
+    guard r.cells[0].evidence is Unsupported([d]) else {
+      fail("expected the reachable unsupported selector")
     }
-    assert_eq((l.side, r.side), (Left, Right))
-    assert_eq((l.span.unwrap().line, r.span.unwrap().line), (5, 5))
+    assert_eq((d.side, d.span.unwrap().line), (Left, 5))
+    let isolated = m18_isolation_report(
+      fixed,
+      @utf8.encode(empty_input),
+      b,
+      false,
+    )
+    assert_eq(isolated.verdict, Equivalent)
   }
 }
 

@@ -44,14 +44,59 @@ pub enum Outcome {
 }
 
 ///|
+/// Where one side stopped. `chain` is the deciding chain, which may be a
+/// user chain rather than the query entry. `span` is absent only when a
+/// completed trace itself has no source location.
+pub struct Stop {
+  chain : String
+  span : @fw.SourceSpan?
+}
+
+///|
 /// Closed intervals. Count the product of their sizes, not the number of
 /// cells, when measuring coverage. IPv6 volumes can exceed 128 bits.
+/// Completed cells also keep typed stop positions for both sides.
 pub struct Cell {
   src : @fw.IpRange
   dst : @fw.IpRange
   sport : @fw.PortRange
   dport : @fw.PortRange
   outcome : Outcome
+  left_stop : Stop?
+  right_stop : Stop?
+}
+
+///|
+/// Original policy bytes that can be compared against many queries.
+pub struct PolicyPair {
+  before : Bytes
+  after : Bytes
+}
+
+///|
+pub fn PolicyPair::new(before : Bytes, after : Bytes) -> PolicyPair {
+  { before, after, }
+}
+
+///|
+/// Compare this pair for one validated query. Budgets restart on every call.
+pub fn PolicyPair::compare(
+  self : PolicyPair,
+  query : Query,
+  partition~ : Partition = Global,
+) -> Result[Report, Failure] {
+  compare_query(self.before, self.after, query, partition~)
+}
+
+///|
+/// Compare this pair against each query independently, in order.
+/// A failure on one query does not skip or rewrite the others.
+pub fn PolicyPair::compare_batch(
+  self : PolicyPair,
+  queries : Array[Query],
+  partition~ : Partition = Global,
+) -> Array[Result[Report, Failure]] {
+  queries.map(query => self.compare(query, partition~))
 }
 
 ///|
@@ -92,6 +137,7 @@ fn diagnostics(
 pub(all) enum Partition {
   Global
   Local
+  Adaptive
 }
 
 ///|
@@ -137,6 +183,13 @@ pub fn compare_query(
           left_uri="before",
           right_uri="after",
         )
+      Adaptive =>
+        request.compare_adaptive_bytes(
+          before,
+          after,
+          left_uri="before",
+          right_uri="after",
+        )
       Global =>
         request.compare_bytes(
           before,
@@ -154,12 +207,16 @@ pub fn compare_query(
   }
   let cells : Array[Cell] = []
   for cell in report.cells {
+    let mut left_stop : Stop? = None
+    let mut right_stop : Stop? = None
     let outcome : Outcome = match cell.evidence {
       Both(left, right) => {
         guard left.outcome is (RuleVerdict(a) | DefaultPolicy(a)) &&
           right.outcome is (RuleVerdict(b) | DefaultPolicy(b)) else {
           return Err(Inconsistent("expected two terminal verdicts"))
         }
+        left_stop = Some({ chain: left.stop_chain, span: left.stop_span, })
+        right_stop = Some({ chain: right.stop_chain, span: right.stop_span, })
         Compared(left.packet, a, b)
       }
       StepLimit(s, at) => StepLimit(side(s), at)
@@ -168,7 +225,7 @@ pub fn compare_query(
       Unsupported(items) => Unsupported(diagnostics(items))
     }
     let { src, dst, sport, dport, } = cell.region
-    cells.push({ src, dst, sport, dport, outcome, })
+    cells.push({ src, dst, sport, dport, outcome, left_stop, right_stop, })
   }
   let verdict : Verdict = match report.verdict {
     Equivalent => Equivalent

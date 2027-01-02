@@ -2,6 +2,10 @@
 
 ## 最新进展
 
+**2027-01-02 UTC · 剩余验收项的开发分支。** 范围预检按查询入口和静态可达性缩小，语法错误和无法证明不可达的情况仍保守处理。M26.4 分散条件查找已改为与顺序无关，并以 `--partition adaptive` 接入生产。独立复算扩展到首页 SSH、UDP、IPv6 子集和多层 `goto`。范围 API 增加停止位置、可复用策略对和批量查询。公开回放指标见[留出状态](docs/holdout.md)。外部未见家族和团队外采用仍缺真实来源。本段不改变已发布的 0.5.0。
+
+## 此前进展
+
 **2027-01-02 UTC · [0.5.0 正式版](docs/release.md)已发布。** 仅主仓参赛。发行提交 [700dadb](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/53281108473) 已通过三平台和 Pages。[线上工作台](https://dieci-faust.github.io/Moon-Fwcheck/#range)支持比较自己的规则。保留 [0.3.0](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/tag/v0.3.0) 和 [0.4.0 预发布](docs/pre040.md)的复现记录。
 
 ## 第十五轮补充 · R15.5 联合发行准备
