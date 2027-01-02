@@ -1,6 +1,6 @@
 # 验证与审计总览
 
-> 当前正式版为 [`v0.3.0`](release.md)，最新 `main` 状态见 [Actions](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/workflows/stable_check.yml?query=branch%3Amain)。联合发行候选和此前的开发结果见表首。生产性能数据沿用[第九轮双平台复验](m216.md)、[第八轮生产扫描](m215.md)和[第七轮汇总](#第七轮本地整合)。外部基线对应 2026-12-26 的 `c33e4ce`。其余行除特别注明外对应 `518ee12` 及其后的文档提交。再次修改代码后需重新测量。
+> [0.5.0 发布验收](release.md)，最新 `main` 状态见 [Actions](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/workflows/stable_check.yml?query=branch%3Amain)。联合发行候选和此前的开发结果见表首。生产性能数据沿用[第九轮双平台复验](m216.md)、[第八轮生产扫描](m215.md)和[第七轮汇总](#第七轮本地整合)。外部基线对应 2026-12-26 的 `c33e4ce`。其余行除特别注明外对应 `518ee12` 及其后的文档提交。再次修改代码后需重新测量。
 >
 > [按任务选择复现命令](README.md#复现脚本) · [预发布版验收](pre040.md) · [架构与关键不变式](ARCHITECTURE.md) · [技术贡献与攻关](CONTRIBUTIONS.md) · [README](../README.md) · [English README](../README.en.md)
 

@@ -1,6 +1,24 @@
-# Moon-Fwcheck v0.3.0 发布和验收
+# Moon-Fwcheck v0.5.0 发布和验收
 
-试用固定连接状态和新版范围分析，请看 [v0.4.0 预发布版验收](pre040.md)。下文保留稳定版的下载入口与验收步骤。
+[GitHub v0.5.0](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/tag/v0.5.0) · [源码与示例](https://github.com/Dieci-Faust/Moon-Fwcheck/archive/refs/tags/v0.5.0.zip) · [Mooncakes](https://mooncakes.io/docs/Dieci-Faust/moon_fwcheck@0.5.0) · [从 0.3.0 升级](m19.md#兼容性)
+
+- **离线网页**　打开 [index.html](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/download/v0.5.0/index.html)，点[审核我的变更](../web/README.md#比较自己的规则)或「先看 SSH 示例」。在 SSH 示例中，四个样本路径不变，范围比较确认 255 个来源失去放行。未知表示证据不足。
+- **命令行**　[main.wasm](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/download/v0.5.0/main.wasm) 用 `moonrun main.wasm -- --version` 核对版本，再用同版源码中的输入运行[范围比较](usage.md#比较指定范围内的最终裁决)。可指定固定连接状态。
+- **MoonBit**　在调用方执行 `moon add Dieci-Faust/moon_fwcheck@0.5.0`。[根包旧调用](../README.md#库调用示例)保留。[范围子包](m12.md#独立调用)接受强类型查询和原始字节。完整解构旧 `Packet` 的代码需检查警告 0056。
+- **核对来源**　将网页、命令行、[build.json](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/download/v0.5.0/build.json) 与 [SHA256SUMS](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/download/v0.5.0/SHA256SUMS) 存在同一目录。核对三个文件的 SHA-256，确认构建记录的版本与标签指向的提交。跨平台复建的网页字节可能不同。
+
+在完整 Git 副本中获取标签和对应源码，使用 MoonBit 工具链、Python 3.10+ 和 Node.js。将末行的 RELEASE_SHA 换成第一行输出的完整提交号。只校验下载件时，单独存放四个附件，跳过安装与构建，将末行目录换成下载目录。
+
+```sh
+git rev-parse "v0.5.0^{commit}"
+python -B scripts/check_package.py --version 0.5.0 --range
+python -B scripts/build_release.py v0.5.0
+python -B scripts/check_release_provenance.py _build/release/v0.5.0 --commit RELEASE_SHA --version 0.5.0
+```
+
+## 历史版本 v0.3.0
+
+以下命令、附件和验收结果仅对应 v0.3.0。另见 [v0.4.0 预发布验收](pre040.md)。
 
 [GitHub 正式版](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/tag/v0.3.0) · [源码与示例](https://github.com/Dieci-Faust/Moon-Fwcheck/tree/v0.3.0) · [Mooncakes 库](https://mooncakes.io/docs/Dieci-Faust/moon_fwcheck@0.3.0) · [与 v0.2.0 的差异](https://github.com/Dieci-Faust/Moon-Fwcheck/compare/v0.2.0...v0.3.0)
 
@@ -10,7 +28,7 @@
 
 源码还包含 [M9 手动接入模板](m9.md)、[M10.1 离线演练](m10.md)和[学习笔记](security-learning-notes.md)。门禁示例继续固定其独立验收过的工具提交和 Wasm 摘要。M10.1 未使用独立留出集或内核观测，不能据此报告实际准确率。
 
-## 选哪个文件
+### 选哪个文件
 
 | 文件 | 用法 |
 |---|---|
@@ -23,7 +41,7 @@
 
 [在线工作台](https://dieci-faust.github.io/Moon-Fwcheck/)跟随通过检查的 `main` 更新。复现历史结果请保留当时的附件、规则文件与查询参数。[v0.1.0](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/tag/v0.1.0) 对应 [a91052c](https://github.com/Dieci-Faust/Moon-Fwcheck/commit/a91052c93dd3eb0881a28e608c5b683d1f0d1899)，包含单表分析和追踪。升级时请注意[输入限制](usage.md#输入约定与限制)，新版 CLI 和工作台拒绝孤立 CR 及正文超过 10,238 个 UTF-8 字节的规则行。
 
-## 一分钟验收
+### 一分钟验收
 
 1. 打开 HTML，选择「Redis 规则顺序错误」，确认 TCP 6379 在第 6 行被放行。
 2. 将第 6 行完整替换成 `-A INPUT -p tcp --dport 443 -j ACCEPT`，点「开始追踪」。预期第 7 行丢弃 6379。目的端口换为 443 后仍应放行。
@@ -47,13 +65,13 @@ moonrun main.wasm -- trace-path examples/path/ingress.v4 examples/path/forward.j
 
 将两条 `verify` 命令中的规则文件换为 `examples/ai-order.v4`，都应退出 `4`。按[反例回放步骤](m8b.md#运行和回放)复核首个违反范围。只有结论为 `PROVEN` 时，才表示声明的完整范围满足该项要求。
 
-## 从已发布模块验收
+### 从已发布模块验收
 
 在调用方的 MoonBit 模块目录运行 `moon add Dieci-Faust/moon_fwcheck@0.3.0`，在 `moon.pkg` 中导入 `Dieci-Faust/moon_fwcheck`。新版沿用 v0.1.0 的[根包公开接口](../pkg.generated.mbti)，可继续使用[库调用示例](../README.md#库调用示例)。`compare`、`verify` 与 `trace-path` 的命令行演示使用上方的 Wasm 附件。
 
 在仓库根目录运行 `python3 scripts/check_package.py --version 0.3.0`。[脚本](../scripts/check_package.py)在独立临时项目安装指定版本，从发布包提取 README 库调用示例，编译 Wasm 并核对版本号和 SARIF 2.1.0 中的 `TRACE001`、`filter/INPUT`、TCP 443、第 3 行和 ACCEPT。首次运行要访问包索引。已有本地索引时可用 `--no-update` 跳过刷新。
 
-## 从标签构建
+### 从标签构建
 
 在 Git 副本中使用 Python 3.10+ 和 MoonBit 工具链。从 [GitHub 发布记录](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/tag/v0.3.0)取得完整提交号，核对下面第一组命令的输出。带注解的标签需要解析为提交。
 

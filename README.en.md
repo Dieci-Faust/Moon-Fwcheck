@@ -1,6 +1,6 @@
 # Moon-Fwcheck
 
-[![Three-platform CI](https://img.shields.io/github/actions/workflow/status/Dieci-Faust/Moon-Fwcheck/stable_check.yml?branch=main&label=CI%20%C2%B7%203%20OS)](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/workflows/stable_check.yml?query=branch%3Amain) [![Mooncakes 0.3.0](https://img.shields.io/badge/Mooncakes-0.3.0-5765e3)](https://mooncakes.io/docs/Dieci-Faust/moon_fwcheck@0.3.0) [![Line coverage ≥95%](https://img.shields.io/badge/coverage-%E2%89%A595%25-brightgreen)](scripts/check_coverage.py)
+[![Three-platform CI](https://img.shields.io/github/actions/workflow/status/Dieci-Faust/Moon-Fwcheck/stable_check.yml?branch=main&label=CI%20%C2%B7%203%20OS)](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/workflows/stable_check.yml?query=branch%3Amain) [![Mooncakes 0.5.0](https://img.shields.io/badge/Mooncakes-0.5.0-5765e3)](https://mooncakes.io/docs/Dieci-Faust/moon_fwcheck@0.5.0) [![Line coverage ≥95%](https://img.shields.io/badge/coverage-%E2%89%A595%25-brightgreen)](scripts/check_coverage.py)
 
 [简体中文](README.md) · [Review](#three-minute-review) · [Range demo](https://dieci-faust.github.io/Moon-Fwcheck/#range) · [Guide](docs/usage.en.md) · [Reproduce](docs/README.md)
 
@@ -8,13 +8,13 @@ Moon-Fwcheck uses **MoonBit** to check `iptables-save` and `ip6tables-save` rule
 
 ## Quick start
 
-Install the [stable Mooncakes package 0.3.0](https://mooncakes.io/docs/Dieci-Faust/moon_fwcheck@0.3.0) in your MoonBit module, then try the [library example](#library-usage-example).
+Install the [Mooncakes package 0.5.0](https://mooncakes.io/docs/Dieci-Faust/moon_fwcheck@0.5.0) in your MoonBit module, then try the [library example](#library-usage-example).
 
 ```sh
-moon add Dieci-Faust/moon_fwcheck@0.3.0
+moon add Dieci-Faust/moon_fwcheck@0.5.0
 ```
 
-[Download the stable workbench and CLI](docs/release.md). Use the [v0.4.0 prerelease CLI](docs/pre040.md) for range comparisons and fixed connection states.
+[Download the v0.5.0 offline workbench and CLI](docs/release.md) · [Check Packet destructuring when upgrading from 0.3.0](docs/m19.md#兼容性).
 
 ## Three-minute review
 
@@ -27,13 +27,13 @@ moon add Dieci-Faust/moon_fwcheck@0.3.0
 | [Sampled packets](examples/range-demo/reports/sampled.json) | All four packets keep the same paths and verdicts |
 | [Full range](examples/range-demo/reports/ssh.json) | Only `.10` keeps access. The two ranges `.0–.9` and `.11–.255` change from accept to drop, totaling 10 + 245 = 255 sources |
 
-[Open these rules](https://dieci-faust.github.io/Moon-Fwcheck/#range) in the Chinese workbench. Select sample `.10`, then range `.11–.255` to trace a representative packet. Try 「预算与未知」 for a budget example. [Reproduce](examples/range-demo/README.md#抽样范围和要求) · [Try your own rules (development source)](web/README.md#比较自己的规则). The result applies to this query and these policies. It does not establish connection counts or service reachability.
+[Open these rules](https://dieci-faust.github.io/Moon-Fwcheck/#range) in the Chinese workbench. Select sample `.10`, then range `.11–.255` to trace a representative packet. Try 「预算与未知」 for a budget example. [Reproduce](examples/range-demo/README.md#抽样范围和要求) · [Try your own rules](web/README.md#比较自己的规则). The result applies to this query and these policies. It does not establish connection counts or service reachability.
 
 [Explore another example in the browser](https://dieci-faust.github.io/Moon-Fwcheck/#demo). Select packet 4 and follow 「首次不同」 and 「最终裁决」. Both sides accept it, at lines 6 and 8 respectively. Packet 3 changes from accept to drop.
 
 ## Reproducing tests and cross-validation
 
-Download the [v0.4.0 source](https://github.com/Dieci-Faust/Moon-Fwcheck/archive/refs/tags/v0.4.0.zip). From the extracted root, use Python 3.10+ to check a separate set of [port range reports](examples/range-demo/README.md#独立检查三档证据) offline.
+Download the [v0.5.0 source](https://github.com/Dieci-Faust/Moon-Fwcheck/archive/refs/tags/v0.5.0.zip). From the extracted root, use Python 3.10+ to check a separate set of [port range reports](examples/range-demo/README.md#独立检查三档证据) offline.
 
 ```sh
 python -IB scripts/replay_m25.py
@@ -66,7 +66,7 @@ let report = @moon_fwcheck.render_report(
 )
 ```
 
-[Public API](docs/usage.en.md#public-api) · [Range reviewer (development source)](examples/range-review/main.mbt) · [Input limits](docs/usage.en.md#input-conventions-and-limits) · [Exit codes](docs/usage.en.md#how-to-read-trace-results)
+[Public API](docs/usage.en.md#public-api) · [Range reviewer](examples/range-review/main.mbt) · [Input limits](docs/usage.en.md#input-conventions-and-limits) · [Exit codes](docs/usage.en.md#how-to-read-trace-results)
 
 ## Development milestones (Roadmap)
 

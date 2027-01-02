@@ -1,6 +1,6 @@
 # Moon-Fwcheck
 
-[![三平台 CI](https://img.shields.io/github/actions/workflow/status/Dieci-Faust/Moon-Fwcheck/stable_check.yml?branch=main&label=CI%20%C2%B7%203%20OS)](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/workflows/stable_check.yml?query=branch%3Amain) [![Mooncakes 0.3.0](https://img.shields.io/badge/Mooncakes-0.3.0-5765e3)](https://mooncakes.io/docs/Dieci-Faust/moon_fwcheck@0.3.0) [![行覆盖率 ≥95%](https://img.shields.io/badge/coverage-%E2%89%A595%25-brightgreen)](scripts/check_coverage.py)
+[![三平台 CI](https://img.shields.io/github/actions/workflow/status/Dieci-Faust/Moon-Fwcheck/stable_check.yml?branch=main&label=CI%20%C2%B7%203%20OS)](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/workflows/stable_check.yml?query=branch%3Amain) [![Mooncakes 0.5.0](https://img.shields.io/badge/Mooncakes-0.5.0-5765e3)](https://mooncakes.io/docs/Dieci-Faust/moon_fwcheck@0.5.0) [![行覆盖率 ≥95%](https://img.shields.io/badge/coverage-%E2%89%A595%25-brightgreen)](scripts/check_coverage.py)
 
 [English](README.en.md) · [评委验收](#评委-3-分钟验收捷径) · [范围演示](https://dieci-faust.github.io/Moon-Fwcheck/#range) · [手册](docs/usage.md) · [复现](docs/README.md)
 
@@ -8,13 +8,13 @@ Moon-Fwcheck 用 **MoonBit** 离线检查 `iptables-save` 和 `ip6tables-save` �
 
 ## 快速开始
 
-在你的 MoonBit 模块目录安装 [Mooncakes 稳定版 0.3.0](https://mooncakes.io/docs/Dieci-Faust/moon_fwcheck@0.3.0)，再看[库调用示例](#库调用示例)。
+在你的 MoonBit 模块目录安装 [Mooncakes 0.5.0](https://mooncakes.io/docs/Dieci-Faust/moon_fwcheck@0.5.0)，再看[库调用示例](#库调用示例)。
 
 ```sh
-moon add Dieci-Faust/moon_fwcheck@0.3.0
+moon add Dieci-Faust/moon_fwcheck@0.5.0
 ```
 
-[下载稳定版网页与 CLI](docs/release.md)。范围比较和固定连接状态请用 [v0.4.0 预发布版 CLI](docs/pre040.md)。
+[下载 v0.5.0 离线网页与 CLI](docs/release.md) · [从 0.3.0 升级时检查 Packet 解构](docs/m19.md#兼容性)。
 
 ## 评委 3 分钟验收捷径
 
@@ -27,13 +27,13 @@ moon add Dieci-Faust/moon_fwcheck@0.3.0
 | [抽样比较](examples/range-demo/reports/sampled.json) | 4 个包的路径和裁决全部相同 |
 | [范围比较](examples/range-demo/reports/ssh.json) | 仅 `.10` 保持放行。`.0–.9` 和 `.11–.255` 变为丢弃，共 10 + 245 = 255 个来源 |
 
-[打开这组规则](https://dieci-faust.github.io/Moon-Fwcheck/#range)，点样本 `.10`，再点区间 `.11–.255` 查看代表包。切换「预算与未知」看另一例。[复跑对照](examples/range-demo/README.md#抽样范围和要求) · [用自己的规则试算（开发源码）](web/README.md#比较自己的规则)。结论限于给定规则和查询，不能推断实际连接数或服务可达性。
+[打开这组规则](https://dieci-faust.github.io/Moon-Fwcheck/#range)，点样本 `.10`，再点区间 `.11–.255` 查看代表包。切换「预算与未知」看另一例。[复跑对照](examples/range-demo/README.md#抽样范围和要求) · [用自己的规则试算](web/README.md#比较自己的规则)。结论限于给定规则和查询，不能推断实际连接数或服务可达性。
 
 [打开浏览器看另一组规则的路径](https://dieci-faust.github.io/Moon-Fwcheck/#demo)。选第 4 包，点「首次不同」和「最终裁决」，两侧均放行，命中行从 6 变到 8。换第 3 包看放行变为丢弃。
 
 ## 复现测试与交叉验证
 
-下载 [v0.4.0 源码](https://github.com/Dieci-Faust/Moon-Fwcheck/archive/refs/tags/v0.4.0.zip)，在解压后的根目录用 Python 3.10+ 离线复算另一组[端口范围报告](examples/range-demo/README.md#独立检查三档证据)。
+下载 [v0.5.0 源码](https://github.com/Dieci-Faust/Moon-Fwcheck/archive/refs/tags/v0.5.0.zip)，在解压后的根目录用 Python 3.10+ 离线复算另一组[端口范围报告](examples/range-demo/README.md#独立检查三档证据)。
 
 ```sh
 python -IB scripts/replay_m25.py
@@ -66,7 +66,7 @@ let report = @moon_fwcheck.render_report(
 )
 ```
 
-[公开接口](docs/usage.md#公开接口) · [范围审核示例（仅开发源码）](docs/m12.md#独立调用) · [输入限制](docs/usage.md#输入约定与限制) · [退出码](docs/usage.md#如何读追踪结果)
+[公开接口](docs/usage.md#公开接口) · [范围审核示例](docs/m12.md#独立调用) · [输入限制](docs/usage.md#输入约定与限制) · [退出码](docs/usage.md#如何读追踪结果)
 
 ## 开发里程碑（Roadmap）
 

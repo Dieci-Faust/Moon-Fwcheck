@@ -2,14 +2,15 @@
 
 ## 最新进展
 
-**2027-01-02 UTC · 第十三至十五轮本地工作基于 [v0.4.1-pre](https://github.com/Dieci-Faust/Moon-Fwcheck/tree/v0.4.1-pre)。** 仅主仓参赛。[Mooncakes 0.3.0](https://mooncakes.io/docs/Dieci-Faust/moon_fwcheck@0.3.0) 和 [GitHub 稳定版](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/tag/v0.3.0) 仍是安装入口。[v0.4.0 预发布](docs/pre040.md) 提供范围比较 CLI 和固定连接状态。源码标签保留两轮隔离试验，[线上演示](https://dieci-faust.github.io/Moon-Fwcheck/#range)使用内置输入。
+**2027-01-02 UTC · 0.5.0 联合发行。** 仅主仓参赛。第十三轮至 R15.5 的 [241a292](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/53277937964) 已通过三平台和 Pages。[线上工作台](https://dieci-faust.github.io/Moon-Fwcheck/#range)支持比较自己的规则。保留 [0.3.0](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/tag/v0.3.0) 和 [0.4.0 预发布](docs/pre040.md)的复现记录。
 
 ## 第十五轮补充 · R15.5 联合发行准备
 
-**本地候选，尚未发布。** 冻结功能，暂停第十六轮。先验主仓源码候选 0.5.0，再验五个团队包的本地归档。Playgrounds 三包及 Moon-Nftcheck 各升至 0.2.0，Moon-Netpol 升至 0.3.0。扩展 0.13.0 单独验收，MCP 保留实验定位。旧安装入口和独立留出候选不变。
+**发行顺序已确认。** 冻结功能，暂停第十六轮。0.6.0 留作比赛收官目标。独立留出候选不变。
 
 1. Windows 与 Ubuntu 复验四目标、旧调用、原生范围查询、CLI、单文件工作台及独立复算。另列隔离内核专项的来源和实测范围。交叉审查版本、依赖、打包和证据。
-2. 获准后先推主仓，核对精确提交的三平台和 Pages，从该提交复建。正式发布另行授权。主包上架并经空目录实装后再逐仓切换，分别验证五个下游的正式安装。全程区分本地联调与注册表安装。
+2. 按[发行说明](docs/release.md)核对主仓提交的三平台和 Pages，从同一提交构建 Mooncakes 0.5.0 和 GitHub v0.5.0。空目录实装后验证旧调用、强类型范围比较和 SSH 案例。
+3. 逐仓核对依赖、提交和 CI。依次发布并实装 Playgrounds 三包 0.2.0、Moon-Netpol 0.3.0 和 Moon-Nftcheck 0.2.0。最后独立验收 VS Code 0.13.0 的 VSIX 和试用包。MCP 保留实验定位。
 
 ## 第十五轮计划
 

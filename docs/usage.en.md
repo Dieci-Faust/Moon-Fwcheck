@@ -2,7 +2,7 @@
 
 [Home](../README.en.md) · [Reproduction guide](README.md) · [简体中文](usage.md)
 
-Run these commands at the source root. Use [Mooncakes 0.3.0](../README.en.md#library-usage-example) for the stable library. The stable CLI includes `compare`, `verify` and `trace-path`. For [range comparisons](#compare-final-verdicts-over-a-range) and fixed connection states, use the [v0.4.0 prerelease](pre040.md) or matching source.
+Run these commands at the source root. Use [Mooncakes 0.5.0](../README.en.md#library-usage-example) for the library. The CLI includes `compare`, `verify` and `trace-path`. For [range comparisons](#compare-final-verdicts-over-a-range) and fixed connection states, use the [v0.5.0 release](release.md) or matching source.
 
 | Task | Start here |
 |---|---|
@@ -59,7 +59,7 @@ moon run cmd/main -- trace examples/ai-order.v4 --src 203.0.113.9 --dst 198.51.1
 
 Line 6 accepts both 22 and 6379 first, triggering `FW007`. The `DROP` on line 7 is shadowed (`FW001`), and the accept on line 8 is redundant (`FW002`). The trace returns `ACCEPT` at line 6. The example deliberately puts the rules in the wrong order.
 
-To reproduce `v0.3.0`, put the verified `main.wasm` in the root of the [tagged source tree](https://github.com/Dieci-Faust/Moon-Fwcheck/tree/v0.3.0) and replace `moon run cmd/main --` with `moonrun main.wasm --` in the examples above.
+To reproduce `v0.5.0`, put the verified `main.wasm` in the root of the [tagged source tree](https://github.com/Dieci-Faust/Moon-Fwcheck/tree/v0.5.0) and replace `moon run cmd/main --` with `moonrun main.wasm --` in the examples above.
 
 ### Compare two revisions of filter policies
 
@@ -97,7 +97,7 @@ The query array accepts one leading UTF-8 BOM. The CLI reads at most one of the 
 
 Use `compare-range` to check whether the two policies give different final verdicts for any packet in [one range](../examples/compare/range.json). Both policies use the same entry in a single `filter` table for TCP or UDP, including calls to user-defined chains without cycles. Set [`chain`](m18.md) in the query JSON to `INPUT` (default), `OUTPUT` or `FORWARD`. IPv4 is the default. Use [`--family ipv6`](m16-ipv6.md) for an IPv6 range and two IPv6 policies. Pass the same `--family` to both `trace` calls when replaying a difference.
 
-The examples below run from source. For prerelease `v0.4.0`, put the verified `main.wasm` in the matching source root and replace `moon run cmd/main --` with `moonrun main.wasm --`. The `v0.3.0` release predates this command.
+The examples below run from source. For `v0.5.0`, put the verified `main.wasm` in the matching source root and replace `moon run cmd/main --` with `moonrun main.wasm --`. The `v0.3.0` release predates this command.
 
 ```sh
 moon run cmd/main -- compare-range examples/ai-order.v4 examples/compare/after.v4 examples/compare/range.json
@@ -192,7 +192,7 @@ The first `--` after `moonrun` passes the remaining arguments to the program. Wa
 | `trace FILE` | Emit static diagnostics plus one trace. Requires `--src IP --dst IP --proto PROTO`. |
 | `trace-path FILE QUERY` | Available since `v0.3.0`. Reads a [path query](../examples/path/forward.json) and outputs JSON only. At most one of the two inputs may be `-`. Both tables share the query's `maxSteps`; single-table options such as `--family` and `--fail-on` are not accepted. |
 | `compare LEFT RIGHT PACKETS` | Use the same [ordered queries](../examples/compare/packets.json) against both policies. Outputs diagnostics, traces, change classification, and the first difference position for both sides. |
-| `compare-range LEFT RIGHT RANGE` | Run from source or prerelease `v0.4.0` with [one range object](../examples/compare/range.json). JSON only. Each region includes both traces or a reason for the unknown result. |
+| `compare-range LEFT RIGHT RANGE` | Run from source or `v0.5.0` with [one range object](../examples/compare/range.json). JSON only. Each region includes both traces or a reason for the unknown result. |
 | `verify FILE REQUIREMENTS` | Check one policy against a set of [expectations](../examples/verify/requirements.json); outputs JSON only. Defaults to `--mode packets`; use `--mode ranges` for ranges. Use `--table-index` for the zero-based table index in the source file. |
 | `--family` | Defaults to `ipv4`. IPv6 rules require an explicit `ipv6`; the extension is never inferred. |
 | `--format` | `analyze` and `trace` default to `text` and also accept `json` or `sarif`. `compare` and `compare-range` default to `json`. `compare` also accepts `sarif` and `compare-range` accepts `compact-json`. Reports go to stdout. Argument and I/O errors go to stderr. |
@@ -258,7 +258,7 @@ The CLI limits each text, JSON, or SARIF report to 16 MiB of UTF-8. If it exceed
 
 ## Public API
 
-The development checkout adds [a range comparison subpackage](../range/pkg.generated.mbti) and [a standalone policy reviewer](../examples/range-review/main.mbt). Both are newer than the 0.3.0 package and v0.4.0 tag. Run `python -B scripts/check_range_api.py` at the checkout root. Pass the original policy bytes and CLI query bytes to `@range.compare`. A confirmed change may coexist with unknown cells. Check `report.complete()` before ruling out further changes.
+Version 0.5.0 adds [a range comparison subpackage](../range/pkg.generated.mbti) and [a standalone policy reviewer](../examples/range-review/main.mbt). Both are newer than the 0.3.0 package and v0.4.0 tag. Run `python -B scripts/check_range_api.py` at the checkout root. Use `@range.compare_query` for a typed query or pass the original policy bytes and CLI query bytes to `@range.compare`. A confirmed change may coexist with unknown cells. Check `report.complete()` before ruling out further changes.
 
 | Task | Recommended entry points | What you get |
 |---|---|---|
@@ -268,9 +268,9 @@ The development checkout adds [a range comparison subpackage](../range/pkg.gener
 | Trace and export | `Packet::new`, `trace_packet`, `render_report` | Step-by-step paths, verdicts or stop reasons, and Text, JSON, and SARIF reports |
 | Browser integration | `run(String) -> String` in the [bridge package](../cmd/web/bridge.mbt) | JSON requests and responses; see the [bridge protocol](../web/README.md#桥接协议) |
 
-`v0.3.0` preserves the `v0.1.0` root import path and public interface. The CLI provides `compare`, `verify`, and `trace-path`. Library callers can keep using `trace_packet` for single-packet tracing. If you destructure every field of `Packet`, see the [compatibility notes](m19.md#兼容性) before upgrading to the source build.
+`v0.3.0` preserves the `v0.1.0` root import path and public interface. The CLI provides `compare`, `verify`, and `trace-path`. Library callers can keep using `trace_packet` for single-packet tracing. If you destructure every field of `Packet`, see the [compatibility notes](m19.md#兼容性) before upgrading to 0.5.0.
 
-The [stable interface](https://github.com/Dieci-Faust/Moon-Fwcheck/blob/v0.3.0/pkg.generated.mbti) and [current source interface](../pkg.generated.mbti) both include IPv4/IPv6 addresses, CIDRs, ranges, port sets, protocols, match spaces, and prefix tries. The parser accepts complete policy tables, exports with leading counters, and bare `-A` / `-I` fragments; it supports `-g`, counter-only rules, and `multiport`.
+The [0.5.0 interface](https://github.com/Dieci-Faust/Moon-Fwcheck/blob/v0.5.0/pkg.generated.mbti) and [current source interface](../pkg.generated.mbti) both include IPv4/IPv6 addresses, CIDRs, ranges, port sets, protocols, match spaces, and prefix tries. The parser accepts complete policy tables, exports with leading counters, and bare `-A` / `-I` fragments; it supports `-g`, counter-only rules, and `multiport`.
 
 <details>
 <summary>Migration checks for early library callers moving to v0.1</summary>
@@ -315,4 +315,4 @@ In packet tracing, `-i +` and `-o +` do not restrict the interface. [Range compa
 
 [![The web workbench replays packet 4, followed by an optional check in VS Code with Playgrounds v0.12.0. The paths split at line 6. The old rules accept it there and the new rules accept it on line 8.](images/ssh-replay.gif)](https://dieci-faust.github.io/Moon-Fwcheck/#demo)
 
-**Optional VS Code check**　The extension bundles `moon_fwcheck@0.3.0`. You can run this demo without installing MoonBit or downloading packages from Mooncakes. Extract the [Playgrounds v0.12.0 ZIP](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/download/v0.12.0/Moon-Fwcheck-Playgrounds-0.12.0.zip) and [install the VSIX](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/blob/0d9341fd2029d4b822ca149dc87d8d41e8e94869/docs/replay.md#在-vs-code-中复核). Click the shield → 「打开回放报告」 → `moon-fwcheck-replay/replay.json`. Expand packet 4 and click 「停止位置」 to see line 6 on the left and line 8 on the right.
+**Optional VS Code check**　The v0.12.0 extension bundles `moon_fwcheck@0.3.0`. You can run this demo without installing MoonBit or downloading packages from Mooncakes. Extract the [Playgrounds v0.12.0 ZIP](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/download/v0.12.0/Moon-Fwcheck-Playgrounds-0.12.0.zip) and [install the VSIX](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/blob/0d9341fd2029d4b822ca149dc87d8d41e8e94869/docs/replay.md#在-vs-code-中复核). Click the shield → 「打开回放报告」 → `moon-fwcheck-replay/replay.json`. Expand packet 4 and click 「停止位置」 to see line 6 on the left and line 8 on the right.

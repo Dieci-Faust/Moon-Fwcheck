@@ -2,6 +2,8 @@
 
 ## 接手状态
 
+**2027-01-02 UTC · 0.5.0 联合发行。** [241a292](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/53277937964) 已通过 Windows、macOS、Ubuntu 和 Pages，部署 9021571715。已获依次发布授权。本版[安装和下载说明](docs/release.md)随包分发，推荐版本以实际发版和空项目验收为准。按[发行顺序](ROADMAP.md#第十五轮补充--r155-联合发行准备)复核标签、四附件、五个团队包及扩展。精确提交和结果见本机 `_build/release050-20270102/handoff.md`。以下为此前各阶段记录。
+
 **2027-01-02 UTC · [R15.5 联合发行准备](ROADMAP.md#第十五轮补充--r155-联合发行准备)。** 四仓远端与本地起点一致，已核对上轮 39 + 33 份文件。冻结新增功能，暂停第十六轮。0.5.0 候选在 Windows 和 Ubuntu 四目标通过。五个下游使用本地 ZIP 联调。核对[兼容性](docs/m19.md#兼容性)、[新实测](docs/m10-pilot.md#发行候选复验)和本机 `_build/r155-20270102/handoff.md`。推荐安装仍为 0.3.0。提交推送、标签和发布均待当次授权。
 
 **2027-01-02 UTC · R15.5 发布冒烟。** [发行检查](scripts/build_release.py)与 [M8a 汇总](scripts/check_m8a.py)拒绝把布尔值或浮点数当作整数。Windows 本机 0.5.0 和四版旧档副本通过，14 个变异均被拒绝。冻结后用最终产物复跑，见本机 `_build/r155-20270102/strict/handoff.md`。
@@ -26,10 +28,10 @@
 
 | 要核对的对象 | 当前依据 |
 |---|---|
-| 推荐安装 | [Mooncakes 0.3.0](https://mooncakes.io/docs/Dieci-Faust/moon_fwcheck@0.3.0) 和 [GitHub 稳定版 v0.3.0](docs/release.md)。下游五个包仍依赖这个版本 |
+| 迁移前安装 | [Mooncakes 0.3.0](https://mooncakes.io/docs/Dieci-Faust/moon_fwcheck@0.3.0) 和 [GitHub 稳定版 v0.3.0](docs/release.md)。五个旧版下游包依赖这个版本 |
 | 评委复核 | [v0.4.0 预发布](docs/pre040.md) · [f79632bed1d18ec5b3da72a9da2bb6a1a4ccf5d2](https://github.com/Dieci-Faust/Moon-Fwcheck/commit/f79632bed1d18ec5b3da72a9da2bb6a1a4ccf5d2) · [Actions #109 四项通过](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/53144585918)。Pages 部署 9005811943，非 Latest。发布交接在本机 `_build/pre040-20270101/handoff.md` |
 | 入口整理基线 | [8d7b0eb](https://github.com/Dieci-Faust/Moon-Fwcheck/commit/8d7b0ebff1860d7b28755e23044fd6e354b280be) 的 [Actions #110](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/53151806114) 四项通过，Pages 9006589279。见本机 `_build/docs-20270101/push/handoff.md` |
-| 开发源码 | [审核子包与独立调用方](docs/m12.md#独立调用)、[工作台范围演示](web/README.md#评委-3-分钟验收捷径)、[固定状态独立复算](docs/m25.md#复算-ufw-固定状态)均在 v0.4.0 标签之后新增。当前源码候选 0.5.0，还需比对安装来源及发行提交 |
+| 开发源码 | [审核子包与独立调用方](docs/m12.md#独立调用)、[工作台范围演示](web/README.md#评委-3-分钟验收捷径)、[固定状态独立复算](docs/m25.md#复算-ufw-固定状态)均在 v0.4.0 标签之后新增。0.5.0 需比对安装来源及发行提交 |
 | 第十轮主线 | 10 位独立审查者复核后交付 [5467c55](https://github.com/Dieci-Faust/Moon-Fwcheck/commit/5467c55c053c13cd432ff738557df199c69763ac)。[Actions #111](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/53227028906) 三平台及 [Pages](https://dieci-faust.github.io/Moon-Fwcheck/#range) 通过，部署 9015527946。推送授权已执行。本机记录见 `_build/r10-20270102/push/handoff.md` |
 | 首个盲测候选 | 固定上述提交和 Wasm 发布构建，按 [M10.3](docs/m10.md#独立保管方的预登记检查)登记，勿用后续 main 或同版本发行包替代。本机交接与指纹见 `_build/r10-20270102/baseline-5467c55/handoff.md`。开发侧仅准备候选，评测进度由保管方确认 |
 | 第十一轮 | [M26.3 隔离试验](benchmarks/m263/README.md)验证第 136 步确认收回。长链耗时和峰值回退，生产分区不变。[P23 迁移审核](docs/ecosystem.md#moon-fwcheck-playgrounds)限固定 IPv4 TCP 的单链对照。11 位独立审查者完成复核。配套仓 [4ba172b](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/commit/4ba172b5741f13449956902fb6688811342d4189) 已补齐公开规则清单，[Actions #45](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/actions/runs/53241064891) 检查清单，完整 P23 另做本机复验 |
@@ -50,7 +52,7 @@
 ## 下一位 AI 从这里开始
 
 1. 先核对 `git status --short --branch`、`git log -1 --oneline` 和独立会话进度。主仓是唯一参赛仓。配套仓见[生态职责](docs/ecosystem.md)。保留原始资料、历史测试证据和构建产物。
-2. 先核对[第十四轮](ROADMAP.md#第十四轮计划)和本机 `_build/r14-20270102/handoff.md`。Playgrounds 可按整包摘要复验，重新打包后重新核对。正式交付时还要核对已推送提交、安装来源和两处版本断言。暂缓 M26.4 生产接入。旧计量与标签分别见 `_build/r12-20270102/handoff.md`、`_build/push-20270102-pre041/handoff.md`。
+2. 先核对本机 `_build/release050-20270102/handoff.md` 和 `_build/r155-20270102/push/handoff.md`。Playgrounds 可按整包摘要复验，重新打包后重新核对。正式交付时还要核对已推送提交、安装来源和两处版本断言。暂缓 M26.4 生产接入。旧计量与标签分别见 `_build/r12-20270102/handoff.md`、`_build/push-20270102-pre041/handoff.md`。
 3. 每轮先更新[总路线图](ROADMAP.md)，再划分互不覆盖的任务。完成后至少 10 位独立子智能体交叉审查，并行至多 16 位。长任务优先另开独立会话。
 4. 常规复现仅使用离线样例。通过 `ssh home` 使用 Ubuntu 专机做新增内核观测须另行明确安排，见[实验室说明](scripts/linux_lab/README.md)。保留回放和新观测的区别。
 5. 按当次授权交付。完整轮次获准推送后，先核对精确 SHA 的三平台与 Pages，再按授权打回溯标签并核对解引用。若仅推主线则不打标签。默认不发 Release 或 Mooncakes、不操作 Issue。推荐安装版本只在正式发布、独立安装与示例通过后更新。
@@ -96,7 +98,7 @@ moon test
 
 先查[复现清单](docs/README.md)。[按模块细分的旧命令](docs/history/handoffs.md#按改动选检查)用于追溯原实验，执行前核对版本和依赖。历史手算、测量与未完成事项保留在[原路线图](docs/history/roadmap.md)。
 
-- 文档与安装要分别验证 `python -B scripts/check_package.py --version 0.3.0` 和 `python -B scripts/check_source.py`。后者读取根 README 的「库调用示例」下首个 MoonBit 代码块。
+- 文档与安装要分别验证 `python -B scripts/check_package.py --version 0.5.0 --range` 和 `python -B scripts/check_source.py`。后者读取根 README 的「库调用示例」下首个 MoonBit 代码块。
 - 代码收尾运行 `moon info`、`moon fmt`，检查接口和格式差异，再跑 `moon test` 与对应专项。不要把归档中的测试数量当作当前结果。
 
 ## 提交与复测注意事项

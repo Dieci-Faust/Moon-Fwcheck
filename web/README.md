@@ -1,6 +1,6 @@
 # Moon-Fwcheck 离线工作台
 
-[直接打开工作台](https://dieci-faust.github.io/Moon-Fwcheck/) · [保存 v0.3.0 离线版](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/download/v0.3.0/index.html) · [发布验收与文件校验](../docs/release.md)
+[直接打开工作台](https://dieci-faust.github.io/Moon-Fwcheck/) · [保存 v0.5.0 离线版](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/download/v0.5.0/index.html) · [发布验收与文件校验](../docs/release.md)
 
 工作台是一个独立的 HTML 文件。可以拷到另一台机器上，用支持 Web Worker 的现代浏览器直接打开。运行时不用启动本地服务，也不用安装 Python、Node.js 或 MoonBit。
 
@@ -32,7 +32,7 @@ python3 scripts/build_web.py
 
 ## 比较自己的规则
 
-使用[当前开发源码构建](#从源码构建)的页面。`v0.4.1-pre` 的范围窗口只有内置示例。点「审核我的变更」，首次使用时左右两栏为空。在左栏粘贴旧版完整的 `*filter` 规则，右栏贴新版。已有草稿可继续修改，点「从空白开始」才会重置。
+使用 v0.5.0 网页或[从源码构建](#从源码构建)的页面。`v0.4.1-pre` 的范围窗口只有内置示例。点「审核我的变更」，首次使用时左右两栏为空。在左栏粘贴旧版完整的 `*filter` 规则，右栏贴新版。已有草稿可继续修改，点「从空白开始」才会重置。
 
 1. 点「比较范围」，填来源网段、目的地址、源端口和目的端口（如 `21-24`）。遇到 `-i` 请填入接口。无需填写抽样包。
 2. 在「上线要求」选择全部放行、全部丢弃或放行和丢弃保持不变。若只想了解改动，保留「只看变化」。点「检查范围」。

@@ -38,7 +38,7 @@ flowchart TD
   WEB --> VER
 ```
 
-`internal/compare`、`internal/verify`、`internal/path` 使用根包公开接口和 `internal/terminal`。其中 `verify`、`path` 复用 `internal/compare`。工作台桥接与[开发版范围子包](m12.md#独立调用)都使用现有验证器。根包不依赖两者。
+`internal/compare`、`internal/verify`、`internal/path` 使用根包公开接口和 `internal/terminal`。其中 `verify`、`path` 复用 `internal/compare`。工作台桥接与[0.5.0 范围子包](m12.md#独立调用)都使用现有验证器。根包不依赖两者。
 
 ## 模块职责
 

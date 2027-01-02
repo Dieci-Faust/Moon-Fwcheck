@@ -2,7 +2,7 @@
 
 [首页](../README.md) · [文档与复现](README.md) · [English](usage.en.md)
 
-下文命令在本仓源码根目录运行。安装库请用 [Mooncakes 0.3.0](../README.md#库调用示例)。稳定版 CLI 可用 `compare`、`verify`、`trace-path`。[范围比较](#比较指定范围内的最终裁决)和固定连接状态使用 [v0.4.0 预发布版](pre040.md)或对应源码。
+下文命令在本仓源码根目录运行。安装库请用 [Mooncakes 0.5.0](../README.md#库调用示例)。本版 CLI 可用 `compare`、`verify`、`trace-path`。[范围比较](#比较指定范围内的最终裁决)和固定连接状态使用 [v0.5.0](release.md)或对应源码。
 
 | 任务 | 入口 |
 |---|---|
@@ -59,7 +59,7 @@ moon run cmd/main -- trace examples/ai-order.v4 --src 203.0.113.9 --dst 198.51.1
 
 预期第 6 行先放行 22 和 6379，触发 `FW007`。第 7 行的 `DROP` 被遮蔽（`FW001`），第 8 行的放行冗余（`FW002`）。追踪在第 6 行返回 `ACCEPT`。这是刻意写错顺序的教学案例。
 
-复现 `v0.3.0` 时，将校验过的 `main.wasm` 放到[对应标签的源码](https://github.com/Dieci-Faust/Moon-Fwcheck/tree/v0.3.0)根目录，把上述示例中的 `moon run cmd/main --` 换成 `moonrun main.wasm --`。
+复现 `v0.5.0` 时，将校验过的 `main.wasm` 放到[对应标签的源码](https://github.com/Dieci-Faust/Moon-Fwcheck/tree/v0.5.0)根目录，把上述示例中的 `moon run cmd/main --` 换成 `moonrun main.wasm --`。
 
 ### 批量比较两版 filter 规则
 
@@ -97,7 +97,7 @@ moon run cmd/main -- compare examples/ai-order.v4 examples/compare/after.v4 exam
 
 用 `compare-range` 检查两版规则在[指定范围](../examples/compare/range.json)内是否有任何包的最终动作不同。两版从单张 `filter` 表的同一条内置链进入，比较一个 TCP 或 UDP 范围，支持无环用户链。在查询 JSON 中用 [`chain`](m18.md) 选择 `INPUT`（默认）、`OUTPUT` 或 `FORWARD`。默认 IPv4，加 [`--family ipv6`](m16-ipv6.md) 可让查询与两份规则都使用 IPv6。回放差异包时给两次 `trace` 传入相同的 `--family`。
 
-以下命令从源码运行。使用预发布版 `v0.4.0` 时，将校验过的 `main.wasm` 放在同标签源码根目录，把 `moon run cmd/main --` 换成 `moonrun main.wasm --`。正式版 `v0.3.0` 未包含此命令。
+以下命令从源码运行。使用 `v0.5.0` 时，将校验过的 `main.wasm` 放在同标签源码根目录，把 `moon run cmd/main --` 换成 `moonrun main.wasm --`。正式版 `v0.3.0` 未包含此命令。
 
 ```sh
 moon run cmd/main -- compare-range examples/ai-order.v4 examples/compare/after.v4 examples/compare/range.json
@@ -192,7 +192,7 @@ moon run cmd/main --target native -- analyze examples/dual-stack.v4
 | `trace FILE` | 同时输出静态诊断和一条追踪。必须提供 `--src IP --dst IP --proto PROTO`。 |
 | `trace-path FILE QUERY` | 自 `v0.3.0` 提供。读取一个[路径查询](../examples/path/forward.json)，仅输出 JSON。两份输入至多一个用 `-`。两张表共享查询里的 `maxSteps`，不接受 `--family`、`--fail-on` 等单表参数。 |
 | `compare LEFT RIGHT PACKETS` | 对两份规则使用同一份[有序查询](../examples/compare/packets.json)。输出两侧诊断、追踪、变化分类和首次不同位置。 |
-| `compare-range LEFT RIGHT RANGE` | 源码及预发布版 `v0.4.0` 提供。读取[一个范围对象](../examples/compare/range.json)，只输出 JSON。逐区列出双侧追踪或未判定原因。 |
+| `compare-range LEFT RIGHT RANGE` | `v0.5.0` 提供。读取[一个范围对象](../examples/compare/range.json)，只输出 JSON。逐区列出双侧追踪或未判定原因。 |
 | `verify FILE REQUIREMENTS` | 核对一份规则与一组[预期](../examples/verify/requirements.json)，只输出 JSON。默认 `--mode packets`，可改为 `--mode ranges`。用 `--table-index` 指定原文件内从 0 开始的表序号。 |
 | `--family` | 默认 `ipv4`。IPv6 规则需显式选择 `ipv6`，不会根据扩展名推断。 |
 | `--format` | `analyze`、`trace` 默认 `text`，也可选 `json` 或 `sarif`。`compare` 默认 `json`，也可选 `sarif`。`compare-range` 默认 `json`，也可选 `compact-json`。报告写入 stdout，参数和读写错误写入 stderr。 |
@@ -258,19 +258,19 @@ CLI 每份规则最多 4 MiB、20,000 行，拒绝空输入。CLI 和工作台�
 
 ## 公开接口
 
-当前开发源码另有 [`range` 子包与独立审核示例](m12.md#独立调用)。它按 CLI 的查询格式接收原始字节，返回类型化的已判格和未知原因。0.3.0 稳定包和 v0.4.0 预发布标签均不含该子包。
+0.5.0 提供 [`range` 子包与独立审核示例](m12.md#独立调用)。可传入 MoonBit 强类型查询或 CLI 查询的原始字节，返回类型化的已判格和未知原因。旧包 0.3.0和 v0.4.0 预发布标签均不含该子包。
 
 | 任务 | 推荐入口 | 会得到什么 |
 |---|---|---|
-| 读取策略 | `parse_iptables_v4`、`parse_iptables_v6` | 规则表、链、执行顺序和解析诊断。完整词元用 `lex_iptables`。稀疏标记入口 [`parse_iptables_with_markers`](m215.md#公开接口) 随 v0.4.0 源码提供，稳定包 0.3.0 未包含 |
+| 读取策略 | `parse_iptables_v4`、`parse_iptables_v6` | 规则表、链、执行顺序和解析诊断。完整词元用 `lex_iptables`。稀疏标记入口 [`parse_iptables_with_markers`](m215.md#公开接口) 随 v0.4.0 源码提供，旧包 0.3.0 未包含 |
 | 审查整份策略 | `analyze_policy` | 链内遮蔽、冗余和冲突（`FW001`–`FW003`），拓扑问题（`FW004`–`FW006`），敏感服务暴露和待复核项（`FW007`、`FW008`） |
 | 分项分析 | `analyze_rules`、`analyze_topology` | 只分析规则或拓扑。单表可用 `analyze_table_rules`、`analyze_table_topology` |
 | 追踪和导出 | `Packet::new`、`trace_packet`、`render_report` | 逐步路径、裁决或停止原因，以及 Text、JSON、SARIF 报告 |
 | 浏览器集成 | [桥接包](../cmd/web/bridge.mbt) 的 `run(String) -> String` | JSON 请求和响应，见[桥接协议](../web/README.md#桥接协议) |
 
-`v0.3.0` 保留 `v0.1.0` 的根包导入路径和公开接口。`compare`、`verify` 和 `trace-path` 由命令行提供，库调用方可继续使用 `trace_packet` 追踪单包。升级源码版时，完整解构 `Packet` 的调用方请参阅[兼容性说明](m19.md#兼容性)。
+`v0.3.0` 保留 `v0.1.0` 的根包导入路径和公开接口。`compare`、`verify` 和 `trace-path` 由命令行提供，库调用方可继续使用 `trace_packet` 追踪单包。升级至 0.5.0 时，完整解构 `Packet` 的调用方请参阅[兼容性说明](m19.md#兼容性)。
 
-[稳定版接口](https://github.com/Dieci-Faust/Moon-Fwcheck/blob/v0.3.0/pkg.generated.mbti)与[当前源码接口](../pkg.generated.mbti)都列出了 IPv4 / IPv6 地址、CIDR、区间、端口集合、协议、匹配空间和前缀树类型。解析器接受完整的规则表、带行首计数器的导出和裸 `-A` / `-I` 片段，支持 `-g`、仅计数规则和 `multiport`。
+[0.5.0 接口](https://github.com/Dieci-Faust/Moon-Fwcheck/blob/v0.5.0/pkg.generated.mbti)与[当前源码接口](../pkg.generated.mbti)都列出了 IPv4 / IPv6 地址、CIDR、区间、端口集合、协议、匹配空间和前缀树类型。解析器接受完整的规则表、带行首计数器的导出和裸 `-A` / `-I` 片段，支持 `-g`、仅计数规则和 `multiport`。
 
 <details>
 <summary>早期库调用方迁移到 v0.1 时要检查的地方</summary>
@@ -315,4 +315,4 @@ CLI 每份规则最多 4 MiB、20,000 行，拒绝空输入。CLI 和工作台�
 
 [![网页工作台回放第 4 包，再用 Playgrounds v0.12.0 在 VS Code 中复核。两版在第 6 行分歧，旧版第 6 行放行，新版第 8 行按管理网段放行。](images/ssh-replay.gif)](https://dieci-faust.github.io/Moon-Fwcheck/#demo)
 
-**VS Code 复核（可选）**　扩展内置 `moon_fwcheck@0.3.0`，无需安装 MoonBit 或从 Mooncakes 下载依赖。解压 [Playgrounds v0.12.0 试用包](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/download/v0.12.0/Moon-Fwcheck-Playgrounds-0.12.0.zip)，[安装 VSIX](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/blob/0d9341fd2029d4b822ca149dc87d8d41e8e94869/docs/replay.md#在-vs-code-中复核)。点盾牌 →「打开回放报告」→ `moon-fwcheck-replay/replay.json`，展开第 4 条，点「停止位置」对照两版源码。
+**VS Code 复核（可选）**　下列 v0.12.0 扩展示例内置 `moon_fwcheck@0.3.0`，无需安装 MoonBit 或从 Mooncakes 下载依赖。解压 [Playgrounds v0.12.0 试用包](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/download/v0.12.0/Moon-Fwcheck-Playgrounds-0.12.0.zip)，[安装 VSIX](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/blob/0d9341fd2029d4b822ca149dc87d8d41e8e94869/docs/replay.md#在-vs-code-中复核)。点盾牌 →「打开回放报告」→ `moon-fwcheck-replay/replay.json`，展开第 4 条，点「停止位置」对照两版源码。

@@ -1,10 +1,10 @@
 # Moon-Fwcheck 生态边界与外部参考
 
-只有 [Moon-Fwcheck](../README.md) 参加月赛。三个下游仓库共发布了五个 Mooncakes 包，都直接依赖 `Dieci-Faust/moon_fwcheck@0.3.0`。本页说明它们各自负责的语义、验证方法与复用边界。早期设计见[路线图](history/roadmap.md#m8b-开发进度)和 [Issue #15](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/15)。体积对照保留 M8a.1 基线。
+只有 [Moon-Fwcheck](../README.md) 参加月赛。三个配套仓的五个 Mooncakes 包都由团队维护。0.3.0 的下游版本与本轮迁移分别记录。本页说明它们各自负责的语义、验证方法与复用边界。早期设计见[路线图](history/roadmap.md#m8b-开发进度)和 [Issue #15](https://github.com/Dieci-Faust/Moon-Fwcheck/issues/15)。体积对照保留 M8a.1 基线。
 
 ## 依赖与职责
 
-**主仓维护 iptables 语义和公共网络类型。** 继续用 MoonBit 实现解析、静态分析、单包追踪、双版对比与单表策略验证。主仓维护一个离线浏览器工作台。下游可用 `moon add Dieci-Faust/moon_fwcheck@0.3.0` 安装主仓的公开接口。主仓不反向依赖配套仓。下游的联合示例可以同时调用多个已发布的包。
+**主仓维护 iptables 语义和公共网络类型。** 继续用 MoonBit 实现解析、静态分析、单包追踪、双版对比与单表策略验证。主仓维护一个离线浏览器工作台。下游可用 `moon add Dieci-Faust/moon_fwcheck@0.5.0` 安装主仓的公开接口。主仓不反向依赖配套仓。下游的联合示例可以同时调用多个已发布的包。
 
 | 边界 | 复用内容 | 需要各自负责的部分 |
 |---|---|---|
@@ -83,7 +83,7 @@ fn main {
 
 复测时固定编译器、目标、构建模式和入口。对调用方用 `moon build . --target wasm --release --output-json`，将目标改为 `js` 再测一次。主仓分别构建 `cmd/main` 的 Wasm 与 `cmd/web` 的 JS，再执行 `python3 scripts/build_web.py`。记录变化来自何处，检查是否引入未使用的解析器、启动时分配或全局缓存。发布构建的死代码消除效果需实测，产物大小与运行时峰值内存分别记录。
 
-[`check_source.py`](../scripts/check_source.py) 和 [`check_package.py`](../scripts/check_package.py) 分别验证本地源码和注册表安装后的 README 调用示例。默认检查一个 Wasm SARIF 样例。0.5.0 上架后加 `--range` 检查注册表版本、两端 SARIF 以及 SSH 来源区间。发布时还要复测上述下游入口和本次新增能力。见[发布与验收](release.md)。
+[`check_source.py`](../scripts/check_source.py) 和 [`check_package.py`](../scripts/check_package.py) 分别验证本地源码和注册表安装后的 README 调用示例。默认检查一个 Wasm SARIF 样例。0.5.0 加 `--range` 检查注册表版本、两端 SARIF 以及 SSH 来源区间。发布时还要复测上述下游入口和本次新增能力。见[发布与验收](release.md)。
 
 ## 语义依据与参考实现
 
