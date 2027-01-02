@@ -20,6 +20,9 @@ def reviewer(work, target):
     consumer.mkdir()
     for name in ("moon.mod", "moon.pkg", "main.mbt"):
         shutil.copyfile(EXAMPLES / "range-review" / name, consumer / name)
+    (consumer / "ssh").mkdir()
+    for name in ("moon.pkg", "main.mbt"):
+        shutil.copyfile(EXAMPLES / "range-review/ssh" / name, consumer / "ssh" / name)
     members = ["./review", ROOT.as_posix()]
     (work / "moon.work").write_text("members = " + json.dumps(members, ensure_ascii=False) + "\n", encoding="utf-8")
     graph = json.loads(moon(consumer, "tree", "--json"))
@@ -29,6 +32,11 @@ def reviewer(work, target):
     source = graph["modules"][edges[0]["to"]]["source"]
     if source["kind"] != "local" or Path(source["path"]).resolve() != ROOT:
         raise ValueError("reviewer did not resolve the source checkout")
+    output = moon(consumer, "run", "ssh", "--target", target, "--release", "--frozen", "--deny-warn")
+    if output.splitlines() != [b"budget=1 steps=1 complete=false", b"UNKNOWN", b"budget=5 steps=5 complete=true",
+                               b"DIFFERENT 203.0.113.36 ACCEPT -> DROP"]:
+        raise ValueError(f"unexpected typed SSH example: {output!r}")
+    print(f"PASS typed SSH ({target}): unknown at 1 step, loss at 5")
     artifacts = moon(consumer, "build", ".", "--target", target, "--release", "--frozen",
                      "--output-json", "--deny-warn")
     path, = [consumer / obj["path"] for obj in map(json.loads, artifacts.splitlines())

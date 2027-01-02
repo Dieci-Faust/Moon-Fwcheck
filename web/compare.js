@@ -4,6 +4,25 @@ const sides = ["left", "right"];
 const sideName = {left:"左版", right:"右版"};
 const comparisonLabels = {verdictChanged:"裁决改变", pathChanged:"路径改变", same:"相同", undecided:"未裁决"};
 let comparison, compareFailed = false, guidedDemo = false, compareEdited = false;
+let builtInPackets = false;
+const sampleSides = new Set();
+let rangeEdited = false;
+
+function markExample() {
+  for (const side of sides) sampleSides.add(side);
+  compareEdited = false;
+  builtInPackets = true;
+  describeInputs();
+}
+
+function describeInputs() {
+  const empty = sides.filter(side => !$(side+"Rules").value.trim());
+  $("compareSourceName").textContent = empty.length === 2 ? "空白对比" :
+    empty.length ? "待填" + sideName[empty[0]] : sampleSides.size === 2 ? "内置示例" :
+    sampleSides.size ? (sampleSides.has("left") ? "旧版" : "新版") + "仍为示例" : "当前编辑内容";
+  $("packetSource").textContent = (builtInPackets ? "示例包" :
+    $("comparePackets").value.trim() ? "自填包" : "未填测试包") + " · JSON 数组，1–64 个包";
+}
 
 function renderCompareStatus(busy) {
   $("compareRun").disabled = busy;
@@ -201,7 +220,7 @@ const compareResize = new ResizeObserver(entries => {
   for (const {target} of entries) if (target.isConnected) revealCompareStep(target);
 });
 
-function compareReplay(pair) {
+function compareReplay(pair, atEnd) {
   const panel = el("div", undefined, "replay");
   const {packet:p, entryChain} = pair.left;
   const ports = /^(tcp|udp)$/i.test(p.protocol);
@@ -217,7 +236,7 @@ function compareReplay(pair) {
   }
   controls.append(el("b", tuple), prev, counter, next);
   const count = Math.max(pair.left.steps.length, pair.right.steps.length);
-  const initial = pair.firstDifference?.index ?? 0;
+  const initial = atEnd ? Math.max(0,count-1) : pair.firstDifference?.index ?? 0;
   const paths = sides.map(side => comparePath(pair, side, seek));
   panel.append(controls, ...paths);
   function syncLines(index) {
@@ -262,7 +281,7 @@ function compareReplay(pair) {
   return {panel, locateInitial:() => syncLines(initial)};
 }
 
-function comparisonView(report, guided) {
+function comparisonView(report, guided, canCheckRange, ssh) {
   const view = document.createDocumentFragment();
   // Whole-file diagnostics can coexist with identical paths in a valid filter table.
   const notices = el("div", undefined, "compare-diagnostics");
@@ -286,8 +305,19 @@ function comparisonView(report, guided) {
     count.append(el("b", report.summary[kind]));
     totals.append(count);
   }
+  if (report.summary.same === report.packets.length) {
+    const scope = el("span", "样本相同，不能据此判断整个网段。", "compare-scope");
+    if (canCheckRange && sides.every(side => !report[side].parseDiagnostics.length)) {
+      const next = el("button", "比较范围");
+      next.setAttribute("aria-haspopup", "dialog");
+      next.setAttribute("aria-controls", "rangeDemo");
+      next.onclick = () => openRange(true, next);
+      scope.append(next);
+    }
+    totals.append(scope);
+  }
   // The built-in comparison ends with the management SSH probe.
-  const initialPacket = guided ? 3 : 0;
+  const initialPacket = guided || ssh ? 3 : 0;
   const packets = el("div", undefined, "compare-packets"), detail = el("div");
   for (const pair of report.packets) {
     const p = pair.left.packet;
@@ -296,7 +326,7 @@ function comparisonView(report, guided) {
     button.dataset.classification = pair.classification;
     button.append(el("b", (pair.index+1) + " · " + protocol), el("span", comparisonLabels[pair.classification]), el("small", p.sourceIp));
     button.onclick = () => {
-      const {panel, locateInitial} = compareReplay(pair);
+      const {panel, locateInitial} = compareReplay(pair, ssh && pair.index === initialPacket);
       detail.replaceChildren(panel);
       if (guided && pair.index === initialPacket) {
         detail.prepend(el("p", "两版都放行管理网 SSH。依次点右版「首次不同」和「最终裁决」，对照第 6、8 行。", "demo-hint"));
@@ -349,7 +379,16 @@ function saveComparisonView() {
     observeCompareSteps();
   };
 }
-function runComparison(guided = false) {
+function runComparison(guided = false, ssh = false) {
+  if (!sides.every(side => $(side+"Rules").value.trim())) {
+    $(sides.find(side => !$(side+"Rules").value.trim())+"Rules").focus();
+    return toast("请先粘贴两版规则，或点「载入示例」。");
+  }
+  if (!$("comparePackets").value.trim()) {
+    $("queries").open = true;
+    $("comparePackets").focus();
+    return toast("抽样需要测试包。检查整个网段请点「比较范围」。");
+  }
   const input = {operation:"compare", family:$("compareFamily").value, packets:$("comparePackets").value};
   for (const side of sides) {
     const table = $(side + "Table").value;
@@ -359,7 +398,9 @@ function runComparison(guided = false) {
   request("对比", input, ({report, tables}) => {
     // Construct both paths first. A rendering exception must not replace a
     // previous pair, its selected packet, or either of its export sources.
-    const {view, locateInitial, selected} = comparisonView(report, guided);
+    const canCheckRange = input.family === "ipv4" &&
+      sides.every(side => tables.filter(t => t.side === side && t.name === "filter").length === 1);
+    const {view, locateInitial, selected} = comparisonView(report, guided, canCheckRange, ssh);
     const choices = sides.map(side => compareTables(side, tables));
     const restore = saveComparisonView();
     try {
@@ -390,6 +431,7 @@ function invalidateComparison() {
   comparison = null;
   compareFailed = false;
   compareEdited = true;
+  describeInputs();
   compareResize.disconnect();
   for (const side of sides) highlight(0, $(side + "Rules"));
   $("compareResults").replaceChildren();
@@ -399,7 +441,7 @@ function invalidateComparison() {
 for (const side of sides) {
   const panel = $("compareSource").content.firstElementChild.cloneNode(true);
   const input = panel.querySelector("textarea"), select = panel.querySelector("select");
-  panel.querySelector("h2").textContent = sideName[side] + "规则";
+  panel.querySelector("h2").textContent = side === "left" ? "旧版规则" : "新版规则";
   input.id = side + "Rules";
   input.setAttribute("aria-label", sideName[side] + "规则");
   select.id = side + "Table";
@@ -407,7 +449,9 @@ for (const side of sides) {
   select.onchange = invalidateComparison;
   input.onscroll = () => syncScroll(input);
   input.oninput = () => {
+    sampleSides.delete(side);
     invalidateComparison();
+    if (!$("reviewAgain").hidden) $("reviewAgain").dataset.edited = "true";
     select.replaceChildren(new Option("首张 filter 表", ""));
     select.disabled = true;
     paintSource(input);
@@ -417,13 +461,40 @@ for (const side of sides) {
     input.value = editor.value;
     input.oninput();
   };
-  $("queries").before(panel);
+  $("reviewAgain").before(panel);
 }
+describeInputs();
+function resetComparison() {
+  $("rangeForm").reset();
+  rangeEdited = false;
+  $("reviewAgain").hidden = true;
+  $("compareFamily").value = "ipv4";
+  $("queries").open = false;
+  guidedDemo = builtInPackets = false;
+}
+function blankComparison() {
+  if ((compareEdited || rangeEdited) && !confirm("清空两版规则、抽样包和范围设置？单版内容会保留。")) return;
+  if ($("comparison").hidden) setComparing(true);
+  resetComparison();
+  $("comparePackets").value = "";
+  for (const side of sides) {
+    const field = $(side+"Rules");
+    field.value = "";
+    field.oninput();
+  }
+  compareEdited = false;
+  $("leftRules").focus();
+}
+$("compareBlank").onclick = blankComparison;
+$("startReview").onclick = () => {
+  if (!compareEdited && !rangeEdited) blankComparison();
+  else setComparing(true);
+};
 function compareDemo(guided = false) {
-  if (compareEdited && !confirm("用内置示例替换两版规则和测试包？")) return;
+  if ((compareEdited || rangeEdited) && !confirm("用内置示例替换两版规则和测试包，并重置范围设置？")) return;
   if ($("guide").open) $("guide").close();
   if ($("comparison").hidden) setComparing(true);
-  $("compareFamily").value = "ipv4";
+  resetComparison();
   $("leftRules").value = samples["ai-order.v4"];
   $("rightRules").value = $("leftRules").value.replace("-m multiport --dports 22,443,6379", "--dport 443");
   for (const side of sides) $(side + "Rules").oninput();
@@ -431,13 +502,20 @@ function compareDemo(guided = false) {
     JSON.stringify({src:i === 3 ? "192.0.2.10" : "203.0.113.9", dst:"198.51.100.20", proto:"tcp", sport:42000, dport})
   ).join(",\n  ") + "\n]";
   guidedDemo = guided;
-  compareEdited = false;
+  markExample();
   runComparison(guided);
 }
 $("tryDemo").onclick = $("guideDemo").onclick = () => compareDemo(true);
 $("compareDemo").onclick = () => compareDemo();
 $("compareRun").onclick = () => runComparison();
-$("compareFamily").onchange = $("comparePackets").oninput = invalidateComparison;
+$("comparePackets").oninput = () => {
+  builtInPackets = false;
+  invalidateComparison();
+};
+$("compareFamily").onchange = () => {
+  $("reviewAgain").hidden = true;
+  invalidateComparison();
+};
 $("comparison").onkeydown = e => {
   if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
     e.preventDefault();
@@ -455,6 +533,7 @@ function setComparing(comparing) {
   cancel();
   clearFeedback();
   $("single").hidden = comparing;
+  $("start").hidden = comparing;
   $("comparison").hidden = !comparing;
   $("mode").querySelector("span").textContent = comparing ? "返回单版" : "双版对比";
   renderStatus();
@@ -462,7 +541,8 @@ function setComparing(comparing) {
 $("mode").onclick = () => {
   const comparing = $("comparison").hidden;
   setComparing(comparing);
-  if (comparing && !comparison && !compareEdited && !compareFailed) compareDemo(guidedDemo);
+  if (comparing && !comparison && !compareEdited && !compareFailed && builtInPackets)
+    runComparison(guidedDemo);
   if (!comparing && pendingExampleTrace) {
     pendingExampleTrace = false;
     analyze(true);

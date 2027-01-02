@@ -27,7 +27,7 @@ moon add Dieci-Faust/moon_fwcheck@0.3.0
 | [Sampled packets](examples/range-demo/reports/sampled.json) | All four packets keep the same paths and verdicts |
 | [Full range](examples/range-demo/reports/ssh.json) | Only `.10` keeps access. The two ranges `.0–.9` and `.11–.255` change from accept to drop, totaling 10 + 245 = 255 sources |
 
-[Open these rules](https://dieci-faust.github.io/Moon-Fwcheck/#range) in the Chinese workbench. Select sample `.10`, then range `.11–.255` to trace a representative packet. Try 「预算与未知」 for a budget example. [Reproduce](examples/range-demo/README.md#抽样范围和要求) · [Build from development source](web/README.md#从源码构建). The result applies to this query and these policies. It does not establish connection counts or service reachability.
+[Open these rules](https://dieci-faust.github.io/Moon-Fwcheck/#range) in the Chinese workbench. Select sample `.10`, then range `.11–.255` to trace a representative packet. Try 「预算与未知」 for a budget example. [Reproduce](examples/range-demo/README.md#抽样范围和要求) · [Try your own rules (development source)](web/README.md#比较自己的规则). The result applies to this query and these policies. It does not establish connection counts or service reachability.
 
 [Explore another example in the browser](https://dieci-faust.github.io/Moon-Fwcheck/#demo). Select packet 4 and follow 「首次不同」 and 「最终裁决」. Both sides accept it, at lines 6 and 8 respectively. Packet 3 changes from accept to drop.
 
@@ -72,7 +72,7 @@ let report = @moon_fwcheck.render_report(
 
 - **Wider coverage.** In [one test](benchmarks/m164/selection.md#同机对照), the checker resolved **13.5 times as many** combinations in the same 768 steps (13,824 vs. 1,024).
 - **Faster checks.** [Native Ubuntu tests with 1,000 to 10,000 rules](docs/m215.md#完整命令的性能) showed a median time reduction of **37%**. The workbench runs offline from [one HTML file](web/README.md).
-- **Thorough testing.** Wasm tests covered [**95.84%** of code lines](docs/VERIFICATION.md#总览表). We also checked sample results against [the Linux kernel](docs/m10-pilot.md) and [introduced bugs](docs/VERIFICATION.md#m116-复验) to see if the tests caught them.
+- **Thorough testing.** Wasm tests covered [**95.88%** of code lines](docs/VERIFICATION.md#总览表). We also checked sample results against [the Linux kernel](docs/m10-pilot.md) and [introduced bugs](docs/VERIFICATION.md#m116-复验) to see if the tests caught them.
 - **Already in use.** Our team uses Moon-Fwcheck in [**5 packages across 3 companion repositories**](docs/ecosystem.md). Only the core repository enters the contest.
 
 [VS Code extension](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/tree/main/vscode-extension) · [nftables rule checker](https://github.com/Dieci-Faust/Moon-Nftcheck) · [Kubernetes network policies](https://github.com/Dieci-Faust/Moon-Netpol)

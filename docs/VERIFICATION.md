@@ -1,6 +1,6 @@
 # 验证与审计总览
 
-> 当前正式版为 [`v0.3.0`](release.md)，最新 `main` 状态见 [Actions](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/workflows/stable_check.yml?query=branch%3Amain)。第十一、十二轮隔离试验见表首。生产性能数据沿用[第九轮双平台复验](m216.md)、[第八轮生产扫描](m215.md)和[第七轮汇总](#第七轮本地整合)。外部基线对应 2026-12-26 的 `c33e4ce`。其余行除特别注明外对应 `518ee12` 及其后的文档提交。再次修改代码后需重新测量。
+> 当前正式版为 [`v0.3.0`](release.md)，最新 `main` 状态见 [Actions](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/workflows/stable_check.yml?query=branch%3Amain)。联合发行候选和此前的开发结果见表首。生产性能数据沿用[第九轮双平台复验](m216.md)、[第八轮生产扫描](m215.md)和[第七轮汇总](#第七轮本地整合)。外部基线对应 2026-12-26 的 `c33e4ce`。其余行除特别注明外对应 `518ee12` 及其后的文档提交。再次修改代码后需重新测量。
 >
 > [按任务选择复现命令](README.md#复现脚本) · [预发布版验收](pre040.md) · [架构与关键不变式](ARCHITECTURE.md) · [技术贡献与攻关](CONTRIBUTIONS.md) · [README](../README.md) · [English README](../README.en.md)
 
@@ -8,6 +8,10 @@
 
 | 评审关注点 | 已记录结果 | 口径与边界 | 原始证据 |
 |---|---|---|---|
+| [0.5.0 本地候选](../ROADMAP.md#第十五轮补充--r155-联合发行准备) | Windows、Ubuntu 四目标调试和发布通过，Wasm 行覆盖 7,175/7,483（95.88%）。Ubuntu 24.04 隔离回环重新采集两轮。Wasm CLI 与每轮相同的 240 个查询逐项对照，98 个放行、142 个丢弃，裁决、停止行及命中行集合一致 | 公开合成输入，120 主样本加 120 双栈配对。每轮另有 8 个校准。无法据此推断完整执行顺序、实际可达性或独立留出表现 | [实测边界](m10-pilot.md#发行候选复验) · [校验器](../scripts/linux_lab/m10.py) |
+| [第十五轮变更审核](../ROADMAP.md#第十五轮计划) | TCP 8443 全放行要求，1、3、5 步确认收回 0、4、4 个来源，未知 8、4、0 个。恢复原允许范围后 8 个来源都符合。Wasm 行覆盖 7,175/7,483，95.88% | Windows 本机。一次维护者引导试用推动改动。12 组小域比较报告独立复算，三种审核要求另做逐点对照。工具联调属团队复用 | [MoonBit 判定](../cmd/web/review.mbt) · [复算与核对](m25.md#复算工作台的连续端口) · [工作台试用](../web/README.md#比较自己的规则) |
+| [第十四轮本地演练](../ROADMAP.md#第十四轮计划) | 三次独立智能体首用，覆盖桌面、窄屏和 MoonBit。抽样后可直接检查范围，修复了切换编辑器时的焦点错误。7 组自定义报告由独立检查器复算 | Windows。Wasm 与 JS 消费本地包，SSH 结果 255、128、0。未做真人试用、第三方采用或新版本注册表安装 | [本地包](../scripts/check_candidate.py) · [范围用例](m25.md#复算工作台的连续端口) · [下游失败与边界](ecosystem.md#依赖与职责) |
+| [第十三轮开发源码](../ROADMAP.md#第十三轮计划) | Windows 调试与发布各通过 Wasm 692、Wasm GC 629、JS 646、Native 675 项。Wasm 行覆盖 **7,132/7,441 = 95.85%**。SSH 三次抽样均 4/4 相同，收回放行 255、128、0 | 本机断网 Chromium，另有 5 个内置和 8 个自定义工作台用例对照 Wasm CLI。P23 用开发源码，未发布 | [查询对照](../range/query_test.mbt) · [浏览器](../scripts/test_web.cjs) · [逐格检查](../scripts/check_web.py) |
 | [M26.4 自适应分区](../benchmarks/m264/README.md) | Windows Native、Wasm 各核对 200 份报告。两个候选在 63 组中逐字节一致。每端轮换三版、8 组负载 | 仅隔离构建。共享切点与重复条件可省资源，33 组分散条件仍回退 | [边界与计费](../benchmarks/m264/adaptive_wbtest.mbt) · [逐次数据](../benchmarks/m264/windows.json) |
 | [M26.3 隔离试验](../benchmarks/m263/README.md) | Windows Native、Wasm 复算四轴 11 档预算、双栈 32 组对照和 4 组自比。主例在第 136 步确认收回，192 步判完 | 单机合成输入。长链耗时与峰值回退，未接入生产 | [逐点复算](../benchmarks/m263/oracle.py) · [逐对数据](../benchmarks/m263/windows.json) |
 | [第十轮开发源码](../ROADMAP.md#第十轮计划) | Windows 调试与发布各通过 Wasm 680、Wasm GC 620、JS 634、Native 666 项。Wasm 行覆盖 7,096/7,404。独立调用方 13 例在两种分区、两种 CLI 后端均通过 | 本地源码绑定。工作台的 5 份报告与 Wasm CLI 对照，断网 Chromium 通过。[该轮 CI](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/53227028906) 已通过，缺少真人首用数据 | [审核程序](../scripts/check_range_api.py) · [工作台](../scripts/test_web.cjs) · [算法边界与退化](CONTRIBUTIONS.md) |

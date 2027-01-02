@@ -83,7 +83,7 @@ STATES = {"NEW", "ESTABLISHED", "RELATED"}
 RULE = re.compile(
     rf"-A (?P<chain>{NAME})(?: -i (?P<iface>{IFACE}\+?))?"
     r"(?:(?P<ns> !)? -s (?P<src>[0-9./]+))?"
-    r"(?:(?P<tcp> -p tcp)(?:(?P<nd> !)? --dport (?P<one>[0-9]+)"
+    r"(?:(?P<tcp> -p tcp)(?:(?P<nd> !)? --dport (?P<lo>[0-9]+)(?::(?P<hi>[0-9]+))?"
     r"| -m multiport(?P<nm> !)? --dports (?P<many>[0-9,]+))?)?"
     r"(?: -m conntrack --ctstate (?P<states>[A-Za-z,]+))?"
     rf" -j (?P<action>{NAME})"
@@ -97,7 +97,7 @@ class Rule:
     iface: str | None
     src: IPv4Network
     negate_src: bool
-    ports: frozenset[int] | None
+    ports: range | frozenset[int]
     negate_ports: bool
     states: frozenset[str] | None
     action: str
@@ -115,16 +115,19 @@ class Rule:
         return (addr in self.src) != self.negate_src
 
     def port(self, port):
-        return self.ports is None or (port in self.ports) != self.negate_ports
+        return (port in self.ports) != self.negate_ports
 
     def exact(self):
         return (self.iface is None and self.states is None
                 and not self.negate_src and not self.negate_ports)
 
     def includes(self, other):
-        return (not self.tcp or other.tcp) and other.src.subnet_of(self.src) and (
-            self.ports is None or other.ports is not None and other.ports <= self.ports
-        )
+        if (self.tcp and not other.tcp) or not other.src.subnet_of(self.src):
+            return False
+        if isinstance(self.ports, range) and isinstance(other.ports, range):
+            return other.ports[0] in self.ports and other.ports[-1] in self.ports
+        # At least one set has at most 15 points. A sparse set can have holes.
+        return len(other.ports) <= len(self.ports) and all(p in self.ports for p in other.ports)
 
 
 @dataclass(frozen=True)
@@ -149,9 +152,13 @@ def parse_rule(line, index, chains):
     elif action not in ACTIONS:
         require(name == "INPUT" and action != "INPUT" and action in chains,
                 f"expected INPUT jump to a declared user chain on line {index}")
-    ports = match["one"] or match["many"]
-    if ports is not None:
-        parts = ports.split(",")
+    ports = range(65536)
+    if match["lo"] is not None:
+        lo = number(unsigned(match["lo"]), 0, 65535, "port")
+        hi = lo if match["hi"] is None else number(unsigned(match["hi"]), lo, 65535, "port")
+        ports = range(lo, hi + 1)
+    elif match["many"] is not None:
+        parts = match["many"].split(",")
         require(len(parts) <= 15, f"too many ports on line {index}")
         ports = frozenset(number(unsigned(p), 0, 65535, "port") for p in parts)
         require(len(ports) == len(parts), f"duplicate port on line {index}")
@@ -171,7 +178,7 @@ def policy(path):
             "policy line exceeds 10238 UTF-8 bytes")
     require(len(lines) >= 3 and lines[0] == "*filter" and lines[-1] == "COMMIT",
             "expected one filter table")
-    header = re.fullmatch(r":INPUT (ACCEPT|DROP) \[0:0\]", lines[1])
+    header = re.fullmatch(r":INPUT (ACCEPT|DROP)(?: \[0:0\])?", lines[1])
     require(header, "expected INPUT declaration on line 2")
     chains = {"INPUT": Chain(2, [])}
     count = 0
@@ -270,7 +277,9 @@ def selectors(q, side):
             if not whole:
                 # A child's *positive* port selector is clipped to the incoming
                 # set, even for a negated test. A constant port axis adds no cut.
-                cuts = frozenset() if hits == ports else rule.ports & ports
+                cuts = ports - hits if rule.negate_ports else hits
+                if hits == ports:
+                    cuts = frozenset()
                 yield sources, cuts
             if rule.action in ACTIONS:
                 if whole:

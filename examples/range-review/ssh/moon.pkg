@@ -1,0 +1,6 @@
+import {
+  "Dieci-Faust/moon_fwcheck" @fw,
+  "Dieci-Faust/moon_fwcheck/range",
+}
+
+pkgtype(kind: "executable")

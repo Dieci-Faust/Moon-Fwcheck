@@ -8,7 +8,8 @@ import tempfile
 from pathlib import Path
 from unittest.mock import patch
 
-from build_release import UFW, V010_COMMIT, check_m19, configure_legacy_warnings, decode_smoke_report
+from build_release import UFW, V010_COMMIT, check_m19, configure_legacy_warnings, decode_smoke_report, smoke_test
+from check_m8a import check_batch
 from check_release_provenance import verify_release_dir
 
 
@@ -147,12 +148,82 @@ def check_replay_evidence():
         raise AssertionError(f"accepted altered file replay: {after!r}")
 
 
+def check_smoke_numbers():
+    # Exercise the smoke checks themselves, including reports with no replay reference.
+    trace = dict(outcome=dict(verdict="ACCEPT"), stopSpan=dict(line=6))
+    findings = []
+    for rule, line in (("FW001", 7), ("FW002", 8), ("FW007", 6)):
+        location = dict(artifactLocation=dict(uri="examples/ai-order.v4"), region=dict(startLine=line))
+        findings.append(dict(ruleId=rule, locations=[dict(physicalLocation=location)]))
+    compare = dict(verdictChanged=2, pathChanged=1, same=1, undecided=0)
+    before = dict(summary=dict(satisfied=2, violated=2, undecided=0),
+                  checks=[dict(index=i, status=s) for i, s in enumerate(["violated", "satisfied"] * 2)])
+    after = dict(summary=dict(satisfied=4, violated=0, undecided=0),
+                 checks=[dict(index=i, status="satisfied") for i in range(4)])
+    ranges = dict(proven=3, violated=0, unknown=0)
+    local = dict(verdict="ACCEPT", stepsUsed=3, stop=dict(stage="filter", chain="INPUT", span=dict(line=8)), nat={})
+    forward = dict(verdict="ACCEPT", stepsUsed=2, stop=dict(stage="filter", chain="FORWARD", span=dict(line=9)),
+                   nat=dict(rewrite=dict(span=dict(line=3))),
+                   filter=dict(packet=dict(destinationIp="198.51.100.20", destinationPort=8080)))
+
+    def smoke():
+        reports = [
+            (0, dict(parseDiagnostics=[], traces=[trace])),
+            (1, dict(version="2.1.0", runs=[dict(results=findings)])),
+            (0, dict(summary=compare)), (4, before), (0, after),
+            (0, dict(summary=ranges)), (0, local), (0, forward),
+        ]
+        runs = [subprocess.CompletedProcess([], code, json.dumps(data).encode(), b"") for code, data in reports]
+        with (patch("build_release.subprocess.run", side_effect=runs),
+              patch("build_release.check_m19", return_value=False)):
+            smoke_test(Path("main.wasm"), Path("."), "0.3.0")
+
+    batch_summary = dict(verdictChanged=0, pathChanged=0, same=1, undecided=0)
+
+    batch_index = dict(index=0)
+
+    def batch():
+        # One same-verdict pair, with single-packet replay skipped for indexed tables.
+        side = dict(steps=[], stopChain="INPUT", stopSpan=None, outcome=dict(kind="ruleVerdict", verdict="ACCEPT"))
+        pair = dict(**batch_index, classification="same", firstDifference=None, left=side, right=side)
+        req = dict(family="ipv4", left=dict(tableIndex=0), right=dict(tableIndex=0), packets=[{}])
+        report = dict(left={}, right={}, packets=[pair], summary=batch_summary)
+        sarif = dict(version="2.1.0", runs=[{}, {}])
+        with (patch("check_m8a.run_batch", side_effect=[report, sarif]),
+              patch("check_m8a.check_diagnostics"), patch("check_m8a.check_sarif_traces")):
+            check_batch([], "batch", req, 0, None)
+
+    smoke()
+    batch()
+    for check, obj, key, bad in (
+        (smoke, trace["stopSpan"], "line", 6.0),
+        (smoke, findings[0]["locations"][0]["physicalLocation"]["region"], "startLine", 7.0),
+        (smoke, compare, "same", True), (smoke, compare, "pathChanged", 1.0),
+        (smoke, before["summary"], "violated", 2.0), (smoke, after["summary"], "undecided", False),
+        (smoke, before["checks"][1], "index", True), (smoke, ranges, "unknown", False),
+        (smoke, local, "stepsUsed", 3.0), (smoke, forward["stop"]["span"], "line", 9.0),
+        (smoke, forward["nat"]["rewrite"]["span"], "line", 3.0),
+        (smoke, forward["filter"]["packet"], "destinationPort", 8080.0),
+        (batch, batch_summary, "same", True), (batch, batch_summary, "same", 1.0),
+        (batch, batch_index, "index", False), (batch, batch_index, "index", 0.0),
+    ):
+        with patch.dict(obj, {key: bad}):
+            try:
+                check()
+            except ValueError as exc:
+                if "expected int" in str(exc):
+                    continue
+                raise
+            raise AssertionError(f"{check.__name__} accepted {key}={bad!r}")
+
+
 def main():
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
         check_legacy_warnings(root)
         check_m19_archive(root)
         check_replay_evidence()
+        check_smoke_numbers()
         good = make_release(root / "good")
         meta = verify_release_dir(good, expected_commit=COMMIT, expected_version="0.2.1")
         assert meta["commit"] == COMMIT and meta["version"] == "0.2.1"

@@ -20,7 +20,17 @@
 
 [Playgrounds](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds) 发布 [`fwcheck_policy`](https://mooncakes.io/docs/Dieci-Faust/fwcheck_policy)、[`fwcheck_vscode`](https://mooncakes.io/docs/Dieci-Faust/fwcheck_vscode) 和 [`fwcheck_consumer`](https://mooncakes.io/docs/Dieci-Faust/fwcheck_consumer)，分别演示策略回归对照、编辑器定位和 SARIF 输出。离线 VS Code 扩展单独发版。[`v0.12.0`](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/tag/v0.12.0) 可以查看和筛选 M19 报告。带固定连接状态的代表包需用生成报告的同版 CLI [回放](m19.md#回放差异)。
 
+**第十五轮本地试验。** Playgrounds 开发版扩展可直接选择已保存的两份规则，另有只读 MCP 标准输入输出原型。两者都在受信任的 Windows 本机用固定摘要的 Wasm CLI 比较范围。与[工作台](../web/README.md#比较自己的规则)共用 8443 端口案例，核对收回、未知和两侧停行。网页另按所选上线要求审核。MCP 返回摘要，导入扩展仍需完整 CLI 报告。未随 v0.12.0 发布，未验证第三方客户端或外部采用。
+
 **P23 开发试验。** [Playgrounds 迁移审核](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/tree/4ba172b5741f13449956902fb6688811342d4189/bridges/migration) 用 [5467c55 的公开范围子包](m12.md#独立调用)自比获取 iptables INPUT 各段的已判动作，再与 [d1db814 的 nftables 单链切点](https://github.com/Dieci-Faust/Moon-Nftcheck/blob/d1db8146421a8c51d69653f9a03a4aea8e5b61dc/docs/m46.md)求交。固定 IPv4 TCP 两端地址和源端口，只比较目的端口 0–65535。旧侧缺少命中位置，未判的端口保留未知。此试验绑定两份开发源码，属于团队复用，未随稳定包发布，无法证明第三方采用或实际连通性。
+
+第十三轮另用主仓开发源码复核 P23。Playgrounds 的 `--fw-candidate ../Moon-Fwcheck` 模式用 [MoonBit 原生查询](m12.md#独立调用)构造旧侧端口范围，默认命令继续使用固定的 JSON 调用。新旧入口在 Wasm 和 JS 上各有 20 份报告和 22 次拒绝，逐例标准输出及退出码一致。nftables 侧仍使用原批量输入。
+
+第十四轮用[本地归档](README.md#需要-moonbit-工具链)及其 SHA-256 复验同一组 P23 输入。消费端只取五个包所需的 59 份文件，仍需固定的 Moon-Nftcheck 提交。此模式绑定当前清单，升号后须重新核对版本和清单摘要。
+
+**第十四轮迁移前检查。** 在隔离工作区让五个已发布下游改用本地候选库。Wasm 发布构建均通过，原样测试 265/267 通过。配套仓固定源码的对应结果为 343/345。两组均在 `fwcheck_policy` 与 `fwcheck_consumer` 断言库版本为 0.3.0 时失败。仅在临时副本同步这两项期望后通过。正式迁移须一起更新依赖和版本断言，在无工作区覆盖的空项目复查实际安装来源。当时未改下游依赖。
+
+**R15.5 发行候选。** 主仓 0.5.0，三个 Playgrounds 包和 Moon-Nftcheck 各 0.2.0，Moon-Netpol 0.3.0。五包源码同步升级主包依赖，修正两处版本断言。仅在隔离索引中用本地 ZIP 联调，五包在 Wasm 和 JS 各通过 345 项。P23 单独复验旧包与候选，nftables 侧仍取固定提交。扩展 0.13.0 及只读 MCP 的直接比较固定 Windows 运行器和本地 Wasm，未随主包发布。先验主包正式安装，再逐个检查下游。
 
 ### Moon-Nftcheck
 
@@ -73,7 +83,7 @@ fn main {
 
 复测时固定编译器、目标、构建模式和入口。对调用方用 `moon build . --target wasm --release --output-json`，将目标改为 `js` 再测一次。主仓分别构建 `cmd/main` 的 Wasm 与 `cmd/web` 的 JS，再执行 `python3 scripts/build_web.py`。记录变化来自何处，检查是否引入未使用的解析器、启动时分配或全局缓存。发布构建的死代码消除效果需实测，产物大小与运行时峰值内存分别记录。
 
-[`check_source.py`](../scripts/check_source.py) 和 [`check_package.py`](../scripts/check_package.py) 分别验证本地源码和注册表安装后的 README 调用示例。两者都只检查一个 Wasm SARIF 样例。发布时还要复测上述下游入口和本次新增能力。见[发布与验收](release.md)。
+[`check_source.py`](../scripts/check_source.py) 和 [`check_package.py`](../scripts/check_package.py) 分别验证本地源码和注册表安装后的 README 调用示例。默认检查一个 Wasm SARIF 样例。0.5.0 上架后加 `--range` 检查注册表版本、两端 SARIF 以及 SSH 来源区间。发布时还要复测上述下游入口和本次新增能力。见[发布与验收](release.md)。
 
 ## 语义依据与参考实现
 

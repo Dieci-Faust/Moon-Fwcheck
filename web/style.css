@@ -210,14 +210,49 @@ dialog p+p,dialog p+h3 { margin-top:12px }
 #toast { position:fixed; bottom:26px; left:50%; transform:translateX(-50%); padding:10px 16px; background:#213445; border:1px solid #426076; border-radius:7px; box-shadow:0 5px 16px #0004; z-index:11; width:max-content; max-width:92vw; overflow-wrap:anywhere }
 /* Two policies, one ordered batch */
 .demo-hint { margin-top:12px; padding:8px 12px; border-left:3px solid var(--accent); background:#152e31; color:#c3fff2; font-size:13px }
-#mode,#tryRange { color:var(--accent); border-color:#30554f; background:#152e31 }
+#start,.compare-guide,#reviewAgain { display:flex; flex-wrap:wrap; align-items:center; gap:8px 14px; padding:10px 14px; background:#121e29; border:1px solid #2b414e; border-radius:10px; font-size:13px; color:#bfd1e3 }
+#start { margin-top:16px }
+#start div,.compare-guide span,#reviewAgain span { flex:1 1 350px; overflow-wrap:anywhere }
+#start b,.compare-guide b { color:var(--accent); margin-right:6px }
+#startReview,#tryRange { color:var(--accent); border-color:#30554f; background:#152e31 }
+#reviewAgain span::before { content:"复查范围　"; color:var(--accent) }
+#reviewAgain[data-edited] span::before { content:"规则已修改，待复查　"; color:var(--warning) }
+#guideDemo { margin-top:12px }
 #rangeDemo { width:min(960px,96vw); height:735px; max-height:94vh; scroll-padding-top:56px }
 #rangeDemo header { position:sticky; top:0; background:var(--panel); z-index:1 }
 #rangeDemo article { padding:16px 22px; line-height:1.5 }
 #rangeDemo small { display:block; margin-top:14px; color:var(--sub) }
 #rangeCases,#rangeBudget,.range-path h3 { display:flex; gap:6px; align-items:center; flex-wrap:wrap }
 #rangeBudget { margin-top:12px }
-.range-counts { display:flex; gap:5px 16px; flex-wrap:wrap; margin-block:6px; font-size:13px }
+#rangeForm { margin-top:14px; padding:12px 14px; border:1px solid var(--line); border-radius:10px; background:var(--deep) }
+.range-source,.range-actions { display:flex; align-items:center; gap:6px; flex-wrap:wrap; font-size:13px }
+.range-source b { margin-right:auto; color:var(--text); font-weight:600 }
+.range-fields { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:9px 14px; margin:12px 0 }
+.range-fields label { min-width:0; font-size:12px }
+.range-fields input { margin-top:3px; background:var(--panel) }
+.range-actions { color:var(--sub); font-size:12px; justify-content:space-between }
+.range-actions label { display:flex; align-items:center; gap:8px; color:var(--text); white-space:nowrap }
+.range-actions select { width:auto; color:var(--accent); font-family:inherit; font-weight:600; background:var(--panel) }
+.review-summary { border:1px solid var(--line); border-left:3px solid var(--tone); border-radius:8px; padding:10px 14px; background:var(--deep); --tone:var(--warning); margin-bottom:12px }
+.review-summary[data-status=MET] { --tone:var(--accent) }
+.review-summary[data-status=VIOLATED] { --tone:var(--error) }
+.review-summary div,.review-files div { display:flex; align-items:center; gap:4px 10px; flex-wrap:wrap }
+.review-summary b { margin-right:auto; font-size:17px; color:var(--tone) }
+.review-witness { color:var(--text) }
+.review-unknown { color:var(--warning) }
+#rangeOutput details { margin-top:10px; border-top:1px solid var(--line); padding-top:10px; font-size:13px }
+#rangeOutput summary { cursor:pointer; color:var(--blue) }
+#rangeOutput .review-files button { padding:6px 10px }
+#rangeOutput .range-path button { padding:3px 6px; font-size:12px; color:var(--blue); margin-bottom:4px; text-align:left }
+#rangeRun { margin-left:auto }
+.range-counts .lost { color:var(--error) }
+.range-counts .gained { color:var(--accent) }
+.range-counts .unknown { color:var(--warning) }
+#rangeOutput .range-custom { grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr)); max-height:220px; overflow:auto; padding:2px }
+#rangeOutput .range-custom button { min-width:0; padding:8px }
+#rangeOutput .range-custom b { line-height:1.4; overflow-wrap:anywhere }
+.range-counts { display:flex; align-items:center; gap:5px 16px; flex-wrap:wrap; margin-block:6px; font-size:13px }
+#rangeOutput .range-counts button { margin-left:auto; padding:4px 8px; color:var(--blue); font-size:12px }
 .range-counts span { white-space:nowrap }
 #rangeCases button,#rangeBudget button { transition:none }
 #rangeCases button[aria-pressed=true],#rangeBudget button[aria-pressed=true] { background:var(--accent); color:#092720; border-color:transparent }
@@ -226,6 +261,7 @@ dialog p+p,dialog p+h3 { margin-top:12px }
 .range-ssh,.range-samples,.range-ports,.range-path { display:grid; gap:7px; margin:7px 0 12px; grid-template-columns:repeat(4,minmax(0,1fr)) }
 .range-ssh { grid-template-columns:repeat(3,minmax(0,1fr)) }
 #rangeOutput button { height:auto; display:grid; gap:3px; padding:8px 4px; white-space:normal; color:var(--text) }
+#rangeOutput #editRangeSSH { margin-left:auto; padding:5px 9px; font-size:12px; color:var(--accent) }
 #rangeOutput button b { font:600 13px var(--mono) }
 #rangeOutput [data-change] { --label:var(--blue) }
 #rangeOutput [data-change=lost] { --label:var(--error) }
@@ -244,8 +280,9 @@ dialog p+p,dialog p+h3 { margin-top:12px }
 .range-path code { display:block; color:var(--text); font:12px/1.35 var(--mono) }
 .range-path [data-stop=ACCEPT] code { color:var(--accent) }
 .range-path [data-stop=DROP] code { color:var(--error) }
-#comparison { grid-template-columns:repeat(2,minmax(0,1fr)); grid-template-rows:auto clamp(255px,33vh,372px); gap:12px }
-#comparison > :is(.compare-bar,#queries,#compareOutput,.compare-note) { grid-column:1/-1 }
+#comparison { grid-template-columns:repeat(2,minmax(0,1fr)); grid-template-rows:auto auto; gap:12px }
+#comparison > :is(.compare-bar,.compare-guide,#reviewAgain,#queries,#compareOutput,.compare-note) { grid-column:1/-1 }
+#comparison > section:not(#compareOutput) { height:clamp(255px,33vh,372px) }
 .compare-bar,.compare-totals,.compare-controls,.path-title,.compare-steps { display:flex; align-items:center; gap:10px }
 #comparison select { width:auto; max-width:45%; height:30px; padding:0 7px }
 #comparison .codebox { background:var(--deep); border-radius:0 0 12px 12px; --pad:46px; --indent:10px }
@@ -273,6 +310,8 @@ dialog p+p,dialog p+h3 { margin-top:12px }
 [data-classification=same] { --tone:var(--accent) }
 [data-classification=undecided] { --tone:#d7afff }
 .compare-totals b { color:var(--tone); font:600 15px var(--mono) }
+.compare-scope { display:flex; align-items:center; flex-wrap:wrap; gap:5px; margin-left:auto }
+.compare-scope button { color:var(--accent); height:28px; font-size:12px }
 .compare-packets { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px; max-height:180px; overflow:auto }
 .compare-packets button { display:grid; grid-template-columns:1fr auto; justify-items:start; text-align:left; padding:8px 12px; height:auto; gap:3px; font:13px var(--mono) }
 .compare-packets small { color:var(--sub); grid-column:1/-1; width:100%; overflow:hidden; text-overflow:ellipsis }
@@ -338,12 +377,27 @@ dialog p+p,dialog p+h3 { margin-top:12px }
 @media(max-width:680px) {
   #rangeDemo article { padding:12px }
   #rangeDemo header { height:46px; padding-inline:12px }
+  #rangeForm { padding:10px }
+  .range-fields { grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px }
+  .range-fields input { padding-inline:5px; font-size:13px }
+  .range-source b { flex-basis:100% }
+  #rangeCases button { padding-inline:6px }
+  #rangeOutput .range-custom { grid-template-columns:repeat(2,minmax(0,1fr)) }
+  #rangeOutput .range-custom button { padding:5px 3px }
   .range-path { grid-template-columns:minmax(0,1fr) }
   .range-samples,.range-ports { grid-template-columns:repeat(2,minmax(0,1fr)) }
   #rangeOutput button b { font-size:12px }
   .range-ssh { gap:4px }
   .offline,#mode .ico { display:none }
-  #comparison { grid-template-columns:minmax(0,1fr); grid-template-rows:auto 245px 245px; gap:8px }
+  #comparison { grid-template-columns:minmax(0,1fr); gap:8px }
+  #comparison > section:not(#compareOutput) { height:245px }
+  #start,.compare-guide,#reviewAgain { padding:9px 10px; font-size:12px }
+  .compare-guide span { order:1 }
+  .compare-guide button { margin-left:auto }
+  #reviewAgain button { margin-left:auto }
+  #rangeOutput .review-summary { padding:8px }
+  .range-actions label { width:100% }
+  .range-actions select { flex:1 }
   .compare-bar { gap:5px; flex-wrap:wrap }
   #comparison select { font-size:12px; padding-inline:4px }
   #compareResults { padding:0 8px 8px }
@@ -389,6 +443,10 @@ dialog p+p,dialog p+h3 { margin-top:12px }
   #verdict { padding:3px; font-size:10px }
 }
 @media(max-width:460px) {
+  .compare-bar { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)) }
+  .compare-bar h2 { grid-column:span 2 }
+  .compare-bar .spacer { display:none }
+  #comparison #compareFamily { max-width:100%; justify-self:end }
   .mast .wrap { display:grid; grid-template-columns:repeat(3,1fr) }
   .mast .spacer,.mast .brandmark { display:none }
   .mast #saveApp,.mast #help { grid-row:1; grid-column:3; justify-self:end }
@@ -399,6 +457,7 @@ dialog p+p,dialog p+h3 { margin-top:12px }
   .mast h1 { font-size:16px }
 }
 @media(max-width:400px) {
+  .range-fields label:nth-child(-n+2) { grid-column:1/-1 }
   .compare-bar .ico { display:none }
   #compareDemo,#compareRun { padding-inline:4px }
   section header h2 .ico,#tracer header button .ico { display:none }

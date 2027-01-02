@@ -9,7 +9,7 @@
 | 在 MoonBit 项目中使用稳定库 | [Mooncakes 0.3.0](https://mooncakes.io/docs/Dieci-Faust/moon_fwcheck@0.3.0) · [库调用示例](../README.md#库调用示例) | 解析、分析、单包追踪与 SARIF 报告 |
 | 下载已发布的网页和命令行 | [稳定版 v0.3.0](release.md) · [预发布版 v0.4.0](pre040.md) | 各用同标签示例和附件。范围比较、固定状态用 v0.4.0 |
 | 评审主仓 | [三分钟演示](../README.md#评委-3-分钟验收捷径) · [抽样与范围](../examples/range-demo/README.md) | 同一组策略的四个样本都不变，扩大到 256 个来源能确认 255 个裁决变化 |
-| 复核第十轮开发源码 | [范围审核](m12.md#独立调用) · [工作台](../web/README.md#从源码构建) · [UFW 证据](m25.md#复算-ufw-固定状态) | 新子包、网页范围演示和固定状态独立复算仅在开发源码提供，未随 v0.4.0 发布 |
+| 复核开发源码 | [MoonBit 范围查询](m12.md#独立调用) · [用自己的规则](../web/README.md#比较自己的规则) · [UFW 证据](m25.md#复算-ufw-固定状态) | 原生查询与自定义范围来自第十三轮。`v0.4.1-pre` 的子包只接受查询文件，网页范围比较只提供内置示例 |
 
 ## 复现脚本
 
@@ -33,17 +33,22 @@
 
 | 目标 | 命令 | 预期与额外依赖 |
 |---|---|---|
-| [发布包消费](../scripts/check_package.py) | `python -B scripts/check_package.py --version 0.3.0` | 允许访问 Mooncakes。在临时项目核对已发布版本及随包示例。省略版本会使用当前源码版本 |
+| [发布包消费](../scripts/check_package.py) | `python -B scripts/check_package.py --version 0.3.0` | 从 Mooncakes 核对已发布版本及随包示例。0.5.0 上架后用 `--version 0.5.0 --range` 从对应源码复验注册表依赖及 Wasm、JS 查询。需 Node.js |
 | [本地源码消费](../scripts/check_source.py) | `python -B scripts/check_source.py` | 依赖指向当前检出。与上一行均应得到 TCP 443、第 3 行 ACCEPT、TRACE001 |
-| [开发源码的范围审核](m12.md#独立调用) | `python -B scripts/check_range_api.py`，另加 `--target native` 复跑 Native | 独立模块对照 CLI，两种分区均在 13 步要求复核、20 步确认收回 |
+| [本地打包演练](../scripts/check_candidate.py) | `python -B scripts/check_candidate.py`，加 `--output FILE` 保存到新文件 | 仓外空项目从解压的包运行根示例与 [SSH 查询](m12.md#独立调用)，Wasm、JS 均应得到 255、128、0。需 Node.js，未上传 |
+| [开发源码的范围审核](m12.md#独立调用) | `moon test range` 逐格对照两种入口。`python -B scripts/check_range_api.py`，另加 `--target native` 复跑 Native | 独立模块读取 JSON 对照 CLI，两种分区均在 13 步要求复核、20 步确认收回 |
 | [开发源码的四轴隔离试验](../benchmarks/m263/README.md) | `python -IB benchmarks/m263/run.py _build/m263-trial`，输出目录须不存在 | Wasm 对照生产与候选。候选第 136 步确认差异，192 步判完 4,096 个组合 |
 | [开发源码的自适应分区试验](../benchmarks/m264/README.md) | `python -IB benchmarks/m264/run.py _build/m264-trial`，输出目录须不存在 | Wasm 核对三版和 8 组负载。另加 `--target both --rounds 12` 测 Native、Wasm 耗时与峰值 |
 | [首页范围演示](../scripts/check_range_demo.py) | `python -B scripts/check_range_demo.py` | Native 和 Wasm 分别重算两种分区，SSH 样例应有 `lost` 255、`unknown` 0 |
 | [从原文重建报告](../scripts/replay_m25.py) | `python -IB scripts/replay_m25.py --rebuild` | 另建 Native 和 Wasm 程序，核对报告原始字节及检查器拒绝样例 |
 | [状态和预算](m19.md) | `python -B scripts/check_m12.py --target native --release` | 双端复核 UFW、IPv6、两种分区、报告限额和回放 |
-| [网页](../web/README.md) | `python -B scripts/build_web.py` | 打开 `_build/web/index.html`，开发源码可在地址末尾加 `#range`。用 `python -B scripts/check_web.py` 对照 JS 与 Wasm，另需 Node.js |
+| [网页审核](../web/README.md#比较自己的规则) | `python -B scripts/build_web.py` | 打开 `_build/web/index.html`，加 `#range` 试用 SSH。用 `python -B scripts/check_web.py` 对照 JS 与 Wasm，另需 Node.js。独立复算 12 个自定义用例，含预算中断 |
 | [开发源码的公开评测演练](m10.md) | `python -IB benchmarks/m10/external/test_run.py` | 固定公开样例并复核历史计数。未使用新内核观测或外部留出集 |
 | [四端回归](../.github/workflows/stable_check.yml) | `moon check --target all --deny-warn`，再执行 `moon test --target all` 及 `moon test --target all --release` | 库覆盖 Wasm、Wasm GC、JS 和 Native。文件 CLI 只跑 Wasm 和 Native |
+
+**从稳定包升级。** 0.5.0 是源码候选。旧的 `Packet::new` 仍可用。因新增连接状态，完整解构原七个字段并启用 `--deny-warn` 时会失败。兼容两版可[直接读字段或部分解构](m19.md#兼容性)。范围子包支持[原始查询及强类型调用](m12.md#独立调用)。稳定版仍按上方 0.3.0 安装。
+
+**打包前核对文件。** 从审阅过的干净源码副本运行。打包工具也可能收入本地笔记和旧 ZIP。导出到仓外或 `_build/` 下已存在且支持硬链接的目录。脚本会执行包内代码，只使用可信来源。演练不验证注册表安装。
 
 ### 专项复现与历史证据
 

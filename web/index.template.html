@@ -20,15 +20,20 @@
       </svg>
       <h1>Moon-Fwcheck</h1>
       <span class="subbrand">防火墙分析工作台</span>
-      <button id="mode" aria-controls="single comparison"><i data-icon="layers"></i><span>双版对比</span></button>
-      <button id="tryDemo" class="primary" aria-label="3 分钟演示" aria-controls="comparison" title="对照第 4 包的 SSH 放行路径"><i data-icon="run"></i><span><span class="duration">3 分钟</span>演示</span></button>
-      <button id="tryRange" aria-haspopup="dialog" aria-controls="rangeDemo" title="比较四个样本和整个 SSH 来源网段">范围比较</button>
+      <button id="mode" class="primary" aria-controls="single comparison"><i data-icon="layers"></i><span>双版对比</span></button>
+      <button id="tryDemo" aria-label="3 分钟演示" aria-controls="comparison" title="对照第 4 包的 SSH 放行路径"><i data-icon="run"></i><span><span class="duration">3 分钟</span>演示</span></button>
+      <button id="tryRange" aria-haspopup="dialog" aria-controls="rangeDemo" title="试用 SSH 示例，或检查双版编辑器中的规则">范围演示</button>
       <div class="spacer"></div>
       <span class="offline"><i data-icon="shield"></i>仅在本地运行</span>
       <button id="saveApp" class="quiet" aria-label="保存离线版" title="保存不含当前规则的离线工作台"><i data-icon="download"></i><span>保存离线版</span></button>
       <button id="help" class="quiet" aria-label="使用说明" title="使用说明"><i data-icon="help"></i><span>使用说明</span></button>
     </div>
   </header>
+  <aside id="start" class="wrap">
+    <div><b>改完规则，谁会失去放行？</b> 粘贴改动前后的规则，检查整个网段。</div>
+    <button id="startReview">审核我的变更<i data-icon="arrow"></i></button>
+    <button id="startExample" class="quiet">先看 SSH 示例</button>
+  </aside>
   <main id="single" class="wrap" aria-label="规则分析">
     <noscript>请开启 JavaScript 以运行离线分析器。</noscript>
     <section id="editor" class="panel">
@@ -128,13 +133,19 @@
   </main>
   <main id="comparison" class="wrap" aria-label="双版对比" hidden>
     <div class="compare-bar">
-      <h2><i data-icon="layers"></i>filter 双版对比</h2>
+      <h2><i data-icon="layers"></i>双版对比</h2>
       <select id="compareFamily" aria-label="对比地址族">
         <option value="ipv4">IPv4</option><option value="ipv6">IPv6</option>
       </select>
       <span class="spacer"></span>
-      <button id="compareDemo" class="quiet" title="恢复内置规则和测试包，从第 1 包开始">重置示例</button>
-      <button id="compareRun" class="primary" title="Ctrl / ⌘ + Enter"><i data-icon="run"></i>对比规则</button>
+      <button id="compareDemo" class="quiet" title="载入内置规则和测试包，从第 1 包开始">载入示例</button>
+      <button id="compareRun" title="Ctrl / ⌘ + Enter"><i data-icon="run"></i>抽样对比</button>
+      <button id="compareRange" class="primary" aria-haspopup="dialog" aria-controls="rangeDemo" title="按来源网段和目的端口检查当前两版规则">比较范围</button>
+    </div>
+    <div class="compare-guide">
+      <b id="compareSourceName"></b>
+      <span>① 左旧右新，各贴一份规则　② 点「比较范围」选网段和要求　③ 定位原文，修改后复查</span>
+      <button id="compareBlank">从空白开始</button>
     </div>
     <template id="compareSource">
       <section class="panel">
@@ -150,14 +161,18 @@
         </div>
       </section>
     </template>
+    <div id="reviewAgain" hidden>
+      <span></span>
+      <button class="primary" aria-haspopup="dialog" aria-controls="rangeDemo">按原范围复查</button>
+    </div>
     <details id="queries" class="panel">
-      <summary>编辑测试包 <small>JSON 数组 · 1 至 64 个包</small></summary>
-      <textarea id="comparePackets" wrap="off" aria-label="测试包 JSON 数组" autocapitalize="off" autocorrect="off"></textarea>
+      <summary>抽样对比专用 <small id="packetSource"></small></summary>
+      <textarea id="comparePackets" wrap="off" aria-label="测试包 JSON 数组" placeholder='[{"src":"192.0.2.10","dst":"198.51.100.20","proto":"tcp","sport":42000,"dport":22}]' autocapitalize="off" autocorrect="off"></textarea>
       <p>入口链 chain 默认 INPUT。TCP 和 UDP 需要 sport、dport，可选 inIface、outIface、maxSteps。两侧共用同一组参数。</p>
     </details>
     <section id="compareOutput" class="panel">
       <header>
-        <h2><i data-icon="route"></i>双侧回放</h2>
+        <h2><i data-icon="route"></i>抽样回放</h2>
         <span id="compareState" role="status"></span>
         <div class="spacer"></div>
         <div class="split">
@@ -182,25 +197,54 @@
       <button class="icon" data-close aria-label="关闭范围比较"><i data-icon="close"></i></button>
     </header>
     <article>
-      <div id="rangeCases" role="group" aria-label="选择演示">
-        <button id="rangeSSH" aria-pressed="true">抽样与全网段</button>
+      <div id="rangeCases" role="group" aria-label="选择比较方式">
+        <button id="rangeSSH" aria-pressed="true">SSH 示例</button>
         <button id="rangePorts" aria-pressed="false">预算与未知</button>
+        <button id="rangeCustom" aria-pressed="false" aria-controls="rangeForm">我的规则</button>
       </div>
+      <form id="rangeForm" hidden autocomplete="off">
+        <div class="range-source">
+          <b id="rangeSource"></b>
+          <button id="rangeEdit" type="button">编辑两版规则</button>
+          <button id="rangeLoad" type="button" class="quiet">载入 SSH 示例</button>
+        </div>
+        <div class="range-fields">
+          <label>来源 IP 或网段<input id="rangeSrc" placeholder="如 192.0.2.0/24" spellcheck="false"></label>
+          <label>目的 IP<input id="rangeDst" placeholder="如 198.51.100.20" spellcheck="false"></label>
+          <label>源端口<input id="rangeSport" placeholder="如 42000" inputmode="numeric"></label>
+          <label>目的端口或区间<input id="rangeDport" placeholder="如 22 或 21-24"></label>
+          <label>入接口（选填）<input id="rangeIface" placeholder="如 eth0" autocapitalize="off" spellcheck="false"></label>
+          <label>共享步数<input id="rangeSteps" value="50000" inputmode="numeric"></label>
+        </div>
+        <div class="range-actions">
+          <label>上线要求<select id="rangeExpect">
+            <option value="">只看变化</option>
+            <option value="ACCEPT">全部放行</option>
+            <option value="DROP">全部丢弃</option>
+            <option value="PRESERVE">放行和丢弃保持不变</option>
+          </select></label>
+          <span>IPv4 TCP · INPUT · 每版仅一张 filter 表<br>最多 256 个来源 × 16 个目的端口，0–50,000 步</span>
+          <button id="rangeRun" type="submit" class="primary"><i data-icon="run"></i>检查范围</button>
+        </div>
+      </form>
       <div id="rangeBudget" role="group" aria-label="总步数预算" hidden>
         <span>共享预算</span>
         <button value="12">12 步</button><button value="13">13 步</button><button value="41">41 步</button>
       </div>
       <div id="rangeState" role="status"></div>
       <div id="rangeOutput"></div>
-      <small>内置示例 · IPv4 TCP · filter / INPUT · 全局分区。仅比较给定查询的动作，不能推断实际连接数或服务可达性。</small>
+      <small>根据给定规则推演 IPv4 TCP 进入 INPUT 时的动作。没有抓包或发送流量，不能据此确认服务可达。</small>
     </article>
   </dialog>
   <dialog id="guide" aria-labelledby="guideTitle">
     <header><h2 id="guideTitle"><i data-icon="help"></i>使用说明</h2><button class="icon" aria-label="关闭" data-close><i data-icon="close"></i></button></header>
     <article>
+      <h3>改规则前，先写下哪些访问必须保留</h3>
+      <p>例如管理网必须能通过 SSH。用「双版对比」贴入旧版和新版，点「比较范围」，填管理网地址、服务器地址和端口，选「全部放行」。范围审核无需填写测试包。</p>
+      <p>先看新版是否满足要求，再选受影响的区间。点路径中的行号回到编辑器，改完点「按原范围复查」。未知表示证据不足，不能当成丢弃或放行。</p>
       <button id="guideDemo" class="primary"><i data-icon="run"></i>3 分钟演示</button>
       <p>用第 4 包对照管理网 SSH。两版都放行，命中的规则也一样吗？</p>
-      <p>在顶栏打开「范围比较」，对照四个样本与整个来源网段。切换「预算与未知」，看同一组端口在不同步数下的结论。</p>
+      <p>在顶栏打开「范围演示」，对照四个样本与整个来源网段。切换「预算与未知」，看同一组端口在不同步数下的结论。</p>
       <nav aria-label="在线资料">
         <p>在线资料 · 需联网，在新标签页打开</p>
         <a href="https://github.com/Dieci-Faust/Moon-Fwcheck" target="_blank" rel="noopener noreferrer">GitHub 主仓<i data-icon="link"></i></a>
@@ -214,7 +258,8 @@
       <h3>03　跟着包走一遍</h3>
       <p>在拓扑区选择表，在追踪区设置入口链和五元组。追踪会重新分析当前文本。点击步骤或播放路径查看命中行。追踪只覆盖单张表，遇到未知接口或连接状态可能无法裁决。</p>
       <h3>04　对比两版规则</h3>
-      <p>点「双版对比」试用端口修改示例。粘贴两版规则并编辑测试包，点「对比规则」。首次对比默认使用各自第一张 filter 表，之后可以按表头行号改选。点包查看两侧路径，「首次不同」与「最终裁决」可分别定位。只改行号不会改变分类。</p>
+      <p>点「双版对比」从空白开始，或点「载入示例」试用端口修改。要抽样时，展开「抽样对比专用」填测试包，点「抽样对比」。首次抽样默认使用各自第一张 filter 表，之后可以按表头行号改选。点包查看两侧路径，「首次不同」与「最终裁决」可分别定位。只改行号不会改变分类。</p>
+      <p>点「比较范围」读取左右两版完整规则，输入来源网段和目的端口（如 21-24）。每份文件只能包含一张 filter 表，其他表请从副本移除。范围比较不沿用抽样的表选择或测试包。未知部分不能推断放行或丢弃。</p>
       <h3>05　保管好报告</h3>
       <p>所有运算都在当前页面完成。页面不会上传或自动保存规则，也不会发包。JSON 和 SARIF 可能含地址、链名和规则信息，分享前请脱敏。保存离线版只包含内置示例。</p>
       <p>工作台接受最大 256 KiB、2000 行的规则。更大的文件请使用命令行。</p>

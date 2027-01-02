@@ -8,7 +8,15 @@ import {
 }
 
 // Values
+pub const DefaultComparisonRegions : Int32 = 256
+
+pub const DefaultComparisonSteps : Int32 = 10000
+
+pub const DefaultComparisonTotalSteps : Int32 = 50000
+
 pub fn compare_policies(Bytes, Bytes, left_uri~ : String, right_uri~ : String, src~ : String, dst~ : String, sport~ : (Int32, Int32), dport~ : (Int32, Int32), max_regions~ : Int32, max_total_steps~ : Int32, max_steps? : Int32, ipv6? : Bool, proto? : @moon_fwcheck.Protocol, chain? : String, in_iface? : String, out_iface? : String, ctstate? : String) -> Result[ComparisonReport, ReadOnlyArray[PolicyDiagnostic]] raise VerifyError
+
+pub fn comparison_query(String, String, (Int32, Int32), (Int32, Int32), Int32, Int32, Int32, ipv6? : Bool, proto? : @moon_fwcheck.Protocol, chain? : String, in_iface? : String, out_iface? : String, ctstate? : String) -> ComparisonQuery raise VerifyError
 
 pub fn evaluate(@moon_fwcheck.ParseResult, Array[Requirement], source_uri~ : String, table_index~ : Int32?, max_total_steps~ : Int32, max_bytes~ : Int32) -> Report raise VerifyError
 

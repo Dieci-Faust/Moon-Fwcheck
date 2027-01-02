@@ -64,7 +64,15 @@ function validReply(data, input) {
 function requestFailed(operation, message) {
   if (operation === "范围比较") {
     $("rangeOutput").replaceChildren();
-    $("rangeState").textContent = message + " 点击上方示例重试。";
+    $("rangeState").textContent = message + ($("rangeForm").hidden ? " 点击上方示例重试。" : " 请检查规则与查询后重试。");
+    const location = /^(左|右)版第 (\d+) 行 · /.exec(message);
+    if (location && !$("rangeForm").hidden) {
+      const side = location[1] === "左" ? "left" : "right";
+      const line = Number(location[2]);
+      if (line > 0 && line <= $(side+"Rules").value.split("\n").length)
+        $("rangeOutput").append(locateRange(side,line));
+    }
+    $("rangeState").scrollIntoView({block:"nearest"});
     return;
   }
   if (operation === "导出") return toast("导出失败：" + message);

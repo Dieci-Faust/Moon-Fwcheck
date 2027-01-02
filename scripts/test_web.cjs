@@ -903,6 +903,7 @@ async function checkRange(page) {
   await page.waitForSelector(".range-ssh");
   assert.equal(await page.evaluate(() => document.activeElement.id), "rangeSSH");
   assert.match(await state(), /255 .*DIFFERENT/);
+  assert.match(await page.textContent(".review-summary"),/新版有 255 个来源不符合.*示例要求.*全部放行.*旧版全部符合/);
   assert.deepEqual(await page.locator(".range-samples span").allTextContents(), Array(4).fill("相同"));
   assert.deepEqual(await page.locator(".range-ssh span").allTextContents(), ["收回放行 10","动作未变 1","收回放行 245"]);
   assert.deepEqual(await actions(), ["ACCEPT","DROP"]);
@@ -976,6 +977,13 @@ async function checkRange(page) {
       const d = document.querySelector("#rangeDemo");
       return d.scrollWidth <= d.clientWidth && document.body.scrollWidth <= innerWidth;
     }), "range panel overflow at " + width);
+    await page.locator(".range-ports button[data-change=unknown]").first().click();
+    assert.match(await page.textContent(".range-path b"), /共享步数用尽/);
+    assert(await page.evaluate(() => {
+      const reason = document.querySelector(".range-path").getBoundingClientRect();
+      return reason.top >= document.querySelector("#rangeDemo header").getBoundingClientRect().bottom &&
+        reason.bottom <= document.querySelector("#rangeDemo").getBoundingClientRect().bottom;
+    }), "unknown reason outside dialog at " + width);
   }
   // Switch jobs before the first worker replies, then close and retry.
   await page.evaluate(() => {
@@ -993,6 +1001,351 @@ async function checkRange(page) {
   await click("#rangeDemo [data-close]");
   assert.equal(await page.inputValue("#rules"), "# untouched range draft");
   console.log("PASS range demo: four samples, 255 changes, 12/13/41 steps, path evidence, mobile and drafts");
+}
+
+async function checkCustomRange(page) {
+  const click = selector => page.locator(selector).click();
+  const state = () => page.textContent("#rangeState");
+  const clear = async () => {
+    assert.equal(await page.textContent("#rangeOutput"), "");
+    assert.doesNotMatch(await state(), /DIFFERENT|EQUIVALENT|UNKNOWN/);
+  };
+  const run = async (verdict, gained, lost, same, unknown) => {
+    await click("#rangeRun");
+    await page.waitForSelector("#rangeOutput .range-counts");
+    const status = await state();
+    assert(status.includes(verdict), status);
+    assert.deepEqual(await page.locator(".range-counts span").allTextContents(),
+      ["新增放行 " + gained, "收回放行 " + lost, "动作未变 " + same, "未知 " + unknown]);
+  };
+  const broad = "*filter\n:INPUT DROP\n-A INPUT -i lan7 -s 198.51.100.40/30 -d 203.0.113.19 " +
+    "-p tcp --sport 54321 --dport 8080:8082 -j ACCEPT\nCOMMIT";
+  const narrow = broad.replace("40/30", "42/31");
+  const packets = JSON.stringify([{src:"198.51.100.42", dst:"203.0.113.19",
+    sport:54321, dport:8081, proto:"tcp", inIface:"lan7"}]);
+  const draft = await page.inputValue("#rules");
+  await page.setViewportSize({width:320,height:640});
+  await click("#tryRange");
+  await click("#rangeCustom");
+  // Moving to the other editor before the queued dialog close event runs
+  // must not redirect the next paste back into the first editor.
+  assert.equal(await page.evaluate(async () => {
+    const dialog = document.querySelector("#rangeDemo");
+    const closed = new Promise(resolve => dialog.addEventListener("close", resolve, {once:true}));
+    document.querySelector("#rangeEdit").click();
+    document.querySelector("#rightRules").focus();
+    await closed;
+    return document.activeElement.id;
+  }), "rightRules");
+  await page.fill("#leftRules", broad);
+  await page.fill("#rightRules", narrow);
+  assert.equal(await page.inputValue("#leftRules"), broad);
+  assert.equal(await page.inputValue("#rightRules"), narrow);
+  await click("#queries summary");
+  await page.fill("#comparePackets", packets);
+  await click("#compareRun");
+  await page.waitForSelector("#compareState.ready");
+  assert.deepEqual(await page.locator(".compare-totals b").allTextContents(), ["0","0","1","0"]);
+  assert.match(await page.textContent("#compareRun"), /抽样对比/);
+  assert.match(await page.textContent(".compare-scope"), /不能据此判断整个网段/);
+  await click(".compare-scope button");
+  await page.keyboard.press("Escape");
+  await page.waitForSelector(".compare-scope button:focus");
+  const original = await page.textContent("#compareResults");
+  // A delayed permission failure must not open an old report over a new form.
+  await page.evaluate(() => {
+    const copy = navigator.clipboard.writeText;
+    navigator.clipboard.writeText = () => new Promise((_, reject) => {
+      navigator.clipboard.writeText = copy;
+      window.denyOldCopy = reject;
+    });
+  });
+  await click("#compareCopy");
+  await click("#compareRange");
+  await page.evaluate(() => { window.denyOldCopy(new Error("blocked")); delete window.denyOldCopy; });
+  assert(await page.isHidden("#detail"));
+  for (const [id, value] of Object.entries({Src:"198.51.100.40/30", Dst:"203.0.113.19",
+    Sport:"54321", Dport:"8080-8082", Iface:"lan7", Steps:"2"}))
+    await page.fill("#range" + id, value);
+
+  // Four sources by three ports. The first six losses need one step
+  // on the left and two on the right. The sample is outside those losses.
+  await run("UNKNOWN", 0,0,0,12);
+  assert.equal(await page.locator(".range-path strong").count(), 0);
+  await page.fill("#rangeSteps", "3");
+  await clear();
+  await run("DIFFERENT", 0,6,0,6);
+  assert.match(await state(), /收回放行 6 .*未知 6/);
+  assert.match(await page.textContent("#rangeOutput"), /1 \/ 1 个包/);
+  assert.match(await page.textContent(".range-path b"), /198\.51\.100\.40:54321.*203\.0\.113\.19:8080.*lan7/);
+  assert.deepEqual(await page.locator(".range-path strong").allTextContents(), ["ACCEPT","DROP"]);
+  assert(await page.evaluate(() => {
+    const d = document.querySelector("#rangeDemo");
+    return d.scrollWidth <= d.clientWidth && document.body.scrollWidth <= innerWidth;
+  }), "custom range panel overflow at 320px");
+  await click('#rangeOutput button[data-change="unknown"]');
+  assert.equal(await page.locator(".range-path strong").count(), 0);
+  await page.fill("#rangeSteps", "50");
+  await run("DIFFERENT", 0,6,6,0);
+
+  // Both sides agree on this forged packet. It belongs to the other cell.
+  await page.evaluate(() => {
+    const Native = window.Worker;
+    window.Worker = function(url) {
+      window.Worker = Native;
+      const worker = new Native(url);
+      worker.addEventListener("message", ({data}) => {
+        const cell = data.report.cells.at(-1);
+        cell.left.packet.sourceIp = cell.right.packet.sourceIp = "198.51.100.40";
+      });
+      return worker;
+    };
+  });
+  await click("#rangeRun");
+  await page.waitForFunction(() => document.querySelector("#rangeState").textContent.includes("重试"));
+  await clear();
+
+  // A late reply must not cover the freshly edited query with old evidence.
+  await page.evaluate(() => {
+    const send = Worker.prototype.postMessage;
+    Worker.prototype.postMessage = function() {
+      Worker.prototype.postMessage = send;
+      window.finishOldRange = () => this.onmessage({data:{error:"obsolete range"}});
+    };
+  });
+  await click("#rangeRun");
+  await page.fill("#rangeDport", "8080-8096");
+  await page.evaluate(() => { window.finishOldRange(); delete window.finishOldRange; });
+  assert.doesNotMatch(await state(), /obsolete range/);
+  await click("#rangeRun");
+  assert.match(await state(), /16/);
+  await clear();
+  await page.fill("#rangeDport", "8081");
+  await run("DIFFERENT", 0,2,2,0);
+  const prompt = page.waitForEvent("dialog");
+  const replace = click("#rangeLoad");
+  await (await prompt).dismiss();
+  await replace;
+  assert.equal(await page.inputValue("#rangeDport"), "8081");
+  assert(await page.isVisible("#rangeOutput .range-counts"));
+  await page.keyboard.press("Escape");
+  assert.equal(await page.textContent("#compareResults"), original);
+  assert.equal(await page.inputValue("#comparePackets"), packets);
+
+  // Each new run must take fresh editor contents, keeping the edited port.
+  await page.fill("#leftRules", narrow);
+  assert.equal(await page.locator(".compare-scope").count(), 0);
+  await click("#compareRange");
+  await clear();
+  await run("EQUIVALENT", 0,0,4,0);
+  assert.doesNotMatch(await page.textContent("#rangeOutput"), /1 \/ 1 个包/);
+  await page.keyboard.press("Escape");
+  await page.fill("#rightRules", broad);
+  await click("#compareRange");
+  await run("DIFFERENT", 2,0,2,0);
+  await page.keyboard.press("Escape");
+  await page.fill("#rightRules", broad.replace("-j ACCEPT", "-j REJECT"));
+  await click("#compareRange");
+  await run("UNKNOWN", 0,0,0,4);
+  assert.match(await page.textContent(".range-path"), /右版.*L3.*action/);
+  assert.equal(await page.locator(".range-path strong").count(), 0);
+  await click(".range-path button");
+  assert.equal(await page.textContent("#rightRules + .gutter .current"),"3");
+  await page.fill("#rightRules",broad.replace("8080:8082","BAD"));
+  await click("#compareRange");
+  await click("#rangeRun");
+  await click("#rangeOutput > button");
+  assert.equal(await page.textContent("#rightRules + .gutter .current"),"3");
+
+  // The final goto falls through a chain whose name occupies two UTF-16
+  // units. The terminal default policy belongs to INPUT, not to that chain.
+  const old = '*filter\n:INPUT DROP\n:INPUT2 -\n-A INPUT --jump "ACCEPT" -m comment --comment "-j DROP"\n' +
+    '-A INPUT -j DROP\n-A INPUT2 -j DROP\nCOMMIT';
+  const next = "*filter\n:INPUT DROP\n:💡 -\n-A INPUT -g 💡\nCOMMIT";
+  await page.fill("#leftRules", old);
+  await page.fill("#rightRules", next);
+  await click("#compareRange");
+  await run("DIFFERENT", 0,4,0,0);
+  assert.deepEqual(await page.locator(".range-path h3 span").allTextContents(), ["规则命中 · L4","默认策略 · L2"]);
+  for (const line of [5,6]) {
+    await page.evaluate(line => {
+      const Native = window.Worker;
+      window.Worker = function(url) {
+        window.Worker = Native;
+        const worker = new Native(url);
+        worker.addEventListener("message", ({data}) => {
+          const t = data.report.cells[0].left;
+          t.stopSpan.line = t.steps[0].span.line = line;
+        });
+        return worker;
+      };
+    },line);
+    await click("#rangeRun");
+    await page.waitForFunction(() => document.querySelector("#rangeState").textContent.includes("重试"));
+    await clear();
+  }
+  await page.keyboard.press("Escape");
+  assert.equal(await page.inputValue("#rules"), draft);
+  await click("#tryRange");
+  await page.waitForSelector("#editRangeSSH");
+  page.once("dialog", prompt => prompt.dismiss());
+  await click("#editRangeSSH");
+  assert.equal(await page.inputValue("#rightRules"), next);
+  page.once("dialog", prompt => prompt.accept());
+  await click("#editRangeSSH");
+  await page.waitForSelector("#compareState.ready");
+  assert.match(await page.inputValue("#rightRules"), /192\.0\.2\.10\/32/);
+  assert.equal(await page.evaluate(() => document.querySelector("#compareRange").offsetTop ===
+    document.querySelector("#compareRun").offsetTop), true);
+  await click(".compare-scope button");
+  await run("DIFFERENT", 0,255,1,0);
+  assert.match(await page.textContent("#rangeOutput"),/全部样本中有 1 个落在本次范围内/);
+  await page.keyboard.press("Escape");
+  await page.fill("#rightRules", await page.inputValue("#leftRules"));
+  await click("#compareRange");
+  await run("EQUIVALENT", 0,0,256,0);
+  await page.keyboard.press("Escape");
+  await page.fill("#rightRules", await page.inputValue("#leftRules") + "\n*raw\n:PREROUTING ACCEPT [0:0]\nCOMMIT\n");
+  await click("#compareRange");
+  await run("UNKNOWN", 0,0,0,256);
+  assert.match(await page.textContent(".range-path"), /raw、nat/);
+  await page.keyboard.press("Escape");
+  console.log("PASS custom range: edited policies, port weights, budgets, rejected evidence, mobile and drafts");
+}
+
+async function checkChangeReview(page, download) {
+  const click = selector => page.locator(selector).click();
+  const before = "*filter\n:INPUT DROP [0:0]\n-A INPUT -s 198.51.100.40/29 -p tcp --dport 8443 -j ACCEPT\nCOMMIT\n";
+  const after = before.replace(".40/29",".44/30");
+  const result = async (status, text) => {
+    await page.waitForSelector('.review-summary[data-status="' + status + '"]');
+    assert.match(await page.textContent(".review-summary"), text);
+  };
+  const run = async (steps, status, text) => {
+    await page.fill("#rangeSteps",String(steps));
+    assert.equal(await page.textContent("#rangeOutput"), "");
+    await click("#rangeRun");
+    await result(status,text);
+  };
+  await click("#startExample");
+  await click("#editRangeSSH");
+  await page.waitForSelector("#compareState.ready");
+  assert.equal(await page.textContent("#rightRules + .gutter .current"),"8");
+  assert(await page.isVisible("#reviewAgain"));
+  await click("#mode");
+  await click("#startReview");
+  for (const field of ["#leftRules","#rightRules","#comparePackets","#rangeSrc","#rangeDst","#rangeSport","#rangeDport","#rangeExpect"])
+    assert.equal(await page.inputValue(field),"");
+  await page.fill("#leftRules",before);
+  await page.fill("#rightRules",after);
+  await click("#compareRange");
+  for (const [key,value] of Object.entries({Src:"198.51.100.40/29",Dst:"192.0.2.8",Sport:"42000",Dport:"8443"}))
+    await page.fill("#range"+key,value);
+  await page.selectOption("#rangeExpect","ACCEPT");
+  await run(1,"UNKNOWN",/新版暂无法确认.*已判 0 \/ 8.*未知 8/);
+  assert.match(await page.textContent(".review-unknown"), /不能当作放行或丢弃.*增加步数/);
+  await run(3,"VIOLATED",/至少有 4 个来源不符合.*未知 4.*旧版暂无法确认/);
+  await click(".range-counts button");
+  assert.equal(await page.evaluate(() => document.activeElement.id), "rangeSteps");
+  assert.match(await page.textContent(".review-witness"),/\.40–198\.51\.100\.43.*ACCEPT.*L3.*DROP.*L2/);
+  await page.selectOption("#rangeExpect","DROP");
+  assert.equal(await page.textContent("#rangeOutput"),"");
+  await run(5,"VIOLATED",/新版有 4 个来源不符合.*旧版有 8 个来源不符合/);
+  // First difference is a loss. First DROP violation is in the other cell.
+  assert.match(await page.textContent(".range-custom [aria-pressed=true]"),/\.44–198\.51\.100\.47.*动作未变/);
+  await page.selectOption("#rangeExpect","PRESERVE");
+  await run(5,"VIOLATED",/新版有 4 个来源不符合.*保持不变/);
+  await page.selectOption("#rangeExpect","ACCEPT");
+  for (const field of ["status","violations","first","unknown","expect"]) {
+    await page.evaluate(field => {
+      const Native = window.Worker;
+      window.Worker = function(url) {
+        window.Worker = Native;
+        const worker = new Native(url);
+        worker.addEventListener("message", ({data:{review}}) => {
+          if (field === "expect") review.expect = "DROP";
+          else if (field === "unknown") review.unknown++;
+          else if (field === "status") review.right.status = "MET";
+          else if (field === "first") review.right.first = 1;
+          else review.left.violations++;
+        });
+        return worker;
+      };
+    },field);
+    await click("#rangeRun");
+    await page.waitForFunction(() => document.querySelector("#rangeState").textContent.includes("重试"));
+    assert.equal(await page.textContent("#rangeOutput"),"",field);
+  }
+  await run(5,"VIOLATED",/旧版全部符合/);
+  await click(".review-files summary");
+  await page.evaluate(() => {
+    const save = window.download;
+    window.download = () => {
+      window.download = save;
+      return Promise.reject(new Error("SECRET_INTERNAL_STACK"));
+    };
+  });
+  await click(".review-files button:first-child");
+  assert.match(await page.textContent(".review-files [role=status]"),/^before\.v4 下载失败/);
+  const file = n => download(".review-files button:nth-child("+n+")");
+  assert.equal(await file(1),before);
+  assert.equal(await file(2),after);
+  assert.deepEqual(JSON.parse(await file(3)),{src:"198.51.100.40/29",dst:"192.0.2.8",proto:"tcp",
+    sport:42000,dport:[8443,8443],maxTotalSteps:5});
+  const report = JSON.parse(await file(4));
+  assert.equal(report.verdict,"DIFFERENT");
+  assert.equal(report.budget.stepsUsed,5);
+  assert(!Object.hasOwn(report,"review"));
+  await click('.range-path button[aria-label^="新版第 3 行"]');
+  assert.equal(await page.textContent("#rightRules + .gutter .current"),"3");
+  await page.fill("#rightRules",before);
+  assert.equal(await page.textContent("#rangeOutput"),"");
+  await click("#reviewAgain button");
+  await result("MET",/新版全部符合.*已判 8 \/ 8/);
+  await page.keyboard.press("Escape");
+  await page.fill("#leftRules",after);
+  await page.fill("#rightRules",after);
+  await click("#reviewAgain button");
+  // 6 steps are needed to finish both equal versions.
+  await result("VIOLATED",/未知 4/);
+  await run(6,"VIOLATED",/新版有 4 个来源不符合.*旧版有 4 个来源不符合/);
+  assert.match(await page.textContent("#rangeState"),/EQUIVALENT/);
+  await page.keyboard.press("Escape");
+  page.once("dialog", prompt => prompt.dismiss());
+  await click("#compareBlank");
+  assert.equal(await page.inputValue("#rightRules"),after);
+  page.once("dialog", prompt => prompt.accept());
+  await click("#compareBlank");
+  assert.equal(await page.inputValue("#rightRules"),"");
+  assert.equal(await page.inputValue("#rangeExpect"),"");
+  assert(await page.isHidden("#reviewAgain"));
+  await click("#compareDemo");
+  await page.waitForSelector("#compareState.ready");
+  await click("#queries summary");
+  await page.fill("#comparePackets","[]");
+  assert.equal(await page.textContent("#compareSourceName"),"内置示例");
+  await page.fill("#leftRules",before);
+  assert.equal(await page.textContent("#compareSourceName"),"新版仍为示例");
+  await page.fill("#rightRules",after);
+  await click("#mode");
+  await click("#startReview");
+  assert.equal(await page.inputValue("#rightRules"),after);
+  assert.equal(await page.inputValue("#comparePackets"),"[]");
+  assert(!(await download("#saveApp")).includes("198.51.100.44/30"));
+  // Even an escaped Unicode line separator must not turn a quoted comment
+  // into a real rule action during display validation.
+  for (const separator of ["\u2028","\u2029"]) {
+    const policy = '*filter\n:INPUT DROP [0:0]\n-A INPUT -m comment --comment "before\\' +
+      separator + ' -j DROP" -j ACCEPT\nCOMMIT\n';
+    for (const side of ["left","right"]) await page.fill("#"+side+"Rules",policy);
+    await click("#compareRange");
+    for (const [key,value] of Object.entries({Src:"192.0.2.1",Dst:"192.0.2.8",Sport:"42000",Dport:"443"}))
+      await page.fill("#range"+key,value);
+    await page.selectOption("#rangeExpect","ACCEPT");
+    await run(5,"MET",/已判 1 \/ 1/);
+    await page.keyboard.press("Escape");
+  }
+  console.log("PASS change review: 1/3/5 steps, three goals, rejected summaries, offline files, locate, repair and reset");
 }
 
 async function checkComparison(page, download) {
@@ -1019,6 +1372,9 @@ async function checkComparison(page, download) {
   }, data);
   const single = await copyReport(page, "json");
   await click("#mode");
+  for (const field of ["#leftRules","#rightRules","#comparePackets"]) assert.equal(await page.inputValue(field),"");
+  assert.equal(await text("#compareResults"),"");
+  await click("#compareDemo");
   await ready();
   const demo = await copy("json");
   assert.deepEqual(demo.summary, {verdictChanged:2,pathChanged:1,same:1,undecided:0});
@@ -1199,6 +1555,7 @@ async function checkComparison(page, download) {
   await bothRules(badRaw + accept, accept);
   assert.equal((await copy("json")).summary.same, 1);
   assert.match(await text("#compareState"), /解析错误/);
+  assert.equal(await page.locator(".compare-scope button").count(), 0);
   const notice = page.locator(".compare-diagnostics button").filter({hasText:"解析错误"});
   assert.deepEqual(await notice.allTextContents(), ["左版解析错误 1 · PARSE006 · L3"]);
   await notice.click();
@@ -1442,7 +1799,10 @@ async function test() {
     await checkDemo(page);
     await page.goto(pathToFileURL(workbench).href + "#range");
     await checkRange(page);
+    await checkCustomRange(page);
     await page.setViewportSize({width:1280,height:820});
+    await open(workbench);
+    await checkChangeReview(page, download);
     assert.deepEqual(errors,[]);
     assert.deepEqual(requests,[]);
     console.log("PASS offline Chromium: 10 scenarios, navigation, trace playback, exports, portable copy, mobile, no network requests");

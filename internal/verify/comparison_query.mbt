@@ -14,7 +14,17 @@ pub struct ComparisonQuery {
 }
 
 ///|
-fn comparison_query(
+pub const DefaultComparisonRegions : Int32 = 256
+
+///|
+pub const DefaultComparisonTotalSteps : Int32 = 50000
+
+///|
+pub const DefaultComparisonSteps : Int32 = 10000
+
+///|
+/// Common admission path for native callers and decoded JSON fields.
+pub fn comparison_query(
   src : String,
   dst : String,
   sport : (Int32, Int32),
@@ -127,9 +137,9 @@ pub fn parse_comparison_query(
     dst,
     ports("sport"),
     ports("dport"),
-    budget("maxRegions", 256),
-    budget("maxTotalSteps", 50000),
-    budget("maxSteps", 10000),
+    budget("maxRegions", DefaultComparisonRegions),
+    budget("maxTotalSteps", DefaultComparisonTotalSteps),
+    budget("maxSteps", DefaultComparisonSteps),
     ipv6~,
     proto~,
     chain=name("chain").unwrap_or(DefaultComparisonEntry),

@@ -47,6 +47,43 @@ def change_claim(obj, path, value):
     obj[int(field) if isinstance(obj, list) else field] = value
 
 
+def moved(default="DROP"):
+    """Handwritten /29 example. Neither the web cases nor a CLI report are imported."""
+    left = (f"*filter\n:INPUT {default}\n"
+            "-A INPUT -s 203.0.113.64/30 -p tcp --dport 8440:8442 -j ACCEPT\nCOMMIT\n").encode()
+    query = dict(src="203.0.113.64/29", dst="198.51.100.76", sport=65000, dport=[8440, 8443], proto="tcp")
+    model = dict(family="ipv4", proto="tcp", table="filter", chain="INPUT")
+    budget = dict(maxRegions=256, maxSteps=10000, maxTotalSteps=50000, stepsUsed=14, regionsUsed=4)
+
+    def box(a, b, p, q):
+        return dict(src=[f"203.0.113.{a}", f"203.0.113.{b}"], dst=[query["dst"]] * 2,
+                    sport=[65000] * 2, dport=[p, q])
+
+    def trace(region, hit):
+        packet = dict(sourceIp=region["src"][0], destinationIp=query["dst"], protocol="tcp",
+                      sourcePort=65000, destinationPort=region["dport"][0], inIface=None, outIface=None)
+        event = dict(kind="matched" if hit else "skipped", action=dict(kind="accept"))
+        steps = [dict(chain="INPUT", span=dict(line=3, column=1, length=2), event=event)]
+        outcome = dict(kind="ruleVerdict", verdict="ACCEPT", message="ACCEPT")
+        if not hit:
+            steps.append(dict(chain="INPUT", span=dict(line=2, column=1, length=6), event=dict(kind="endOfChain")))
+            outcome = dict(kind="defaultPolicy", verdict=default, message=f"default policy {default}")
+        return dict(table="filter", entryChain="INPUT", packet=packet, steps=steps,
+                    stopChain="INPUT", stopSpan=steps[-1]["span"].copy(), outcome=outcome)
+
+    def cell(region, a, b):
+        return dict(region=region, reason=None, left=trace(region, a == 1), right=trace(region, b == 1),
+                    leftSteps=a, rightSteps=b)
+
+    cells = [cell(box(64, 67, 8440, 8442), 1, 2), cell(box(64, 67, 8443, 8443), 2, 2),
+             cell(box(68, 71, 8440, 8442), 2, 1), cell(box(68, 71, 8443, 8443), 2, 2)]
+    report = dict(verdict="DIFFERENT" if default == "DROP" else "EQUIVALENT",
+                  firstDifference=0 if default == "DROP" else None, model=model,
+                  leftUri="before.v4", rightUri="after.v4", region=box(64, 71, 8440, 8443),
+                  budget=budget, cells=cells, diagnostics=[])
+    return dict(left=left, right=left.replace(b".64/30", b".68/30"), query=query, report=report)
+
+
 def eight(local=True):
     """Handwritten grid and four possible paths, independent of both programs."""
     query = dict(src="192.0.2.0/30", dst="198.51.100.20", proto="tcp", inIface="eth1",
@@ -195,6 +232,129 @@ class PortableCheck(unittest.TestCase):
             self.assertEqual(proc.stdout, b"")
             self.assertTrue(proc.stderr.strip())
             self.assertNotIn(b"Traceback", proc.stderr)
+
+    def test_moved_allowance(self):
+        for options in (GLOBAL, LOCAL):
+            result = self.check(ok=True, options=options, **moved())
+            self.assertEqual(result["counts"], dict(gained=12, lost=12, sameVerdict=8, unknown=0))
+            self.assertEqual(result["first"]["lost"], dict(cell=0, steps=3, sourceIp="203.0.113.64",
+                             destinationPort=8440, leftLine=3, rightLine=2))
+            self.assertEqual(result["first"]["gained"], dict(cell=2, steps=10, sourceIp="203.0.113.68",
+                             destinationPort=8440, leftLine=2, rightLine=3))
+            result = self.check(ok=True, options=options, **moved("ACCEPT"))
+            self.assertEqual(result["counts"]["sameVerdict"], 32)
+            # Clipping, complement and mixed declarations preserve this particular grid.
+            case = moved()
+            case["left"] = case["left"].replace(b"8440:8442", b"0:8442")
+            case["right"] = case["right"].replace(b"--dport 8440:8442", b"! --dport 8443:65535")
+            case["right"] = case["right"].replace(b":INPUT DROP", b":INPUT DROP [0:0]")
+            self.check(ok=True, options=options, **case)
+        for path, bad in (("cells.0.left.packet.destinationPort", 8441),
+                          ("cells.2.right.steps.0.event.kind", "skipped"),
+                          ("cells.1.right.stopSpan.length", 5), ("budget.stepsUsed", 13),
+                          ("firstDifference", 2)):
+            case = moved()
+            change_claim(case["report"], path, bad)
+            self.check(**case)
+        # The submitted report no longer fits if the rules lose their upper endpoint.
+        case = moved()
+        for side in ("left", "right"):
+            case[side] = case[side].replace(b"8440:8442", b"8440:8441")
+        self.check(**case)
+
+    def test_closed_interval_edges(self):
+        # The jump covers every port. In REVIEW only the second packet hits DROP.
+        for ports, condition in (([0, 1], b"! --dport 0:0"), ([65534, 65535], b"--dport 65535:65535")):
+            case = review()
+            case["left"] = case["left"].replace(b"-j REVIEW", b"-p tcp --dport 0:65535 -j REVIEW")
+            case["left"] = case["left"].replace(b"--dport 81", condition)
+            case["query"]["dport"] = case["report"]["region"]["dport"] = ports
+            for port, cell in zip(ports, case["report"]["cells"], strict=True):
+                cell["region"]["dport"] = [port, port]
+                for side in ("left", "right"):
+                    cell[side]["packet"]["destinationPort"] = port
+            result = self.check(ok=True, options=LOCAL, **case)
+            self.assertEqual(result["first"]["gained"]["destinationPort"], ports[1])
+            self.check(**dict(case, left=case["left"].replace(b"--dport 0:65535", b"! --dport 0:65535")))
+
+    def test_moved_partial(self):
+        case = moved()
+        report = case["report"]
+        case["query"]["maxTotalSteps"] = 4
+        report["budget"].update(maxTotalSteps=4, stepsUsed=4)
+        for i, cell in enumerate(report["cells"][1:]):
+            span = None if i else dict(line=2, column=1, length=6)
+            cell.update(left=None, right=None, leftSteps=0 if i else 1, rightSteps=0,
+                        reason=dict(kind="stepBudget", side="left", span=span))
+        result = self.check(ok=True, **case)
+        self.assertEqual(result["counts"], dict(gained=0, lost=12, sameVerdict=0, unknown=20))
+        for path, bad in (("cells.1.reason.span", None), ("cells.1.reason.side", "right"),
+                          ("cells.1.reason.kind", "stepLimit"), ("verdict", "UNKNOWN")):
+            wrong = copy.deepcopy(report)
+            change_claim(wrong, path, bad)
+            self.check(**dict(case, report=wrong))
+        report["budget"]["stepsUsed"] = 3
+        report["cells"][1]["leftSteps"] = 0
+        self.check(**case)
+
+    def test_interval_cuts_before_execution(self):
+        # With zero steps, only independent partitioning can expose fabricated cuts.
+        case = moved()
+        case["query"].update(maxTotalSteps=0, dport=[0, 5])
+        report = case["report"]
+        report["region"]["dport"] = [0, 5]
+        report.update(verdict="UNKNOWN", firstDifference=None)
+        report["budget"].update(maxTotalSteps=0, stepsUsed=0)
+        case["right"] = AFTER
+        halves = [(0, 2), (3, 5)]
+        for first, second, cuts in (
+            ("--dport 0:2", "--dport 1:2", halves),  # shadow
+            ("--dport 0:2", "--dport 3:5", halves),  # adjacent rules
+            ("--dport 0:2", "-m multiport --dports 0,2", halves),
+            ("-m multiport --dports 0,1,2", "--dport 1:2", halves),
+            ("-m multiport --dports 0,2,3,4", "--dport 0:3", [(0, 0), (1, 1), (2, 3), (4, 4), (5, 5)]),
+            ("--dport 3:5", "--dport 4:6", [(0, 2), (3, 3), (4, 5)]),  # compare before clipping
+            ("! --dport 1:3", "--dport 0:0", [(0, 0), (1, 3), (4, 5)]),
+            ("! --dport 0:65535", "--dport 65535:65535", [(0, 5)]),
+        ):
+            with self.subTest(first=first, second=second):
+                case["left"] = (f"*filter\n:INPUT DROP\n-A INPUT -p tcp {first} -j ACCEPT\n"
+                                f"-A INPUT -p tcp {second} -j DROP\nCOMMIT\n").encode()
+                report["cells"] = [dict(region=dict(report["region"], dport=[lo, hi]), left=None, right=None,
+                                        leftSteps=0, rightSteps=0, reason=dict(kind="stepBudget", side="left", span=None))
+                                   for lo, hi in cuts]
+                report["budget"]["regionsUsed"] = len(cuts)
+                self.check(ok=True, **case)
+                if len(cuts) > 1:
+                    cells = report["cells"]
+                    cells[0]["region"]["dport"][1] = cells.pop(1)["region"]["dport"][1]
+                    report["budget"]["regionsUsed"] -= 1
+                    self.check(**case)
+
+    def test_interval_grammar_and_missing_state(self):
+        # Even absent state and zero budgets cannot hide malformed ports or declarations.
+        case = moved()
+        case["right"] = case["right"].replace(b"-j ACCEPT", b"-m conntrack --ctstate NEW -j ACCEPT")
+        case["query"].update(maxTotalSteps=0, maxRegions=0)
+        report = case["report"]
+        report["budget"].update(maxTotalSteps=0, maxRegions=0, stepsUsed=0, regionsUsed=0)
+        diagnostic = dict(side="right", sourceUri="after.v4", tableIndex=0, span=dict(line=3, column=1, length=2),
+                          code="state", message="supply ctstate for conntrack state conditions")
+        cell = dict(region=report["region"], leftSteps=0, rightSteps=0, left=None, right=None,
+                    reason=dict(kind="unsupported", side=None, span=None))
+        report.update(verdict="UNKNOWN", firstDifference=None, diagnostics=[diagnostic], cells=[cell])
+        self.assertEqual(self.check(ok=True, **case)["unsupported"], "state")
+        for bad in (b":", b":3", b"2:", b"2::3", b"1:2:3", b"1-3", b"3:2", b"01:3", b"1:03",
+                    b"-1:3", b"1:+3", b"0:65536", b"65536:65536", b"1:2,3", b"1:2 --dport 3"):
+            with self.subTest(bad=bad):
+                self.check(**dict(case, left=case["left"].replace(b"8440:8442", bad)))
+        for old, bad in ((b"--dport", b"-m multiport --dports"), (b"-p tcp ", b""),
+                         (b"DROP", b"DROP [0:1]"), (b"DROP", b"ACCEPT [0:0] [0:0]"),
+                         (b"DROP", b"DROP "), (b"DROP", b"DROP\n:SVC -")):
+            self.check(**dict(case, left=case["left"].replace(old, bad)))
+        report["diagnostics"].clear()
+        cell["reason"]["kind"] = "regionLimit"
+        self.check(**case)
 
     def test_ufw_archives(self):
         for name, verdict, steps in (

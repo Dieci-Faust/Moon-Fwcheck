@@ -83,9 +83,9 @@ def smoke_test(wasm, source, version):
     trace_report = report("trace", original, "--src", "203.0.113.9", "--dst", "198.51.100.20",
                           "--proto", "tcp", "--sport", "42000", "--dport", "6379", "--format", "json")
     trace, = trace_report["traces"]
-    if (trace_report["parseDiagnostics"] or trace["outcome"].get("verdict") != "ACCEPT"
-            or trace["stopSpan"]["line"] != 6):
-        raise SystemExit("Unexpected result for the Redis example")
+    expect(trace_report["parseDiagnostics"], [], "trace.parseDiagnostics")
+    expect(trace["outcome"].get("verdict"), "ACCEPT", "trace.outcome.verdict")
+    expect(trace["stopSpan"]["line"], 6, "trace.stopSpan.line")
     sarif = report("analyze", original, "--format", "sarif", "--fail-on", "warning", expected=1)
     if sarif.get("version") != "2.1.0" or len(sarif.get("runs", [])) != 1:
         raise SystemExit("Unexpected SARIF report for the warning gate")
@@ -93,45 +93,41 @@ def smoke_test(wasm, source, version):
     for result in sarif["runs"][0]["results"]:
         location = result["locations"][0]["physicalLocation"]
         findings.append((result["ruleId"], location["artifactLocation"]["uri"], location["region"]["startLine"]))
-    if sorted(findings) != [("FW001", original, 7), ("FW002", original, 8), ("FW007", original, 6)]:
-        raise SystemExit(f"Unexpected SARIF locations: {findings}")
+    expect(sorted(findings), [("FW001", original, 7), ("FW002", original, 8), ("FW007", original, 6)],
+           "analyze.locations")
 
     if version == "0.1.0":  # The first release predates both batch commands.
         return "analyze/trace"
     after = "examples/compare/after.v4"
     compare = report("compare", original, after, "examples/compare/packets.json")
-    if compare.get("summary") != {"verdictChanged": 2, "pathChanged": 1, "same": 1, "undecided": 0}:
-        raise SystemExit("Unexpected comparison summary for the release build")
+    expect(compare.get("summary"), {"verdictChanged": 2, "pathChanged": 1, "same": 1, "undecided": 0},
+           "compare.summary")
     for policy, code, violations in ((original, 4, [0, 2]), (after, 0, [])):
         verify = report("verify", policy, "examples/verify/requirements.json", expected=code)
         summary = dict(satisfied=4 - len(violations), violated=len(violations), undecided=0)
         checks = [(i, "violated" if i in violations else "satisfied") for i in range(4)]
-        if (verify.get("summary") != summary
-                or [(c["index"], c["status"]) for c in verify["checks"]] != checks):
-            raise SystemExit(f"Unexpected verification results for {policy}")
+        expect(verify.get("summary"), summary, f"verify {policy}.summary")
+        expect([(c["index"], c["status"]) for c in verify["checks"]], checks, f"verify {policy}.checks")
     commands = "analyze/trace/compare/verify"
     release = tuple(map(int, version.split(".")))
     if release < (0, 3, 0):
         return commands
 
     ranges = report("verify", after, "examples/verify/ranges.json", "--mode", "ranges")
-    if ranges.get("summary") != {"proven": 3, "violated": 0, "unknown": 0}:
-        raise SystemExit("Unexpected verification results for the release ranges")
+    expect(ranges.get("summary"), {"proven": 3, "violated": 0, "unknown": 0}, "verify ranges.summary")
     for query, chain, line, steps in (("local", "INPUT", 8, 3), ("forward", "FORWARD", 9, 2)):
         path = report("trace-path", "examples/path/ingress.v4", f"examples/path/{query}.json")
         stop = path["stop"]
-        if (path["verdict"], path["stepsUsed"], stop["stage"], stop["chain"], stop["span"]["line"]) != (
-                "ACCEPT", steps, "filter", chain, line):
-            raise SystemExit(f"Unexpected {query} first-packet trace")
+        expect((path["verdict"], path["stepsUsed"], stop["stage"], stop["chain"], stop["span"]["line"]),
+               ("ACCEPT", steps, "filter", chain, line), f"trace-path {query}")
         rewrite = path["nat"].get("rewrite")
         if query == "local":
             if rewrite is not None:
                 raise SystemExit("Unexpected DNAT for local input")
         else:
             packet = path["filter"]["packet"]
-            if (rewrite["span"]["line"], packet["destinationIp"], packet["destinationPort"]) != (
-                    3, "198.51.100.20", 8080):
-                raise SystemExit("Unexpected DNAT for forwarded input")
+            expect((rewrite["span"]["line"], packet["destinationIp"], packet["destinationPort"]),
+                   (3, "198.51.100.20", 8080), "trace-path forward DNAT")
     commands += "/ranges/trace-path"
     if not check_m19(wasm, source, release):
         return commands

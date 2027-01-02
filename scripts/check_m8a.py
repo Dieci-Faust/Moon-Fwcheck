@@ -9,6 +9,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from check_examples import expect
+from check_m8b_ranges import expect as expect_json
 from cli_runner import ROOT, build
 from tokenization_cases import check_trace, fixture, render
 
@@ -173,7 +174,7 @@ def check_batch(command, label, req, status, token):
         check_sarif_traces(side, report, run)
     counts = Counter()
     for i, (pair, packet) in enumerate(zip(report["packets"], req["packets"], strict=True)):
-        expect(pair["index"], i)
+        expect_json(pair["index"], i, f"{label}.packets[{i}].index")
         for side in ("left", "right"):
             src = req[side]
             if "tableIndex" in src:
@@ -192,7 +193,8 @@ def check_batch(command, label, req, status, token):
         expect(pair["classification"], classify(left, right))
         expect(pair["firstDifference"], first_difference(left, right))
         counts[pair["classification"]] += 1
-    expect(report["summary"], {k: counts[k] for k in ("same", "pathChanged", "verdictChanged", "undecided")})
+    expect_json(report["summary"], {k: counts[k] for k in ("same", "pathChanged", "verdictChanged", "undecided")},
+                f"{label}.summary")
     if label == "A to C":
         expect([p["classification"] for p in report["packets"]],
                ["verdictChanged", "same", "verdictChanged", "pathChanged"])
@@ -305,8 +307,7 @@ def main():
             if wasm:
                 for fmt, actual in zip(("json", "sarif"), reports, strict=True):
                     expected = run_batch(wasm, req | dict(format=fmt), status)
-                    if actual != expected:
-                        raise ValueError(f"{label} {fmt}: Native and Wasm differ")
+                    expect_json(actual, expected, f"{label} {fmt}: Native vs Wasm")
         print(f"PASS tokenization compare: {sum(t is not None for *_, t in batches)} LF/CRLF pairs")
         print(f"PASS {args.target} compare: {len(batches)} batches, JSON and SARIF")
         if wasm:

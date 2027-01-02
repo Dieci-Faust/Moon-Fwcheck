@@ -115,6 +115,19 @@ pub fn compare(
   let request = @verify.parse_comparison_query(text, ipv6~) catch {
     Invalid(message) => return Err(InvalidQuery(message))
   }
+  compare_query(before, after, { request, }, partition~)
+}
+
+///|
+/// Compare the original policy bytes for a validated query.
+/// Defaults to the same global grid as compare.
+pub fn compare_query(
+  before : Bytes,
+  after : Bytes,
+  query : Query,
+  partition~ : Partition = Global,
+) -> Result[Report, Failure] {
+  let request = query.request
   let result = try {
     match partition {
       Local =>

@@ -9,6 +9,8 @@ import {
 // Values
 pub fn compare(Bytes, Bytes, Bytes, ipv6? : Bool, partition? : Partition) -> Result[Report, Failure]
 
+pub fn compare_query(Bytes, Bytes, Query, partition? : Partition) -> Result[Report, Failure]
+
 // Errors
 
 // Types and methods
@@ -18,6 +20,18 @@ pub struct Cell {
   sport : @moon_fwcheck.PortRange
   dport : @moon_fwcheck.PortRange
   outcome : Outcome
+}
+
+pub(all) enum Chain {
+  Input
+  Output
+  Forward
+}
+
+pub(all) enum CtState {
+  New
+  Established
+  Related
 }
 
 pub struct Diagnostic {
@@ -46,6 +60,9 @@ pub(all) enum Partition {
   Local
 }
 
+type Query
+pub fn Query::new(src~ : String, dst~ : String, sport~ : @moon_fwcheck.PortRange, dport~ : @moon_fwcheck.PortRange, ipv6? : Bool, proto? : Transport, chain? : Chain, in_iface? : String, out_iface? : String, ctstate? : CtState, max_regions? : Int32, max_total_steps? : Int32, max_steps? : Int32) -> Result[Self, Failure]
+
 pub struct Report {
   verdict : Verdict
   steps_used : Int32
@@ -57,6 +74,11 @@ pub fn Report::complete(Self) -> Bool
 pub enum Side {
   Left
   Right
+}
+
+pub(all) enum Transport {
+  Tcp
+  Udp
 }
 
 #derive(Eq, @debug.Debug)
